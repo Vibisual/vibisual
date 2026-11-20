@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImageLightboxView } from './ImageAnnotator.js';
 import { ImagePixelWorkerEngine } from './imagePixelWorkerEngine.js';
 import type { ImagePixelMessage, ImagePixelReply } from './imagePixelWorkerProtocol.js';
+import { installInputCompositionGuard } from '../../utils/inputComposition.js';
 
 const graph = vi.hoisted(() => ({
   agents: [], updateAgentSessionInputAttachments: vi.fn(), markWorkspaceImageSaved: vi.fn(),
@@ -475,5 +476,122 @@ describe('ImageLightboxView zoom controls', () => {
     key('Escape');
     expect(onClose).toHaveBeenCalledOnce();
     expect(view!.root.findAllByType('p').some((node) => node.children.includes('ide.imageAnnotate.discardTitle'))).toBe(false);
+  });
+});
+
+/** §5.5 #17-25 ⑤ — the text tool runs behind the real global IME guard, as in the app. */
+describe('ImageLightboxView text tool', () => {
+  let disposeGuard: (() => void) | undefined;
+  afterEach(() => { disposeGuard?.(); disposeGuard = undefined; });
+
+  type TextField = TestInput & { tagName: string; value: string };
+
+  function textInput(): ReactTestInstance | undefined {
+    return view?.root.findAll((node) => node.type === 'input' && node.props.placeholder === 'ide.imageAnnotate.textPlaceholder')[0];
+  }
+  function stamped(): Array<{ text: string; at: [number, number] }> {
+    return annotationView().findAllByType('text').map((node) => ({ text: node.children.join(''), at: [node.props.x, node.props.y] }));
+  }
+
+  /** Must run before `mount()` — listener order is the browser's: window capture (guard) → React root → window bubble. */
+  function guardedField(): TextField {
+    // The settling frame never ends here: a Korean commit Enter arrives in the same frame as `compositionend`.
+    Object.assign(browser, { requestAnimationFrame: () => 1, cancelAnimationFrame: vi.fn() });
+    disposeGuard = installInputCompositionGuard(browser as unknown as Window);
+    const field = Object.assign(new TestInput('text'), {
+      tagName: 'INPUT',
+      value: '',
+      // The guard reads the rendered attribute, so a missing `data-ime-enter` shows up as a swallowed Enter.
+      getAttribute: (name: string): string | null => {
+        const value = textInput()?.props[name];
+        return typeof value === 'string' ? value : null;
+      },
+    });
+    browser.addEventListener('keydown', (event) => {
+      const input = textInput();
+      if (event.target !== field || !input) return;
+      const native = event as KeyboardEvent;
+      input.props.onKeyDown({
+        key: native.key, shiftKey: native.shiftKey, ctrlKey: native.ctrlKey, metaKey: native.metaKey, altKey: native.altKey,
+        nativeEvent: native, target: field, currentTarget: field, preventDefault: () => native.preventDefault(),
+      });
+    });
+    return field;
+  }
+
+  function fire(type: string, target: EventTarget, props: Record<string, unknown> = {}): Event {
+    const event = new Event(type, { cancelable: true });
+    const keys = type === 'keydown' ? { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, isComposing: false, keyCode: 0 } : {};
+    for (const [name, value] of Object.entries({ ...keys, ...props, target })) Object.defineProperty(event, name, { value });
+    act(() => { browser.dispatchEvent(event); });
+    return event;
+  }
+
+  function typeInto(field: TextField, value: string): void {
+    field.value = value;
+    act(() => textInput()!.props.onChange({ target: field, currentTarget: field }));
+  }
+
+  function openTextAt(x: number, y: number): void {
+    act(() => annotationView().props.onPointerDown(pointer(x, y)));
+  }
+
+  it('stamps the text on the first Enter that ends a Korean composition', () => {
+    const field = guardedField();
+    mount();
+    click('tool.text');
+    openTextAt(0.25, 0.25);
+    fire('compositionstart', field);
+    typeInto(field, '안녕');
+    // One Korean commit makes two keydowns: the 229 the IME ate, then the real Enter in the same frame.
+    fire('keydown', field, { key: 'Enter', isComposing: true, keyCode: 229 });
+    expect(stamped()).toEqual([]);
+    expect(textInput()).toBeDefined();
+    fire('compositionend', field);
+    const commit = fire('keydown', field, { key: 'Enter', keyCode: 13 });
+    expect(stamped()).toEqual([{ text: '안녕', at: [400, 300] }]);
+    expect(textInput()).toBeUndefined();
+    // The window-level ⑦ apply sees a handled key and stays out.
+    expect(commit.defaultPrevented).toBe(true);
+  });
+
+  it('commits the live field value when React state is still a syllable behind', () => {
+    const field = guardedField();
+    mount();
+    click('tool.text');
+    openTextAt(0.25, 0.25);
+    typeInto(field, '안');
+    field.value = '안녕';
+    fire('keydown', field, { key: 'Enter', keyCode: 13 });
+    expect(stamped().map(({ text }) => text)).toEqual(['안녕']);
+  });
+
+  it('pressing another spot stamps the text being typed before opening the next field', () => {
+    const field = guardedField();
+    mount();
+    click('tool.text');
+    openTextAt(0.25, 0.25);
+    typeInto(field, 'first');
+    openTextAt(0.75, 0.75);
+    expect(stamped()).toEqual([{ text: 'first', at: [400, 300] }]);
+    expect(textInput()?.props.value).toBe('');
+    typeInto(field, 'second');
+    fire('keydown', field, { key: 'Enter', keyCode: 13 });
+    expect(stamped()).toEqual([{ text: 'first', at: [400, 300] }, { text: 'second', at: [1200, 900] }]);
+  });
+
+  it('stamps what was typed when the field loses focus, and Escape still throws the draft away', () => {
+    const field = guardedField();
+    mount();
+    click('tool.text');
+    openTextAt(0.25, 0.25);
+    typeInto(field, 'kept');
+    act(() => textInput()!.props.onBlur({ target: field, currentTarget: field }));
+    expect(stamped().map(({ text }) => text)).toEqual(['kept']);
+    openTextAt(0.5, 0.5);
+    typeInto(field, 'dropped');
+    key('Escape', {}, field);
+    expect(textInput()).toBeUndefined();
+    expect(stamped().map(({ text }) => text)).toEqual(['kept']);
   });
 });

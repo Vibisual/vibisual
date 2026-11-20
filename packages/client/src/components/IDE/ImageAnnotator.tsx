@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { shortcutLabel } from '../../utils/platform.js';
 import { useGraphStore, agentSessionInputKey, type ImageLightboxState } from '../../stores/graphStore.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
+import { useEnterSubmit } from '../../hooks/useEnterSubmit.js';
+import { IME_ENTER_OWNER } from '../../utils/inputComposition.js';
 import {
   ANNOTATION_COLORS,
   ANNOTATION_FONT_STACK,
@@ -240,7 +242,7 @@ export function ImageLightboxView({
   const previewRef = useRef<HTMLCanvasElement>(null);
   const draftRef = useRef<Annotation | null>(null);
   const drawingRef = useRef(false);
-  // 글자 입력은 Enter 와 blur 두 곳에서 확정된다 — ref 를 먼저 비워 같은 글자가 두 번 박히지 않게.
+  // 글자 입력은 Enter · blur · 그림의 다른 자리 누름 세 곳에서 확정된다 — ref 를 먼저 비워 같은 글자가 두 번 박히지 않게.
   const textDraftRef = useRef<{ at: Point; value: string } | null>(null);
   // 굽기가 끝났을 때 "그사이 스택이 움직였나"를 보는 눈 — 렌더마다 최신으로 맞춘다.
   const historyRef = useRef(history);
@@ -644,6 +646,17 @@ export function ImageLightboxView({
     [natural],
   );
 
+  /** `liveValue` 는 입력칸의 지금 DOM 값(Enter) — 한글 확정 직후 프레임엔 상태에 마지막 글자가 없을 수 있다. */
+  const commitText = useCallback((liveValue?: string) => {
+    const cur = textDraftRef.current;
+    if (!cur) return;
+    setTextDraftBoth(null);
+    const ann = createAnnotation({ id: newId(), tool: 'text', at: cur.at, style, text: liveValue ?? cur.value });
+    if (isCommittable(ann)) setHistory((h) => commitAnnotation(h, ann));
+  }, [style, setTextDraftBoth]);
+  // §5.5 #17-25 ⑤ — 칸이 Enter 의 임자(`IME_ENTER_OWNER`)여야 한글 조합을 끝내는 첫 Enter 가 전역 조합 가드를 지나 여기 닿는다.
+  const onTextEnter = useEnterSubmit(commitText);
+
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
       if (!drawTool || saving || busy) return;
@@ -652,6 +665,8 @@ export function ImageLightboxView({
       const at = pointFromEvent(e);
       if (!at) return;
       if (drawTool === 'text') {
+        // 위 preventDefault 로 초점이 칸에 남아 blur 확정이 오지 않는다 — 치던 글자를 먼저 박고 새 칸을 연다.
+        commitText();
         setTextDraftBoth({ at, value: '' });
         return;
       }
@@ -672,7 +687,7 @@ export function ImageLightboxView({
       try { svgRef.current?.setPointerCapture(e.pointerId); } catch { /* 무시 */ }
       setDraftBoth(createAnnotation({ id: newId(), tool: drawTool, at, style }));
     },
-    [drawTool, saving, busy, pointFromEvent, style, items, badgeFloor, setDraftBoth, setTextDraftBoth],
+    [drawTool, saving, busy, pointFromEvent, style, items, badgeFloor, setDraftBoth, setTextDraftBoth, commitText],
   );
 
   const handlePointerMove = useCallback(
@@ -698,14 +713,6 @@ export function ImageLightboxView({
     },
     [setDraftBoth],
   );
-
-  const commitText = useCallback(() => {
-    const cur = textDraftRef.current;
-    if (!cur) return;
-    setTextDraftBoth(null);
-    const ann = createAnnotation({ id: newId(), tool: 'text', at: cur.at, style, text: cur.value });
-    if (isCommittable(ann)) setHistory((h) => commitAnnotation(h, ann));
-  }, [style, setTextDraftBoth]);
 
   // ─── 나가는 자리 ───
 
@@ -1422,12 +1429,11 @@ export function ImageLightboxView({
             {textDraft && ready && (
               <input
                 autoFocus
+                {...IME_ENTER_OWNER}
                 value={textDraft.value}
                 onChange={(e) => setTextDraftBoth(textDraft ? { ...textDraft, value: e.target.value } : textDraft)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); commitText(); }
-                }}
-                onBlur={commitText}
+                onKeyDown={onTextEnter}
+                onBlur={() => commitText()}
                 placeholder={t('ide.imageAnnotate.textPlaceholder')}
                 className="absolute z-10 w-40 max-w-full rounded border border-blue-400 bg-gray-900/95 px-1.5 py-0.5 text-[12px] text-white outline-none pointer-coarse:py-1.5"
                 // 그림 오른쪽·아래 끝을 눌러도 입력칸이 그림 밖(폰에서는 화면 밖)으로 나가지 않게 칸 크기만큼 안으로 접는다.
