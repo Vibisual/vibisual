@@ -1,13 +1,14 @@
 import os from 'node:os';
 import { runCodexCli } from './codexCli.js';
+import { CODEX_SUBAGENTS_DISABLED_ARGS } from './codexToolOverrides.js';
 import type { AppTextTaskResult } from './appTextTask.js';
 
 /** Public config-reference: shell_tool controls execution; forced_login_method prevents API-key billing. */
 export function codexTextArgs(prompt: string): string[] {
-  const disabled = ['shell_tool', 'apps', 'plugins', 'multi_agent', 'computer_use', 'view_image', 'request_permissions_tool',
+  const disabled = ['shell_tool', 'apps', 'plugins', 'computer_use', 'view_image', 'request_permissions_tool',
     'skill_search', 'hooks', 'artifact', 'workspace_dependencies', 'in_app_browser', 'in_app_local_automation', 'image_generation', 'goals'];
   return ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config', '--ignore-rules', '--sandbox', 'read-only',
-    ...disabled.flatMap(name => ['--disable', name]),
+    ...disabled.flatMap(name => ['--disable', name]), ...CODEX_SUBAGENTS_DISABLED_ARGS,
     '-c', 'forced_login_method="chatgpt"', '-c', 'model_provider="openai"', '-c', 'web_search="disabled"',
     '-c', 'skills.bundled.enabled=false', '-c', 'skills.include_instructions=false', '-c', 'mcp_servers={}',
     '-c', 'project_doc_max_bytes=0', prompt];

@@ -31,7 +31,8 @@ describe('app subscription-only text execution', () => {
   it('pins Codex to ChatGPT auth and disables command, file, connector and browsing tools', () => {
     const args = codexTextArgs('{}');
     expect(args).toContain('forced_login_method="chatgpt"'); expect(args).toContain('--ignore-user-config');
-    for (const feature of ['shell_tool', 'apps', 'plugins', 'multi_agent', 'view_image', 'computer_use']) expect(args.slice(args.indexOf(feature) - 1, args.indexOf(feature) + 1)).toEqual(['--disable', feature]);
+    for (const feature of ['shell_tool', 'apps', 'plugins', 'view_image', 'computer_use']) expect(args.slice(args.indexOf(feature) - 1, args.indexOf(feature) + 1)).toEqual(['--disable', feature]);
+    expect(args).toEqual(expect.arrayContaining(['agents.enabled=false', 'features.multi_agent=false', 'features.multi_agent_v2=false']));
     expect(args).toContain('web_search="disabled"'); expect(args).toContain('mcp_servers={}');
   });
   it('reads Codex host IDs and actual token usage and rejects tool-bearing output', () => {

@@ -43,7 +43,7 @@ describe('Codex mandatory edge delegation', () => {
       expect(args).toContain('web_search="disabled"');
       expect(args.indexOf('web_search="disabled"')).toBeGreaterThan(args.indexOf('web_search=live'));
       expect(args).toContain('features.shell_tool=false');
-      // 하위 에이전트는 v1·v2 스위치가 따로다 — v2 를 켠 사용자에게 `collaboration` 이 남지 않게 둘 다 끈다.
+      expect(args).toContain('agents.enabled=false');
       expect(args).toContain('features.multi_agent=false');
       expect(args).toContain('features.multi_agent_v2=false');
       expect(args).toContain('sandbox_workspace_write.network_access=false');
@@ -53,6 +53,7 @@ describe('Codex mandatory edge delegation', () => {
   it('removes restrictions for shared/AUTO or deleted edges on the next turn', () => {
     const shared = codexEdgeOverrides({ ...config, restrictedTools: [] });
     expect(shared.some((arg) => arg.startsWith('hooks.') || arg.startsWith('features.') || arg.startsWith('web_search='))).toBe(false);
+    expect(shared).not.toContain('agents.enabled=false');
     expect(buildCodexExecArgs({ cwd: '/project', model: 'test' }).some((arg) => arg.includes('vibisual_edges'))).toBe(false);
     expect(codexEdgeInstructions(config)).toContain('All direct executable tools are blocked');
   });

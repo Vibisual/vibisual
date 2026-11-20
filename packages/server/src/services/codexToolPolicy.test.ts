@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { decideCodexTool, normalizeAgentProvider, normalizeCodexToolPolicy } from '@vibisual/shared';
-import { buildCodexExecArgs, runCodexTurn } from './codexRunner.js';
+import { buildCodexExecArgs, codexAppServerConfigArgs, runCodexTurn } from './codexRunner.js';
 import { codexTurnHooks } from './codexEdges.js';
 
 const helperPath = fileURLToPath(new URL('../../../../hooks/codex-edges.mjs', import.meta.url));
@@ -35,12 +35,14 @@ describe('Codex tool permissions', () => {
       const args = buildCodexExecArgs({ cwd: '/project', model: 'test', toolHook: hook, resumeThreadId, webSearch: 'live' });
       expect(args).toContain('features.shell_tool=false');
       expect(args).toContain('features.multi_agent=false');
-      // 사용자가 `multi_agent_v2` 를 켜 두면 v1 만 꺼서는 `collaboration`(spawn_agent…)이 남는다(0.159.2 재현).
       expect(args).toContain('features.multi_agent_v2=false');
+      expect(args).toContain('agents.enabled=false');
+      expect(codexAppServerConfigArgs(args)).toContain('agents.enabled=false');
       expect(args).toContain('features.code_mode=false');
       expect(args.indexOf('web_search="disabled"')).toBeGreaterThan(args.indexOf('web_search=live'));
       expect(args.some((a) => a.startsWith('hooks.PreToolUse=') && a.includes('tool-permission'))).toBe(true);
     }
+    expect(buildCodexExecArgs({ cwd: '/project', model: 'test' })).not.toContain('agents.enabled=false');
   });
   it('composes tool, delegation and sandbox hooks without overwriting them', () => {
     const result = codexTurnHooks({ ...hook, edgeIds: ['e'], restrictedTools: ['Read'] }, { ...hook, required: true }, 'linux', hook);
