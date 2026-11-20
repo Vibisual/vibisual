@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { memoImageMarkdown } from '@vibisual/memo';
 import { describe, expect, it } from 'vitest';
 import { MemoMarkdown } from './MemoMarkdown.js';
 
@@ -14,4 +15,13 @@ describe('memo plain paragraph rendering', () => {
       expect(actual).toContain('<span'); expect(actual).not.toContain('<a ');
     } else expect(actual.slice(actual.indexOf('>') + 1, -6)).toBe(expected);
   });
+});
+
+it('keeps a memo-owned image token round-trippable in the context-free renderer', () => {
+  const image = memoImageMarkdown({ id: 'asset-12345678', name: '[plan] & photo.png' }, 300);
+  const actual = renderToStaticMarkup(createElement(MemoMarkdown, { text: `before\n${image}` }));
+  expect(actual).toContain('\\[plan\\] \\&amp; photo.png');
+  expect(actual).toContain('&quot;vibisual-width=300&quot;');
+  expect(actual).toContain('>[plan] &amp; photo.png</span>');
+  expect(actual).not.toContain('<img');
 });
