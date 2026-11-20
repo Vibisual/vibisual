@@ -47,6 +47,7 @@
       "tooltipWorking": "इस प्रोजेक्ट में: {{agents}} agents · {{sessions}} सेशन में से {{running}} चल रहे हैं",
       "tooltipIdle": "इस प्रोजेक्ट में: {{agents}} agents · {{sessions}} सेशन — अभी कुछ भी नहीं चल रहा",
       "tooltipLimited": "इस प्रोजेक्ट में: {{agents}} agents · {{sessions}} सेशन — {{limited}} उपयोग सीमा से रुके",
+      "tooltipBackground": "इस प्रोजेक्ट में: {{agents}} agents · {{sessions}} सेशन — {{background}} अभी भी बैकग्राउंड में चल रहे",
       "tooltipMenu": "{{status}} · विंडो और बबल खोलने के लिए क्लिक करें"
     },
     "tab": {
@@ -87,6 +88,8 @@
       "soloFocus": "केवल यही विंडो दिखाएँ (बाकी समेटें)",
       "limited": "रुका",
       "limitedUntil": "{{at}} पर रीसेट",
+      "background_one": "बैकग्राउंड में {{count}}",
+      "background_other": "बैकग्राउंड में {{count}}",
       "settings": "Agent सेटिंग्स",
       "expand": "फैलाएँ",
       "collapse": "समेटें",
@@ -1976,7 +1979,8 @@
         "done": "पूर्ण",
         "error": "त्रुटि",
         "limited": "सीमा पर रुका",
-        "waiting": "कतार में"
+        "waiting": "कतार में",
+        "background": "बैकग्राउंड में चल रहा है"
       },
       "probe": {
         "checking": "जाँच हो रही है…",
@@ -5381,6 +5385,9 @@
       "attachmentError": "त्रुटि",
       "statusError": "त्रुटि",
       "statusCompleted": "पूर्ण",
+      "statusShellCount_one": "{{count}} शेल",
+      "statusShellCount_other": "{{count}} शेल",
+      "statusBackgroundTip": "इस टर्न का जवाब पूरा हो गया है, लेकिन इस सेशन के शुरू किए शेल अभी भी बैकग्राउंड में चल रहे हैं।",
       "slashHint": "↑↓ नेविगेट करें · Tab/Enter चुनें · Esc रद्द करें",
       "historyHintPrev": "पिछली कमांड के लिए फिर दबाएँ",
       "historyHintNext": "सबसे पुरानी कमांड के लिए फिर दबाएँ",
@@ -8858,6 +8865,7 @@
         "active": "काम हो रहा है",
         "waiting": "आपकी अनुमति चाहिए",
         "completed": "पूरा हुआ",
+        "background": "बैकग्राउंड में चल रहा है",
         "error": "फेल हुआ",
         "idle": "निष्क्रिय"
       },
@@ -9066,6 +9074,8 @@
       "awaitingInput": "आपके इनपुट की प्रतीक्षा",
       "idle": "निष्क्रिय",
       "dormant": "सुप्त",
+      "background_one": "बैकग्राउंड {{count}}",
+      "background_other": "बैकग्राउंड {{count}}",
       "autoIdle": "Auto Agent — जो चाहते हैं वह बताएं",
       "hint": {
         "enter": "अंदर जाने के लिए डबल-क्लिक करें",

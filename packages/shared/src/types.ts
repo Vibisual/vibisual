@@ -4301,6 +4301,11 @@ export interface ProjectAgentCounts {
    * 옛 스냅샷엔 없어 `?? 0` 으로 읽는다.
    */
   limited: number;
+  /**
+   * §5.5 #17-9 ⑲ — 그중 턴은 끝났는데 백단 셸이 도는 세션 수(`running` 과 겹치지 않음 — 실행 축이 아니다). 배지 점이 sky 로 선다.
+   * 옛 스냅샷엔 없어 `?? 0` 으로 읽는다.
+   */
+  background: number;
 }
 
 export interface GraphSnapshot {

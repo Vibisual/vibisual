@@ -14,7 +14,7 @@ vi.mock('../../stores/graphStore.js', () => ({
 vi.mock('../../transport/index.js', () => ({ isPackagedDesktop: () => true }));
 vi.mock('../../utils/platform.js', () => ({ isMac: () => false }));
 vi.mock('./headerAgentCounts.js', () => ({
-  resolveHeaderAgentCounts: () => ({ agents: 0, sessions: 0, running: 0, completed: 0, limited: 0 }),
+  resolveHeaderAgentCounts: () => ({ agents: 0, sessions: 0, running: 0, completed: 0, limited: 0, background: 0 }),
 }));
 vi.mock('./FileMenu.js', () => ({ FileMenu: () => null }));
 vi.mock('./TabBar.js', () => ({ TabBar: () => null }));

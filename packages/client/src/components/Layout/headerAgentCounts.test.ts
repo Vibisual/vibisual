@@ -64,6 +64,11 @@ function task(id: string, parentAgentId: string, subAgentId?: string): RunningSu
   return { id, parentAgentId, startedAt: 0, ...(subAgentId ? { subAgentId } : {}) };
 }
 
+/** §5.5 #17-9 ⑲ — 백단 셸(스트림 칩, 모델 자식 아님). */
+function shell(id: string, parentAgentId: string, subAgentId: string): RunningSubagentTask {
+  return { id, parentAgentId, subAgentId, startedAt: 0, origin: 'stream' };
+}
+
 function sources(patch: Partial<HeaderAgentCountSources> = {}): HeaderAgentCountSources {
   return {
     agents: [],
@@ -119,7 +124,7 @@ describe('computeHeaderAgentCounts — 세션 축 실행 집계', () => {
       agentProjects: { a1: PROJECT },
       subAgents: { a1: subs },
     }));
-    expect(counts).toEqual({ agents: 1, sessions: 12, running: 5, completed: 0, limited: 0 });
+    expect(counts).toEqual({ agents: 1, sessions: 12, running: 5, completed: 0, limited: 0, background: 0 });
   });
 
   it('세션이 없는 버블(훅 에이전트)은 자기 자신이 한 단위다', () => {
@@ -127,7 +132,7 @@ describe('computeHeaderAgentCounts — 세션 축 실행 집계', () => {
       agents: [agent('h1', { status: 'active', customCreated: false })],
       agentProjects: { h1: PROJECT },
     }));
-    expect(counts).toEqual({ agents: 1, sessions: 1, running: 1, completed: 0, limited: 0 });
+    expect(counts).toEqual({ agents: 1, sessions: 1, running: 1, completed: 0, limited: 0, background: 0 });
   });
 
   it('세션은 조용한데 버블만 active 면 1 로 친다 — 권한 대기·자식 Task 대기', () => {
@@ -186,20 +191,53 @@ describe('computeHeaderAgentCounts — 세션 축 실행 집계', () => {
     expect(counts.completed).toBe(1);
     expect(counts.running).toBe(0);
   });
+
+  // §5.5 #17-9 ⑲ — 셸만 남은 세션은 분자(실행)가 아니라 백단 수로 센다.
+  it('셸만 도는 세션은 실행 0 · 백단 1 이다', () => {
+    const counts = computeHeaderAgentCounts(sources({
+      agents: [agent('a1')],
+      agentProjects: { a1: PROJECT },
+      subAgents: { a1: [sub('s0', 'a1', 'idle'), sub('s1', 'a1', 'idle')] },
+      runningSubagentTasks: { a1: [shell('b1', 'a1', 's0'), shell('b2', 'a1', 's0')] },
+    }));
+    expect(counts).toMatchObject({ running: 0, background: 1, sessions: 2 });
+  });
+
+  it('모델 자식이 같이 돌면 실행으로 세고 백단으로 겹쳐 세지 않는다', () => {
+    const counts = computeHeaderAgentCounts(sources({
+      agents: [agent('a1')],
+      agentProjects: { a1: PROJECT },
+      subAgents: { a1: [sub('s0', 'a1', 'idle')] },
+      runningSubagentTasks: { a1: [shell('b1', 'a1', 's0'), task('t1', 'a1', 's0')] },
+    }));
+    expect(counts).toMatchObject({ running: 1, background: 0 });
+  });
+
+  it('한도로 끊긴 세션은 셸이 있어도 멈춤으로 센다 — 세션 점과 같은 순서', () => {
+    const counts = computeHeaderAgentCounts(sources({
+      agents: [agent('a1')],
+      agentProjects: { a1: PROJECT },
+      subAgents: { a1: [sub('s0', 'a1', 'idle', { usageLimit: LIMIT })] },
+      runningSubagentTasks: { a1: [shell('b1', 'a1', 's0')] },
+    }));
+    expect(counts).toMatchObject({ limited: 1, background: 0 });
+  });
 });
 
 describe('resolveHeaderAgentCounts — 서버 집계 우선', () => {
-  const served: ProjectAgentCounts = { total: 3, active: 1, completed: 0, sessions: 24, running: 5, limited: 0 };
+  const served: ProjectAgentCounts = { total: 3, active: 1, completed: 0, sessions: 24, running: 5, limited: 0, background: 2 };
 
   it('서버가 준 집계가 있으면 그것을 쓴다(배경 탭도 숫자가 살아 있다)', () => {
     expect(resolveHeaderAgentCounts(served, sources())).toEqual({
-      agents: 3, sessions: 24, running: 5, completed: 0, limited: 0,
+      agents: 3, sessions: 24, running: 5, completed: 0, limited: 0, background: 2,
     });
   });
 
   it('한도 축이 없는 옛 집계는 "멈춘 것이 없다"로 읽는다(에러 ❌ · §3.2.1-5)', () => {
     const old = { total: 3, active: 1, completed: 0, sessions: 24, running: 5 } as ProjectAgentCounts;
     expect(resolveHeaderAgentCounts(old, sources()).limited).toBe(0);
+    // §5.5 #17-9 ⑲ — 백단 축도 같다.
+    expect(resolveHeaderAgentCounts(old, sources()).background).toBe(0);
   });
 
   it('세션 축이 없는 옛 집계는 절반만 믿지 않고 통째로 직접 센다', () => {
@@ -209,7 +247,7 @@ describe('resolveHeaderAgentCounts — 서버 집계 우선', () => {
       agentProjects: { a1: PROJECT },
       subAgents: { a1: [sub('s0', 'a1', 'active'), sub('s1', 'a1', 'active')] },
     }));
-    expect(counts).toEqual({ agents: 1, sessions: 2, running: 2, completed: 0, limited: 0 });
+    expect(counts).toEqual({ agents: 1, sessions: 2, running: 2, completed: 0, limited: 0, background: 0 });
   });
 
   it('집계가 아예 없으면 직접 센다', () => {
@@ -272,6 +310,27 @@ describe('resolveAgentRunSummary — 목록 한 줄의 실행 상태', () => {
     }));
     expect(summary.state).toBe('error');
     expect(summary.running).toBe(0);
+  });
+
+  // §5.5 #17-9 ⑲ — 원증상: 셸 둘이 도는데 목록·상태바가 "완료"였다.
+  it('셸만 도는 세션이 있으면 끝남이 아니라 백단이다 — 확인해도 그대로', () => {
+    const src = {
+      subAgents: { a1: [sub('s0', 'a1', 'idle'), sub('s1', 'a1', 'idle')] },
+      runningSubagentTasks: { a1: [shell('b1', 'a1', 's0')] },
+    };
+    const summary = resolveAgentRunSummary(agent('a1', { status: 'completed' }), runSources(src));
+    expect(summary).toMatchObject({ state: 'background', background: 1, running: 0 });
+    expect(summary.focusSessionId).toBe('s0');
+    expect(resolveAgentRunSummary(agent('a1'), runSources({ ...src, acknowledged: { s0: true as const } })).state)
+      .toBe('background');
+  });
+
+  it('다른 세션이 돌면 파랑이 이기고, 백단 수는 따로 남는다', () => {
+    const summary = resolveAgentRunSummary(agent('a1'), runSources({
+      subAgents: { a1: [sub('s0', 'a1', 'idle'), sub('s1', 'a1', 'active')] },
+      runningSubagentTasks: { a1: [shell('b1', 'a1', 's0')] },
+    }));
+    expect(summary).toMatchObject({ state: 'running', running: 1, background: 1 });
   });
 
   it('끝났는데 아직 안 봤으면 초록, 확인하면 회색으로 물러난다', () => {

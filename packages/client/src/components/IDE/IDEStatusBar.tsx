@@ -11,7 +11,7 @@ import { useGraphStore } from '../../stores/graphStore.js';
 import { pickCompactFloorSource } from '../../utils/compactFloor.js';
 import {
   sessionDotClass, SESSION_STATUS_LABEL_KEY, sessionRunStateOf,
-  serializeBusySubIds, parseBusySubIds, serializePendingSubIds, buildSessionRunInputs,
+  serializeBusySubIds, parseBusySubIds, serializePendingSubIds, serializeShellSubIds, buildSessionRunInputs,
 } from '../../utils/sessionStatus.js';
 import { followSessionKey } from './editorFollow.js';
 import { buildDiffCommentPrompt } from './diffCommentPrompt.js';
@@ -92,13 +92,16 @@ export const IDEStatusBar = memo(function IDEStatusBar({
   const pendingSubIdsSerialized = useGraphStore((s) => serializePendingSubIds(s.queuedCommands[agent.id]));
   const pendingSubIds = useMemo(() => parseBusySubIds(pendingSubIdsSerialized), [pendingSubIdsSerialized]);
   const hasQueuedCommand = activeSession ? pendingSubIds.has(activeSession.id) : pendingSubIds.size > 0;
+  // §5.5 #17-9 ⑲ — 백단 셸이 도는 세션은 "완료"가 아니라 "백그라운드 실행 중"이다(탭 도트와 같은 다섯째 재료).
+  const shellSubIdsSerialized = useGraphStore((s) => serializeShellSubIds(s.runningSubagentTasks[agent.id]));
+  const hasBackgroundShell = activeSession ? shellSubIdsSerialized.split(',').includes(activeSession.id) : false;
   // 메인 탭도 입력창과 같은 버블·큐·작업 사실을 접는다(세션 미배정 명령 포함).
   const mainRunState = useGraphStore((s) => activeSession ? 'done' : resolveSessionRunState(buildSessionRunInputs({
     sub: null, agentStatus: agent.status, commands: s.queuedCommands[agent.id],
     runningTasks: s.runningSubagentTasks[agent.id], acknowledged: true,
   })));
   const runState = activeSession
-    ? sessionRunStateOf(activeSession, acknowledged, hasBackgroundWork, hasQueuedCommand)
+    ? sessionRunStateOf(activeSession, acknowledged, hasBackgroundWork, hasQueuedCommand, hasBackgroundShell)
     : mainRunState;
   /* §2.4 — 상태바엔 경과 시계를 두지 않는다(되살리지 마라). 경과는 `ThinkingIndicator`, 무응답은 입력창(`IDEMainArea`)이 맡는다(⑥-6). 1초 타이머를 달면 창 수만큼 매초 리렌더. */
   // §5.5 — 모델·컨텍스트·토큰의 주어는 보고 있는 세션이다(`statusBarContext.ts`). `?? agent.X` 폴백 ❌ — 버블 합계로 떨어져 세션을 넘겨도 안 바뀐다.

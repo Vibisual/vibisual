@@ -19,6 +19,7 @@ import { describeCommandError, parseStreamErrorContent, joinCommandErrorLine } f
 import { CommandErrorNotice } from './CommandErrorNotice.js';
 import { StreamErrorAccumulator } from './streamErrorDedup.js';
 import { turnResultText, turnStopLabelKey } from './turnStopLabel.js';
+import { statusRowBackgroundShells } from './statusRowBackground.js';
 import { TurnStopNotice } from './TurnStopNotice.js';
 import { PlanBlock } from './PlanBlock.js';
 import { toolPreview } from './toolPreview.js';
@@ -92,7 +93,7 @@ import { VoiceInstallDialog } from './VoiceInstallDialog.js';
 import { MicSettingsPopup } from './MicSettingsPopup.js';
 import { shortcutLabel } from '../../utils/platform.js';
 import { liveLineActivityAt, liveLineMode, type LiveLineMode } from '../../utils/sessionActivity.js';
-import { buildSessionRunInputs } from '../../utils/sessionStatus.js';
+import { buildSessionRunInputs, SESSION_STATUS_DOT, SESSION_STATUS_LABEL_KEY } from '../../utils/sessionStatus.js';
 import { type StreamSystem } from './streamItems.js';
 import { mainEntryRunEnds, mainStreamTurnIds, orderMainEntries } from './mainStreamCompute.js';
 import { MainStreamProjectionCache } from './mainStreamProjectionCache.js';
@@ -2787,6 +2788,16 @@ function StreamStatusBar({ commands, scrollRef, streamRef, onJump, events, sessi
       : tasks.filter((x) => x.subAgentId === activeSessionId);
     return mine.filter((x) => !isBackgroundShellTask(x)).length;
   });
+  // §5.5 #17-9 ⑲ — 셸은 따로 센다: 실행 축이 아니라 끝난 턴의 셋째 상태(「백그라운드 실행 중」)의 근거다.
+  const bgShellCount = useGraphStore((s) => {
+    const tasks = agentId ? s.runningSubagentTasks[agentId] : undefined;
+    if (!tasks) return 0;
+    let n = 0;
+    for (const x of tasks) {
+      if ((activeSessionId === null || x.subAgentId === activeSessionId) && isBackgroundShellTask(x)) n += 1;
+    }
+    return n;
+  });
 
   const handleJump = useCallback(() => {
     if (!target) return;
@@ -2892,6 +2903,12 @@ function StreamStatusBar({ commands, scrollRef, streamRef, onJump, events, sessi
     );
   }
 
+  // §5.5 #17-9 ⑲ (d) — 끝난 최신 턴인데 셸이 돌면 「✓ 완료」가 아니라 「백그라운드 실행 중」. 새 띠 ❌ — 이 줄의 아이콘·낱말만 바뀐다.
+  const backgroundShells = statusRowBackgroundShells({
+    executing: isExecuting, error: isError, stopped: stopLabelKey !== null, latest: target === defaultTarget, shellCount: bgShellCount,
+  });
+  const rowTip = errorTitle ?? (backgroundShells > 0 ? t('ide.mainArea.statusBackgroundTip') : null);
+
   // 밀도 토글(버튼)이 안에 들어가므로 바깥은 button 중첩이 불가 → div[role=button] 으로 점프 처리(실행 중 줄과 동형).
   return (
     <div
@@ -2901,22 +2918,33 @@ function StreamStatusBar({ commands, scrollRef, streamRef, onJump, events, sessi
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleJump(); } }}
       className={`group cursor-pointer text-left transition-colors hover:bg-gray-800/70 ${STATUS_ROW_CLASS} py-1.5`}
       // §5.5 #17-12 ③ — 한 줄이라 80자에서 잘린다. 잘린 사유 전문은 툴팁이 받는다(잘려서 못 읽는 일 방지).
-      title={errorTitle ? `${errorTitle}
+      title={rowTip ? `${rowTip}
 
 ${t('ide.mainArea.scrollPrompt')}` : t('ide.mainArea.scrollPrompt')}
     >
-      <span className={`flex flex-shrink-0 items-center ${errorGuidance ? 'text-gray-400' : isError ? 'text-red-400' : stopLabelKey ? 'text-amber-400' : 'text-emerald-400'}`}>
+      <span className={`flex flex-shrink-0 items-center ${errorGuidance ? 'text-gray-400' : isError ? 'text-red-400' : stopLabelKey ? 'text-amber-400' : backgroundShells > 0 ? 'text-sky-400' : 'text-emerald-400'}`}>
         {isError ? (
           <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
         ) : stopLabelKey ? (
           <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M8 12h8" /></svg>
+        ) : backgroundShells > 0 ? (
+          // 탭 도트와 같은 점·같은 몸짓(번지는 고리) — 이 줄만 다른 그림을 쓰면 같은 상태가 두 모양이 된다.
+          <span className="flex h-3 w-3 items-center justify-center" aria-hidden>
+            <span className={`h-2 w-2 rounded-full ${SESSION_STATUS_DOT.background}`} />
+          </span>
         ) : (
           <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
         )}
       </span>
-      {!errorGuidance && <span className={`flex-shrink-0 text-[12px] ${isError ? 'text-red-400' : stopLabelKey ? 'text-amber-400' : 'text-emerald-400'}`}>
-        {isError ? t('ide.mainArea.statusError') : stopLabelKey ? t(stopLabelKey) : t('ide.mainArea.statusCompleted')}
+      {!errorGuidance && <span className={`flex-shrink-0 text-[12px] ${isError ? 'text-red-400' : stopLabelKey ? 'text-amber-400' : backgroundShells > 0 ? 'text-sky-300' : 'text-emerald-400'}`}>
+        {isError ? t('ide.mainArea.statusError') : stopLabelKey ? t(stopLabelKey)
+          : backgroundShells > 0 ? t(SESSION_STATUS_LABEL_KEY.background) : t('ide.mainArea.statusCompleted')}
       </span>}
+      {backgroundShells > 0 && (
+        <span className="flex-shrink-0 rounded bg-sky-500/15 px-1 text-[12px] tabular-nums text-sky-200">
+          {t('ide.mainArea.statusShellCount', { count: backgroundShells })}
+        </span>
+      )}
       <span className={`${STATUS_SUMMARY_CLASS} ${
         isError && !errorGuidance ? 'text-red-200/90 group-hover:text-red-100' : 'text-gray-300 group-hover:text-gray-100'
       }`}>

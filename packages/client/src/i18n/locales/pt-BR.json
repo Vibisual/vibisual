@@ -47,6 +47,7 @@
       "tooltipWorking": "Este projeto: {{agents}} agentes · {{running}} de {{sessions}} sessões em execução",
       "tooltipIdle": "Este projeto: {{agents}} agentes · {{sessions}} sessões — nada em execução agora",
       "tooltipLimited": "Este projeto: {{agents}} agentes · {{sessions}} sessões — {{limited}} paradas pelo limite de uso",
+      "tooltipBackground": "Este projeto: {{agents}} agentes · {{sessions}} sessões — {{background}} ainda rodando em segundo plano",
       "tooltipMenu": "{{status}} · Clique para abrir Janelas e bolhas"
     },
     "tab": {
@@ -87,6 +88,8 @@
       "soloFocus": "Mostrar só esta janela (recolher as outras)",
       "limited": "parada",
       "limitedUntil": "redefine às {{at}}",
+      "background_one": "{{count}} em segundo plano",
+      "background_other": "{{count}} em segundo plano",
       "settings": "Configurações do Agent",
       "expand": "Expandir",
       "collapse": "Recolher",
@@ -1976,7 +1979,8 @@
         "done": "concluído",
         "error": "erro",
         "limited": "limite atingido",
-        "waiting": "na fila"
+        "waiting": "na fila",
+        "background": "em segundo plano"
       },
       "probe": {
         "checking": "verificando…",
@@ -5381,6 +5385,9 @@
       "attachmentError": "ERR",
       "statusError": "Erro",
       "statusCompleted": "Concluído",
+      "statusShellCount_one": "{{count}} shell",
+      "statusShellCount_other": "{{count}} shells",
+      "statusBackgroundTip": "A resposta deste turno terminou, mas shells iniciados por esta sessão ainda estão rodando em segundo plano.",
       "slashHint": "↑↓ navegar · Tab/Enter selecionar · Esc cancelar",
       "historyHintPrev": "Pressione de novo para o último comando",
       "historyHintNext": "Pressione de novo para o comando mais antigo",
@@ -8858,6 +8865,7 @@
         "active": "Trabalhando",
         "waiting": "Precisa da sua aprovação",
         "completed": "Concluído",
+        "background": "Em segundo plano",
         "error": "Falhou",
         "idle": "Ocioso"
       },
@@ -9066,6 +9074,8 @@
       "awaitingInput": "Aguardando sua entrada",
       "idle": "Ocioso",
       "dormant": "Em repouso",
+      "background_one": "{{count}} em segundo plano",
+      "background_other": "{{count}} em segundo plano",
       "autoIdle": "Auto Agent — descreva o que você quer",
       "hint": {
         "enter": "Clique duplo para entrar",

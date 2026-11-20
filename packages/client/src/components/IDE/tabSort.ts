@@ -28,7 +28,8 @@ export function normalizeTabSortAnchor(value: unknown): TabSortAnchor {
 
 /**
  * 실행 상태 우선순위(작을수록 기준 쪽). `limited` 는 한도로 멈춘 탭(끝 아님, §2.4) · `error` 는 조용한 완료에 묻히지 않게 실행중 바로 다음 ·
- * `waiting` 은 보낸 말이 아직 안 나갔으니 완료 더미 위 · `doneUnseen` 초록 도트 · `done` 확인까지 끝난 회색 도트 · `fresh` 아직 아무것도 안 한 탭.
+ * `waiting` 은 보낸 말이 아직 안 나갔으니 완료 더미 위 · `background` 백단 셸만 도는 탭 · `doneUnseen` 초록 도트 · `done` 확인까지 끝난 회색 도트 ·
+ * `fresh` 아직 아무것도 안 한 탭.
  */
 const RUN_STATE_RANK: Record<SessionRunState, number> = {
   running: 0,
@@ -39,10 +40,12 @@ const RUN_STATE_RANK: Record<SessionRunState, number> = {
   // §5.5 #17-18 (대기) — 사용자 손이 필요한 셋 아래, 끝난 둘 위. 완료 더미로 섞이면
   //   "아직 안 나간 말"이 조용한 탭들 사이에 묻힌다.
   waiting: 3,
-  doneUnseen: 4,
-  done: 5,
+  // §5.5 #17-9 ⑲ — 대화는 끝났지만 백단이 아직 돈다. 손댈 사유가 있는 넷 아래, 끝난 둘 위 — 끝난 더미에 섞이면 도는 셸이 묻힌다.
+  background: 4,
+  doneUnseen: 5,
+  done: 6,
   // §5.5 #17-10 ⑦ — 한 번도 돌지 않은 탭은 끝난 탭 뒤("비활성화" 자리).
-  fresh: 6,
+  fresh: 7,
 };
 
 /** 탭 하나를 줄 세우는 데 필요한 사실 전부 — DOM·store 를 모르는 값만 받는다. */

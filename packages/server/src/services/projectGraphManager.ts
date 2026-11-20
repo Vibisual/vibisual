@@ -3417,6 +3417,7 @@ export class ProjectGraphManager {
                 sessions: prev.sessions + counts.sessions,
                 running: prev.running + counts.running,
                 limited: prev.limited + counts.limited,
+                background: prev.background + counts.background,
               }
             : counts;
         }

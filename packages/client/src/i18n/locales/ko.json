@@ -47,6 +47,7 @@
       "tooltipWorking": "이 프로젝트: 에이전트 {{agents}}개 · 세션 {{sessions}}개 중 {{running}}개 실행 중",
       "tooltipIdle": "이 프로젝트: 에이전트 {{agents}}개 · 세션 {{sessions}}개 — 지금 실행 중인 세션 없음",
       "tooltipLimited": "이 프로젝트: 에이전트 {{agents}}개 · 세션 {{sessions}}개 — 한도로 멈춘 세션 {{limited}}개",
+      "tooltipBackground": "이 프로젝트: 에이전트 {{agents}}개 · 세션 {{sessions}}개 — 백단에서 아직 도는 세션 {{background}}개",
       "tooltipMenu": "{{status}} · 클릭하면 창과 버블 목록이 열립니다"
     },
     "tab": {
@@ -87,6 +88,8 @@
       "soloFocus": "이 창만 보기 · 나머지는 내려놓기",
       "limited": "멈춤",
       "limitedUntil": "{{at}} 리셋",
+      "background_one": "백단 {{count}}개",
+      "background_other": "백단 {{count}}개",
       "settings": "Agent 설정",
       "expand": "펴기",
       "collapse": "접기",
@@ -1976,7 +1979,8 @@
         "done": "완료",
         "error": "오류",
         "limited": "한도 정지",
-        "waiting": "대기열"
+        "waiting": "대기열",
+        "background": "백그라운드 실행 중"
       },
       "probe": {
         "checking": "확인 중…",
@@ -5381,6 +5385,9 @@
       "attachmentError": "오류",
       "statusError": "오류",
       "statusCompleted": "완료",
+      "statusShellCount_one": "셸 {{count}}개",
+      "statusShellCount_other": "셸 {{count}}개",
+      "statusBackgroundTip": "이 턴의 답은 끝났지만, 이 세션이 띄운 셸이 백단에서 아직 돌고 있습니다.",
       "slashHint": "↑↓ 이동 · Tab/Enter 선택 · Esc 취소",
       "historyHintPrev": "한 번 더 누르면 최근 명령",
       "historyHintNext": "한 번 더 누르면 오래된 명령",
@@ -8858,6 +8865,7 @@
         "active": "작업 중",
         "waiting": "승인 대기",
         "completed": "완료",
+        "background": "백그라운드 실행 중",
         "error": "실패",
         "idle": "쉬는 중"
       },
@@ -9066,6 +9074,8 @@
       "awaitingInput": "입력 대기 중",
       "idle": "대기",
       "dormant": "잠듦",
+      "background_one": "백단 {{count}}",
+      "background_other": "백단 {{count}}",
       "autoIdle": "Auto Agent — 원하는 작업을 입력하세요",
       "hint": {
         "enter": "더블클릭하여 진입",

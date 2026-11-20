@@ -47,6 +47,7 @@
       "tooltipWorking": "Dieses Projekt: {{agents}} Agenten · {{running}} von {{sessions}} Sessions laufen",
       "tooltipIdle": "Dieses Projekt: {{agents}} Agenten · {{sessions}} Sessions — derzeit läuft nichts",
       "tooltipLimited": "Dieses Projekt: {{agents}} Agenten · {{sessions}} Sessions — {{limited}} durch das Nutzungslimit gestoppt",
+      "tooltipBackground": "Dieses Projekt: {{agents}} Agenten · {{sessions}} Sessions — {{background}} laufen noch im Hintergrund",
       "tooltipMenu": "{{status}} · Klicken, um Fenster & Bubbles zu öffnen"
     },
     "tab": {
@@ -87,6 +88,8 @@
       "soloFocus": "Nur dieses Fenster – andere einklappen",
       "limited": "gestoppt",
       "limitedUntil": "Reset {{at}}",
+      "background_one": "{{count}} im Hintergrund",
+      "background_other": "{{count}} im Hintergrund",
       "settings": "Agent-Einstellungen",
       "expand": "Ausklappen",
       "collapse": "Einklappen",
@@ -1976,7 +1979,8 @@
         "done": "fertig",
         "error": "Fehler",
         "limited": "Limit erreicht",
-        "waiting": "Warten"
+        "waiting": "Warten",
+        "background": "im Hintergrund"
       },
       "probe": {
         "checking": "wird geprüft…",
@@ -5381,6 +5385,9 @@
       "attachmentError": "ERR",
       "statusError": "Fehler",
       "statusCompleted": "Abgeschlossen",
+      "statusShellCount_one": "{{count}} Shell",
+      "statusShellCount_other": "{{count}} Shells",
+      "statusBackgroundTip": "Die Antwort dieser Runde ist fertig, aber von dieser Session gestartete Shells laufen noch im Hintergrund.",
       "slashHint": "↑↓ navigieren · Tab/Enter auswählen · Esc abbrechen",
       "historyHintPrev": "Nochmal drücken für den letzten Befehl",
       "historyHintNext": "Nochmal drücken für den ältesten Befehl",
@@ -8858,6 +8865,7 @@
         "active": "Arbeitet",
         "waiting": "Zustimmung nötig",
         "completed": "Fertig",
+        "background": "Läuft im Hintergrund",
         "error": "Fehlgeschlagen",
         "idle": "Inaktiv"
       },
@@ -9066,6 +9074,8 @@
       "awaitingInput": "Wartet auf Ihre Eingabe",
       "idle": "Bereit",
       "dormant": "Ruhend",
+      "background_one": "{{count}} im Hintergrund",
+      "background_other": "{{count}} im Hintergrund",
       "autoIdle": "Auto Agent — beschreiben Sie, was Sie möchten",
       "hint": {
         "enter": "Doppelklick zum Betreten",

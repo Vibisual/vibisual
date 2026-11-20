@@ -64,7 +64,7 @@ function renderSurfaces(activeSessionId: string | null = session.id): void {
   });
 }
 
-function expectSurfaces(label: 'done' | 'running' | 'waiting' | 'error', options: {
+function expectSurfaces(label: 'done' | 'running' | 'waiting' | 'error' | 'background', options: {
   executing?: boolean; hiddenTurn?: boolean;
 } = {}): void {
   const status = view!.root.findByProps({ title: 'ide.statusBar.statusTip' });
@@ -79,7 +79,7 @@ function expectSurfaces(label: 'done' | 'running' | 'waiting' | 'error', options
       running: label === 'running', waiting: label === 'waiting', hiddenTurn: options.hiddenTurn ?? false,
     },
   });
-  if (label === 'done' || label === 'error') expect(facts.liveness.turnStartedAt).toBeNull();
+  if (label === 'done' || label === 'error' || label === 'background') expect(facts.liveness.turnStartedAt).toBeNull();
 }
 
 beforeEach(() => {
@@ -140,7 +140,8 @@ describe('status bar and input hooks share session execution truth', () => {
       }] },
     });
     renderSurfaces();
-    expectSurfaces(kind === 'shell' ? 'done' : 'running');
+    // Section 5.5 #17-9 (19): a shell is not the run axis (the input facts stay idle) but the status bar names the background state.
+    expectSurfaces(kind === 'shell' ? 'background' : 'running');
   });
 
   it('shows waiting for queued work behind a stale executing command', () => {
@@ -211,7 +212,8 @@ describe('main tab execution truth includes its agent status', () => {
       }] },
     });
     renderSurfaces(null);
-    expectSurfaces(kind === 'shell' ? 'done' : 'running');
+    // Section 5.5 #17-9 (19): a shell is not the run axis (the input facts stay idle) but the status bar names the background state.
+    expectSurfaces(kind === 'shell' ? 'background' : 'running');
   });
 });
 

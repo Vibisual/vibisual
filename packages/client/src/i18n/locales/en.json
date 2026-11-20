@@ -47,6 +47,7 @@
       "tooltipWorking": "This project: {{agents}} agents · {{running}} of {{sessions}} sessions running",
       "tooltipIdle": "This project: {{agents}} agents · {{sessions}} sessions — nothing running right now",
       "tooltipLimited": "This project: {{agents}} agents · {{sessions}} sessions — {{limited}} stopped by the usage limit",
+      "tooltipBackground": "This project: {{agents}} agents · {{sessions}} sessions — {{background}} still running in the background",
       "tooltipMenu": "{{status}} · Click to open Windows & bubbles"
     },
     "tab": {
@@ -87,6 +88,8 @@
       "soloFocus": "Show only this window (collapse the rest)",
       "limited": "stopped",
       "limitedUntil": "resets {{at}}",
+      "background_one": "{{count}} in background",
+      "background_other": "{{count}} in background",
       "settings": "Agent settings",
       "expand": "Expand",
       "collapse": "Collapse",
@@ -1976,7 +1979,8 @@
         "done": "done",
         "error": "error",
         "limited": "rate-limited",
-        "waiting": "queued"
+        "waiting": "queued",
+        "background": "running in background"
       },
       "probe": {
         "checking": "checking…",
@@ -5381,6 +5385,9 @@
       "attachmentError": "ERR",
       "statusError": "Error",
       "statusCompleted": "Completed",
+      "statusShellCount_one": "{{count}} shell",
+      "statusShellCount_other": "{{count}} shells",
+      "statusBackgroundTip": "This turn's reply is done, but shells this session started are still running in the background.",
       "slashHint": "↑↓ navigate · Tab/Enter select · Esc cancel",
       "historyHintPrev": "Press again for your last command",
       "historyHintNext": "Press again for your oldest command",
@@ -8858,6 +8865,7 @@
         "active": "Working",
         "waiting": "Needs your approval",
         "completed": "Done",
+        "background": "Running in background",
         "error": "Failed",
         "idle": "Idle"
       },
@@ -9066,6 +9074,8 @@
       "awaitingInput": "Waiting for your input",
       "idle": "Idle",
       "dormant": "Dormant",
+      "background_one": "{{count}} in background",
+      "background_other": "{{count}} in background",
       "autoIdle": "Auto Agent — describe what you want",
       "hint": {
         "enter": "Double-click to enter",

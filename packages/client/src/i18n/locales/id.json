@@ -47,6 +47,7 @@
       "tooltipWorking": "Proyek ini: {{agents}} agent · {{running}} dari {{sessions}} sesi berjalan",
       "tooltipIdle": "Proyek ini: {{agents}} agent · {{sessions}} sesi — tidak ada yang berjalan sekarang",
       "tooltipLimited": "Proyek ini: {{agents}} agent · {{sessions}} sesi — {{limited}} berhenti karena batas penggunaan",
+      "tooltipBackground": "Proyek ini: {{agents}} agent · {{sessions}} sesi — {{background}} masih berjalan di latar belakang",
       "tooltipMenu": "{{status}} · Klik untuk membuka Jendela & bubble"
     },
     "tab": {
@@ -87,6 +88,8 @@
       "soloFocus": "Tampilkan jendela ini saja (ciutkan lainnya)",
       "limited": "berhenti",
       "limitedUntil": "reset {{at}}",
+      "background_one": "{{count}} di latar belakang",
+      "background_other": "{{count}} di latar belakang",
       "settings": "Pengaturan Agent",
       "expand": "Bentangkan",
       "collapse": "Ciutkan",
@@ -1976,7 +1979,8 @@
         "done": "selesai",
         "error": "galat",
         "limited": "batas tercapai",
-        "waiting": "mengantre"
+        "waiting": "mengantre",
+        "background": "berjalan di latar belakang"
       },
       "probe": {
         "checking": "memeriksa…",
@@ -5381,6 +5385,9 @@
       "attachmentError": "ERR",
       "statusError": "Error",
       "statusCompleted": "Selesai",
+      "statusShellCount_one": "{{count}} shell",
+      "statusShellCount_other": "{{count}} shell",
+      "statusBackgroundTip": "Jawaban giliran ini sudah selesai, tetapi shell yang dijalankan sesi ini masih berjalan di latar belakang.",
       "slashHint": "↑↓ navigasi · Tab/Enter pilih · Esc batal",
       "historyHintPrev": "Tekan lagi untuk perintah terakhir",
       "historyHintNext": "Tekan lagi untuk perintah terlama",
@@ -8858,6 +8865,7 @@
         "active": "Bekerja",
         "waiting": "Perlu persetujuan Anda",
         "completed": "Selesai",
+        "background": "Berjalan di latar belakang",
         "error": "Gagal",
         "idle": "Idle"
       },
@@ -9066,6 +9074,8 @@
       "awaitingInput": "Menunggu input Anda",
       "idle": "Idle",
       "dormant": "Tidur",
+      "background_one": "{{count}} di latar belakang",
+      "background_other": "{{count}} di latar belakang",
       "autoIdle": "Auto Agent — jelaskan yang Anda inginkan",
       "hint": {
         "enter": "Klik dua kali untuk masuk",

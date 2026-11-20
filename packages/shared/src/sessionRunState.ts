@@ -26,7 +26,7 @@ export function isUnfinishedQueuedCommand(command: QueueStateFields): boolean {
   return command.status === 'executing' || isPendingQueuedCommand(command);
 }
 
-/** 화면이 그리는 세션 상태 — 색·라벨은 이 7값에만 대응한다. */
+/** 화면이 그리는 세션 상태 — 색·라벨은 이 8값에만 대응한다. */
 export type SessionRunState =
   /** 지금 돌고 있다. */
   | 'running'
@@ -36,6 +36,11 @@ export type SessionRunState =
   | 'limited'
   /** 낼 일이 남았는데 안 나갔다(큐에 명령, 도는 것 없음). 없으면 "끝남"을 믿고 보낸 덧말이 큐에만 얹혀 사라진 것처럼 보인다. */
   | 'waiting'
+  /**
+   * 턴은 끝났는데 이 세션이 띄운 백단 셸이 아직 돈다(§5.5 #17-9 ⑲). 실행 축이 아니라 [중지]·스피너·완료음은 켜지 않는다(⑰) —
+   * 이 값이 없으면 셸이 도는 세션이 초록 "끝남"으로 서서 정말 끝난 세션과 구별되지 않는다.
+   */
+  | 'background'
   /** 아직 아무 일도 하지 않았다(`isPristineSession`) — 끝난 것이 없으니 "끝남"이 아니다(§5.5 #17-10 ⑦). */
   | 'fresh'
   /** 끝났고 사용자가 아직 확인하지 않았다(= 눈에 띄어야 한다). */
@@ -53,9 +58,8 @@ export interface SessionRunInputs {
   runningAgentTaskCount: number;
   /**
    * 백단 셸 수(`origin: 'stream'` — `run_in_background`·`Monitor`·120초 타임아웃 승격 Bash). **실행 축에서 뺀다** — 모델이 안 돌아
-   * 답은 이미 나왔다. 넣으면 셸 하나가 대화를 인질로 잡고(입력창 [중지] · 무응답 경고 · 파란 탭 점) 끝 표식이 안 오면 풀리지도 않는다.
-   * 표시 전용(`hasBackgroundShells`), 끊기는 `KillShell`. **회수 축은 셸까지 본다** — `hasLivingWork`·`hasLiveBackgroundWork`
-   * (휴면 회수가 셸을 죽이고 `--resume` 은 못 살린다, §2.4). ⑮의 거울: 회수용 술어를 표시에 빌려 쓰지 마라.
+   * 넣으면 셸 하나가 대화를 인질로 잡는다(입력창 [중지] · 무응답 경고 · 파란 탭 점). 대신 셋째 상태 `background` 의 근거다(⑲).
+   * **회수 축은 셸까지 본다** — `hasLivingWork`·`hasLiveBackgroundWork`(휴면 회수가 셸을 죽이고 `--resume` 은 못 살린다, §2.4).
    */
   backgroundShellCount: number;
   /** 이 세션 소유의 나갈 명령(`isPendingQueuedCommand`)이 있는가 — "돌고 있다"가 아니라 "낼 일이 남았다". */
@@ -113,8 +117,7 @@ export function isSessionExecuting(inputs: SessionRunInputs): boolean {
 }
 
 /**
- * 백단 셸이 남았는가 — 실행 축과 직교하는 표시 전용. 참이어도 세션은 끝났다(입력창 평소대로·스피너 없음).
- * 화면은 배지와 "백단에서 N개" 한 줄로 사용자가 원할 때 끊게(`KillShell`) 한다.
+ * 백단 셸이 남았는가 — 실행 축과 직교한다. 참이면 턴이 끝났어도 세션은 `background` 다(⑲) — 입력창은 평소대로, 스피너 없음.
  */
 export function hasBackgroundShells(inputs: SessionRunInputs): boolean {
   return inputs.backgroundShellCount > 0;
@@ -188,13 +191,15 @@ export function resolveSessionLiveness(
 /**
  * 화면 상태 하나로 접는다. `error` 가 먼저 — 실패한 턴이 백단 자식 때문에 "도는 중"으로 세탁되면 안 된다(서버 `syncBgSubStatus` 원칙, 새 명령은 서버가 `active` 로 덮는다).
  * `limited` → `waiting` 순으로 `running` 다음·`doneUnseen` 앞(한도 사유가 더 구체적이다) — 끊긴 세션·큐가 남은 세션이 초록 "끝남"이 되면
- * 그걸 믿고 보낸 덧말이 조용히 줄만 선다. `fresh` 는 그 다음 — 도는·줄 선 첫 명령은 이기고, 빈 탭은 확인 표식과 무관하게 초록이 되지 않는다.
+ * 그걸 믿고 보낸 덧말이 조용히 줄만 선다. `background` 는 그 다음 — 손댈 사유가 더 구체적인 셋이 이기고, 셸이 남은 동안은 확인 여부와
+ * 무관하게 끝남(`doneUnseen`/`done`)이 아니다(⑲). `fresh` 는 그 다음 — 도는·줄 선 첫 명령은 이기고, 빈 탭은 확인 표식과 무관하게 초록이 되지 않는다.
  */
 export function resolveSessionRunState(inputs: SessionRunInputs): SessionRunState {
   if (inputs.subStatus === 'error') return 'error';
   if (isSessionRunning(inputs)) return 'running';
   if (inputs.usageLimited) return 'limited';
   if (isSessionWaiting(inputs)) return 'waiting';
+  if (hasBackgroundShells(inputs)) return 'background';
   if (inputs.pristine) return 'fresh';
   if (inputs.subStatus === 'idle' && !inputs.acknowledged) return 'doneUnseen';
   return 'done';

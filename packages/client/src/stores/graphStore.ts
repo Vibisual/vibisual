@@ -13,7 +13,7 @@ import type { LocalAssistOptions } from '@vibisual/shared';
 import { resolveBubbleSkin, resolveBubbleEdgeStyle, type BubbleSkin, type BubbleEdgeStyle } from '@vibisual/shared';
 // §5.4 #36 (H) — 연결 보기(보기 전환의 말).
 import type { FileFaceKind, LinkLens } from '@vibisual/shared';
-import { isPendingQueuedCommand, isReadOnlyHookAgent, providerForEngine, VERIFICATION_RUNS_MAX_PER_SESSION } from '@vibisual/shared';
+import { isBackgroundShellTask, isPendingQueuedCommand, isReadOnlyHookAgent, providerForEngine, VERIFICATION_RUNS_MAX_PER_SESSION } from '@vibisual/shared';
 // §5.4 #36 (B) — 위성줄 목록 다듬기(서버 검증과 한 벌).
 import { APP_BUBBLE_PENDING_MS, LINK_VIEW, makeAppBubbleId, withLinkedAgent, withoutLinkedAgent } from '@vibisual/shared';
 // §5.24 — 히트 척도 곡선의 기본값과 분포 표본. 판정은 shared 한 곳이 소유한다(서버와 같은 함수).
@@ -3183,14 +3183,17 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     for (const [agentId, subs] of Object.entries(s.subAgents)) {
       const sub = subs.find((x) => x.id === sessionId);
       if (!sub) continue;
-      const busy = (s.runningSubagentTasks[agentId] ?? []).some((t) => t.subAgentId === sessionId);
+      // §5.5 #17-9 ⑲ — 도트와 같은 두 축으로 가른다(셸까지 `busy` 에 넣으면 셸만 남은 세션이 "실행 중"으로 읽힌다).
+      const tasks = (s.runningSubagentTasks[agentId] ?? []).filter((t) => t.subAgentId === sessionId);
+      const busy = tasks.some((t) => !isBackgroundShellTask(t));
+      const shell = tasks.some((t) => isBackgroundShellTask(t));
       // §5.5 #17-18 (대기) — 도트를 그리는 그 재료 그대로. 줄 선 세션은 아래 조건에 걸리지
       //   않으므로(여운은 **걷히는 색**에만 있다) 결과적으로 자국을 남기지 않는다 — 맞는 동작이다.
       const pending = (s.queuedCommands[agentId] ?? []).some((c) => isPendingQueuedCommand(c) && c.subAgentId === sessionId);
       // **확인하기 직전의 색**이라야 한다(`acknowledged: false`) — 이 손짓으로 걷힐 표식이
       //   바로 그 색이기 때문이다. 조용하지 않은 세션(도는 중·실패)은 확인해도 색이 바뀌지
       //   않으므로 남길 것이 없다 — 여운은 **걷히는 색**에만 있다.
-      const before = sessionRunStateOf(sub, false, busy, pending);
+      const before = sessionRunStateOf(sub, false, busy, pending, shell);
       if (before === 'doneUnseen' || before === 'limited') {
         get().markSessionFocusGlow(sessionId, before, SESSION_ACK_GLOW_MS);
       }

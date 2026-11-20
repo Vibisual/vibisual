@@ -1,4 +1,4 @@
-import { satelliteSourceNodeId } from '@vibisual/shared';
+import { isBackgroundShellTask, satelliteSourceNodeId } from '@vibisual/shared';
 import { memo, useMemo, useCallback, useState, useRef, useEffect } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { useTranslation } from 'react-i18next';
@@ -566,6 +566,13 @@ export const BubbleNode = memo(function BubbleNode({
     () => isAgentDormant(isAgent ? mySubAgents : undefined),
     [isAgent, mySubAgents],
   );
+  // §5.5 #17-9 ⑲ — 이 에이전트가 띄운 백단 셸 수(숫자 하나만 구독 — 목록 참조는 스냅샷마다 바뀐다).
+  const backgroundShellCount = useGraphStore((s) => {
+    if (!isAgent) return 0;
+    let n = 0;
+    for (const task of s.runningSubagentTasks[data.id] ?? []) if (isBackgroundShellTask(task)) n += 1;
+    return n;
+  });
   const effectiveSubOverride = useMemo(() => {
     if (!isAgent || !data.customCreated) return null;
     const subs = mySubAgents;
@@ -915,6 +922,17 @@ export const BubbleNode = memo(function BubbleNode({
           mergeGroup: 'status',
         });
       }
+      // §5.5 #17-9 ⑲ — 턴은 끝났는데 셸이 뒤에서 돈다. 잠듦과 같은 규약(새 모양 ❌). 버블이 도는 동안은 그 이펙트가 말한다.
+      if (backgroundShellCount > 0 && !isActive) {
+        lines.push({
+          key: 'background',
+          text: t('common.bubble.background', { count: backgroundShellCount }),
+          fontSize: px(8, 5),
+          cls: 'text-sky-300',
+          priority: 70,
+          mergeGroup: 'status',
+        });
+      }
       // §5.19 (G) — 로컬 버블은 모델명이 설정에서 곧장 오므로 아래 idle empty-state 분기를 타지
       //   않는다. 그 분기가 하던 "대기" 한 줄을 여기서 이어 받는다 — 정체를 바로잡으면서 상태를
       //   잃으면 사용자는 이 버블이 쉬는 중인지 죽은 것인지 구분할 수 없다.
@@ -944,13 +962,22 @@ export const BubbleNode = memo(function BubbleNode({
           summarize: 'middle',
         });
       }
-      lines.push({
-        key: 'state',
-        text: t(isDormant ? 'common.bubble.dormant' : 'common.bubble.idle'),
-        fontSize: px(8, 5),
-        cls: 'text-white/50',
-        priority: 60,
-      });
+      // §5.5 #17-9 ⑲ — 셸이 뒤에서 도는 버블에 "대기"는 사실이 아니다(잠듦과는 겹치지 않는다 — 셸이 있으면 회수하지 않는다).
+      lines.push(backgroundShellCount > 0
+        ? {
+          key: 'state',
+          text: t('common.bubble.background', { count: backgroundShellCount }),
+          fontSize: px(8, 5),
+          cls: 'text-sky-300',
+          priority: 60,
+        }
+        : {
+          key: 'state',
+          text: t(isDormant ? 'common.bubble.dormant' : 'common.bubble.idle'),
+          fontSize: px(8, 5),
+          cls: 'text-white/50',
+          priority: 60,
+        });
       return lines;
     }
     // §5.23 접어 보기 — 접힌 웹 버블은 "몇 곳을 읽었나"와 "어디를"을 말한다. 라벨 문자열은 서버가
@@ -1035,7 +1062,7 @@ export const BubbleNode = memo(function BubbleNode({
     return lines;
   }, [
     ts, isAgent, isFolder, isIframe, localModelLabel, codexModelLabel, cmdCliModelLabel, effectiveModelName, modelLineText,
-    effectiveContextMax, effectiveContextUsed, isDormant, isActive, isCreatingError,
+    effectiveContextMax, effectiveContextUsed, isDormant, backgroundShellCount, isActive, isCreatingError,
     contextRatio, configModel, t,
     data.bubbleType, data.satelliteFileCount,
     data.childCount, data.serverKind,

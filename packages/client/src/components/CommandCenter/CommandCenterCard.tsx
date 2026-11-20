@@ -4,6 +4,7 @@ import { IME_ENTER_OWNER, isComposingKeyEvent } from '../../utils/inputCompositi
 import { useEnterSubmit } from '../../hooks/useEnterSubmit.js';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { sessionStopUrl } from '../../hooks/useSessionStop.js';
+import { SESSION_STATUS_DOT } from '../../utils/sessionStatus.js';
 import { useAnchoredMenuPlacement } from '../Layout/useAnchoredMenuPlacement.js';
 import { contextLevel, elapsedParts, waitingLevel, type CommandCenterItem } from './commandCenterModel.js';
 
@@ -229,9 +230,10 @@ export function CommandCenterCard({
                 {t('commandCenter.sessionMessages', { count: sentMessages })}
               </span>
             )}
-            {/* 백단 셸 — **끝난 세션에도 붙는다**(실행 축이 아니다). 그래서 회색이고 파랑이 아니다. */}
+            {/* 백단 셸 — **끝난 세션에도 붙는다**(실행 축이 아니라 파랑이 아니다). §5.5 #17-9 ⑲ — 세션 셋째 상태와 같은 sky 점·번지는 고리. */}
             {item.backgroundShellCount > 0 && (
-              <span className="tabular-nums text-white/40" title={t('ide.runningSubagents.kindShellTip')}>
+              <span className="flex items-center gap-1 tabular-nums text-sky-300/90" title={t('ide.runningSubagents.kindShellTip')}>
+                <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${SESSION_STATUS_DOT.background}`} aria-hidden />
                 {t('commandCenter.backgroundShells', { count: item.backgroundShellCount })}
               </span>
             )}

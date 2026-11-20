@@ -47,6 +47,7 @@
       "tooltipWorking": "Ce projet : {{agents}} agents · {{running}} session(s) sur {{sessions}} en cours",
       "tooltipIdle": "Ce projet : {{agents}} agents · {{sessions}} sessions — rien en cours actuellement",
       "tooltipLimited": "Ce projet : {{agents}} agents · {{sessions}} sessions — {{limited}} arrêtée(s) par la limite d'utilisation",
+      "tooltipBackground": "Ce projet : {{agents}} agents · {{sessions}} sessions — {{background}} encore en cours en arrière-plan",
       "tooltipMenu": "{{status}} · Cliquez pour ouvrir Fenêtres et bulles"
     },
     "tab": {
@@ -87,6 +88,8 @@
       "soloFocus": "N’afficher que cette fenêtre (replier les autres)",
       "limited": "arrêté",
       "limitedUntil": "réinitialisation à {{at}}",
+      "background_one": "{{count}} en arrière-plan",
+      "background_other": "{{count}} en arrière-plan",
       "settings": "Paramètres de l’agent",
       "expand": "Déplier",
       "collapse": "Replier",
@@ -1976,7 +1979,8 @@
         "done": "terminé",
         "error": "erreur",
         "limited": "limite atteinte",
-        "waiting": "en attente"
+        "waiting": "en attente",
+        "background": "en arrière-plan"
       },
       "probe": {
         "checking": "vérification…",
@@ -5381,6 +5385,9 @@
       "attachmentError": "ERR",
       "statusError": "Erreur",
       "statusCompleted": "Terminé",
+      "statusShellCount_one": "{{count}} shell",
+      "statusShellCount_other": "{{count}} shells",
+      "statusBackgroundTip": "La réponse de ce tour est terminée, mais des shells lancés par cette session tournent encore en arrière-plan.",
       "slashHint": "↑↓ naviguer · Tab/Entrée sélectionner · Échap annuler",
       "historyHintPrev": "Appuyez encore pour la dernière commande",
       "historyHintNext": "Appuyez encore pour la commande la plus ancienne",
@@ -8858,6 +8865,7 @@
         "active": "En cours",
         "waiting": "Attend votre accord",
         "completed": "Terminé",
+        "background": "En arrière-plan",
         "error": "Échoué",
         "idle": "Inactif"
       },
@@ -9066,6 +9074,8 @@
       "awaitingInput": "En attente de votre saisie",
       "idle": "Inactif",
       "dormant": "En veille",
+      "background_one": "{{count}} en arrière-plan",
+      "background_other": "{{count}} en arrière-plan",
       "autoIdle": "Auto Agent — décrivez ce que vous souhaitez",
       "hint": {
         "enter": "Double-cliquer pour entrer",

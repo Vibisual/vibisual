@@ -38,6 +38,12 @@ describe('sortTabOrder — 실행 상태', () => {
     expect(sortTabOrder(withFresh, 'running', 'left')).toEqual(['run', 'err', 'unseen', 'done', 'fresh']);
     expect(sortTabOrder(withFresh, 'running', 'right')).toEqual(['fresh', 'done', 'unseen', 'err', 'run']);
   });
+
+  // §5.5 #17-9 ⑲ — 백단만 도는 탭은 끝난 둘 위, 손댈 사유가 있는 탭 아래. 끝난 더미에 섞이면 도는 셸이 묻힌다.
+  it('백단만 도는 탭은 오류 다음, 끝난 탭 앞', () => {
+    const withBg = [facts({ id: 'bg', runState: 'background' }), ...list];
+    expect(sortTabOrder(withBg, 'running', 'left')).toEqual(['run', 'err', 'bg', 'unseen', 'done']);
+  });
 });
 
 describe('sortTabOrder — 최신순(마지막 활동)', () => {

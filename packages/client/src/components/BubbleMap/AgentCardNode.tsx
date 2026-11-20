@@ -35,6 +35,7 @@ import { linkFocusNodeStyle } from './linkedBubbles.js';
 import { BRAND_ICON_PATHS } from './brandIconPaths.js';
 import { useAgentCardSend } from './useAgentCardSend.js';
 import { useAgentCardWork } from './useAgentCardWork.js';
+import { SESSION_STATUS_DOT } from '../../utils/sessionStatus.js';
 import { useAgentCardTasks } from './useAgentCardTasks.js';
 import { AgentCardTaskControls } from './AgentCardTaskControls.js';
 import { CARD_TASK_DRAFT, cardTaskNodes, needsCardTaskDestination, useCardTaskStore } from './agentCardTaskState.js';
@@ -312,6 +313,8 @@ export const AgentCardNode = memo(function AgentCardNode({ id, data, selected }:
   const status = data.status;
   const running = status !== 'awaiting_permission' && sessionWork === 'running';
   const waiting = sessionWork === 'waiting';
+  // §5.5 #17-9 ⑲ — 턴은 끝났는데 셸이 뒤에서 돈다. 실행이 아니라 `busy`(스피너·전송 잠금)는 켜지 않는다.
+  const inBackground = sessionWork === 'background';
   const sendFailed = preparationFailed || !!sessionDraft?.sendFailure || !!sessionDraft?.sendError;
   const busy = sending || reserving || pendingTask?.status === 'preparing' || (running && !sendFailed);
   const statusText = sending || reserving || pendingTask?.status === 'preparing' ? t('ide.askQuestion.sending')
@@ -322,8 +325,9 @@ export const AgentCardNode = memo(function AgentCardNode({ id, data, selected }:
         : running ? t('canvas.agentCard.status.active')
           : status === 'error' ? t('canvas.agentCard.status.error')
             : waiting ? t('panel.subAgent.status.waiting')
-              : status === 'completed' ? t('canvas.agentCard.status.completed')
-                : t('canvas.agentCard.status.idle');
+              : inBackground ? t('canvas.agentCard.status.background')
+                : status === 'completed' ? t('canvas.agentCard.status.completed')
+                  : t('canvas.agentCard.status.idle');
   const statusDetail = sessionDraft?.sendError
     ? t('ide.orchestra.readiness.retry', { engine: sessionDraft.sendError.engine === 'codex' ? 'Codex' : 'Claude Code' })
     : sendFailed ? t(sessionDraft?.sendFailure === 'local-images-unsupported' ? 'ide.mainArea.localImagesUnsupported'
@@ -334,7 +338,8 @@ export const AgentCardNode = memo(function AgentCardNode({ id, data, selected }:
     : sendFailed || status === 'error' ? 'text-rose-300'
       : status === 'awaiting_permission' || waiting ? 'text-amber-300'
         : running ? 'text-sky-300'
-          : status === 'completed' ? 'text-cyan-300' : 'text-gray-400';
+          : inBackground ? 'text-sky-300'
+            : status === 'completed' ? 'text-cyan-300' : 'text-gray-400';
   const discTitle = [
     data.label,
     statusText,
@@ -435,6 +440,9 @@ export const AgentCardNode = memo(function AgentCardNode({ id, data, selected }:
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:[animation-duration:2s]" aria-hidden="true">
                 <path d="M21 12a9 9 0 1 1-9-9" />
               </svg>
+            ) : inBackground ? (
+              // 세션 탭 도트와 같은 점·같은 몸짓(번지는 고리) — 같은 글 색의 "실행 중"과 몸짓으로 갈린다.
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${SESSION_STATUS_DOT.background}`} aria-hidden="true" />
             ) : <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />}
             <span className="min-w-0 truncate">{statusText}</span>
           </div>

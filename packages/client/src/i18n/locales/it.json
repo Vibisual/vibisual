@@ -47,6 +47,7 @@
       "tooltipWorking": "Questo progetto: {{agents}} agent · {{running}} di {{sessions}} sessioni in esecuzione",
       "tooltipIdle": "Questo progetto: {{agents}} agent · {{sessions}} sessioni — nulla in esecuzione ora",
       "tooltipLimited": "Questo progetto: {{agents}} agent · {{sessions}} sessioni — {{limited}} ferme per il limite di utilizzo",
+      "tooltipBackground": "Questo progetto: {{agents}} agent · {{sessions}} sessioni — {{background}} ancora in esecuzione in background",
       "tooltipMenu": "{{status}} · Fai clic per aprire Finestre e bolle"
     },
     "tab": {
@@ -87,6 +88,8 @@
       "soloFocus": "Mostra solo questa finestra (riduci le altre)",
       "limited": "ferma",
       "limitedUntil": "si azzera alle {{at}}",
+      "background_one": "{{count}} in esecuzione in background",
+      "background_other": "{{count}} in esecuzione in background",
       "settings": "Impostazioni Agent",
       "expand": "Espandi",
       "collapse": "Comprimi",
@@ -1976,7 +1979,8 @@
         "done": "completato",
         "error": "errore",
         "limited": "limite raggiunto",
-        "waiting": "in coda"
+        "waiting": "in coda",
+        "background": "in esecuzione in background"
       },
       "probe": {
         "checking": "verifica in corso…",
@@ -5381,6 +5385,9 @@
       "attachmentError": "ERR",
       "statusError": "Errore",
       "statusCompleted": "Completato",
+      "statusShellCount_one": "{{count}} shell",
+      "statusShellCount_other": "{{count}} shell",
+      "statusBackgroundTip": "La risposta di questo turno è conclusa, ma le shell avviate da questa sessione sono ancora in esecuzione in background.",
       "slashHint": "↑↓ naviga · Tab/Invio seleziona · Esc annulla",
       "historyHintPrev": "Premi ancora per l'ultimo comando",
       "historyHintNext": "Premi ancora per il comando più vecchio",
@@ -8858,6 +8865,7 @@
         "active": "In corso",
         "waiting": "Richiede la tua approvazione",
         "completed": "Completato",
+        "background": "In esecuzione in background",
         "error": "Non riuscito",
         "idle": "Inattivo"
       },
@@ -9066,6 +9074,8 @@
       "awaitingInput": "In attesa del tuo input",
       "idle": "Inattivo",
       "dormant": "In sospensione",
+      "background_one": "Background {{count}}",
+      "background_other": "Background {{count}}",
       "autoIdle": "Auto Agent — descrivi cosa vuoi",
       "hint": {
         "enter": "Doppio clic per entrare",

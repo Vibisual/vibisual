@@ -1,9 +1,12 @@
-import { hasSessionWork, isSessionRunning, type SessionRunInputs } from '@vibisual/shared';
+import { hasBackgroundShells, hasSessionWork, isSessionRunning, type SessionRunInputs } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { buildSessionRunInputs } from '../../utils/sessionStatus.js';
 
-/** Display scope only: the card's command destination is still chosen by pickCardSession. */
-export function useAgentCardWork(agentId: string, sessionId: string | null): 'running' | 'waiting' | 'idle' {
+/**
+ * Display scope only: the card's command destination is still chosen by pickCardSession.
+ * `background` = the turn has ended but a background shell still runs (§5.5 #17-9 ⑲) — not a run state, so the card stays sendable.
+ */
+export function useAgentCardWork(agentId: string, sessionId: string | null): 'running' | 'waiting' | 'background' | 'idle' {
   return useGraphStore((state) => {
     const subs = state.subAgents[agentId] ?? [];
     const commands = state.queuedCommands[agentId];
@@ -35,6 +38,7 @@ export function useAgentCardWork(agentId: string, sessionId: string | null): 'ru
       }));
     }
     if (inputs.some(isSessionRunning)) return 'running';
-    return inputs.some(hasSessionWork) ? 'waiting' : 'idle';
+    if (inputs.some(hasSessionWork)) return 'waiting';
+    return inputs.some(hasBackgroundShells) ? 'background' : 'idle';
   });
 }

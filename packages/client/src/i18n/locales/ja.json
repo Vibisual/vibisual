@@ -47,6 +47,7 @@
       "tooltipWorking": "このプロジェクト: エージェント{{agents}}件 · セッション{{sessions}}件中{{running}}件が実行中",
       "tooltipIdle": "このプロジェクト: エージェント{{agents}}件 · セッション{{sessions}}件 — 実行中のセッションなし",
       "tooltipLimited": "このプロジェクト: エージェント{{agents}}件 · セッション{{sessions}}件 — {{limited}}件が利用上限で停止",
+      "tooltipBackground": "このプロジェクト: エージェント{{agents}}件 · セッション{{sessions}}件 — {{background}}件がまだバックグラウンドで実行中",
       "tooltipMenu": "{{status}} · クリックでウィンドウとバブルを開きます"
     },
     "tab": {
@@ -87,6 +88,8 @@
       "soloFocus": "このウィンドウだけ表示（他は折りたたむ）",
       "limited": "停止",
       "limitedUntil": "{{at}} にリセット",
+      "background_one": "バックグラウンド {{count}} 件",
+      "background_other": "バックグラウンド {{count}} 件",
       "settings": "Agent設定",
       "expand": "展開",
       "collapse": "折りたたむ",
@@ -1976,7 +1979,8 @@
         "done": "完了",
         "error": "エラー",
         "limited": "上限で停止",
-        "waiting": "順番待ち"
+        "waiting": "順番待ち",
+        "background": "バックグラウンド実行中"
       },
       "probe": {
         "checking": "確認中…",
@@ -5381,6 +5385,9 @@
       "attachmentError": "ERR",
       "statusError": "エラー",
       "statusCompleted": "完了",
+      "statusShellCount_one": "シェル {{count}} 個",
+      "statusShellCount_other": "シェル {{count}} 個",
+      "statusBackgroundTip": "このターンの回答は完了しましたが、このセッションが起動したシェルがまだバックグラウンドで動いています。",
       "slashHint": "↑↓ 移動 · Tab/Enter 選択 · Esc キャンセル",
       "historyHintPrev": "もう一度押すと直近のコマンド",
       "historyHintNext": "もう一度押すと最も古いコマンド",
@@ -8858,6 +8865,7 @@
         "active": "作業中",
         "waiting": "承認待ち",
         "completed": "完了",
+        "background": "バックグラウンド実行中",
         "error": "失敗",
         "idle": "アイドル"
       },
@@ -9066,6 +9074,8 @@
       "awaitingInput": "入力を待機中",
       "idle": "待機中",
       "dormant": "休止中",
+      "background_one": "バックグラウンド {{count}}",
+      "background_other": "バックグラウンド {{count}}",
       "autoIdle": "Auto Agent — やりたいことを説明してください",
       "hint": {
         "enter": "ダブルクリックで入る",

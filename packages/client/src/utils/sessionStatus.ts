@@ -28,6 +28,9 @@ export const SESSION_STATUS_DOT_BG: Record<SessionRunState, string> = {
   //   있다"는 거짓말이고, 초록이면 사용자가 그 "끝남"을 믿고 덧말을 또 보낸다(이 축이 생긴 사고).
   //   주황(한도)과도 갈라야 한다 — 저쪽은 손대야 가고 이쪽은 앞이 비면 저절로 간다.
   waiting: 'bg-violet-400',
+  // §5.5 #17-9 ⑲ — 턴은 끝났는데 백단 셸이 돈다. 활동바 「백그라운드 작업」 점등(⑨)과 같은 sky — 같은 대상은 같은 색.
+  //   파랑(실행 중)과 닮은 만큼 몸짓으로 가른다(아래 표 — 깜빡임이 아니라 번지는 고리).
+  background: 'bg-sky-400',
   // §5.5 #17-10 ⑦ — 아직 아무 일도 안 했다. 확인함과 같은 회색("아무 일도 없다") — 새 색을 만들지 않는다.
   fresh: 'bg-gray-500',
   // 끝났는데 아직 안 봤다 = 사용자를 부르는 색.
@@ -36,25 +39,27 @@ export const SESSION_STATUS_DOT_BG: Record<SessionRunState, string> = {
   done: 'bg-gray-500',
 };
 
-/** 그 색이 **스스로 뛰는가** — 아직 끝나지 않은(= 화면이 사용자를 붙드는) 상태만 참이다. */
-const SESSION_STATUS_DOT_PULSE: Record<SessionRunState, boolean> = {
-  running: true,
-  limited: true,
+/** 그 색의 **제 몸짓**(없으면 `null`) — 아직 끝나지 않은(= 화면이 사용자를 붙드는) 상태만 움직인다. */
+export const SESSION_STATUS_DOT_MOTION: Record<SessionRunState, string | null> = {
+  running: 'animate-pulse',
+  limited: 'animate-pulse',
   // 줄 서 있는 것도 **끝난 것이 아니다.** 멈춘 색으로 그리면 옆의 회색 완료들과 섞여,
   //   "보낸 말이 아직 안 나갔다"는 사실이 화면에서 통째로 사라진다.
-  waiting: true,
-  error: false,
-  fresh: false,
-  doneUnseen: false,
-  done: false,
+  waiting: 'animate-pulse',
+  // ⑲ — 점은 서 있고 고리만 번진다. 깜빡이면 "실행 중"과 같은 몸짓이 되어 sky·파랑을 색으로만 가려야 한다.
+  background: 'animate-session-background',
+  error: null,
+  fresh: null,
+  doneUnseen: null,
+  done: null,
 };
 
 /** 상태 → 도트 클래스(색 + 제 몸짓). 종전 소비자가 그대로 쓰는 조합값 — 위 두 표에서 파생한다. */
 export const SESSION_STATUS_DOT: Record<SessionRunState, string> = Object.fromEntries(
-  (Object.keys(SESSION_STATUS_DOT_BG) as SessionRunState[]).map((s) => [
-    s,
-    SESSION_STATUS_DOT_PULSE[s] ? `${SESSION_STATUS_DOT_BG[s]} animate-pulse` : SESSION_STATUS_DOT_BG[s],
-  ]),
+  (Object.keys(SESSION_STATUS_DOT_BG) as SessionRunState[]).map((s) => {
+    const motion = SESSION_STATUS_DOT_MOTION[s];
+    return [s, motion ? `${SESSION_STATUS_DOT_BG[s]} ${motion}` : SESSION_STATUS_DOT_BG[s]];
+  }),
 ) as Record<SessionRunState, string>;
 
 /*
@@ -140,6 +145,8 @@ export const SESSION_STATUS_LABEL_KEY: Record<SessionRunState, string> = {
   // §5.5 #17-18 (대기) — "대기"는 기존 어휘로 못 덮는다. `idle`("대기")과 낱말이 겹쳐 보이지만
   //   그쪽은 **할 일이 없어 쉬는 것**이고 이쪽은 **할 일이 있는데 못 나간 것**이라 정반대다.
   waiting: 'panel.subAgent.status.waiting',
+  // §5.5 #17-9 ⑲ — "실행 중"도 "완료"도 사실이 아니다. 대화는 끝났고 백단만 돈다.
+  background: 'panel.subAgent.status.background',
   // §5.5 #17-10 ⑦ — 할 일이 없어 쉬는 것("대기"). 한 번도 돌지 않은 세션에 "완료"는 사실이 아니다.
   fresh: 'panel.subAgent.status.idle',
   // 미확인이든 확인이든 사실은 "끝남" 하나다 — 그 차이는 색이 말한다.
@@ -186,8 +193,8 @@ export function sessionRunStateOf(
   /**
    * 이 세션이 띄운 백그라운드 서브에이전트·작업이 도는 중인가.
    * `sub.status` 만 믿으면 안 된다 — 훅이 자식을 띄운 탭을 못 풀면(`PreToolUse` 소유 세션 역조회 실패) 부모 버블만 active 가 되고 탭 status 는 idle 로 남아,
-   * 자식이 도는 내내 도트가 꺼진다. 여기 오는 것은 `serializeBusySubIds` 가 거른 에이전트 자식뿐이다 — 백단 셸은 도트를 켜지 않는다
-   * (`isBackgroundShellTask`; 셸은 모델을 돌리지 않아 켜면 끝난 대화가 영영 파랗게 남는다).
+   * 자식이 도는 내내 도트가 꺼진다. 여기 오는 것은 `serializeBusySubIds` 가 거른 에이전트 자식뿐이다 — 백단 셸은 파랑을 켜지 않는다
+   * (`isBackgroundShellTask`; 셸은 모델을 돌리지 않아 켜면 끝난 대화가 영영 파랗게 남는다). 셸은 다섯째 인자다.
    */
   hasBackgroundWork = false,
   /**
@@ -195,11 +202,17 @@ export function sessionRunStateOf(
    * 기본 `false` 는 넘기지 않은 호출부의 답을 그대로 두기 위함이고, 도트를 그리는 자리는 전부 넘긴다.
    */
   hasQueuedCommand = false,
+  /**
+   * §5.5 #17-9 ⑲ — 이 세션이 띄운 백단 **셸**이 도는가(`serializeShellSubIds` 집합). 참이면 턴이 끝나도 `background` 다.
+   * 셋째 인자와 섞지 마라 — 그쪽은 실행 축(파랑)이고 이쪽은 아니다. 빠뜨리면 셸이 도는 세션이 "완료"로 선다.
+   */
+  hasBackgroundShell = false,
 ): SessionRunState {
   return resolveSessionRunState({
     ...EMPTY_SESSION_RUN_INPUTS,
     subStatus: sub.status,
     runningAgentTaskCount: hasBackgroundWork ? 1 : 0,
+    backgroundShellCount: hasBackgroundShell ? 1 : 0,
     // **`hasExecutingCommand` 로 올리지 않는다.** 좀비 `executing`(자식이 사라졌는데 상태만
     //   남은 것)이 바로 이 사고의 시작이라, 그것을 "도는 중"으로 세탁하면 파란불이 영영 켜진
     //   채로 남는다. 나갈 차례를 못 받고 있다는 사실은 `queued` 쪽이 이미 말한다.
@@ -238,7 +251,7 @@ export function serializeBusySubIds(tasks: RunningSubagentTask[] | undefined): s
   return [...ids].sort().join(',');
 }
 
-/** 같은 접기의 **셸 쪽** — 표시 축(활동바 점등·"백단에서 N개" 한 줄)이 쓴다. 실행 축과 직교한다: 여기 이름이 올라도 그 세션은 끝난 것으로 그린다. */
+/** 같은 접기의 **셸 쪽** — 셋째 상태 `background`(⑲)의 재료. 실행 축과 직교한다: 여기 이름이 올라도 그 세션은 도는 것(파랑)으로 그리지 않는다. */
 export function serializeShellSubIds(tasks: RunningSubagentTask[] | undefined): string {
   if (!tasks || tasks.length === 0) return '';
   const ids = new Set<string>();

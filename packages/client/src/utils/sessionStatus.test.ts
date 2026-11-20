@@ -172,13 +172,36 @@ describe('resolveSessionRunState — 화면이 그릴 한 값', () => {
       .toBe('running');
   });
 
-  // §5.5 #17-9 ⑰ — 셸이 실행 축에서 빠졌으면 접힌 값도 끝까지 내려가야 한다.
-  //   여기서 안 내려가면 탭 도트가 그대로 파랗고, 고친 것이 아무것도 없는 것과 같다.
-  it('셸만 남은 세션은 끝난 것으로 그린다 — done/doneUnseen 까지 내려간다', () => {
+  // §5.5 #17-9 ⑲ — ⑰ 은 셸을 실행 축에서 뺐고(파랑 ❌ — 위 isSessionRunning 시험이 지킨다), 그 밖은 "끝남"이었다.
+  //   그래서 셸 둘이 도는 세션이 초록 "완료"로 섰다. 이제 셋째 값으로 선다 — 파랑도 초록도 아니다.
+  it('셸만 남은 세션은 background 다 — 확인 여부와 무관하게', () => {
     expect(resolveSessionRunState(inputs({ subStatus: 'idle', backgroundShellCount: 2, acknowledged: false })))
-      .toBe('doneUnseen');
+      .toBe('background');
     expect(resolveSessionRunState(inputs({ subStatus: 'idle', backgroundShellCount: 2, acknowledged: true })))
+      .toBe('background');
+  });
+
+  it('셸이 끝나면 그때 끝남으로 내려간다 — 미확인이면 초록, 확인했으면 회색', () => {
+    expect(resolveSessionRunState(inputs({ subStatus: 'idle', backgroundShellCount: 0, acknowledged: false })))
+      .toBe('doneUnseen');
+    expect(resolveSessionRunState(inputs({ subStatus: 'idle', backgroundShellCount: 0, acknowledged: true })))
       .toBe('done');
+  });
+
+  it('손댈 사유가 더 구체적인 셋이 이긴다 — 실패·한도·대기', () => {
+    expect(resolveSessionRunState(inputs({ subStatus: 'error', backgroundShellCount: 1 }))).toBe('error');
+    expect(resolveSessionRunState(inputs({ subStatus: 'idle', usageLimited: true, backgroundShellCount: 1 }))).toBe('limited');
+    expect(resolveSessionRunState(inputs({ subStatus: 'idle', hasQueuedCommand: true, backgroundShellCount: 1 }))).toBe('waiting');
+  });
+
+  it('모델이 돌면 파랑이 이긴다 — 셸이 실행 축을 지우지 않는다', () => {
+    expect(resolveSessionRunState(inputs({ subStatus: 'active', backgroundShellCount: 1 }))).toBe('running');
+    expect(resolveSessionRunState(inputs({ subStatus: 'idle', runningAgentTaskCount: 1, backgroundShellCount: 1 })))
+      .toBe('running');
+  });
+
+  it('셸이 있으면 빈 세션(fresh)이 아니다 — 이미 일을 했다는 사실이다', () => {
+    expect(resolveSessionRunState(inputs({ subStatus: 'idle', pristine: true, backgroundShellCount: 1 }))).toBe('background');
   });
 });
 
@@ -198,7 +221,24 @@ describe('resolveSessionLiveness — 셸은 무응답 경고를 세우지 않는
 });
 
 describe('표시 규약 — 다섯 상태 전부 색·라벨이 있다', () => {
-  const states = ['running', 'error', 'limited', 'doneUnseen', 'done'] as const;
+  const states = ['running', 'error', 'limited', 'background', 'doneUnseen', 'done'] as const;
+
+  // §5.5 #17-9 ⑲ — 활동바 「백그라운드 작업」 점등과 같은 sky, 몸짓은 깜빡임이 아니라 번지는 고리.
+  it('백단은 sky + 번지는 고리 — 실행 중의 깜빡임과 몸짓으로 갈린다', () => {
+    expect(SESSION_STATUS_DOT.background).toContain('sky');
+    expect(SESSION_STATUS_DOT.background).toContain('animate-session-background');
+    expect(SESSION_STATUS_DOT.background).not.toContain('animate-pulse');
+    expect(SESSION_STATUS_DOT.background).not.toBe(SESSION_STATUS_DOT.running);
+    expect(SESSION_STATUS_LABEL_KEY.background).toBe('panel.subAgent.status.background');
+  });
+
+  it('sessionRunStateOf 의 다섯째 인자(셸)가 도트를 background 로 세운다 — 셋째 인자(모델 자식)와 섞이지 않는다', () => {
+    const s = sub({ status: 'idle', sessionId: 'sess-1', lastCommand: 'x' });
+    expect(sessionRunStateOf(s, false, false, false, true)).toBe('background');
+    expect(sessionRunStateOf(s, true, false, false, true)).toBe('background');
+    expect(sessionRunStateOf(s, false, true, false, true)).toBe('running');
+    expect(sessionRunStateOf(s, false, false, false, false)).toBe('doneUnseen');
+  });
 
   it('색표에 빠진 상태가 없다', () => {
     for (const s of states) expect(SESSION_STATUS_DOT[s]).toBeTruthy();

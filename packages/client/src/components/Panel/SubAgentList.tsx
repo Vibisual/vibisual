@@ -3,7 +3,10 @@ import { useTranslation } from 'react-i18next';
 import type { SubAgent } from '@vibisual/shared';
 import { ScrollFade } from '../ScrollFade.js';
 import { useGraphStore } from '../../stores/graphStore.js';
-import { SESSION_STATUS_LABEL_KEY, sessionDotClass, sessionRunStateOf, serializeBusySubIds, parseBusySubIds, serializePendingSubIds } from '../../utils/sessionStatus.js';
+import {
+  SESSION_STATUS_LABEL_KEY, sessionDotClass, sessionRunStateOf, serializeBusySubIds, parseBusySubIds, serializePendingSubIds,
+  serializeShellSubIds,
+} from '../../utils/sessionStatus.js';
 
 interface SubAgentListProps {
   subAgents: SubAgent[];
@@ -38,6 +41,9 @@ export const SubAgentList = memo(function SubAgentList({
   //   패널만 "완료"라고 적어 탭 도트와 어긋난다.
   const pendingSubKey = useGraphStore((s) => serializePendingSubIds(parentAgentId ? s.queuedCommands[parentAgentId] : undefined));
   const pendingSubIds = useMemo(() => parseBusySubIds(pendingSubKey), [pendingSubKey]);
+  // §5.5 #17-9 ⑲ — 백단 셸만 남은 세션도 탭 도트와 같은 `background` 로.
+  const shellSubKey = useGraphStore((s) => serializeShellSubIds(parentAgentId ? s.runningSubagentTasks[parentAgentId] : undefined));
+  const shellSubIds = useMemo(() => parseBusySubIds(shellSubKey), [shellSubKey]);
   if (subAgents.length === 0) return null;
 
   return (
@@ -47,7 +53,9 @@ export const SubAgentList = memo(function SubAgentList({
       </span>
       <ScrollFade maxHeight={256}><ul className="flex flex-col gap-1.5">
         {subAgents.map((sub) => {
-          const runState = sessionRunStateOf(sub, !!acknowledged[sub.id], busySubIds.has(sub.id), pendingSubIds.has(sub.id));
+          const runState = sessionRunStateOf(
+            sub, !!acknowledged[sub.id], busySubIds.has(sub.id), pendingSubIds.has(sub.id), shellSubIds.has(sub.id),
+          );
           return (
             <li key={sub.id}>
               {/* §7.2 — 행을 누르면 IDE 그 세션 탭. 버튼에 `items-stretch` 필수 — 기본 `align-items: flex-start` 면 이름이 행 밖으로 새고 상태가 끝에 못 선다. */}

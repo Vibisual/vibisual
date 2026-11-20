@@ -24,6 +24,7 @@ import type { IDEDockSide } from '../IDE/ideDockLayout.js';
 import { useViewportSize } from '../IDE/useIDEDockLayout.js';
 import { shortcutLabel } from '../../utils/platform.js';
 import {
+  SESSION_STATUS_DOT,
   SESSION_STATUS_LABEL_KEY,
   sessionDotClass,
   type SessionFocusGlow,
@@ -44,7 +45,7 @@ const EMPTY_ACK: Record<string, true> = {};
 const EMPTY_GLOW: Record<string, SessionFocusGlow> = {};
 
 /** 배지 색은 좌측 dot 하나가 전담하고 글자는 늘 중성 톤(§3.7). */
-export type AgentDotState = 'idle' | 'completed' | 'active' | 'limited';
+export type AgentDotState = 'idle' | 'completed' | 'active' | 'limited' | 'background';
 
 const BADGE_DOT: Record<AgentDotState, string> = {
   idle: 'bg-gray-400',
@@ -53,6 +54,8 @@ const BADGE_DOT: Record<AgentDotState, string> = {
   // §2.4 (한도 정지) — 세션 도트(`SESSION_STATUS_DOT.limited`)와 **같은 주황**이다. 배지에서
   //   주황을 보고 메뉴를 열면 그 색 그대로의 줄들이 맨 위에 서 있어야 눈이 이어진다.
   limited: 'bg-orange-400 animate-pulse',
+  // §5.5 #17-9 ⑲ — 세션 도트와 **같은 점·같은 몸짓**(sky + 번지는 고리). 배지에서 본 그 모양의 줄이 메뉴에 서 있어야 한다.
+  background: SESSION_STATUS_DOT.background,
 };
 
 interface IDEWindowsMenuProps {
@@ -415,6 +418,12 @@ export const IDEWindowsMenu = memo(function IDEWindowsMenu({
                     {run.limitLabel
                       ? t('header.ideWindows.limitedUntil', { at: run.limitLabel })
                       : t('header.ideWindows.limited')}
+                  </span>
+                )}
+                {/* §5.5 #17-9 ⑲ — 턴은 끝났는데 뒤에서 도는 세션 수. 도는 줄에도 붙는다(실행 수와 겹치지 않는 다른 사실이다). */}
+                {run.background > 0 && (
+                  <span className="flex-shrink-0 text-[12px] font-medium tabular-nums text-sky-300">
+                    {t('header.ideWindows.background', { count: run.background })}
                   </span>
                 )}
                 {pane && (

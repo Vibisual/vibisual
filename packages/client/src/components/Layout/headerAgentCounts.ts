@@ -46,6 +46,11 @@ export interface HeaderAgentCounts {
    * 도는 것이 하나도 없는데 이 수가 0 이 아니면 배지는 주황이다(끝난 게 아니라 멈춘 것이다).
    */
   limited: number;
+  /**
+   * §5.5 #17-9 ⑲ — 그중 턴은 끝났는데 백단 셸이 도는 세션 수(세션 점이 `background` 인 것). 분자(`running`)와 겹치지 않는다.
+   * 도는 것도 멈춘 것도 없는데 이 수가 0 이 아니면 배지 점은 sky 다(끝난 게 아니라 뒤에서 돈다).
+   */
+  background: number;
 }
 
 export const EMPTY_HEADER_AGENT_COUNTS: HeaderAgentCounts = {
@@ -54,6 +59,7 @@ export const EMPTY_HEADER_AGENT_COUNTS: HeaderAgentCounts = {
   running: 0,
   completed: 0,
   limited: 0,
+  background: 0,
 };
 
 /**
@@ -82,9 +88,8 @@ export function computeHeaderAgentCounts(src: HeaderAgentCountSources): HeaderAg
     const subs = src.subAgents[agent.id] ?? [];
     const commands = src.queuedCommands[agent.id];
     const runningTasks = src.runningSubagentTasks[agent.id];
-    const sessionRunning = subs.map((sub) => isSessionRunning(
-      buildSessionRunInputs({ sub, commands, runningTasks, acknowledged: false }),
-    ));
+    const inputs = subs.map((sub) => buildSessionRunInputs({ sub, commands, runningTasks, acknowledged: false }));
+    const sessionRunning = inputs.map(isSessionRunning);
     // 세션 없는 버블 = 1 단위, 세션이 조용해도 버블이 돌면 1 — 규칙은 shared 가 갖는다.
     const share = agentBadgeShare({ bubbleRunning: bubbleRunning(agent), sessionRunning });
     counts.sessions += share.sessions;
@@ -92,6 +97,8 @@ export function computeHeaderAgentCounts(src: HeaderAgentCountSources): HeaderAg
     // §2.4 (한도 정지) — 서버 집계(`getAgentCountsByProject`)와 **같은 규칙**이다:
     //   한도 표식이 서 있고 지금 돌지 않는 세션만 센다(주황과 파랑이 같은 세션을 두고 다투지 않게).
     counts.limited += subs.filter((sub, i) => sub.usageLimit !== undefined && !sessionRunning[i]).length;
+    // §5.5 #17-9 ⑲ — 서버 집계와 같은 규칙: 세션 점이 `background` 인 것만(실패·한도·대기가 이긴다).
+    counts.background += inputs.filter((x) => resolveSessionRunState(x) === 'background').length;
   }
 
   return counts;
@@ -106,6 +113,7 @@ export function headerCountsFromServed(served: ProjectAgentCounts): HeaderAgentC
     completed: served.completed,
     // 이 축이 생기기 전 스냅샷에는 없다 — 없으면 "멈춘 것이 없다"로 읽는다(§3.2.1-5 하위 호환).
     limited: served.limited ?? 0,
+    background: served.background ?? 0,
   };
 }
 
@@ -136,6 +144,8 @@ export interface AgentRunSummary {
   running: number;
   /** §2.4 (한도 정지) — 그중 한도로 끊긴 채 다시 돌지 않은 수. 줄에 "N개 멈춤"으로 적는다. */
   limited: number;
+  /** §5.5 #17-9 ⑲ — 그중 턴은 끝났는데 백단 셸이 도는 수(세션 점이 `background`). 줄에 "백단 N개"로 적는다. */
+  background: number;
   /**
    * 원문에 적힌 리셋 표기(`10pm (Asia/Seoul)`) — **번역하지 않는다**(사용자가 CLI 에서 본 그 글자다).
    * 카운트다운으로 바꾸지 않는 이유: 1분마다 돌아야 하는 시계를 헤더 메뉴에 들이지 않기 위해서다.
@@ -160,7 +170,7 @@ export interface AgentRunSummarySources {
 }
 
 /**
- * 버블 하나의 표시 상태. 우선순위: 도는 것 → 한도 정지(§2.4, 실패보다 구체적) → 실패 → 끝났는데 안 봄 → 조용함.
+ * 버블 하나의 표시 상태. 우선순위: 도는 것 → 한도 정지(§2.4, 실패보다 구체적) → 실패 → 줄 섬 → 백단만 돎(⑲) → 끝났는데 안 봄 → 조용함.
  * ⚠ 숫자(`running`)는 `isSessionRunning`, 색은 `resolveSessionRunState` — 후자는 `error` 를 먼저 봐 숫자에 쓰면 배지와 분자가 갈린다. 입력은 한 번만 만든다.
  */
 export function resolveAgentRunSummary(
@@ -194,9 +204,12 @@ export function resolveAgentRunSummary(
         //   도트는 보라로 켜져 있는데 위쪽 한 줄이 사용자를 안심시킨다.
         : sessionStates.includes('waiting')
           ? 'waiting'
-          : agent.status === 'completed' || sessionStates.includes('doneUnseen')
-            ? 'doneUnseen'
-            : 'done';
+          // §5.5 #17-9 ⑲ — 끝남보다 먼저 본다. 셸이 도는 세션이 있으면 그 버블은 "끝났다"가 아니라 "뒤에서 돈다"다.
+          : sessionStates.includes('background')
+            ? 'background'
+            : agent.status === 'completed' || sessionStates.includes('doneUnseen')
+              ? 'doneUnseen'
+              : 'done';
 
   // §2.4 (한도 정지) — 표시 재료는 **끊긴 것으로 판정된 세션**에서만 꺼낸다(다시 돌린 세션에
   //   남아 있는 옛 표식을 주워 오면 도는 줄에 "멈춤"이 붙는다).
@@ -208,6 +221,7 @@ export function resolveAgentRunSummary(
     sessions: share.sessions,
     running: share.running,
     limited: limitedSubs.length,
+    background: sessionStates.filter((s) => s === 'background').length,
     focusSessionId: pickFocusSession(subs, inputs, sessionStates, state),
     ...(notice?.resetsLabel ? { limitLabel: notice.resetsLabel } : {}),
     ...(notice?.message ? { limitMessage: notice.message } : {}),

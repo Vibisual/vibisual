@@ -47,6 +47,7 @@
       "tooltipWorking": "此项目：{{agents}} 个 Agent · {{sessions}} 个会话中 {{running}} 个运行中",
       "tooltipIdle": "此项目：{{agents}} 个 Agent · {{sessions}} 个会话 — 当前没有运行中的会话",
       "tooltipLimited": "此项目：{{agents}} 个 Agent · {{sessions}} 个会话 — {{limited}} 个因用量上限停止",
+      "tooltipBackground": "此项目：{{agents}} 个 Agent · {{sessions}} 个会话 — {{background}} 个仍在后台运行",
       "tooltipMenu": "{{status}} · 点击打开窗口与气泡"
     },
     "tab": {
@@ -87,6 +88,8 @@
       "soloFocus": "只显示此窗口（其余折叠）",
       "limited": "已停止",
       "limitedUntil": "{{at}} 重置",
+      "background_one": "后台 {{count}} 个",
+      "background_other": "后台 {{count}} 个",
       "settings": "Agent 设置",
       "expand": "展开",
       "collapse": "折叠",
@@ -1976,7 +1979,8 @@
         "done": "已完成",
         "error": "错误",
         "limited": "已达上限",
-        "waiting": "排队中"
+        "waiting": "排队中",
+        "background": "后台运行中"
       },
       "probe": {
         "checking": "检查中…",
@@ -5381,6 +5385,9 @@
       "attachmentError": "错误",
       "statusError": "错误",
       "statusCompleted": "已完成",
+      "statusShellCount_one": "{{count}} 个 Shell",
+      "statusShellCount_other": "{{count}} 个 Shell",
+      "statusBackgroundTip": "本轮回复已完成，但此会话启动的 Shell 仍在后台运行。",
       "slashHint": "↑↓ 导航 · Tab/Enter 选择 · Esc 取消",
       "historyHintPrev": "再按一次调出最近的命令",
       "historyHintNext": "再按一次调出最早的命令",
@@ -8858,6 +8865,7 @@
         "active": "工作中",
         "waiting": "需要你批准",
         "completed": "已完成",
+        "background": "后台运行中",
         "error": "失败",
         "idle": "空闲"
       },
@@ -9066,6 +9074,8 @@
       "awaitingInput": "等待您的输入",
       "idle": "空闲",
       "dormant": "休眠",
+      "background_one": "后台 {{count}}",
+      "background_other": "后台 {{count}}",
       "autoIdle": "Auto Agent — 描述你想要的内容",
       "hint": {
         "enter": "双击进入",

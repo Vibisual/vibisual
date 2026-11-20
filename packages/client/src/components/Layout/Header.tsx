@@ -89,10 +89,12 @@ export function Header({
   // §2.4 (한도 정지) — **도는 것이 이긴다.** 한도를 무시하고 다시 돌린 세션이 하나라도 있으면
   //   그 프로젝트는 여전히 일하는 중이라 파랑이다. 도는 것이 하나도 없는데 끊긴 세션이 남아 있으면,
   //   그때가 사용자가 알아야 하는 순간이다 — 초록(끝남)으로 내려가면 멈춘 사실이 사라진다.
+  // §5.5 #17-9 ⑲ — 도는 것도 멈춘 것도 없는데 뒤에서 도는 셸이 있으면 sky 다. 초록(끝남)으로 내려가면 그 사실이 사라진다.
   const dotState: AgentDotState =
     counts.running > 0 ? 'active'
       : counts.limited > 0 ? 'limited'
-        : counts.completed > 0 ? 'completed' : 'idle';
+        : counts.background > 0 ? 'background'
+          : counts.completed > 0 ? 'completed' : 'idle';
   const badgeVisible = counts.agents > 0;
 
   const connLabel: Record<HeaderProps['connectionStatus'], string> = {
@@ -117,10 +119,16 @@ export function Header({
             sessions: counts.sessions,
             agents: counts.agents,
           })
-          : t('header.agentStatus.tooltipIdle', {
-            sessions: counts.sessions,
-            agents: counts.agents,
-          });
+          : counts.background > 0
+            ? t('header.agentStatus.tooltipBackground', {
+              background: counts.background,
+              sessions: counts.sessions,
+              agents: counts.agents,
+            })
+            : t('header.agentStatus.tooltipIdle', {
+              sessions: counts.sessions,
+              agents: counts.agents,
+            });
 
   return (
     // §3.7 — 통합 타이틀바 한 줄(h-9). 헤더 전체가 `app-drag`, 누르는 요소만 `app-nodrag`.

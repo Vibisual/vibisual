@@ -38,6 +38,7 @@ import {
 } from './projectTabOrder.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { resolveHeaderAgentCounts } from './headerAgentCounts.js';
+import { SESSION_STATUS_DOT } from '../../utils/sessionStatus.js';
 import { resolveTabCloseIntent, stopTargetProjectIds, type TabCloseTarget } from './tabCloseConfirm.js';
 import { clientPathKey, clientPathPlatform } from '../../utils/platform.js';
 
@@ -57,15 +58,19 @@ type TabItem =
       sessionCount: number;
       /** 그중 지금 돌고 있는 세션 수(배지 분자). */
       runningCount: number;
+      /** §5.5 #17-9 ⑲ — 턴은 끝났는데 백단 셸이 도는 세션 수(분자와 겹치지 않는다). 도는 게 없을 때 점을 sky 로. */
+      backgroundCount: number;
     }
   | { kind: 'iframe'; key: string; tab: IframeTab };
 
 // Header 우측 인디케이터와 동일 신호 — active>0 파랑, completed>0 녹색, 그 외 회색.
-type ProjectDotState = 'idle' | 'completed' | 'active';
+type ProjectDotState = 'idle' | 'completed' | 'active' | 'background';
 const PROJECT_DOT_STYLES: Record<ProjectDotState, string> = {
   idle: 'bg-gray-400',
   completed: 'bg-emerald-400 animate-pulse',
   active: 'bg-blue-400 animate-pulse',
+  // §5.5 #17-9 ⑲ — 세션 도트와 같은 점·같은 몸짓.
+  background: SESSION_STATUS_DOT.background,
 };
 
 /**
@@ -252,6 +257,7 @@ export function TabBar(): React.JSX.Element | null {
           completedCount: counts.completed,
           sessionCount: counts.sessions,
           runningCount: counts.running,
+          backgroundCount: counts.background,
         };
       });
     // 내려가 있는(stub) 프로젝트를 같은 목록에 얹는다. 에이전트 수는 메모리에 없으므로 0 —
@@ -267,6 +273,7 @@ export function TabBar(): React.JSX.Element | null {
         completedCount: 0,
         sessionCount: 0,
         runningCount: 0,
+        backgroundCount: 0,
       }));
     return [...hydratedItems, ...stubItems];
   }, [registeredProjects, stubProjects, closingProjectPaths, agentProjects, agents, projectAgentCounts, subAgents, queuedCommands, runningSubagentTasks]);
@@ -1056,9 +1063,11 @@ export function TabBar(): React.JSX.Element | null {
                 const dotState: ProjectDotState =
                   item.runningCount > 0
                     ? 'active'
-                    : item.completedCount > 0
-                      ? 'completed'
-                      : 'idle';
+                    : item.backgroundCount > 0
+                      ? 'background'
+                      : item.completedCount > 0
+                        ? 'completed'
+                        : 'idle';
                 const tooltip =
                   item.runningCount > 0
                     ? t('header.agentStatus.tooltipWorking', {
@@ -1066,10 +1075,16 @@ export function TabBar(): React.JSX.Element | null {
                         sessions: item.sessionCount,
                         agents: item.count,
                       })
-                    : t('header.agentStatus.tooltipIdle', {
-                        sessions: item.sessionCount,
-                        agents: item.count,
-                      });
+                    : item.backgroundCount > 0
+                      ? t('header.agentStatus.tooltipBackground', {
+                          background: item.backgroundCount,
+                          sessions: item.sessionCount,
+                          agents: item.count,
+                        })
+                      : t('header.agentStatus.tooltipIdle', {
+                          sessions: item.sessionCount,
+                          agents: item.count,
+                        });
                 return (
                   <span
                     title={tooltip}
