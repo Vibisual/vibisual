@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import { MEMO } from '../config.js';
-import { mediaExtension, mediaMime } from '../media.js';
+import { mediaExtension, mediaKind, mediaMime } from '../media.js';
+import { insertMemoImages, memoImageMarkdown, removeMemoImages, replaceMemoImageAsset } from '../memoImages.js';
 import type { MemoAttachment, MemoNote } from '../types.js';
 import { MemoBlobs } from './blobs.js';
 import { identifier, MemoError, object, text } from './errors.js';
 import type { MemoStore } from './store.js';
-import { attachmentData } from './validation.js';
+import { attachmentData, noteData } from './validation.js';
 
 interface AssetRecord extends MemoAttachment { file?: string; base64?: string }
 export interface AssetFile { file: string; name: string; mime: string; size: number }
@@ -32,17 +33,44 @@ export class MemoAssets {
     const input = object(raw);
     const note = this.store.get(root, id);
     const requestId = identifier(input['requestId'], 'req');
-    if (note.requestId === requestId) return note;
+    const assetId = `asset-${requestId.slice(4)}`;
+    if (note.requestId === requestId || note.attachments.some(asset => asset.id === assetId)
+      || this.wasAttached(root, note, requestId, assetId)) return note;
     if (input['baseVersion'] !== note.version) throw new MemoError('version-conflict', 409);
     if (note.deletedAt !== null) throw new MemoError('note-in-trash', 409);
     const size = Number(input['size']); const name = text(input['name'], 512); const mime = text(input['mime'] ?? '', 160);
     if (!Number.isSafeInteger(size) || size <= 0) throw new MemoError('attachment-empty');
     if (size > MEMO.attachmentMax) throw new MemoError('attachment-too-large', 413);
     const file = `original.${mediaExtension(name, mime)}`;
-    const asset: MemoAttachment = { id: `asset-${requestId.slice(4)}`, name, mime: mediaMime(name, mime), size, createdAt: Date.now(), ...measure(input) };
+    const asset: MemoAttachment = { id: assetId, name, mime: mediaMime(name, mime), size, createdAt: Date.now(), ...measure(input) };
+    const replaced = 'replace' in input ? identifier(input['replace'], 'asset') : null;
+    const replacedId = replaced && note.attachments.some(item => item.id === replaced) ? replaced : null;
+    const at = input['inlineAt'];
+    if (at !== undefined && (typeof at !== 'number' || !Number.isSafeInteger(at) || at < 0 || at > note.body.length)) throw new MemoError('invalid-request');
+    const image = mediaKind(name, mime) === 'image';
+    let body = note.body;
+    if (replacedId) body = image ? replaceMemoImageAsset(body, replacedId, asset.id) : removeMemoImages(body, replacedId);
+    else if (!replaced && image && typeof at === 'number') body = insertMemoImages(body, at, [memoImageMarkdown(asset)]).value;
+    text(body, MEMO.bodyMax);
     if (this.blobs.claim(root, identifier(input['uploadId'], 'up'), asset.id, file, size).thumb) asset.thumb = true;
     this.store.disk.write(root, `assets/${asset.id}.json`, { ...asset, file });
-    return this.store.commit(root, { ...note, attachments: [...note.attachments, asset], version: note.version + 1, updatedAt: Date.now() }, requestId);
+    // 편집본은 옛 첨부의 자리에 선다(같은 판본에서 교체). 그 첨부가 이미 떼였으면 끝에 붙인다.
+    const attachments = replacedId ? note.attachments.map(item => item.id === replacedId ? asset : item) : [...note.attachments, asset];
+    return this.store.commit(root, { ...note, body, attachments, version: note.version + 1, updatedAt: Date.now() }, requestId);
+  }
+  private wasAttached(root: string, note: MemoNote, requestId: string, assetId: string): boolean {
+    if (!this.store.disk.read(root, `assets/${assetId}.json`, record)) return false;
+    // 뒤 판본에서 이미 떼었거나 교체한 첨부를 확정 요청의 재전송으로 되살리지 않는다.
+    const dir = `versions/${note.id}`;
+    const versions = this.store.disk.names(root, dir)
+      .filter(name => /^\d+\.json$/.test(name))
+      .map(name => Number(name.slice(0, -5))).filter(version => version < note.version)
+      .sort((a, b) => b - a);
+    for (const version of versions) {
+      const past = this.store.disk.read(root, `${dir}/${version}.json`, noteData);
+      if (past?.requestId === requestId && past.attachments.some(asset => asset.id === assetId)) return true;
+    }
+    return false;
   }
   /** 그 메모(또는 그 판본)가 가리키는 첨부만 파일 경로로 답한다. */
   locate(root: string, noteId: unknown, assetId: unknown, version?: unknown, variant?: 'thumb'): AssetFile {

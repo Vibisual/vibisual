@@ -2,6 +2,7 @@ import { zip, type Zippable } from 'fflate';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MEMO } from '../config.js';
+import { exportMemoImages, readMemoImage } from '../memoImages.js';
 import type { MemoNote } from '../types.js';
 import { MemoAssets, safeName } from './assets.js';
 import { MemoError } from './errors.js';
@@ -10,8 +11,14 @@ import type { MemoStore } from './store.js';
 /** 원본 첨부가 글·판본·AI 기록 몫의 자리까지 채우지 않게 남겨 두는 여유. */
 const TEXT_RESERVE = 16 * 1024 * 1024;
 export function markdown(note: MemoNote): string {
-  const title = note.title || note.body.split('\n')[0] || note.id;
-  const lines = [`# ${title}`, '', note.body, '', ...note.tasks.map(task => `- [${task.checked ? 'x' : ' '}] ${task.text}`), '',
+  const first = note.body.split('\n', 1)[0] ?? '';
+  const title = note.title || (readMemoImage(first)?.alt ?? first) || note.id;
+  const filenames = new Map(note.attachments.map(asset => [asset.id, `${asset.id}-${safeName(asset.name)}`]));
+  const body = exportMemoImages(note.body, id => {
+    const filename = filenames.get(id);
+    return filename && `../attachments/${encodeURIComponent(Buffer.from(filename).toString())}`;
+  });
+  const lines = [`# ${title}`, '', body, '', ...note.tasks.map(task => `- [${task.checked ? 'x' : ' '}] ${task.text}`), '',
     ...note.attachments.map(asset => `[${asset.name.replace(/[\[\]]/g, '_')}](../attachments/${asset.id}-${safeName(asset.name)})`), '',
     note.tags.map(tag => `#${tag}`).join(' ')];
   if (note.context) lines.push('', `Context: ${note.context.label} (${note.context.id})`, '', note.context.excerpt);

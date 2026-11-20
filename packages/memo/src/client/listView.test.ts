@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { memoImageMarkdown } from '../memoImages.js';
 import type { MemoNote } from '../types.js';
 import { formatBytes, groupNotes, highlight, previewText, relativeTime, tagCounts, taskProgress, textStats } from './listView.js';
+import { memoTitle } from './ui.js';
 
 function note(id: string, updatedAt: number, extra: Partial<MemoNote> = {}): MemoNote {
   return { id, owner: 'local', project: 'p', title: '', body: '', version: 1, createdAt: 1, updatedAt, pinned: false, aiExcluded: false, tags: [], tasks: [],
@@ -66,6 +68,14 @@ describe('previewText', () => {
   });
   it('keeps the first line when a title exists', () => {
     expect(previewText({ title: 'T', body: 'first\nsecond' }, '')).toBe('first second');
+  });
+  it('shows an inline picture by its name and keeps width metadata out of text counts', () => {
+    const picture = { id: 'asset-12345678', name: '[Plan] photo.png' };
+    const body = `${memoImageMarkdown(picture, 200)}\nNotes`;
+    expect(memoTitle({ title: '', body }, 'Untitled')).toBe(picture.name);
+    expect(previewText({ title: 'T', body }, '')).toBe(`${picture.name} Notes`);
+    expect(textStats(body)).toEqual(textStats(`${picture.name}\nNotes`));
+    expect(textStats(body)).toEqual(textStats(body.replace('200', '1200')));
   });
   it('windows around the first match with a leading ellipsis', () => {
     const body = `x\n${'가'.repeat(100)}NEEDLE${'나'.repeat(100)}`;

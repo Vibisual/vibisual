@@ -13,6 +13,8 @@ export const MEMO = {
   thumbEdge: 480,
   thumbMax: 512 * 1024,
   thumbQuality: 0.8,
+  imageMinWidth: 48,
+  imageMaxWidth: 4096,
   videoProbeMs: 8_000,
   exportMax: 100 * 1024 * 1024,
   autosaveMs: 300,

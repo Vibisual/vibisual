@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { Express } from 'express';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MEMO } from '../config.js';
+import { memoImageMarkdown } from '../memoImages.js';
 import { mountMemoRoutes, resolveMemoMedia } from './routes.js';
 import { testHost } from './testHost.js';
 import type { MemoNote } from '../types.js';
@@ -121,6 +122,88 @@ describe('memo request and archive boundaries', () => {
     expect(detached.attachments).toEqual([]);
     expect(resolveMemoMedia(host, new URLSearchParams({ project: root, note: note.id, asset: asset.id }))).toBeNull();
     expect(resolveMemoMedia(host, new URLSearchParams({ project: root, note: note.id, asset: asset.id, version: String(saved.version) }))).not.toBeNull();
+  });
+  it('puts an edited picture in the place of the attachment it replaces and keeps the original for older versions', async () => {
+    const { app, root, host } = setup();
+    const note = (await inject(app, { method: 'POST', url: '/notes', payload: { project: root, requestId: req(), body: '그림' } })).json<MemoNote>();
+    const add = async (base: number, name: string, bytes: string, replace?: string): Promise<MemoNote> => {
+      const uploadId = `up-${randomUUID()}`; await chunk(app, root, uploadId, 0, Buffer.from(bytes));
+      return (await inject(app, { method: 'POST', url: `/notes/${note.id}/assets`, payload: { project: root, requestId: req(), baseVersion: base, uploadId, name, mime: 'image/png', size: bytes.length, ...(replace ? { replace } : {}) } })).json<MemoNote>();
+    };
+    const first = await add(1, 'a.png', 'first'); const second = await add(first.version, 'b.png', 'second');
+    const [old, tail] = second.attachments;
+    const edited = await add(second.version, 'a.png', 'edited', old!.id);
+    expect(edited.version).toBe(second.version + 1);
+    expect(edited.attachments.map(item => item.id)).toEqual([edited.attachments[0]!.id, tail!.id]);
+    expect(edited.attachments[0]!.id).not.toBe(old!.id);
+    expect(resolveMemoMedia(host, new URLSearchParams({ project: root, note: note.id, asset: old!.id }))).toBeNull();
+    expect(resolveMemoMedia(host, new URLSearchParams({ project: root, note: note.id, asset: old!.id, version: String(second.version) }))).not.toBeNull();
+    const gone = await add(edited.version, 'a.png', 'again', old!.id);
+    expect(gone.attachments).toHaveLength(3);
+  });
+  it('keeps a body picture and attachment together across upload, edit, export, detach and historical copy', async () => {
+    const { app, root, host } = setup();
+    const create = (extra: Record<string, unknown>) => inject(app, { method: 'POST', url: '/notes', payload: { project: root, requestId: req(), ...extra } });
+    const note = (await create({ body: 'before\nafter' })).json<MemoNote>();
+    const patch = (base: MemoNote, extra: Record<string, unknown>) => inject(app, { method: 'PATCH', url: `/notes/${note.id}`,
+      payload: { project: root, requestId: req(), baseVersion: base.version, ...extra } });
+    const inserted = (await attach(app, root, note, 'my plan.png', 'image/png', Buffer.from('original'), { inlineAt: 7 })).json<MemoNote>();
+    const [original] = inserted.attachments;
+    expect(inserted.body).toBe(`before\n${memoImageMarkdown(original!)}\nafter`);
+    expect(inserted.version).toBe(note.version + 1);
+    const sized = (await patch(inserted, { body: `before\n${memoImageMarkdown(original!, 300)}\nafter` })).json<MemoNote>();
+    const edited = (await attach(app, root, sized, 'my plan.png', 'image/png', Buffer.from('edited'), { replace: original!.id })).json<MemoNote>();
+    const [replacement] = edited.attachments;
+    expect(edited.body).toBe(`before\n${memoImageMarkdown(replacement!, 300)}\nafter`);
+
+    const archive = unzipSync((await inject(app, { method: 'GET', url: `/export?${new URLSearchParams({ project: root })}` })).rawPayload);
+    expect(strFromU8(archive[`notes/${note.id}.md`]!)).toContain(`before\n\n![my plan.png](<../attachments/${replacement!.id}-my%20plan.png>)\n\nafter`);
+    expect(strFromU8(archive[`attachments/${replacement!.id}-my plan.png`]!)).toBe('edited');
+    expect(JSON.parse(strFromU8(archive[`versions/${note.id}/${edited.version}.json`]!)).body).toBe(edited.body);
+
+    const detached = (await patch(edited, { detach: replacement!.id })).json<MemoNote>();
+    expect(detached.body).toBe(note.body);
+    expect(detached.attachments).toEqual([]);
+    const copy = (await create({ copyFrom: note.id, copyFromVersion: edited.version, body: edited.body })).json<MemoNote>();
+    expect(copy.body).toBe(edited.body);
+    expect(copy.attachments).toEqual(edited.attachments);
+    expect(resolveMemoMedia(host, new URLSearchParams({ project: root, note: copy.id, asset: replacement!.id }))).not.toBeNull();
+  });
+  it('keeps an uploaded picture staged when its placement would exceed the body limit', async () => {
+    const { app, root } = setup();
+    const note = (await inject(app, { method: 'POST', url: '/notes', payload: { project: root, requestId: req(), body: 'X'.repeat(MEMO.bodyMax) } })).json<MemoNote>();
+    const uploadId = `up-${randomUUID()}`;
+    const bytes = Buffer.from('image');
+    await chunk(app, root, uploadId, 0, bytes);
+    const payload = { project: root, requestId: req(), baseVersion: note.version, uploadId, name: 'photo.png', mime: 'image/png', size: bytes.length };
+    const finalize = (inlineAt?: number) => inject(app, { method: 'POST', url: `/notes/${note.id}/assets`,
+      payload: { ...payload, ...(inlineAt !== undefined ? { inlineAt } : {}) } });
+    expect((await finalize(note.body.length + 1)).json().error).toBe('invalid-request');
+    expect((await finalize(0)).json().error).toBe('input-too-long');
+    const saved = (await finalize()).json<MemoNote>();
+    expect(saved.body).toBe(note.body);
+    expect(saved.attachments).toHaveLength(1);
+  });
+  it.each([false, true])('treats an upload retry as finalized after later edits and detach (replacement: %s)', async replacing => {
+    const { app, root } = setup();
+    const note = (await inject(app, { method: 'POST', url: '/notes', payload: { project: root, requestId: req(), body: 'before\nafter' } })).json<MemoNote>();
+    const base = replacing
+      ? (await attach(app, root, note, 'old.png', 'image/png', Buffer.from('old'), { inlineAt: 7 })).json<MemoNote>()
+      : note;
+    const uploadId = `up-${randomUUID()}`;
+    const bytes = Buffer.from('new');
+    await chunk(app, root, uploadId, 0, bytes);
+    const payload = { project: root, requestId: req(), baseVersion: base.version, uploadId, name: 'new.png', mime: 'image/png', size: bytes.length,
+      ...(replacing ? { replace: base.attachments[0]!.id } : { inlineAt: 7 }) };
+    const finalize = () => inject(app, { method: 'POST', url: `/notes/${note.id}/assets`, payload });
+    const patch = (from: MemoNote, extra: Record<string, unknown>) => inject(app, { method: 'PATCH', url: `/notes/${note.id}`,
+      payload: { project: root, requestId: req(), baseVersion: from.version, ...extra } });
+    const first = (await finalize()).json<MemoNote>();
+    const edited = (await patch(first, { title: 'newer change' })).json<MemoNote>();
+    expect((await finalize()).json<MemoNote>()).toEqual(edited);
+    const detached = (await patch(edited, { detach: edited.attachments[0]!.id })).json<MemoNote>();
+    expect(detached.body).toBe(note.body);
+    expect((await finalize()).json<MemoNote>()).toEqual(detached);
   });
   it('moves an attachment saved as base64 JSON to a file on first read without changing its bytes', async () => {
     const { app, root, host } = setup();

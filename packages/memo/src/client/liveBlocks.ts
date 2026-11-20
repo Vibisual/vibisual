@@ -1,6 +1,8 @@
+import { readMemoImage } from '../memoImageSyntax.js';
+
 /** §5.13 MEMO M13 — 한 화면 편집의 블록 나누기. 블록은 원문 줄 범위이고 블록 사이는 언제나 줄바꿈 한 글자다. */
-export type LiveBlockKind = 'blank' | 'paragraph' | 'heading' | 'hr' | 'list' | 'table' | 'quote' | 'code';
-export interface LiveBlock { start: number; end: number; kind: LiveBlockKind; level?: number }
+export type LiveBlockKind = 'blank' | 'paragraph' | 'heading' | 'hr' | 'list' | 'table' | 'quote' | 'code' | 'image';
+export interface LiveBlock { start: number; end: number; kind: LiveBlockKind; level?: number; /** 목록 항목의 단(0 = 맨 바깥). */ depth?: number }
 /** 편집 중인 원문 칸: 본문의 [start, 길이-tail) 범위. 뒤쪽 길이를 쥐면 칸 안에서 글자가 늘고 줄어도 범위가 맞는다. */
 export interface LiveRange { start: number; tail: number; lead: string }
 
@@ -12,20 +14,41 @@ const LIST = /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)/;
 const TABLE = /^\s*\|/;
 const QUOTE = /^ {0,3}>/;
 const INDENTED = /^\s+\S/;
+const ITEM = /^([ \t]*)((?:[-*+]|\d{1,9}[.)])[ \t]*)/;
+/** 서식 모양·원문 칸이 함께 쓰는 단 상한(단마다 여백 클래스가 하나씩 있다). */
+export const LIST_DEPTH_MAX = 6;
+
+/** 항목 앞 공백 두 칸이 한 단(Tab 들여쓰기 한 번)이다. 앞뒤 블록을 보지 않고 정해야 편집 중인 칸의 앞·뒤를 따로 나눠도 단이 같다. */
+export function listDepth(line: string): number {
+  let columns = 0;
+  for (const char of ITEM.exec(line)?.[1] ?? '') columns += char === '\t' ? 4 : 1;
+  return Math.min(Math.floor(columns / 2), LIST_DEPTH_MAX);
+}
+/** 항목 원문에서 글자 앞에 서는 부분(앞 공백 + 표식 + 빈칸). 원문 칸은 이 폭만큼 내어 써서 글자를 서식 모양의 자리에 세운다. */
+export function listPrefix(source: string): string {
+  return ITEM.exec(source)?.[0] ?? '';
+}
+/** 항목을 혼자 그릴 원문: 앞 공백을 떼어야 깊은 항목이 코드 블록으로 읽히지 않는다. cut 은 첫 줄에서 뗀 글자 수(체크박스 자리 보정). */
+export function itemSource(source: string): { text: string; cut: number } {
+  const cut = ITEM.exec(source)?.[1]?.length ?? 0;
+  if (!cut) return { text: source, cut: 0 };
+  return { text: source.split('\n').map(line => line.slice(Math.min(cut, line.length - line.trimStart().length))).join('\n'), cut };
+}
 
 export function splitBlocks(text: string, base = 0): LiveBlock[] {
   const lines: { start: number; end: number; text: string }[] = [];
   let at = 0;
   for (const line of text.split('\n')) { lines.push({ start: at, end: at + line.length, text: line }); at += line.length + 1; }
   const blocks: LiveBlock[] = [];
-  const push = (from: number, to: number, kind: LiveBlockKind, level?: number): void => {
-    blocks.push({ start: base + lines[from]!.start, end: base + lines[to]!.end, kind, ...(level ? { level } : {}) });
+  const push = (from: number, to: number, kind: LiveBlockKind, level?: number, depth?: number): void => {
+    blocks.push({ start: base + lines[from]!.start, end: base + lines[to]!.end, kind, ...(level ? { level } : {}), ...(depth ? { depth } : {}) });
   };
   for (let i = 0; i < lines.length;) {
     const line = lines[i]!.text;
     let j = i;
     const fence = FENCE.exec(line);
     if (BLANK.test(line)) push(i, i, 'blank');
+    else if (line.startsWith('![') && readMemoImage(line)) push(i, i, 'image');
     else if (fence) {
       const mark = fence[1]!;
       // 닫는 울타리가 없으면 끝까지 코드다(쓰는 중인 코드 블록이 아래 줄을 집어삼키는 Markdown 동작 그대로).
@@ -34,8 +57,9 @@ export function splitBlocks(text: string, base = 0): LiveBlock[] {
     } else if (HEADING.test(line)) push(i, i, 'heading', HEADING.exec(line)![1]!.length);
     else if (HR.test(line)) push(i, i, 'hr');
     else if (LIST.test(line)) {
-      while (j + 1 < lines.length && (LIST.test(lines[j + 1]!.text) || INDENTED.test(lines[j + 1]!.text))) j++;
-      push(i, j, 'list');
+      // 항목 하나가 한 블록이다(M13 (G)) — 누른 항목만 원문 칸이 되고 나머지 목록은 서식 모양으로 남는다.
+      while (j + 1 < lines.length && !LIST.test(lines[j + 1]!.text) && INDENTED.test(lines[j + 1]!.text)) j++;
+      push(i, j, 'list', undefined, listDepth(line));
     } else if (TABLE.test(line)) {
       while (j + 1 < lines.length && TABLE.test(lines[j + 1]!.text)) j++;
       push(i, j, 'table');

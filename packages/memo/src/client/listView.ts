@@ -1,4 +1,5 @@
 import { MEMO } from '../config.js';
+import { memoBodyDisplayText } from '../memoImages.js';
 import type { MemoNote, MemoTask } from '../types.js';
 
 export interface MemoQuery { q: string; view: string; from: string; until: string }
@@ -76,7 +77,7 @@ export function highlight(text: string, q: string): TextSegment[] {
 }
 
 export function previewText(note: Pick<MemoNote, 'title' | 'body'>, q: string, max: number = MEMO.previewChars): string {
-  let body = note.body;
+  let body = memoBodyDisplayText(note.body);
   // 제목이 비면 첫 비지 않은 줄이 제목으로 쓰이므로 미리보기에서 중복을 피한다.
   if (!note.title) {
     const lines = body.split('\n');
@@ -99,8 +100,9 @@ export function tagCounts(notes: readonly MemoNote[]): { tag: string; count: num
 }
 
 export function textStats(body: string): { chars: number; words: number } {
-  const trimmed = body.trim();
-  return { chars: Array.from(body.replace(/[\r\n]/g, '')).length, words: trimmed ? trimmed.split(/\s+/).length : 0 };
+  const display = memoBodyDisplayText(body);
+  const trimmed = display.trim();
+  return { chars: Array.from(display.replace(/[\r\n]/g, '')).length, words: trimmed ? trimmed.split(/\s+/).length : 0 };
 }
 
 export function formatBytes(size: number, locale?: string): string {

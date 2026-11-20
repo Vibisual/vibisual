@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { MEMO } from '../config.js';
 import type { MemoServerHost } from '../host.js';
+import { removeMemoImages } from '../memoImages.js';
 import type { MemoNote, MemoSettings } from '../types.js';
 import { identifier, MemoError, object, text } from './errors.js';
 import { MemoStorage } from './storage.js';
@@ -57,9 +58,12 @@ export class MemoStore {
     const existing = this.disk.read(root, `notes/${id}.json`, noteData);
     if (existing) return { ...existing, project: root };
     const now = Date.now();
+    const source = 'copyFrom' in input
+      ? ('copyFromVersion' in input ? this.version(root, input['copyFrom'], input['copyFromVersion']) : this.get(root, input['copyFrom']))
+      : null;
     const note: MemoNote = { id, project: root, owner: 'local', title: '', body: '', version: 1,
       createdAt: now, updatedAt: now, pinned: false, aiExcluded: false, tags: [], tasks: [],
-      context: this.host.resolveAppContext(root, root), attachments: [], deletedAt: null, requestId, author: 'user' };
+      context: this.host.resolveAppContext(root, root), attachments: source?.attachments ?? [], deletedAt: null, requestId, author: 'user' };
     return this.commit(root, this.patchFields(root, note, input, true), requestId);
   }
   save(root: string, id: unknown, raw: unknown): MemoNote {
@@ -87,7 +91,11 @@ export class MemoStore {
     for (const key of ['pinned', 'aiExcluded'] as const) {
       if (key in input) { if (typeof input[key] !== 'boolean') throw new MemoError('invalid-request'); updated[key] = input[key]; }
     }
-    if ('detach' in input) { const detached = identifier(input['detach'], 'asset'); updated.attachments = note.attachments.filter(asset => asset.id !== detached); }
+    if ('detach' in input) {
+      const detached = identifier(input['detach'], 'asset');
+      updated.attachments = note.attachments.filter(asset => asset.id !== detached);
+      updated.body = removeMemoImages(updated.body, detached);
+    }
     if ('context' in input) {
       const context = contextPatch(input['context']);
       const source = context ? this.host.resolveAppContext(root, context.id) : null;

@@ -66,7 +66,8 @@ export function useMemos(project: string, initialId: string | undefined, mediaUr
     if (!await editor.flush() || !editor.note) return false;
     const { title, body, tags, tasks, context, aiExcluded } = editor.draft;
     try {
-      const copy = await api.request<MemoNote>('/notes', 'POST', { title, body, tags, tasks, context, pinned: false, aiExcluded, requestId: requestId() });
+    const copy = await api.request<MemoNote>('/notes', 'POST', { title, body, tags, tasks, context, pinned: false, aiExcluded,
+      copyFrom: editor.note.id, copyFromVersion: editor.note.version, requestId: requestId() });
       editor.reset(copy); await refresh(); return true;
     } catch (error) { setError(errorCode(error)); return false; }
   };

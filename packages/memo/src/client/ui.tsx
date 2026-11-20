@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, JSX } from 'react';
+import { memoBodyDisplayText } from '../memoImages.js';
 import type { MemoNote } from '../types.js';
 
 export { MemoSwitch, MemoSegmented } from './uiControls.js';
@@ -31,6 +32,6 @@ export function MemoIconButton({ label, pressed, tone = 'default', className = '
 }
 
 export function memoTitle(note: Pick<MemoNote, 'title' | 'body'>, fallback: string): string {
-  return note.title || note.body.split('\n').find(line => line.trim())?.slice(0, 80) || fallback;
+  return note.title || memoBodyDisplayText(note.body).split('\n').find(line => line.trim())?.slice(0, 80) || fallback;
 }
 export function memoDate(at: number): string { return new Date(at).toLocaleString(); }
