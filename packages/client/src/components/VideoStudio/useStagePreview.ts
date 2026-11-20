@@ -19,7 +19,7 @@ import type { PlaybackTiming } from './useStudioPlayback.js';
  */
 export interface StagePreview {
   /** t 초의 모습으로 맞춘다. 도는 동안 들어온 요청은 마지막 하나만 남겼다가 그린다(앞뒤로 튀지 않게). */
-  readonly seek: (t: number) => Promise<boolean>;
+  readonly seek: (t: number, force?: boolean) => Promise<boolean>;
   /**
    * §5.13 (V) 37-6 — 문서 픽셀 (x, y) 아래 맨 위의 것. 컴포지션이면 샌드박스에 읽기 전용으로 그 자리 요소를 묻는다(1.5초 상한 —
    * 답이 없으면 아이템 단위). 무대가 없으면 null.
@@ -93,9 +93,9 @@ export function useStagePreview(opts: {
   /** §5.13 (Z) 41-2 — 지금 무대에 걸린 재생 기준(재생이 아니면 null). 무대를 새로 세우면 비운다(다음 박자에 다시 건다). */
   const sentPlay = useRef<PlaybackTiming | null>(null);
 
-  const seek = useCallback((t: number): Promise<boolean> => {
+  const seek = useCallback((t: number, force = false): Promise<boolean> => {
     lastWanted.current = t;
-    return queueRef.current?.request(t).catch(() => false) ?? Promise.resolve(false);
+    return queueRef.current?.request(t, force).catch(() => false) ?? Promise.resolve(false);
   }, []);
 
   /** 무대를 칸에 맞춘다 — 가운데 두고 비율을 지켜 줄인다(레터박스). */

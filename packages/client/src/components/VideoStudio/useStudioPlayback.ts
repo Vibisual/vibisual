@@ -13,7 +13,7 @@ import { notePlayMove, notePlayPress } from './studioPerf.js';
  * 기다림 표시(`preparing`)는 `PLAYBACK_BUFFER_SHOW_MS` 뒤에 보이고 보이면 `PLAYBACK_BUFFER_MIN_MS` 는 머문다(1초 미만 대기에 번쩍이지 않게).
  */
 export interface StudioPlayback {
-  /** 멈춰 있을 때의 재생 머리(재생 중에는 시작한 자리 — 지금 시각은 `clock`). */
+  /** 확정된 재생 머리(재생·연속 탐색 중에는 시작한 자리 — 지금 시각은 `clock`). */
   readonly playhead: number;
   /** 프레임마다 가는 재생 머리(구독용). */
   readonly clock: PlayheadClock;
@@ -25,6 +25,8 @@ export interface StudioPlayback {
   readonly fps: number;
   readonly lastFrameAt: number;
   readonly seek: (at: number) => void;
+  /** 연속 탐색 중에는 시계만 옮기고, 마지막 위치는 `seek` 로 확정한다. */
+  readonly scrub: (at: number) => void;
   readonly setPlaying: (playing: boolean) => void;
   readonly togglePlay: () => void;
   readonly toggleLoop: () => void;
@@ -230,10 +232,14 @@ export function useStudioPlayback(doc: VideoDoc | null, preparation: PlaybackPre
     audio?.play(clock.get(), loop, now.current.duration);
   }, [loop, clock]);
 
-  const seek = useCallback((at: number): void => {
+  const scrub = useCallback((at: number): void => {
     setPlaying(false);
-    setPlayhead(Math.max(0, Math.min(lastFrameAt, Math.round(at * fps) / fps)));
-  }, [fps, lastFrameAt, setPlayhead, setPlaying]);
+    clock.set(Math.max(0, Math.min(lastFrameAt, Math.round(at * fps) / fps)));
+  }, [clock, fps, lastFrameAt, setPlaying]);
+  const seek = useCallback((at: number): void => {
+    scrub(at);
+    setPlayheadState(clock.get());
+  }, [clock, scrub]);
 
   /** 끝에서 다시 누르면 처음부터. */
   const togglePlay = useCallback((): void => {
@@ -242,5 +248,5 @@ export function useStudioPlayback(doc: VideoDoc | null, preparation: PlaybackPre
 
   const toggleLoop = useCallback((): void => setLoop((v) => !v), []);
   const timing = useCallback((): PlaybackTiming | null => (now.current.playing ? timingRef.current : null), []);
-  return { playhead, clock, playing, preparing, loop, duration, fps, lastFrameAt, seek, setPlaying, togglePlay, toggleLoop, timing };
+  return { playhead, clock, playing, preparing, loop, duration, fps, lastFrameAt, seek, scrub, setPlaying, togglePlay, toggleLoop, timing };
 }

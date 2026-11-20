@@ -45,6 +45,16 @@ beforeEach(() => { mocks.create.mockClear(); mocks.seek.mockReset().mockResolved
 afterEach(() => { act(() => view?.unmount()); view = undefined; });
 
 describe('stage preview lifecycle', () => {
+  it('forwards a forced redraw of the same stopped time to the stage', async () => {
+    await act(async () => mount(props()));
+    await act(async () => { await handle.seek(3); });
+    const before = stage(0).seek.mock.calls.length;
+    await act(async () => { await handle.seek(3); });
+    expect(stage(0).seek).toHaveBeenCalledTimes(before);
+    await act(async () => { await handle.seek(3, true); });
+    expect(stage(0).seek.mock.calls.slice(before)).toEqual([[3]]);
+  });
+
   it('reopens one composition frame and redraws the same time even though it was already drawn (37-21 (H))', async () => {
     await act(async () => mount(props()));
     await act(async () => { await handle.seek(3); });

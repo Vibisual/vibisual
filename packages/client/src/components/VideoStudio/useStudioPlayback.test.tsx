@@ -150,6 +150,23 @@ describe('§5.13 (Y) 40-10 ① — 누르는 순간 출발', () => {
     expect(handle.clock.get()).toBe(0);
     expect(frames.size).toBe(0);
   });
+
+  it('stops playback once for a drag and quantizes its transient and committed positions to valid frames', () => {
+    const audio = audioMock();
+    mount({ doc: document(), audio });
+    act(() => handle.togglePlay());
+    frameAt(1000);
+    act(() => handle.scrub(5.02));
+    expect(handle.playing).toBe(false);
+    expect(handle.clock.get()).toBe(151 / 30);
+    act(() => handle.scrub(-1));
+    expect(handle.clock.get()).toBe(0);
+    act(() => handle.scrub(100));
+    expect(handle.clock.get()).toBe(handle.lastFrameAt);
+    expect(audio.stop).toHaveBeenCalledOnce();
+    act(() => handle.seek(handle.clock.get()));
+    expect(handle.playhead).toBe(handle.lastFrameAt);
+  });
 });
 
 describe('§5.13 (Y) 40-9 — 소리가 시계의 주인', () => {

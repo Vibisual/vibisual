@@ -29,8 +29,10 @@ export function createPreviewQueue(draw: (at: number) => Promise<void | boolean>
     }
   };
   return {
-    request(at: number): Promise<boolean> {
+    request(at: number, force = false): Promise<boolean> {
       if (disposed) return Promise.resolve(false);
+      // 키프레임 탐색 뒤에는 같은 시각이어도 정확한 한 장을 다시 풀어야 한다.
+      if (force) { revision += 1; lastDrawn = null; }
       if (!active && !pending && lastDrawn === at) return Promise.resolve(true);
       if (active?.at === at && active.revision === revision && !pending) return active.promise;
       if (pending) { pending.at = at; pending.revision = revision; return pending.promise; }

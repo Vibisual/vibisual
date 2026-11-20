@@ -106,8 +106,8 @@ export function VideoCanvasPlayer(p: VideoCanvasPlayerProps): React.JSX.Element 
   }, [needsStage, drawPreview, previewMedia, canvasW, canvasH]);
 
   const stageSeek = stage.seek;
-  const requestDraw = useCallback((at: number): Promise<boolean> => (
-    needsStage ? stageSeek(at) : canvasQueue.current?.request(at) ?? Promise.resolve(false)
+  const requestDraw = useCallback((at: number, force = false): Promise<boolean> => (
+    needsStage ? stageSeek(at, force) : canvasQueue.current?.request(at, force) ?? Promise.resolve(false)
   ), [needsStage, stageSeek]);
   const stageDrawnAt = stage.drawnAt;
   const stageBusy = stage.busy;

@@ -27,7 +27,7 @@ export interface PreviewDrawLoopOptions {
   readonly syncPlay: (timing: PlaybackTiming | null) => void;
   readonly timing: () => PlaybackTiming | null;
   /** 그 시각을 그린다(그리는 중 들어온 시각은 마지막 하나만 — 줄이 접는다). */
-  readonly requestDraw: (at: number) => Promise<boolean>;
+  readonly requestDraw: (at: number, force?: boolean) => Promise<boolean>;
   readonly media: { readonly setFrameMode: (mode: 'play' | 'scrub' | 'exact') => void } | null | undefined;
   readonly onError: (error: unknown) => void;
   /** 바뀌면 지금 자리를 다시 그린다(문서 · 그리기 판 · 그림판 크기 — 부르는 자리마다 길이가 같아야 한다). */
@@ -49,10 +49,10 @@ export function usePreviewDrawLoop(o: PreviewDrawLoopOptions): void {
     let settle: ReturnType<typeof setTimeout> | null = null;
     let scrubbing = false;
     const endScrub = (): void => { if (scrubbing) { scrubbing = false; setStudioBusy('scrubbing', false); } };
-    const draw = (): void => {
+    const draw = (force = false): void => {
       // §5.13 (Z) 41-2 — 그리기 전에 재생 기준을 맞춘다(재생 중이면 무대의 seek 는 배치만 하고 바로 끝난다).
       if (stage) syncPlay(playingRef.current ? timing() : null);
-      void requestDraw(clock.get()).catch((error: unknown) => onErrorRef.current(error));
+      void requestDraw(clock.get(), force).catch((error: unknown) => onErrorRef.current(error));
     };
     const onMove = (): void => {
       const now = performance.now();
@@ -67,16 +67,16 @@ export function usePreviewDrawLoop(o: PreviewDrawLoopOptions): void {
           settle = null;
           endScrub();
           media?.setFrameMode(playingRef.current ? 'play' : 'exact');
-          draw();
+          draw(true);
         }, SCRUB_SETTLE_MS);
       }
       draw();
     };
     media?.setFrameMode(playingRef.current ? 'play' : 'exact');
-    draw();
+    draw(true);
     const off = clock.subscribe(onMove);
     return () => { off(); if (settle !== null) clearTimeout(settle); endScrub(); };
     // `redraw` 는 부르는 자리의 다시 그릴 열쇠들이다(길이가 같다).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, requestDraw, clock, media, stage, syncPlay, timing, ...o.redraw]);
+  }, [enabled, playing, requestDraw, clock, media, stage, syncPlay, timing, ...o.redraw]);
 }

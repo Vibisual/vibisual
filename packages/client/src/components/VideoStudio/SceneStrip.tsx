@@ -5,6 +5,7 @@ import { StudioIcon } from './studioIcons.js';
 import { usePlayheadTransform, type PlayheadClock } from './playheadClock.js';
 import { memoLatest } from './studioMemo.js';
 import { narrowChapterIds } from './studioFit.js';
+import { useSceneStripSeek } from './useSceneStripSeek.js';
 
 /**
  * §5.13 (X) 39-6 · (Y) 40-5 ④ — 재생 머리 선. 시계를 **이 선만** 구독하고, 렌더 없이 가로 이동(`transform`)만 바꾼다 — 줄과 같은
@@ -57,6 +58,7 @@ export interface SceneStripProps {
   readonly disabled: boolean;
   readonly canDerive: boolean;
   readonly onSeek: (t: number) => void;
+  readonly onScrub?: (t: number) => void;
   readonly onSelectChapter: (id: string) => void;
   readonly onReorder: (chapterId: string, beforeChapterId: string | undefined) => void;
   readonly onChapterMenu: (chapterId: string, anchor: HTMLElement) => void;
@@ -117,6 +119,7 @@ function SceneStripView(p: SceneStripProps): React.JSX.Element {
   const [seamPreview, setSeamPreview] = useState<{ id: string; t: number; snapped: boolean } | null>(null);
   const total = Math.max(p.duration, ...p.chapters.map((c) => c.end), 0.001);
   const narrow = useNarrowChapters(trackRef, p.chapters, total);
+  const seek = useSceneStripSeek(trackRef, total, p.onSeek, p.onScrub);
   const pct = (s: number): string => `${(Math.max(0, Math.min(total, s)) / total) * 100}%`;
   const timeAt = (clientX: number): number => {
     const r = trackRef.current?.getBoundingClientRect();
@@ -141,7 +144,7 @@ function SceneStripView(p: SceneStripProps): React.JSX.Element {
   return (
     <div className="flex shrink-0 flex-col gap-1 px-1 pb-1">
       {/* 높이 = 구슬 위 22px + 구슬 44px + 틈 4px + 제목 줄 18px(종전 86px 은 제목 줄 바닥이 2px 넘쳤다). */}
-      <div ref={trackRef} className="relative h-[90px] select-none" onClick={(e) => { if (e.target === e.currentTarget) p.onSeek(timeAt(e.clientX)); }}>
+      <div ref={trackRef} className="relative h-[90px] cursor-ew-resize touch-none select-none" {...seek}>
         {/* 검수 표시·메모 번호 — 구슬 위. 터치에서는 보이지 않는 넓은 누름 자리(::before)를 둔다 — 모양·자리는 그대로. */}
         {p.markers.map((m) => (
           <button key={m.id} type="button" title={m.label} aria-label={m.label} onClick={(e) => p.onMarker(m.id, e.currentTarget)}

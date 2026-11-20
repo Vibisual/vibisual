@@ -441,6 +441,7 @@ export function buildStudioViewProps(a: StudioViewInputs): VideoStudioViewProps 
       disabled: a.disabled,
       canDerive: chapters.length === 0 && playback.duration > 0,
       onSeek: playback.seek,
+      onScrub: playback.scrub,
       onSelectChapter: (id) => { const c = chapters.find((x) => x.id === id); if (c) playback.seek(c.start); },
       onReorder: (chapterId, before) => applyOps([{ op: 'moveChapter', chapterId, ...(before ? { beforeChapterId: before } : {}) }]),
       onChapterMenu: (chapterId, anchor) => setUi((u) => ({ ...u, chapterMenu: { chapterId, anchor } })),

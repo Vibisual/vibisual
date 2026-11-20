@@ -9,6 +9,24 @@ function deferred<T>() {
 }
 
 describe('preview draw scheduling', () => {
+  it('forces a new decode of a cached time and invalidates an active coarse frame at the same time', async () => {
+    const coarse = deferred<void>();
+    const draw = vi.fn<(at: number) => Promise<void>>().mockResolvedValueOnce(undefined).mockReturnValueOnce(coarse.promise).mockResolvedValue(undefined);
+    const onFrame = vi.fn();
+    const queue = createPreviewQueue(draw, onFrame);
+    await queue.request(3);
+    await queue.request(3);
+    expect(draw).toHaveBeenCalledOnce();
+    const old = queue.request(4);
+    const exact = queue.request(4, true);
+    coarse.resolve();
+    await expect(old).resolves.toBe(false);
+    await expect(exact).resolves.toBe(true);
+    expect(onFrame).toHaveBeenCalledTimes(2);
+    await queue.request(4, true);
+    expect(draw.mock.calls).toEqual([[3], [4], [4], [4]]);
+  });
+
   it('bounds a burst to one active draw and the newest pending frame', async () => {
     const first = deferred<void>();
     const last = deferred<void>();

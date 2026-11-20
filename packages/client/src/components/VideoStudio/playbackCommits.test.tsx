@@ -57,6 +57,20 @@ function Shell(): React.JSX.Element {
 const commits = { panel: 0 };
 
 describe('§5.13 (Y) 40-5 — 재생 중 커밋', () => {
+  it('moves the clock for 60 scrub updates without committing the heavy panel, then commits the release position', () => {
+    commits.panel = 0;
+    act(() => { view = create(createElement(Shell), { createNodeMock: () => ({ style: {} }) }); });
+    act(() => playback.seek(1));
+    const before = commits.panel;
+    for (let i = 1; i <= 60; i += 1) act(() => playback.scrub(1 + i / 30));
+    expect(playback.clock.get()).toBe(3);
+    expect(playback.playhead).toBe(1);
+    expect(commits.panel).toBe(before);
+    act(() => playback.seek(playback.clock.get()));
+    expect(playback.playhead).toBe(3);
+    expect(commits.panel).toBe(before + 1);
+  });
+
   it('plays 60 frames without committing the heavy panel, while the playhead line follows the clock', () => {
     commits.panel = 0;
     const nodes: { style: Record<string, string> }[] = [];

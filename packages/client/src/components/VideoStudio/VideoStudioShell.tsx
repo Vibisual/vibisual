@@ -295,9 +295,9 @@ export function VideoStudioShell({ params }: AppShellProps): React.JSX.Element {
     return () => { queue.dispose(); if (canvasQueue.current === queue) canvasQueue.current = null; };
   }, [drawPreview, released, previewDoc, renderer.media]);
   /** 39-6 — 미리보기는 시계를 따라 그린다(그리는 중 들어온 시각은 마지막 하나만). 렌더마다 새로 생기는 렌더러 묶음을 의존성으로 잡지 마라 — 스냅샷마다 또 그린다. */
-  const requestDraw = useCallback((at: number): Promise<boolean> => {
+  const requestDraw = useCallback((at: number, force = false): Promise<boolean> => {
     const asked = performance.now();
-    const drawn = hasCompositions ? stagePreview.seek(at) : canvasQueue.current?.request(at) ?? Promise.resolve(false);
+    const drawn = hasCompositions ? stagePreview.seek(at, force) : canvasQueue.current?.request(at, force) ?? Promise.resolve(false);
     // 40-12 — 미리보기 줄 대기(청한 때 → 그려진 때 — 켜져 있을 때만 모은다).
     return drawn.then((ok) => { if (ok) notePreviewWait(performance.now() - asked); return ok; });
   }, [hasCompositions, stagePreview.seek]);
