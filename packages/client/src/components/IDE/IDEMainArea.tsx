@@ -62,6 +62,7 @@ import { useStreamToggle, streamToggleProps, STREAM_TOGGLE_ATTR } from './stream
 import { findTextRangeInContainer, scrollRangeIntoCenter, scrollElementIntoCenter, flashElement, findItemElement, resolveAnchorIdFromSelection, markRange, clearFindHighlight, highlightSearchMatches } from './bookmarkScroll.js';
 import { isFindableTextKind, findTextMatches } from './streamSearch.js';
 import { AskQuestionCard } from './AskQuestionCard.js';
+import { PermissionInlineDock } from '../PermissionPrompt/PermissionPromptStack.js';
 import { AgentReportCard } from './AgentReportCard.js';
 import { AgentQuestionCard } from './AgentQuestionCard.js';
 import { AgentReviewCard } from './AgentReviewCard.js';
@@ -4556,6 +4557,10 @@ export const IDEMainArea = memo(function IDEMainArea({
       />
 
       {/* Command input — 커스텀 에이전트만 입력 가능(§5.5 #17-29) */}
+      {/* §5.3 #12-1 (B) — 이 칸이 보고 있는 요청의 권한 카드는 입력창 바로 위에 선다(카드는 커스텀 에이전트에만 뜬다). */}
+      {!isReadOnly && (
+        <PermissionInlineDock agentId={agentId} sessionId={activeSessionId} />
+      )}
       {!isReadOnly && (
         <TerminalInput agentId={agentId} activeSessionId={activeSessionId} />
       )}

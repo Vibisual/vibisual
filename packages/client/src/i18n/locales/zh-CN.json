@@ -1738,7 +1738,9 @@
         "network": "网络"
       },
       "unlockAndAllow": "解锁并允许",
-      "unlockAndAllowTitle": "先解除此路径的锁定，再允许本次调用。你可以在该气泡的右键菜单中重新锁定。"
+      "unlockAndAllowTitle": "先解除此路径的锁定，再允许本次调用。你可以在该气泡的右键菜单中重新锁定。",
+      "popupWhenAway": "查看其他会话或智能体时以弹窗显示",
+      "popupWhenAwayTitle": "开启：未在查看的智能体发出的请求会在应用上方弹出。关闭：请求在该智能体的 IDE 窗口内等待，仅在打开该窗口时显示。"
     },
     "claudeVersionGate": {
       "title": "Claude Code 有可用更新",

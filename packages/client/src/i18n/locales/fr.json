@@ -1738,7 +1738,9 @@
         "network": "Web"
       },
       "unlockAndAllow": "Déverrouiller et autoriser",
-      "unlockAndAllowTitle": "Retirer le verrou de ce chemin, puis autoriser cet appel d'outil. Vous pouvez le verrouiller à nouveau depuis le menu contextuel de la bulle."
+      "unlockAndAllowTitle": "Retirer le verrou de ce chemin, puis autoriser cet appel d'outil. Vous pouvez le verrouiller à nouveau depuis le menu contextuel de la bulle.",
+      "popupWhenAway": "Afficher en pop-up quand je regarde une autre session ou un autre agent",
+      "popupWhenAwayTitle": "Activé : les demandes des agents que vous ne regardez pas s’affichent en pop-up par-dessus l’application. Désactivé : elles attendent dans la fenêtre IDE de l’agent et n’apparaissent qu’à son ouverture."
     },
     "claudeVersionGate": {
       "title": "Mise à jour Claude Code disponible",

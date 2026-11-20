@@ -1738,7 +1738,9 @@
         "network": "Web"
       },
       "unlockAndAllow": "Buka kunci & izinkan",
-      "unlockAndAllowTitle": "Menghapus kunci dari path ini, lalu mengizinkan permintaan ini. Anda dapat menguncinya lagi dari menu klik kanan bubble."
+      "unlockAndAllowTitle": "Menghapus kunci dari path ini, lalu mengizinkan permintaan ini. Anda dapat menguncinya lagi dari menu klik kanan bubble.",
+      "popupWhenAway": "Tampilkan sebagai pop-up saat saya melihat sesi atau agen lain",
+      "popupWhenAwayTitle": "Aktif: permintaan dari agen yang tidak sedang Anda lihat muncul sebagai pop-up di atas aplikasi. Nonaktif: permintaan menunggu di dalam jendela IDE agen itu dan hanya muncul saat Anda membukanya."
     },
     "claudeVersionGate": {
       "title": "Pembaruan Claude Code tersedia",

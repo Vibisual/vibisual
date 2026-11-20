@@ -1738,7 +1738,9 @@
         "network": "Web"
       },
       "unlockAndAllow": "Entsperren & erlauben",
-      "unlockAndAllowTitle": "Hebt die Sperre für diesen Pfad auf und erlaubt dann diesen Aufruf. Du kannst den Pfad über das Rechtsklick-Menü der Blase wieder sperren."
+      "unlockAndAllowTitle": "Hebt die Sperre für diesen Pfad auf und erlaubt dann diesen Aufruf. Du kannst den Pfad über das Rechtsklick-Menü der Blase wieder sperren.",
+      "popupWhenAway": "Als Pop-up anzeigen, wenn ich eine andere Sitzung oder einen anderen Agenten ansehe",
+      "popupWhenAwayTitle": "An: Anfragen von Agenten, die du gerade nicht ansiehst, erscheinen als Pop-up über der App. Aus: Sie warten im IDE-Fenster des Agenten und erscheinen erst, wenn du es öffnest."
     },
     "claudeVersionGate": {
       "title": "Claude Code-Update verfügbar",

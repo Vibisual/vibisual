@@ -1738,7 +1738,9 @@
         "network": "웹"
       },
       "unlockAndAllow": "잠금 풀고 허용",
-      "unlockAndAllowTitle": "이 경로의 잠금을 풀고 이번 호출을 허용합니다. 버블 우클릭 메뉴에서 다시 잠글 수 있습니다."
+      "unlockAndAllowTitle": "이 경로의 잠금을 풀고 이번 호출을 허용합니다. 버블 우클릭 메뉴에서 다시 잠글 수 있습니다.",
+      "popupWhenAway": "다른 세션·에이전트를 보고 있을 때 팝업으로 띄우기",
+      "popupWhenAwayTitle": "켜면 보고 있지 않은 에이전트의 요청이 앱 위에 팝업으로 뜹니다. 끄면 그 에이전트의 IDE 창 안에서 기다리며, 그 창을 열었을 때만 보입니다."
     },
     "claudeVersionGate": {
       "title": "Claude Code 업데이트 가능",

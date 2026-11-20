@@ -1738,7 +1738,9 @@
         "network": "Web"
       },
       "unlockAndAllow": "Desbloquear y permitir",
-      "unlockAndAllowTitle": "Quita el bloqueo de esta ruta y luego permite esta llamada. Puedes volver a bloquear la ruta desde el menú contextual de la burbuja."
+      "unlockAndAllowTitle": "Quita el bloqueo de esta ruta y luego permite esta llamada. Puedes volver a bloquear la ruta desde el menú contextual de la burbuja.",
+      "popupWhenAway": "Mostrar como ventana emergente cuando estoy viendo otra sesión u otro agente",
+      "popupWhenAwayTitle": "Activado: las solicitudes de agentes que no estás viendo aparecen como ventana emergente sobre la app. Desactivado: esperan dentro de la ventana IDE de ese agente y solo aparecen cuando la abres."
     },
     "claudeVersionGate": {
       "title": "Actualización de Claude Code disponible",

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useGraphStore } from '../../stores/graphStore.js';
@@ -17,6 +17,10 @@ import { shortcutLabel } from '../../utils/platform.js';
 import { isImeConsumedKey } from '../../utils/inputComposition.js';
 import { decideEnterKey } from '../../utils/inputEnterKey.js';
 import { Z_LAYER } from '../../theme/zLayers.js';
+// §5.3 #12-1 「카드가 서는 자리」 — 보고 있으면 IDE 안, 아니면 팝업. 판정은 순수 함수 한 곳.
+import { inlinePermissionsFor, isPermissionPopupWhenAway, resolvePermissionPlacement } from '../../utils/permissionPlacement.js';
+import { usePermissionViewers } from '../../stores/permissionViewers.js';
+import { IDEWindowFocusEnabledContext } from '../IDE/splitCellContext.js';
 
 /** §5.3 #12-1 — 스택 모달 간 z-index 시작값. */
 const BASE_Z = Z_LAYER.PERMISSION;
@@ -50,6 +54,51 @@ function formatToolInput(input: Record<string, unknown>, emptyLabel: string): st
 
 type FlashKind = null | 'allow' | 'deny';
 
+/**
+ * §5.3 #12-1 (D) — "다른 화면을 보고 있을 때 팝업으로 띄우기". 머신 단위(`UserDefaults.permissions.popupWhenAway`, 미설정 = 켬).
+ * 끄면 팝업이 서지 않고 카드는 그 에이전트의 IDE 안에서만 선다.
+ */
+function PopupWhenAwayToggle(): React.JSX.Element {
+  const { t } = useTranslation();
+  const enabled = useGraphStore((s) => isPermissionPopupWhenAway(s.userDefaults));
+  const applyUserDefaults = useGraphStore((s) => s.applyUserDefaults);
+  const [saving, setSaving] = useState(false);
+
+  const change = async (next: boolean): Promise<void> => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const response = await fetch('/api/user-defaults', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ permissions: { popupWhenAway: next } }),
+      });
+      const data = await response.json();
+      if (response.ok && data.ok) applyUserDefaults(data.userDefaults);
+    } catch {
+      // 저장하지 못했으면 체크는 저장값 그대로 남는다 — 바뀐 척하지 않는다.
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <label
+      className="flex cursor-pointer items-center gap-2 border-t border-gray-800 px-4 py-2 text-[12px] text-gray-400"
+      title={t('panel.permissionPrompt.popupWhenAwayTitle')}
+    >
+      <input
+        type="checkbox"
+        checked={enabled}
+        disabled={saving}
+        onChange={(e) => void change(e.target.checked)}
+        className="h-3.5 w-3.5 flex-shrink-0 accent-emerald-500"
+      />
+      <span className="min-w-0">{t('panel.permissionPrompt.popupWhenAway')}</span>
+    </label>
+  );
+}
+
 function PermissionModal({
   request,
   zIndex,
@@ -57,6 +106,7 @@ function PermissionModal({
   isTop,
   indexFromTop,
   total,
+  inline = false,
 }: {
   request: PermissionRequest;
   zIndex: number;
@@ -64,6 +114,8 @@ function PermissionModal({
   isTop: boolean;
   indexFromTop: number;
   total: number;
+  /** §5.3 #12-1 (B) — IDE 입력창 위에 서는 카드. 자리만 다르고 답·사유·띠는 같다. */
+  inline?: boolean;
 }): React.JSX.Element {
   const { t } = useTranslation();
   const respond = useGraphStore((s) => s.respondPermission);
@@ -96,7 +148,8 @@ function PermissionModal({
   };
 
   useEffect(() => {
-    if (!isTop) return;
+    // IDE 안 카드는 창 단위 단축키를 갖지 않는다 — 그 키들은 입력창(보내기)과 창 닫기의 것이다.
+    if (!isTop || inline) return;
     // §5.3 #12-1-B — 단축키는 한 번짜리에만. "항상"은 손이 미끄러져 눌리면 안 된다.
     const onKey = (e: KeyboardEvent): void => {
       if (busy) return;
@@ -124,7 +177,7 @@ function PermissionModal({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // submit 은 closure 로 최신 busy 상태 포착 불가 → deps 에 busy 포함 (deps 의도적)
-  }, [isTop, request.requestId, busy]);
+  }, [isTop, inline, request.requestId, busy]);
 
   const seconds = Math.ceil(remaining / 1000);
   const footerButtons = permissionFooterButtons(request);
@@ -163,14 +216,16 @@ function PermissionModal({
 
   return (
     <div
-      className="pointer-events-none fixed inset-0 flex items-center justify-center"
-      style={{ zIndex }}
+      className={inline ? 'flex justify-center px-3 pb-2' : 'pointer-events-none fixed inset-0 flex items-center justify-center'}
+      style={inline ? undefined : { zIndex }}
     >
       {/* 폰에서는 카드가 화면보다 길어진다(자물쇠·위험 띠 + 2×2 단추) — 머리줄과 [허용]/[거절]이 화면 밖으로
           잘리지 않게 카드 안에서 스크롤한다. 데스크톱은 종전 그대로(번쩍임 덮개가 카드 밖으로 커지는 연출 유지). */}
       <div
-        className="relative flex w-[520px] max-w-[92vw] flex-col rounded-lg border-2 bg-gray-900 shadow-2xl transition-all duration-200 ease-out max-md:max-h-[calc(100dvh-1rem)] max-md:overflow-y-auto"
-        style={{
+        className={inline
+          ? 'relative flex w-full min-w-0 max-w-3xl flex-col rounded-lg border-2 bg-gray-900 shadow-lg'
+          : 'relative flex w-[520px] max-w-[92vw] flex-col rounded-lg border-2 bg-gray-900 shadow-2xl transition-all duration-200 ease-out max-md:max-h-[calc(100dvh-1rem)] max-md:overflow-y-auto'}
+        style={inline ? { borderColor: request.agentColor } : {
           transform: `translate(${translateX}px, ${translateY}px) scale(${scale})`,
           opacity,
           pointerEvents: isTop ? 'auto' : 'none',
@@ -290,7 +345,7 @@ function PermissionModal({
         )}
 
         {/* Body — tool_input 요약 */}
-        <div className="flex max-h-64 flex-col gap-2 overflow-auto px-4 py-3">
+        <div className={`flex flex-col gap-2 overflow-auto px-4 py-3 ${inline ? 'max-h-40' : 'max-h-64'}`}>
           <div className="text-[12px] text-gray-500">
             {t('panel.permissionPrompt.bodyHint', {
               defaultValue: 'This agent is about to call a tool. Approve or deny to continue.',
@@ -333,9 +388,11 @@ function PermissionModal({
         {/* Footer — §5.3 #12-1-B 답 넷: [이번만 거절][항상 거절] · [항상 허용][이번만 허용] */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-700 px-4 py-3">
           {/* 키보드 안내 — 터치 화면에는 누를 키가 없으니 접는다(장식 줄이라 입구가 사라지지 않는다). */}
-          <span className="text-[12px] text-gray-600 pointer-coarse:hidden">
-            {t('panel.permissionPrompt.shortcutHint', { shortcut: shortcutLabel('Ctrl+Enter'), defaultValue: '{{shortcut}} = Allow · Esc = Deny' })}
-          </span>
+          {inline ? <span /> : (
+            <span className="text-[12px] text-gray-600 pointer-coarse:hidden">
+              {t('panel.permissionPrompt.shortcutHint', { shortcut: shortcutLabel('Ctrl+Enter'), defaultValue: '{{shortcut}} = Allow · Esc = Deny' })}
+            </span>
+          )}
           <div className="flex flex-wrap justify-end gap-2">
             {footerButtons.map((button) => (
               <button
@@ -361,6 +418,8 @@ function PermissionModal({
             ))}
           </div>
         </div>
+
+        <PopupWhenAwayToggle />
 
         {flashOverlay}
       </div>
@@ -395,12 +454,19 @@ export function PermissionPromptStack(): React.JSX.Element | null {
     return () => { cancelled = true; };
   }, []);
 
+  // §5.3 #12-1 「카드가 서는 자리」 — 이 창의 IDE 가 보고 있는 요청은 그 안에 서고, 별창 IDE 가 든 에이전트는 그 창이 맡는다.
+  const viewers = usePermissionViewers((s) => s.viewers);
+  const overlayWindows = useGraphStore((s) => s.overlayWindows);
+  const popupWhenAway = useGraphStore((s) => isPermissionPopupWhenAway(s.userDefaults));
+
   const ordered = useMemo(() => {
+    const detachedAgentIds = new Set(overlayWindows.filter((w) => w.expanded).map((w) => w.agentId));
     // createdAt 오래된 순(뒤에 쌓임) → 최신은 배열 마지막 = top
     return Object.values(pending)
       .filter((req) => !req.projectName || req.projectName === activeProject)
+      .filter((req) => resolvePermissionPlacement(req, viewers, detachedAgentIds, popupWhenAway).kind === 'popup')
       .sort((a, b) => a.createdAt - b.createdAt);
-  }, [pending, activeProject]);
+  }, [pending, activeProject, viewers, overlayWindows, popupWhenAway]);
 
   if (ordered.length === 0) return null;
 
@@ -435,5 +501,44 @@ export function PermissionPromptStack(): React.JSX.Element | null {
       })}
     </>,
     document.body,
+  );
+}
+
+/**
+ * §5.3 #12-1 (B) — IDE 입력창 위에 서는 권한 카드. 이 칸이 보여 주는 에이전트·세션의 요청만, 한 번에 한 장(먼저 물은 것부터).
+ * 떠 있는 동안 자기를 "보는 자리"로 등록한다 — 그 등록이 전역 팝업을 물린다. 숨은 창의 칸은 등록하지 않는다.
+ */
+export function PermissionInlineDock({ agentId, sessionId }: { agentId: string; sessionId: string | null }): React.JSX.Element | null {
+  const key = useId();
+  const visible = useContext(IDEWindowFocusEnabledContext);
+  const register = usePermissionViewers((s) => s.register);
+  const unregister = usePermissionViewers((s) => s.unregister);
+  const viewers = usePermissionViewers((s) => s.viewers);
+  const pending = useGraphStore((s) => s.pendingPermissions);
+
+  useEffect(() => {
+    if (!visible) return;
+    register({ key, agentId, sessionId });
+    return () => unregister(key);
+  }, [visible, key, agentId, sessionId, register, unregister]);
+
+  const mine = useMemo(() => inlinePermissionsFor(Object.values(pending), viewers, key), [pending, viewers, key]);
+  const first = mine[0];
+  if (!first) return null;
+
+  return (
+    <>
+      <InlineStyles />
+      <PermissionModal
+        key={first.requestId}
+        request={first}
+        zIndex={0}
+        depth={0}
+        isTop
+        indexFromTop={0}
+        total={mine.length}
+        inline
+      />
+    </>
   );
 }
