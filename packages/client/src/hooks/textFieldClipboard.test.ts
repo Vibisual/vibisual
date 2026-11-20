@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { composition, deferred, finishComposition, Input, setup } from './textFieldActions.testSupport.js';
 import { createTextFieldActions } from './textFieldActions.js';
+import { readBodyClipboard } from './textFieldClipboard.js';
 
 class ClipboardData {
   private values = new Map<string, string>();
@@ -99,5 +100,38 @@ describe('rich text field menu paste', (): void => {
     expect(paste).not.toHaveBeenCalled();
     finishComposition(field);
     expect(paste).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('memo body clipboard', (): void => {
+  const image = { types: ['image/png', 'image/jpeg'], getType: vi.fn(async (type: string) => new Blob(['pixels'], { type })) };
+
+  it('reads plain text directly for the plain paste command', async (): Promise<void> => {
+    const read = vi.fn(async () => [item, image]);
+    vi.stubGlobal('navigator', { clipboard: { read, readText: async () => 'plain' } });
+    await expect(readBodyClipboard(true)).resolves.toEqual({ text: 'plain' });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('prefers editable table content to an accompanying image', async (): Promise<void> => {
+    image.getType.mockClear();
+    vi.stubGlobal('navigator', { clipboard: { read: async () => [item, image] } });
+    await expect(readBodyClipboard(false)).resolves.toMatchObject({ text: '항목\n내용', html: table });
+    expect(image.getType).not.toHaveBeenCalled();
+  });
+
+  it('reads one image representation when the clipboard has no text', async (): Promise<void> => {
+    image.getType.mockClear();
+    vi.stubGlobal('navigator', { clipboard: { read: async () => [image] } });
+    const result = await readBodyClipboard(false);
+    expect(result.text).toBe('');
+    expect(result.files).toHaveLength(1);
+    expect(result.files?.[0]).toMatchObject({ name: 'image.png', type: 'image/png' });
+    expect(image.getType).toHaveBeenCalledExactlyOnceWith('image/png');
+  });
+
+  it('falls back to plain text when rich clipboard access is denied', async (): Promise<void> => {
+    vi.stubGlobal('navigator', { clipboard: { read: async () => { throw new Error('Denied'); }, readText: async () => 'plain' } });
+    await expect(readBodyClipboard(false)).resolves.toEqual({ text: 'plain' });
   });
 });

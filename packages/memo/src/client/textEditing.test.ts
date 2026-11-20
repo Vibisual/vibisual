@@ -47,6 +47,27 @@ describe('indentLines', () => {
   });
 });
 
+describe('wrapSelection across lines', () => {
+  const body = '- 가\n1. 나 \n\n## 다\n- [ ] 라\n| 표 |\n마';
+  it('wraps each line after its marker and skips blank lines and table rows', () => {
+    const on = wrapSelection(body, 0, body.length, '**');
+    expect(on.value).toBe('- **가**\n1. **나** \n\n## **다**\n- [ ] **라**\n| 표 |\n**마**');
+    expect([on.start, on.end]).toEqual([2, on.value.length]);
+    expect(wrapSelection(on.value, on.start, on.end, '**').value).toBe(body);
+  });
+  it('keeps a marker out of the wrap when one whole line is picked', () => {
+    expect(wrapSelection('- 가 나', 0, 6, '*').value).toBe('- *가 나*');
+  });
+  it('adds italics to bold lines and takes only the italics back off', () => {
+    const on = wrapSelection('**가**\n나', 0, 7, '*');
+    expect(on.value).toBe('***가***\n*나*');
+    expect(wrapSelection(on.value, on.start, on.end, '*').value).toBe('**가**\n나');
+  });
+  it('wraps only the picked part of the first and last line', () => {
+    expect(wrapSelection('가나\n다라', 1, 4, '~~').value).toBe('가~~나~~\n~~다~~라');
+  });
+});
+
 describe('wrapSelection', () => {
   it('wraps and unwraps symmetrically', () => {
     const on = wrapSelection('한글 text', 0, 2, '**');

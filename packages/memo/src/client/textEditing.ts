@@ -1,3 +1,5 @@
+import { readMemoImage } from '../memoImageSyntax.js';
+
 export interface TextEdit { value: string; start: number; end: number }
 
 const LIST = /^(\s*)([-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )/;
@@ -6,6 +8,7 @@ const TASK_LINE = /^(\s*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)([ xX])\]/;
 const TASK_MARK = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[([ xX])\]/gm;
 const ITEM_TASK = /^(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\]/;
 const URL_TEXT = /^(?:https?:\/\/|mailto:)\S+$/i;
+const imageLine = (line: string): boolean => line.startsWith('![') && readMemoImage(line) !== null;
 
 export function lineStart(value: string, at: number): number { return value.lastIndexOf('\n', at - 1) + 1; }
 export function lineEnd(value: string, at: number): number { const i = value.indexOf('\n', at); return i < 0 ? value.length : i; }
@@ -43,6 +46,7 @@ export function indentLines(value: string, start: number, end: number, outdent: 
   let firstDelta = 0;
   let total = 0;
   const next = lines.map((line, i) => {
+    if (imageLine(line)) return line;
     let delta = 2;
     let out = `  ${line}`;
     if (outdent) {
@@ -58,7 +62,48 @@ export function indentLines(value: string, start: number, end: number, outdent: 
   return { value: value.slice(0, ls) + next.join('\n') + value.slice(le), start: ns, end: Math.max(ns, end + total) };
 }
 
+/** 줄 앞 표식(제목·인용·목록·체크박스) — 감싸는 기호가 이 앞에 서면 그 줄이 목록·제목이 아니게 된다. */
+const WRAP_LEAD = /^\s*(?:#{1,6} |> ?|(?:[-*+]|\d{1,9}[.)]) (?:\[[ xX]\] )?)*/;
+/** 표 행·코드 울타리·구분선은 감싸면 구조가 깨진다. */
+const WRAP_SKIP = /^\s*(?:\||`{3,}|~{3,}|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
+
+/** 감쌀 조각들: 닿은 줄마다 표식 뒤부터, 앞뒤 빈칸을 뺀 범위(빈칸에 붙은 기호는 서식으로 읽히지 않는다). */
+function wrapSpans(value: string, start: number, end: number): [number, number][] {
+  const [ls, le] = lineSpan(value, start, end);
+  const spans: [number, number][] = [];
+  let at = ls;
+  for (const line of value.slice(ls, le).split('\n')) {
+    let from = Math.max(start, at + (WRAP_LEAD.exec(line)?.[0].length ?? 0));
+    let to = Math.min(end, at + line.length);
+    while (from < to && /\s/.test(value[from] ?? '')) from++;
+    while (to > from && /\s/.test(value[to - 1] ?? '')) to--;
+    if (to > from && !WRAP_SKIP.test(line) && !imageLine(line)) spans.push([from, to]);
+    at += line.length + 1;
+  }
+  return spans;
+}
+
+/** 선택을 서식 기호로 감싸거나 벗긴다. Markdown 서식은 줄을 넘지 못하므로 여러 줄은 줄마다 감싼다. */
 export function wrapSelection(value: string, start: number, end: number, marker: string): TextEdit {
+  if (start === end) return wrapRange(value, start, end, marker);
+  const spans = wrapSpans(value, start, end);
+  if (spans.length === 0) return { value, start, end };
+  if (spans.length === 1) return wrapRange(value, spans[0]![0], spans[0]![1], marker);
+  const m = marker.length;
+  // '*' 는 '**' 굵게의 일부일 수 있다 — 별 셋이어야 기울임이 함께 걸린 것이다.
+  const has = (text: string): boolean => text.length >= 2 * m && text.startsWith(marker) && text.endsWith(marker)
+    && (m !== 1 || !text.startsWith(marker + marker) || text.startsWith(marker.repeat(3)));
+  const remove = spans.every(([from, to]) => has(value.slice(from, to)));
+  let out = ''; let last = 0;
+  for (const [from, to] of spans) {
+    const text = value.slice(from, to);
+    out += value.slice(last, from) + (remove ? text.slice(m, text.length - m) : has(text) ? text : marker + text + marker);
+    last = to;
+  }
+  return { value: out + value.slice(last), start: spans[0]![0], end: out.length };
+}
+
+function wrapRange(value: string, start: number, end: number, marker: string): TextEdit {
   const m = marker.length;
   const selected = value.slice(start, end);
   if (selected.length >= 2 * m && selected.startsWith(marker) && selected.endsWith(marker)) {
@@ -82,13 +127,13 @@ export function toggleLinePrefix(value: string, start: number, end: number, pref
     const marker = LINE_PREFIX.exec(rest)?.[0] ?? '';
     return [indent, marker, rest.slice(marker.length)];
   };
-  const targets = lines.length > 1 ? lines.filter(line => line.trim()) : lines;
+  const targets = lines.filter(line => !imageLine(line) && (lines.length === 1 || line.trim()));
   const remove = !keep && targets.length > 0 && targets.every(line => split(line)[1] === prefix);
   let firstDelta = 0;
   let total = 0;
   const next = lines.map((line, i) => {
     let out = line;
-    if (lines.length === 1 || line.trim()) {
+    if (!imageLine(line) && (lines.length === 1 || line.trim())) {
       const [indent, , text] = split(line);
       out = indent + (remove ? '' : prefix) + text;
     }
@@ -104,7 +149,7 @@ export function toggleLinePrefix(value: string, start: number, end: number, pref
 export function toggleTask(value: string, start: number, end: number): TextEdit {
   const [ls, le] = lineSpan(value, start, end);
   const lines = value.slice(ls, le).split('\n');
-  const targets = lines.length > 1 ? lines.filter(line => line.trim()) : lines;
+  const targets = lines.filter(line => !imageLine(line) && (lines.length === 1 || line.trim()));
   if (targets.every(line => TASK_LINE.test(line))) {
     const mark = targets.every(line => TASK_LINE.exec(line)?.[2] !== ' ') ? ' ' : 'x';
     const next = lines.map(line => line.replace(TASK_LINE, `$1${mark}]`));
@@ -114,7 +159,7 @@ export function toggleTask(value: string, start: number, end: number): TextEdit 
   let total = 0;
   const next = lines.map((line, i) => {
     let out = line;
-    if (!TASK_LINE.test(line) && (lines.length === 1 || line.trim())) {
+    if (!imageLine(line) && !TASK_LINE.test(line) && (lines.length === 1 || line.trim())) {
       const indent = /^\s*/.exec(line)?.[0] ?? '';
       const rest = line.slice(indent.length);
       out = `${indent}- [ ] ${rest.slice(LINE_PREFIX.exec(rest)?.[0].length ?? 0)}`;

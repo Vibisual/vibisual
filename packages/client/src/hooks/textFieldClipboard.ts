@@ -2,26 +2,68 @@ import type { TextFieldElement } from './textFieldActions.js';
 
 const TEXT_FORMATS = ['text/plain', 'text/html', 'text/markdown'] as const;
 type TextFormat = typeof TEXT_FORMATS[number];
-export type TextFieldClipboard = string | Partial<Record<TextFormat, string>>;
+type ClipboardFormats = Partial<Record<TextFormat, string>>;
+export type TextFieldClipboard = string | ClipboardFormats;
 
 function acceptsRichPaste(el: TextFieldElement): boolean {
   return el.dataset?.richPaste === 'true';
 }
 
+function textClipboardItem(items: ClipboardItem[]): ClipboardItem | undefined {
+  return items.find(item => TEXT_FORMATS.some(format => item.types.includes(format)));
+}
+
+async function readClipboardFormats(item: ClipboardItem): Promise<ClipboardFormats> {
+  const result: ClipboardFormats = {};
+  await Promise.all(TEXT_FORMATS.filter(format => item.types.includes(format)).map(async format => {
+    result[format] = await (await item.getType(format)).text();
+  }));
+  return result;
+}
+
 async function readRichClipboard(clipboard: Clipboard): Promise<TextFieldClipboard> {
   try {
-    const items = await clipboard.read();
-    const item = items.find(entry => TEXT_FORMATS.some(format => entry.types.includes(format)));
+    const item = textClipboardItem(await clipboard.read());
     if (!item) return await clipboard.readText();
-    const result: Partial<Record<TextFormat, string>> = {};
-    await Promise.all(TEXT_FORMATS.filter(format => item.types.includes(format)).map(async format => {
-      result[format] = await (await item.getType(format)).text();
-    }));
-    return result;
+    return await readClipboardFormats(item);
   } catch {
     // Rich clipboard permission can be denied while plain text is still available.
     return await clipboard.readText();
   }
+}
+
+async function readClipboardImage(item: ClipboardItem): Promise<File | null> {
+  const type = item.types.find(format => format.startsWith('image/'));
+  if (!type) return null;
+  const blob = await item.getType(type);
+  const extension = /^image\/([a-z0-9]+)/i.exec(type)?.[1];
+  return new File([blob], extension ? `image.${extension}` : 'image', { type });
+}
+
+export async function readBodyClipboard(plainOnly: boolean): Promise<{
+  text: string;
+  html?: string;
+  markdown?: string;
+  files?: File[];
+}> {
+  const clipboard = navigator.clipboard;
+  if (!plainOnly && typeof clipboard?.read === 'function') {
+    try {
+      const items = await clipboard.read();
+      const item = textClipboardItem(items);
+      const formats = item ? await readClipboardFormats(item) : {};
+      const html = formats['text/html'];
+      const markdown = formats['text/markdown'];
+      const text = formats['text/plain'] || markdown || '';
+      // Office can provide both an editable table and its bitmap preview.
+      if (text || (html && /<table\b/i.test(html))) return { text, html, markdown };
+      const files = (await Promise.all(items.map(image => readClipboardImage(image).catch(() => null))))
+        .filter(file => file !== null);
+      if (files.length) return { text, files };
+      if (html) return { text, html };
+    } catch { /* Rich clipboard permission can fail independently of plain text. */ }
+  }
+  return { text: await clipboard?.readText?.() ?? '' };
 }
 
 export function readTextFieldClipboard(el: TextFieldElement): Promise<TextFieldClipboard> | undefined {

@@ -1,14 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { MemoEditorSession } from './editorSession.js';
+import type { RichField } from './MemoRichBlock.js';
 import { diffRange, toggleLinePrefix, wrapSelection, type TextEdit } from './textEditing.js';
 
+/** 본문 칸: 원문 입력 칸이거나, 서식 그대로 고치는 칸의 창구(M13 (H)). 값과 선택은 둘 다 Markdown 원문 기준이다. */
+export type BodyField = HTMLTextAreaElement | RichField;
 export type BodyChange = (value: string, start: number, end: number) => TextEdit | null;
 export interface BodyEdit { apply: (edit: TextEdit) => void; wrap: (marker: string) => void; prefix: (prefix: string) => void; run: (make: BodyChange) => void }
 /**
  * 본문 변환을 execCommand 로 적용해 브라우저 실행취소 기록을 남기고, 안 되면 초안 값을 직접 바꾼다.
  * commit 은 입력 칸 값을 본문에 끼우는 길(M13 에서는 칸이 본문의 한 블록이다), idle 은 열린 칸이 없을 때 도구 줄이 쓰는 길이다.
  */
-export function useBodyEdit(editor: MemoEditorSession, ref: RefObject<HTMLTextAreaElement>, session: number,
+export function useBodyEdit(editor: MemoEditorSession, ref: RefObject<BodyField>, session: number,
   commit: (value: string) => void = value => editor.edit({ body: value }), idle?: (make: BodyChange) => void): BodyEdit {
   const caret = useRef<{ start: number; end: number } | null>(null);
   useEffect(() => { ref.current?.focus(); }, [session, ref]);
@@ -18,6 +21,8 @@ export function useBodyEdit(editor: MemoEditorSession, ref: RefObject<HTMLTextAr
   });
   const apply = (edit: TextEdit): void => {
     const el = ref.current;
+    // 서식 칸은 DOM 을 원문에서 다시 그리므로 브라우저 편집 명령 대신 그 칸이 직접 받는다.
+    if (el && 'rich' in el) { el.apply(edit); return; }
     if (el) {
       // 값이 그대로면 접힌 선택에 'delete' 가 실행돼 글자 하나가 지워진다.
       if (el.value === edit.value) { el.setSelectionRange(edit.start, edit.end); return; }
@@ -40,5 +45,10 @@ export function useBodyEdit(editor: MemoEditorSession, ref: RefObject<HTMLTextAr
     const edit = el ? make(el.value, el.selectionStart, el.selectionEnd) : null;
     if (edit) apply(edit);
   };
-  return { apply, run, wrap: marker => run((v, s, e) => wrapSelection(v, s, e, marker)), prefix: p => run((v, s, e) => toggleLinePrefix(v, s, e, p)) };
+  const wrap = (marker: string): void => {
+    const el = ref.current;
+    if (el && 'rich' in el && el.format(marker)) return;
+    run((v, s, e) => wrapSelection(v, s, e, marker));
+  };
+  return { apply, run, wrap, prefix: p => run((v, s, e) => toggleLinePrefix(v, s, e, p)) };
 }

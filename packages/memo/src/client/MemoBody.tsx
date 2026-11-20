@@ -7,9 +7,13 @@ import { continueList, flipTask, indentLines, linkSelection, moveLines, toggleTa
 import type { MemoText } from './ui.js';
 import type { BodyEdit } from './useBodyEdit.js';
 
-export interface BodyCaret { start: number; end: number }
-/** 칸 가장자리에서 블록 밖으로 나가는 키(M13 (C)). true 를 돌려주면 그 키의 기본 동작을 막는다. */
-export type BodyEdge = (key: 'up' | 'down' | 'left' | 'right' | 'back' | 'del' | 'escape', column: number) => boolean;
+/**
+ * 원문 자리의 커서. 서식 그대로 고치는 칸(M13 (H))에는 더 정확한 자리를 함께 넘긴다:
+ * path·pathOffset 은 읽는 화면에서 누른 글자(블록 안 자식 순번), x·line 은 위아래 이동 때 지킬 가로 자리와 들어설 줄.
+ */
+export interface BodyCaret { start: number; end: number; path?: number[]; pathOffset?: number; x?: number; line?: 'first' | 'last' }
+/** 칸 가장자리에서 블록 밖으로 나가는 키(M13 (C)). true 를 돌려주면 그 키의 기본 동작을 막는다. x 는 커서의 화면 가로 자리. */
+export type BodyEdge = (key: 'up' | 'down' | 'left' | 'right' | 'back' | 'del' | 'escape', column: number, x?: number) => boolean;
 interface MemoBodyProps {
   tr: MemoText; editor: MemoEditorSession; locked: boolean; bodyRef: RefObject<HTMLTextAreaElement>; edit: BodyEdit;
   mirrorRef?: RefObject<HTMLDivElement>;
@@ -17,7 +21,13 @@ interface MemoBodyProps {
   /** 칸의 글자 — 본문 전체이거나(M10) 편집 중인 한 블록이다(M13). */
   value: string; commit: (value: string) => void;
   /** 한 블록 칸: 높이는 원문 글자만큼이고 글자 크기를 블록에 맞춘다. */
-  block?: { textClass: string | undefined; placeholder?: string; edge: BodyEdge; selectAll: () => void };
+  block?: {
+    textClass: string | undefined; placeholder?: string; edge: BodyEdge; selectAll: () => void;
+    /** 목록 항목 칸의 내어쓰기(M13 (G)): prefix 폭만큼 첫 줄을 왼쪽 여백(padClass)으로 빼 글자를 서식 모양의 자리에 세운다. */
+    hang?: { prefix: string; padClass: string };
+    /** 칸 안에서 더 옮길 줄이 없을 때 블록을 이웃 줄과 바꾼다. */
+    move?: (up: boolean, start: number, end: number) => boolean;
+  };
 }
 const TEXT = 'col-start-1 row-start-1 w-full min-w-0 break-words';
 const SIZE = 'text-[15px] leading-7';
@@ -25,7 +35,21 @@ const SIZE = 'text-[15px] leading-7';
 const FIT = 'h-[calc(100%+4px)] -mb-1';
 
 export function MemoBody({ tr, editor, locked, bodyRef, mirrorRef, edit, caret, setCaret, locale, value: body, commit, block }: MemoBodyProps): JSX.Element {
-  const text = `${TEXT} ${block?.textClass ?? SIZE}`;
+  const hang = block?.hang;
+  const text = `${TEXT} ${block?.textClass ?? SIZE} ${hang ? `${hang.padClass} [text-indent:calc(var(--memo-hang,0px)_*_-1)]` : ''}`;
+  // 표식 폭은 글꼴·번호 자릿수마다 달라 숨은 글자로 잰다. 재지 못하면(폭 0) 내어쓰기 없이 여백만 남는다.
+  const frameRef = useRef<HTMLDivElement>(null); const hangRef = useRef<HTMLSpanElement>(null);
+  const prefix = hang?.prefix ?? null;
+  useLayoutEffect(() => {
+    const frame = frameRef.current; const probe = hangRef.current;
+    if (!frame?.style) return;
+    if (!probe?.getBoundingClientRect) { frame.style.removeProperty('--memo-hang'); return; }
+    const measure = (): void => frame.style.setProperty('--memo-hang', `${probe.getBoundingClientRect().width}px`);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure); observer.observe(probe);
+    return () => observer.disconnect();
+  }, [prefix, block?.textClass]);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<number | null>(null);
   const [flip, setFlip] = useState(false);
@@ -85,7 +109,10 @@ export function MemoBody({ tr, editor, locked, bodyRef, mirrorRef, edit, caret, 
     if (event.key === 'Enter' && bare && !event.shiftKey) next = (start === end ? tableEnter(value, start) : null) ?? continueList(value, start, end);
     else if (event.key === 'Tab' && bare) next = (start === end ? tableMove(value, start, event.shiftKey) : null) ?? indentLines(value, start, end, event.shiftKey);
     else if (event.key === 'Enter' && only) next = toggleTask(value, start, end);
-    else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && event.altKey && !mod && !event.shiftKey) next = moveLines(value, start, end, event.key === 'ArrowUp');
+    else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && event.altKey && !mod && !event.shiftKey) {
+      next = moveLines(value, start, end, event.key === 'ArrowUp');
+      if (!next && block?.move?.(event.key === 'ArrowUp', start, end)) { event.preventDefault(); return; }
+    }
     else if (only && event.code === 'KeyB') next = wrapSelection(value, start, end, '**');
     else if (only && event.code === 'KeyI') next = wrapSelection(value, start, end, '*');
     else if (only && event.code === 'KeyK') next = linkSelection(value, start, end);
@@ -104,7 +131,8 @@ export function MemoBody({ tr, editor, locked, bodyRef, mirrorRef, edit, caret, 
     if (!next) return;
     event.preventDefault(); setCaret({ start: next.start, end: next.end }); edit.apply(next);
   };
-  return <div className={`relative grid grid-cols-1 ${block ? '' : 'min-h-[40vh]'}`}>
+  return <div ref={frameRef} className={`relative grid grid-cols-1 ${block ? '' : 'min-h-[40vh]'}`}>
+    {prefix !== null && <span ref={hangRef} aria-hidden="true" className={`${block?.textClass ?? SIZE} pointer-events-none invisible absolute left-0 top-0 whitespace-pre`}>{prefix}</span>}
     <div ref={mirrorRef} aria-hidden="true" className={`${text} pointer-events-none invisible z-[1] whitespace-pre-wrap`}>
       {parts.map(part => part.kind === 'text' ? part.text
         : part.kind === 'task' ? <span key={part.at} title={tr('toggleCheck')} onMouseDown={event => event.preventDefault()} onClick={() => check(part.at)}
@@ -118,7 +146,7 @@ export function MemoBody({ tr, editor, locked, bodyRef, mirrorRef, edit, caret, 
       {'​'}
     </div>
     <textarea ref={bodyRef} value={body} rows={1} disabled={locked} data-rich-paste="true" placeholder={block ? block.placeholder : tr('capturePlaceholder')} aria-label={tr('body')}
-      className={`${text} ${block ? FIT : 'h-full'} resize-none bg-transparent text-gray-100 placeholder:text-gray-600 outline-none disabled:opacity-60 overflow-hidden`}
+      className={`${text} ${block ? FIT : 'h-full'} resize-none bg-transparent ${block ? 'text-gray-200' : 'text-gray-100'} placeholder:text-gray-600 outline-none disabled:opacity-60 overflow-hidden`}
       onScroll={event => { if (mirrorRef?.current) mirrorRef.current.scrollTop = event.currentTarget.scrollTop; }}
       onCompositionStart={() => { editor.composing = true; }}
       onCompositionEnd={event => { editor.composing = false; commit(event.currentTarget.value); }}

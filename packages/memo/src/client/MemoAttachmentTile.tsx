@@ -3,16 +3,16 @@ import { MEMO } from '../config.js';
 import { mediaKind } from '../media.js';
 import type { MemoAttachment } from '../types.js';
 import type { MemoAPI } from './api.js';
-import { IconDownload, IconFile, IconFilm, IconMusic, IconPlay, IconX } from './icons.js';
+import { IconDownload, IconFile, IconFilm, IconMusic, IconPlay, IconPlus, IconX } from './icons.js';
 import { formatBytes, formatDuration } from './listView.js';
 import { MemoIconButton, type MemoText } from './ui.js';
 
 interface MemoAttachmentTileProps {
   tr: MemoText; api: MemoAPI; noteId: string; asset: MemoAttachment; locale: string | undefined; locked: boolean;
-  open: () => void; download: () => void; detach: () => void;
+  open: () => void; download: () => void; detach: () => void; insert?: (() => void) | undefined;
 }
 const FACE = 'relative flex h-28 w-full items-center justify-center overflow-hidden bg-gray-950/60';
-export function MemoAttachmentTile({ tr, api, noteId, asset, locale, locked, open, download, detach }: MemoAttachmentTileProps): JSX.Element {
+export function MemoAttachmentTile({ tr, api, noteId, asset, locale, locked, open, download, detach, insert }: MemoAttachmentTileProps): JSX.Element {
   const kind = mediaKind(asset.name, asset.mime);
   const [broken, setBroken] = useState(false);
   // 목록은 작은 미리보기만 그린다. 미리보기 없는 큰 원본을 여기서 통째로 디코드하지 않는다.
@@ -40,6 +40,7 @@ export function MemoAttachmentTile({ tr, api, noteId, asset, locale, locked, ope
         <p className="truncate text-xs text-gray-200" title={asset.name}>{asset.name}</p>
         <p className="text-xs text-gray-500">{formatBytes(asset.size, locale)}</p>
       </div>
+      {!locked && insert && <span data-memo-keep><MemoIconButton label={tr('imageInsert', { name: asset.name })} onClick={insert}><IconPlus /></MemoIconButton></span>}
       <MemoIconButton label={tr('download', { name: asset.name })} onClick={download}><IconDownload /></MemoIconButton>
       <MemoIconButton label={tr('detach', { name: asset.name })} tone="danger" disabled={locked} onClick={detach}><IconX /></MemoIconButton>
     </div>

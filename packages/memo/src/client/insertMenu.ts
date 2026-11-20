@@ -1,5 +1,7 @@
 import { MEMO } from '../config.js';
 import { clipboardHtmlToMarkdown } from '../clipboardMarkdown.js';
+import type { MemoBodyClipboard } from '../host.js';
+import type { LiveBlockKind } from './liveBlocks.js';
 import { findTable, newTable, tsvToTable } from './tableEditing.js';
 import { insertBlock, isUrl, lineStart, linkSelection, taskMarks, toggleLinePrefix, type TextEdit } from './textEditing.js';
 
@@ -83,6 +85,24 @@ export function pasteEdit(value: string, start: number, end: number, text: strin
   if (!text.includes('\t')) return null;
   const table = tsvToTable(text, MEMO.tableMaxCols);
   return table ? insertBlock(value, start, end, table) : null;
+}
+
+/** Escaping ASCII punctuation also keeps line-leading Markdown and GFM links as text. */
+export function literalMarkdown(text: string): string {
+  return text.replace(/[!-/:-@[-`{-~]/g, '\\$&');
+}
+
+export function replaceSelection(value: string, start: number, end: number, text: string): TextEdit {
+  const caret = start + text.length;
+  return { value: value.slice(0, start) + text + value.slice(end), start: caret, end: caret };
+}
+
+export function bodyPasteEdit(value: string, start: number, end: number, clip: MemoBodyClipboard, kind?: LiveBlockKind, plainOnly = false, rendered = true): TextEdit | null {
+  const text = clip.text.replace(/\r\n?/g, '\n');
+  const content = kind === 'table' ? text.replace(/\n+/g, ' ') : text;
+  if (plainOnly) return content ? replaceSelection(value, start, end, rendered && kind !== 'code' ? literalMarkdown(content) : content) : null;
+  return pasteEdit(value, start, end, content, clip.html, clip.markdown)
+    ?? (content ? replaceSelection(value, start, end, content) : null);
 }
 
 export type MirrorPart = { kind: 'text'; text: string } | { kind: 'task'; at: number; checked: boolean } | { kind: 'anchor' };

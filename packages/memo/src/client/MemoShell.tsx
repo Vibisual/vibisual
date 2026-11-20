@@ -23,9 +23,19 @@ import { useNow } from './useNow.js';
 import { useSelectionScope } from './selectionScope.js';
 
 interface MemoShellProps { params: Readonly<Record<string, string>>; host: MemoClientHost }
+const CONTEXT_MENU_LABELS: Readonly<Record<string, string>> = {
+  'contextMenu.undo': 'ide.editor.ctx.undo',
+  'contextMenu.redo': 'ide.editor.ctx.redo',
+  'contextMenu.cut': 'ide.editor.ctx.cut',
+  'contextMenu.copy': 'ide.editor.ctx.copy',
+  'contextMenu.paste': 'ide.editor.ctx.paste',
+  'contextMenu.selectAll': 'ide.editor.ctx.selectAll',
+  'contextMenu.delete': 'common.shortcuts.cmd.canvas.deleteSelection',
+  'contextMenu.addLink': 'ide.memo.link.apply',
+};
 export function MemoShell({ params, host }: MemoShellProps): JSX.Element {
   const { t, i18n } = useTranslation();
-  const tr = (key: string, vars?: Record<string, string | number>): string => t(`memo.${key}`, { ...vars, defaultValue: t('memo.errors.generic') });
+  const tr = (key: string, vars?: Record<string, string | number>): string => t(CONTEXT_MENU_LABELS[key] ?? `memo.${key}`, { ...vars, defaultValue: t('memo.errors.generic') });
   const memos = useMemos(params['projectId'] ?? '', params['memoId'], host.mediaUrl);
   const { editor, api } = memos;
   const { busy, guard, attach, exportAll, duplicate, uploads } = useMemoOps(memos);

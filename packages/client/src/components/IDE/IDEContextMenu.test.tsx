@@ -68,10 +68,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mount(items: ContextMenuItem[], x = 100, y = 100, textFieldMenu = false): ReturnType<typeof vi.fn> {
+function mount(items: ContextMenuItem[], x = 100, y = 100, textFieldMenu = false, focusOnOpen = false): ReturnType<typeof vi.fn> {
   const onClose = vi.fn();
   act(() => {
-    view = create(<IDEContextMenu x={x} y={y} items={items} onClose={onClose} density="compact" textFieldMenu={textFieldMenu} />, {
+    view = create(<IDEContextMenu x={x} y={y} items={items} onClose={onClose} density="compact" textFieldMenu={textFieldMenu} focusOnOpen={focusOnOpen} />, {
       createNodeMock: (element) => {
         const props = element.props as { id?: string; role?: string; disabled?: boolean };
         const id = props.id ?? (props.role === 'menu' ? 'root-menu' : 'boundary');
@@ -220,6 +220,17 @@ describe('IDEContextMenu nested items', () => {
     hover('Hide');
     dispatch('keydown', { key: 'ArrowUp' });
     expect(doc.activeElement).toBe(button('Delete').instance);
+  });
+
+  it('enters the first enabled root item for an explicit keyboard opening', () => {
+    const input = new TestElement('editing', undefined);
+    input.isContentEditable = true;
+    doc.activeElement = input;
+    mount([
+      { label: 'Unavailable', disabled: true, onClick: vi.fn() },
+      { label: 'Paste', onClick: vi.fn() },
+    ], 100, 100, true, true);
+    expect(doc.activeElement).toBe(button('Paste').instance);
   });
 
   it('focuses the child for keyboard activation but leaves composing keys to the IME', () => {

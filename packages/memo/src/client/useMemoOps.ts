@@ -13,13 +13,13 @@ export function useMemoOps(memos: Memos) {
     setBusy(true); memos.setError('');
     try { await operation(); } catch (error) { memos.setError(errorCode(error)); } finally { setBusy(false); }
   };
-  const attach = (files: ArrayLike<File>): void => {
+  const attach = (files: ArrayLike<File>, at?: number): void => {
     const originals = Array.from(files);
-    if (editor.note) { memos.setError(''); uploads.queue(editor.note.id, originals); return; }
+    if (editor.note) { memos.setError(''); uploads.queue(editor.note.id, originals, at); return; }
     // 새 메모는 먼저 저장해 붙일 자리를 만든다. 올리기 자체는 잠금 밖에서 돈다.
     void guard(async () => {
       if (!editor.dirty) editor.edit({ body: '' });
-      if (await editor.flush() && editor.note) uploads.queue(editor.note.id, originals);
+      if (await editor.flush() && editor.note) uploads.queue(editor.note.id, originals, at);
     });
   };
   const exportAll = (): void => { void guard(async () => { if (await editor.flush()) await api.download(api.url('/export'), 'memos.zip'); }); };

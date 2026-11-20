@@ -417,13 +417,15 @@ export const INTERNAL_APPS: readonly InternalApp[] = [
     canvasFace: async () => (await import('@vibisual/memo/canvas')).MemoCanvasFace,
     faceShowsRef: true,
     shells: { main: async () => {
-      const [{ createMemoShell }, { ScrollFade }, lifecycle, close, durable, windows, graph, { MemoMarkdown }, platform, packaged, { MemoImageEditor }] = await Promise.all([
+      const [{ createMemoShell }, { ScrollFade }, lifecycle, close, durable, windows, graph, { MemoMarkdown }, platform, packaged,
+        { MemoImageEditor }, { memoEditorHost }] = await Promise.all([
         import('@vibisual/memo/client'), import('../components/ScrollFade.js'), import('./appWindowLifecycle.js'),
         import('./appWindowCloseGuard.js'), import('../utils/persistFlush.js'), import('./appWindows.js'), import('../stores/graphStore.js'),
-        import('./MemoMarkdown.js'), import('../utils/platform.js'), import('../transport/packaged.js'), import('./MemoImageEditor.js'),
+        import('./MemoMarkdown.js'), import('../utils/platform.js'), import('../transport/packaged.js'), import('./MemoImageEditor.js'), import('./memoEditorHost.js'),
       ]);
       return createMemoShell({
-        Scroll: ScrollFade, Markdown: MemoMarkdown, ImageEditor: MemoImageEditor, shortcutLabel: platform.shortcutLabel,
+        Scroll: ScrollFade, Markdown: MemoMarkdown, richEdit: true, ImageEditor: MemoImageEditor, shortcutLabel: platform.shortcutLabel,
+        ...memoEditorHost,
         // §5.13 (Y) 40-1 — 패키지 앱에서 상대 주소는 IPC 로 떨어져 응답을 통째로 싣는다. 미디어 갈래 절대 주소로 흘려 받는다.
         mediaUrl: path => (packaged.isPackagedDesktop() ? `vibproxy://proxy${path}` : path),
         useAIEnabled: () => graph.useGraphStore(state => state.userDefaults?.internalAppSettings?.['memo']?.aiEnabled !== false),

@@ -13,6 +13,8 @@ import { useCopyText } from './useCopyText.js';
 interface MemoToolbarProps {
   tr: MemoText; host: MemoClientHost; saved: boolean; trash: boolean; locked: boolean; busy: boolean;
   pinned: boolean; aiExcluded: boolean; body: string; edit: BodyEdit; locale: string | undefined;
+  /** 본문을 서식 그대로 고친다(M13 (H)) — 글자로 보이지 않는 링크 틀은 삽입 목록에서 뺀다. */
+  rich: boolean;
   /** 커서가 표 안에 있다 — 표 줄을 편다. */
   inTable: boolean; tableOp: (op: TableOp) => void; openGrid: () => void;
   toggle: (patch: { pinned: boolean } | { aiExcluded: boolean }) => void;
@@ -20,7 +22,7 @@ interface MemoToolbarProps {
 }
 const SEP = 'mx-1 h-4 w-px shrink-0 bg-gray-800';
 
-export function MemoToolbar({ tr, host, saved, trash, locked, busy, pinned, aiExcluded, body, edit, locale, inTable, tableOp, openGrid, toggle, pickFiles, history, duplicate, trashAction }: MemoToolbarProps): JSX.Element {
+export function MemoToolbar({ tr, host, saved, trash, locked, busy, pinned, aiExcluded, body, edit, locale, rich, inTable, tableOp, openGrid, toggle, pickFiles, history, duplicate, trashAction }: MemoToolbarProps): JSX.Element {
   const clip = useCopyText();
   const formatting = !locked;
   return <div data-memo-keep className="sticky top-0 z-10 border-b border-gray-800 bg-gray-900">
@@ -39,7 +41,7 @@ export function MemoToolbar({ tr, host, saved, trash, locked, busy, pinned, aiEx
           {close => <MemoTablePicker tr={tr} pick={(rows, cols) => { close(); edit.run((value, start, end) => insertTable(value, start, end, rows, cols)); }} />}
         </MemoPopover>
         <MemoPopover label={tr('insert.open')} icon={<IconPlus />}>
-          {close => <MemoInsertMenu tr={tr} items={INSERT_IDS} pick={id => { close(); edit.run((value, start, end) => runInsert(id, value, start, end, insertStamp(new Date(), locale))); }} />}
+          {close => <MemoInsertMenu tr={tr} items={rich ? INSERT_IDS.filter(id => id !== 'link') : INSERT_IDS} pick={id => { close(); edit.run((value, start, end) => runInsert(id, value, start, end, insertStamp(new Date(), locale))); }} />}
         </MemoPopover>
         <span aria-hidden="true" className={SEP} />
       </>}

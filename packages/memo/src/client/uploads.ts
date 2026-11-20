@@ -1,11 +1,17 @@
 import { MEMO } from '../config.js';
+import { mediaKind } from '../media.js';
 import type { MemoNote } from '../types.js';
 import { errorCode, MemoAPIError, requestId, type MemoAPI } from './api.js';
 import type { MediaPreview } from './mediaPreview.js';
+import type { MemoBodyAnchor } from './editorSession.js';
 
-export interface MemoUpload { id: string; noteId: string; name: string; size: number; sent: number; state: 'waiting' | 'sending' | 'failed'; error: string }
-interface Job extends MemoUpload { file: File; requestId: string; preview?: MediaPreview | null; thumbSent: boolean; cancelled: boolean }
-export type UploadCommit = (noteId: string, payload: Record<string, unknown>) => Promise<MemoNote>;
+export interface MemoUpload { id: string; noteId: string; name: string; size: number; sent: number; state: 'waiting' | 'sending' | 'failed'; error: string; inline?: true }
+interface Job extends MemoUpload {
+  file: File; requestId: string; preview?: MediaPreview | null; thumbSent: boolean; cancelled: boolean;
+  replace?: string; settle?: { done: () => void; fail: (error: unknown) => void };
+  anchor?: MemoBodyAnchor;
+}
+export type UploadCommit = (noteId: string, payload: Record<string, unknown>, anchor?: MemoBodyAnchor) => Promise<MemoNote>;
 
 /** 클립보드 그림은 이름이 늘 같다. 붙인 시각으로 지어 목록에서 서로 구분되게 한다. */
 export function pastedFile(file: File, now = new Date()): File {
@@ -21,12 +27,21 @@ export class MemoUploads {
   private running = false;
   constructor(private readonly api: MemoAPI, private readonly commit: UploadCommit, private readonly preview: (file: File) => Promise<MediaPreview | null>) {}
   get items(): readonly MemoUpload[] { return this.jobs; }
-  add(noteId: string, files: readonly File[]): void {
+  add(noteId: string, files: readonly File[], track?: () => MemoBodyAnchor): void {
     for (const file of files) {
+      const anchor = mediaKind(file.name, file.type) === 'image' ? track?.() : undefined;
       this.jobs.push({ id: `up-${crypto.randomUUID()}`, noteId, name: file.name, size: file.size, sent: 0, state: 'waiting', error: '',
-        file, requestId: requestId(), thumbSent: false, cancelled: false });
+        file, requestId: requestId(), thumbSent: false, cancelled: false, ...(anchor ? { anchor, inline: true } : {}) });
     }
     this.changed(); void this.run();
+  }
+  /** 편집한 그림을 올려 옛 첨부 자리에 바꿔 끼운다. 기다리는 쪽이 있으므로 실패는 줄에 남기지 않고 돌려준다. */
+  replace(noteId: string, assetId: string, file: File): Promise<void> {
+    return new Promise<void>((done, fail) => {
+      this.jobs.push({ id: `up-${crypto.randomUUID()}`, noteId, name: file.name, size: file.size, sent: 0, state: 'waiting', error: '',
+        file, requestId: requestId(), thumbSent: false, cancelled: false, replace: assetId, settle: { done, fail } });
+      this.changed(); void this.run();
+    });
   }
   retry(id: string): void {
     const job = this.jobs.find(item => item.id === id && item.state === 'failed');
@@ -37,6 +52,8 @@ export class MemoUploads {
     const job = this.jobs.find(item => item.id === id);
     if (!job) return;
     job.cancelled = true; this.jobs = this.jobs.filter(item => item !== job);
+    job.anchor?.release();
+    job.settle?.fail(new MemoAPIError('upload-cancelled'));
     // 보내는 중인 조각이 지운 파일을 다시 만들지 않게, 그 조각이 돌아온 뒤에 치운다(`run`).
     if (job.state !== 'sending') this.discard(job);
     this.changed();
@@ -49,8 +66,14 @@ export class MemoUploads {
     try {
       for (let job = this.next(); job; job = this.next()) {
         job.state = 'sending'; this.changed();
-        try { await this.send(job); if (!job.cancelled) this.jobs = this.jobs.filter(item => item !== job); }
-        catch (error) { job.state = 'failed'; job.error = errorCode(error); }
+        try {
+          await this.send(job);
+          if (!job.cancelled) { this.jobs = this.jobs.filter(item => item !== job); job.anchor?.release(); job.settle?.done(); }
+        }
+        catch (error) {
+          job.state = 'failed'; job.error = errorCode(error);
+          if (job.settle) { job.cancelled = true; this.jobs = this.jobs.filter(item => item !== job); job.settle.fail(error); }
+        }
         if (job.cancelled) this.discard(job);
         this.changed();
       }
@@ -83,7 +106,9 @@ export class MemoUploads {
       await this.api.putChunk(job.id, preview.thumb, { part: 'thumb' }).catch(() => undefined); job.thumbSent = true;
     }
     if (job.cancelled) return;
-    await this.commit(job.noteId, { requestId: job.requestId, uploadId: job.id, name: job.name, mime: job.file.type, size: job.size,
-      width: preview?.width, height: preview?.height, duration: preview?.duration });
+    const payload = { requestId: job.requestId, uploadId: job.id, name: job.name, mime: job.file.type, size: job.size,
+      width: preview?.width, height: preview?.height, duration: preview?.duration, ...(job.replace ? { replace: job.replace } : {}) };
+    if (job.anchor) await this.commit(job.noteId, payload, job.anchor);
+    else await this.commit(job.noteId, payload);
   }
 }

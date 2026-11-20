@@ -26,9 +26,26 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetcher); vi.stubGlobal('document', { activeElement: null }); vi.stubGlobal('Element', class {});
 });
 afterEach(() => { act(() => view?.unmount()); view = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); });
-async function mount(): Promise<void> {
-  await act(async () => { view = create(createElement(MemoShell, { params: { projectId: '/project' }, host }), { createNodeMock: node => node.type === 'textarea' ? field : null }); });
+async function mount(liveRoot: unknown = null): Promise<void> {
+  await act(async () => {
+    view = create(createElement(MemoShell, { params: { projectId: '/project' }, host }),
+      { createNodeMock: node => node.type === 'textarea' ? field : node.props['data-select-scope'] === 'body' ? liveRoot : null });
+  });
 }
+/** 서식 화면의 뿌리와 그 안에서 끌어 고른 글자 — 블록 id 와 그 블록에서 끝점까지 보인 글자로 적는다. */
+function pickedRoot(first: [string, string], last: [string, string]): unknown {
+  const node = ([id, shown]: [string, string], full?: string) => ({ nodeType: 3, shown, parentElement: { closest: () => ({ dataset: { block: id }, textContent: full }) } });
+  const start = node(first); const end = node(last, last[1]);
+  return {
+    contains: (target: unknown): boolean => target === start || target === end, querySelector: () => null,
+    ownerDocument: {
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+      getSelection: () => ({ isCollapsed: false, rangeCount: 1, getRangeAt: () => ({ startContainer: start, endContainer: end, startOffset: 0, endOffset: 0 }) }),
+      createRange: () => { let shown = ''; return { setStart: () => undefined, setEnd: (target: { shown: string }) => { shown = target.shown; }, toString: () => shown }; },
+    },
+  };
+}
+const tool = (name: string): ReactTestInstance => view!.root.findAll(node => node.type === 'button' && String(node.props['aria-label']).endsWith(`format.${name}`))[0]!;
 function type(value: string, start = value.length, end = start): void {
   caret.start = start; caret.end = end;
   act(() => input().props.onChange({ target: { value, selectionStart: start, selectionEnd: end } }));
@@ -100,5 +117,24 @@ describe('memo document selection and deletion', () => {
     act(() => live.props.deleteSelection(2, 8));
     expect(field.value).toBe('앞 단'); expect(caret).toEqual({ start: 2, end: 2 });
     type('앞 문단\n뒤 문단'); expect(field.value).toBe('앞 문단\n뒤 문단'); expect(rendered()).toEqual([]);
+  });
+  it.each([['todo', '- [ ] 앞 문단\n- [ ] 뒤 문단'], ['number', '1. 앞 문단\n1. 뒤 문단']])('applies the %s toolbar button to every line picked in the formatted body', async (name, expected) => {
+    await mount(pickedRoot(['b0', '앞 '], ['b5', '뒤 문단'])); type('앞 문단\n뒤 문단'); press('Escape');
+    expect(rendered()).toEqual(['앞 문단', '뒤 문단']);
+    act(() => { tool(name).props.onClick(); });
+    // 원문 칸을 열지 않아야 기호가 아니라 서식이 보인다.
+    expect(view!.root.findAll(node => node.type === 'textarea' && node.props['aria-label'] === 'memo.body')).toHaveLength(0);
+    expect(rendered()).toEqual(expected.split('\n'));
+  });
+  it('wraps each picked line with the bold button and shows the result formatted', async () => {
+    await mount(pickedRoot(['b0', ''], ['b5', '뒤 문단'])); type('앞 문단\n뒤 문단'); press('Escape');
+    act(() => { tool('bold').props.onClick(); });
+    expect(view!.root.findAll(node => node.type === 'textarea' && node.props['aria-label'] === 'memo.body')).toHaveLength(0);
+    expect(rendered()).toEqual(['**앞 문단**', '**뒤 문단**']);
+  });
+  it('still appends at the end when nothing is picked in the formatted body', async () => {
+    await mount(); type('앞 문단\n뒤 문단'); press('Escape');
+    act(() => { tool('todo').props.onClick(); });
+    expect(field.value).toBe('- [ ] 뒤 문단'); expect(rendered()).toEqual(['앞 문단']);
   });
 });

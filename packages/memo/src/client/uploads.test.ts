@@ -27,6 +27,18 @@ describe('attachment upload queue', () => {
     expect(commit.mock.calls[0]?.[1]).toMatchObject({ name: 'clip.mp4', mime: 'video/mp4', size });
     expect(uploads.items).toEqual([]);
   });
+  it('commits an edited picture as a replacement and reports the result to the caller', async () => {
+    const { uploads, commit } = setup((offset, bytes) => offset + bytes);
+    await uploads.replace('memo-12345678', 'asset-12345678', file(10, 'picture.png', 'image/png'));
+    expect(commit.mock.calls[0]?.[1]).toMatchObject({ name: 'picture.png', replace: 'asset-12345678' });
+    expect(uploads.items).toEqual([]);
+  });
+  it('hands a failed replacement back to the caller instead of leaving a retry tile', async () => {
+    const { uploads, commit } = setup((offset, bytes) => offset + bytes);
+    commit.mockRejectedValueOnce(new MemoAPIError('version-conflict'));
+    await expect(uploads.replace('memo-12345678', 'asset-12345678', file(10, 'picture.png', 'image/png'))).rejects.toMatchObject({ code: 'version-conflict' });
+    expect(uploads.items).toEqual([]);
+  });
   it('resumes from the offset the server reports instead of starting over', async () => {
     let first = true;
     const { uploads, chunks, commit } = setup((offset, bytes) => {

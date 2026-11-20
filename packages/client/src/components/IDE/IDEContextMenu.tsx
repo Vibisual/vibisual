@@ -54,10 +54,12 @@ interface IDEContextMenuProps {
   density?: 'default' | 'compact';
   /** Portaled field actions must not close the editor that owns their input. */
   textFieldMenu?: boolean;
+  /** Keyboard invocations enter the first available action. */
+  focusOnOpen?: boolean;
   onClose: () => void;
 }
 
-export function IDEContextMenu({ x, y, items, zIndex, density = 'default', textFieldMenu = false, onClose }: IDEContextMenuProps): React.JSX.Element {
+export function IDEContextMenu({ x, y, items, zIndex, density = 'default', textFieldMenu = false, focusOnOpen, onClose }: IDEContextMenuProps): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
   // 하위 패널도 이 DOM 트리 안에 있어, 안에서 시작한 제스처는 메뉴를 닫지 않는다.
   useOutsidePressDismiss({ onDismiss: onClose, refs: [ref] });
@@ -91,7 +93,7 @@ export function IDEContextMenu({ x, y, items, zIndex, density = 'default', textF
       // 입력칸의 blur 확정/선택 범위를 지킨다. 클릭 자체는 정상 전달된다.
       onMouseDown={(e) => e.preventDefault()}
     >
-      <IDEContextMenuPanel key={`${x}:${y}`} x={x} y={y} items={items} compact={density === 'compact'} zIndex={zIndex ?? DEFAULT_Z} onClose={onClose} />
+      <IDEContextMenuPanel key={`${x}:${y}`} x={x} y={y} items={items} compact={density === 'compact'} zIndex={zIndex ?? DEFAULT_Z} focusOnOpen={focusOnOpen} onClose={onClose} />
     </div>,
     document.body,
   );

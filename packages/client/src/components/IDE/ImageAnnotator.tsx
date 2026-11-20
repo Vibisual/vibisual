@@ -113,6 +113,8 @@ interface ImageLightboxViewProps {
    * 넣고, 디스크에는 문서를 저장할 때만 쓴다 — 편집 전에 PNG 를 사용자 폴더에 미리 쓰지 않기 위한 자리.
    */
   onApplyImage?: (png: Blob) => Promise<void>;
+  /** 돌려주는 단추의 이름 — 부른 쪽에서 그 일이 "저장"이면 그렇게 부른다(기본 [적용]). */
+  applyLabel?: string;
   /**
    * ④-3 — 지금 화면을 원본 해상도 PNG 로 구워 레이어 편집기로 넘긴다(디스크에 쓰지 않는다). `edited` 가 거짓이면
    * 받는 쪽은 원본 파일을 그대로 가져가도 된다(무손실). 없으면 단추를 그리지 않는다.
@@ -191,6 +193,7 @@ export function ImageLightboxView({
   onClose,
   zIndex,
   onApplyImage,
+  applyLabel,
   onOpenLayers,
 }: ImageLightboxViewProps): React.JSX.Element {
   const { t } = useTranslation();
@@ -1242,7 +1245,7 @@ export function ImageLightboxView({
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             )}
-            {t('panel.options.apply')}
+            {applyLabel ?? t('panel.options.apply')}
           </button>
         )}
         {/* ④-1 워크스페이스 파일에서 연 팝업 — 첨부가 아니라 그 파일을 덮어쓴다(둘은 병행). */}

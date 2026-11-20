@@ -159,10 +159,25 @@ describe('memo live editing (M13)', () => {
     expect(text()).toBe('끝');
     press('Escape', 0);
     expect(inputs()).toHaveLength(0);
-    expect(blocks()).toEqual(['- [ ] 첫째\n- [ ] 둘째', '끝']);
-    const list = view!.root.findAllByType(Reader)[0]!;
-    act(() => list.props.onToggleTask('- [ ] 첫째\n'.length));
-    expect(blocks()[0]).toBe('- [ ] 첫째\n- [x] 둘째');
+    expect(blocks()).toEqual(['- [ ] 첫째', '- [ ] 둘째', '끝']);
+    const item = view!.root.findAllByType(Reader)[1]!;
+    act(() => item.props.onToggleTask(0));
+    expect(blocks()).toEqual(['- [ ] 첫째', '- [x] 둘째', '끝']);
+  });
+  it('opens one list item at a time, draws deep items without their indent and checks them at the right place', async () => {
+    await live(); type('- 하나\n    - [ ] 깊은\n- 셋');
+    expect(text()).toBe('- 셋'); expect(blocks()).toEqual(['- 하나', '- [ ] 깊은']);
+    const deep = view!.root.findAllByType(Reader)[1]!;
+    act(() => deep.props.onToggleTask(0));
+    expect(blocks()).toEqual(['- 하나', '- [x] 깊은']);
+  });
+  it('swaps the open block with its neighbour line on Alt+Arrow', async () => {
+    await live(); type('- 하나\n- 둘');
+    expect(text()).toBe('- 둘');
+    press('ArrowUp', 2, { altKey: true });
+    expect(text()).toBe('- 둘'); expect(blocks()).toEqual(['- 하나']);
+    press('Escape', 0);
+    expect(blocks()).toEqual(['- 둘', '- 하나']);
   });
   it('drops toolbar formatting at the end and opens that block when nothing is being edited', async () => {
     await live(); type('메모\n\n끝');
