@@ -136,9 +136,10 @@ export function MemoLinkBubble({ memoId, link, anchor, host, onFollow, onRepick,
           onClick={onRemove}
           title={t('ide.memo.link.remove')}
           aria-label={t('ide.memo.link.remove')}
-          className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-gray-300 transition-colors hover:bg-rose-500/25 pointer-coarse:h-8 pointer-coarse:w-8"
+          className="flex h-6 flex-shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 text-gray-300 transition-colors hover:bg-rose-500/25 hover:text-rose-100 pointer-coarse:h-8"
         >
           <MemoLinkIcon name="unlink" />
+          <span>{t('ide.memo.link.remove')}</span>
         </button>
       </div>
       {(gone || failed) && (

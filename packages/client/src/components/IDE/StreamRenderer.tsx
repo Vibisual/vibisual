@@ -5,7 +5,7 @@
 import { memo, useState, useMemo, useRef, useCallback, useEffect, useContext, createContext, forwardRef, useImperativeHandle, Children, isValidElement } from 'react';
 import { Virtuoso, type VirtuosoHandle, type StateSnapshot, type ListRange } from 'react-virtuoso';
 import { useTranslation } from 'react-i18next';
-import { findTextRangeInContainer, scrollRangeIntoCenter, scrollElementIntoCenter, flashElement, findItemElement, markRange, highlightSearchMatches } from './bookmarkScroll.js';
+import { findTextRangeInContainer, scrollRangeIntoCenter, scrollElementIntoCenter, flashElement, findItemElement, markRange, highlightSearchMatches, arriveAtStreamText } from './bookmarkScroll.js';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Components } from 'react-markdown';
@@ -1155,6 +1155,8 @@ export const StreamRenderer = memo(forwardRef<StreamRendererHandle, StreamRender
           // 인-페이지 검색(preserveFocus)은 검색어가 든 그 줄을 중앙에 놓고 선택 색으로 칠한다
           //   (메인 탭 performBookmarkScroll 과 같은 규칙 — 두 탭의 도착 연출이 갈리지 않게).
           if (preserveFocus && highlightSearchMatches(cont, el, text)) return;
+          // 이동(북마크·메모 링크)은 그 글의 첫 줄을 판 위 20% 에 세운다(§5.5 #17-36 ⑫ ⓙ).
+          if (!preserveFocus) { arriveAtStreamText(cont, el, text); return; }
           scrollElementIntoCenter(cont, el);
           flashElement(el);
           const range = findTextRangeInContainer(el, text);
@@ -1163,6 +1165,7 @@ export const StreamRenderer = memo(forwardRef<StreamRendererHandle, StreamRender
         }
       }
       if (preserveFocus && highlightSearchMatches(cont, cont, text)) return;
+      if (!preserveFocus) { arriveAtStreamText(cont, null, text); return; }
       const range = findTextRangeInContainer(cont, text);
       if (range) scrollRangeIntoCenter(cont, range, preserveFocus);
     }, idx >= 0 ? 280 : 60);

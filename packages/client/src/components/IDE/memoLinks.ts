@@ -162,6 +162,19 @@ export function shiftTextRange(range: TextRange, before: string, after: string, 
 }
 
 /**
+ * 붙여넣기로 들어온 글의 범위(앞뒤 공백 뗌) — `hint` 는 붙이기 직전의 선택이다.
+ * 선택 밖의 글이 그대로가 아니면(다른 편집이 섞였다) null.
+ */
+export function pastedTextRange(before: string, after: string, hint: TextRange): TextRange | null {
+  const { start, end } = hint;
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end > before.length) return null;
+  const inserted = after.length - before.length + (end - start);
+  if (inserted <= 0) return null;
+  if (before.slice(0, start) !== after.slice(0, start) || before.slice(end) !== after.slice(start + inserted)) return null;
+  return trimLinkRange(after, start, start + inserted);
+}
+
+/**
  * 링크 상자를 띄울 링크 — 캐럿이 그 안(양 끝 포함)이거나, 고른 범위가 **그 링크 안에 다 들어갈** 때.
  * 링크 밖까지 걸쳐 고른 것은 "이 링크를 본다"가 아니라 글을 다루는 중이다(상자가 뜨면 방해다).
  */

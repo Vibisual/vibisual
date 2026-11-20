@@ -35,6 +35,7 @@ import {
   type TextRange,
 } from './memoLinks.js';
 import type { MemoLinkHost } from './useMemoLinkHost.js';
+import { streamCopyLinkTarget } from './streamCopyOrigin.js';
 import {
   activateMemoTab,
   canAddMemo,
@@ -531,6 +532,11 @@ function SessionMemoLayerImpl({
     return ok;
   }, [canvasLinkHost]);
 
+  /** ⓘ 붙여넣은 글이 이 에이전트의 대화에서 복사한 글이면 그 자리. 캔버스 메모는 세션 글 위치를 걸지 않는다. */
+  const resolvePasteLink = useCallback((pasted: string): SessionMemoLinkTarget | null => (
+    canvas || !hostRef.current ? null : streamCopyLinkTarget(agentId, pasted)
+  ), [agentId, canvas?.project]);
+
   const closeLinkMenu = useCallback(() => setLinkMenu(null), []);
   const closeLinkEditor = useCallback(() => setLinkEditor(null), []);
   const cancelPick = useCallback(() => setPick(null), []);
@@ -767,6 +773,7 @@ function SessionMemoLayerImpl({
           onLinkFollow={handleLinkFollow}
           onLinkRepick={handleLinkRepick}
           onLinkRemove={handleLinkRemove}
+          resolvePasteLink={resolvePasteLink}
         />
       ))}
 

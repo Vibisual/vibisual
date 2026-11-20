@@ -1,7 +1,7 @@
 import { memo as reactMemo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { SESSION_MEMO, SESSION_MEMO_PALETTE, normalizeMemoName, type SessionMemo } from '@vibisual/shared';
+import { SESSION_MEMO, SESSION_MEMO_PALETTE, normalizeMemoName, type SessionMemo, type SessionMemoLinkTarget } from '@vibisual/shared';
 import { CommentBoxColorPopover } from '../Panel/CommentBoxColorPopover.js';
 import { hasMemoName, memoAlpha, memoSurface, memoTitle, moveMemo, resizeMemo, type MemoBounds, type MemoPatch, type MemoRect } from './sessionMemo.js';
 import { CANVAS_MEMO_DRAG, type CanvasMemoDestination, type CanvasMemoExit } from './canvasMemoTransfer.js';
@@ -10,7 +10,7 @@ import { pickReadableTextColor } from '../../utils/commentBoxStyle.js';
 import { readFieldSelection, type FieldSelection } from '../../hooks/textFieldActions.js';
 import { MemoLinkMirror } from './MemoLinkMirror.js';
 import { MemoLinkBubble } from './MemoLinkBubble.js';
-import { linkAtRange, linkHoldingRange, memoLinkInk, memoLinkSegments, shiftMemoLinks, type MemoLinkSegment, type TextEditHint, type TextRange } from './memoLinks.js';
+import { linkAtRange, linkHoldingRange, memoLinkInk, memoLinkSegments, newMemoLinkId, pastedTextRange, shiftMemoLinks, withMemoLink, type MemoLinkSegment, type TextEditHint, type TextRange } from './memoLinks.js';
 import type { MemoLinkHost } from './useMemoLinkHost.js';
 import { visibleMemoLinkAnchor, type MemoLinkAnchor } from './memoLinkGeometry.js';
 import { isComposingKeyEvent } from '../../utils/inputComposition.js';
@@ -102,6 +102,8 @@ interface SessionMemoCardProps {
   onLinkRepick: (id: string, linkId: string, at: { x: number; y: number }) => void;
   /** ⑫ 링크 해제 — 글자는 두고 링크만 걷는다. */
   onLinkRemove: (id: string, linkId: string) => void;
+  /** ⑫ ⓘ 붙여넣은 글이 대화에서 복사한 글이면 그 자리(링크 대상), 아니면 null. 없으면 자동 링크를 걸지 않는다. */
+  resolvePasteLink?: (pasted: string) => SessionMemoLinkTarget | null;
 }
 
 /** 방금 닫힌 팝오버를 같은 클릭이 다시 여는 것을 막는 창(ms). */
@@ -123,7 +125,7 @@ function SessionMemoCardImpl({
   memo, tabs, bounds, zIndex, stackedUnder, autoFocus, onCanvasTarget, onCanvasDrop, onCardMenu, interactionDisabled = false,
   onPatch, onRaise, onRaiseUnder, onDelete, onActivateTab, onMerge, onDetach,
   closedMemos, onRestore, restoreDisabled,
-  linkHost, pickRange, onTextMenu, onLinkFollow, onLinkRepick, onLinkRemove,
+  linkHost, pickRange, onTextMenu, onLinkFollow, onLinkRepick, onLinkRemove, resolvePasteLink,
 }: SessionMemoCardProps): React.JSX.Element {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -146,6 +148,10 @@ function SessionMemoCardImpl({
   boundsRef.current = bounds;
   /** 편집 직전 선택. 반복된 글자는 전후 본문만으로 실제로 지운 위치를 구별할 수 없다. */
   const textEditRef = useRef<{ text: string; hint: TextEditHint } | null>(null);
+  /** 붙여넣기 이벤트가 실어 온 글 — 뒤따르는 입력 한 번이 소비한다. */
+  const pasteRef = useRef<string | null>(null);
+  /** 방금 붙여넣기로 걸린 링크와 그때의 본문 — 본문이 그대로인 동안의 실행 취소는 이 링크만 걷는다. */
+  const autoLinkRef = useRef<{ linkId: string; text: string } | null>(null);
   const captureTextEdit = useCallback((inputType?: string) => {
     const ta = textRef.current;
     if (!ta) return;
@@ -241,9 +247,23 @@ function SessionMemoCardImpl({
     const inputType = (e.nativeEvent as InputEvent | undefined)?.inputType;
     const hint = pending?.text === m.text ? { ...pending.hint, ...(inputType ? { inputType } : {}) } : undefined;
     // 같은 패치에 링크를 싣는다. 판의 일반 본문 패치가 다시 추정하여 옮기지 않게 한다.
-    const links = m.links ? shiftMemoLinks(m.links, m.text, text, hint) : undefined;
+    let links = m.links ? shiftMemoLinks(m.links, m.text, text, hint) : undefined;
+    // ⑫ ⓘ 대화에서 복사한 글을 붙였으면 붙은 범위에 그 자리 링크를 건다(상한이면 글만 붙는다).
+    const pasted = pasteRef.current;
+    pasteRef.current = null;
+    autoLinkRef.current = null;
+    if (pasted && hint?.inputType === 'insertFromPaste' && resolvePasteLink) {
+      const range = pastedTextRange(m.text, text, hint);
+      const target = range ? resolvePasteLink(pasted) : null;
+      const id = newMemoLinkId();
+      const added = range && target ? withMemoLink(links, range, target, id) : null;
+      if (added) {
+        links = added;
+        autoLinkRef.current = { linkId: id, text };
+      }
+    }
     onPatch(m.id, { text, ...(links ? { links: [...links] } : {}) }, 'defer', hint);
-  }, [onPatch]);
+  }, [onPatch, resolvePasteLink]);
 
   // ─── ⑫ 링크: 거울 층 · 캐럿 · 링크 상자 ───
 
@@ -346,6 +366,16 @@ function SessionMemoCardImpl({
   const returnToText = useCallback(() => textRef.current?.focus({ preventScroll: true }), []);
   const onTextKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (isComposingKeyEvent(e.nativeEvent)) return;
+    const auto = autoLinkRef.current;
+    if (auto && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+      autoLinkRef.current = null;
+      const m = memoRef.current;
+      if (m.text === auto.text && m.links?.some((l) => l.id === auto.linkId)) {
+        e.preventDefault();
+        onLinkRemove(m.id, auto.linkId);
+        return;
+      }
+    }
     const inputType = e.key === 'Backspace' ? 'deleteContentBackward'
       : e.key === 'Delete' ? 'deleteContentForward'
         : (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y') ? 'historyUndo' : undefined;
@@ -355,7 +385,7 @@ function SessionMemoCardImpl({
     if (!button) return;
     e.preventDefault();
     button.focus();
-  }, [captureTextEdit]);
+  }, [captureTextEdit, onLinkRemove]);
 
   /**
    * Ctrl/Cmd+클릭 = 따라가기(편집기의 손버릇). 판정은 `ctrlKey || metaKey` — mac 의 Control+클릭은
@@ -962,7 +992,7 @@ function SessionMemoCardImpl({
               data-text-menu="own"
               onChange={onTextChange}
               onCut={() => captureTextEdit('deleteByCut')}
-              onPaste={() => captureTextEdit('insertFromPaste')}
+              onPaste={(e) => { captureTextEdit('insertFromPaste'); pasteRef.current = e.clipboardData?.getData('text/plain') || null; }}
               onFocus={() => { setTextFocused(true); readCaret(); }}
               onBlur={(e) => { onLinkAreaBlur(e); onPatch(memo.id, {}, 'now'); }}
               onKeyDown={onTextKeyDown}

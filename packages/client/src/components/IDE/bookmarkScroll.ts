@@ -105,6 +105,59 @@ export function scrollElementIntoCenter(container: HTMLElement, el: HTMLElement)
   scrollRectIntoCenter(container, el.getBoundingClientRect());
 }
 
+/** 이동 도착 줄 — 판 높이의 이 비율 지점에 그 글의 첫 줄을 세운다(§5.5 #17-36 ⑫ ⓙ). */
+export const JUMP_READING_LINE_RATIO = 0.2;
+/** 이 안쪽 오차는 맞은 것으로 본다(px) — 소수 좌표로 매번 한 픽셀씩 흔들지 않는다. */
+const JUMP_SETTLE_TOLERANCE_PX = 2;
+/** 다시 맞추는 시각(ms) — 가상 리스트가 추정 높이를 실측으로 바꾸며 자리가 밀린다. */
+const JUMP_SETTLE_DELAYS_MS = [140, 420] as const;
+
+/** 도착 줄에 세우려면 더 내려야 할 거리(px) — 음수면 올린다. */
+export function readingLineDelta(rectTop: number, containerTop: number, containerHeight: number): number {
+  return rectTop - containerTop - containerHeight * JUMP_READING_LINE_RATIO;
+}
+
+/**
+ * `locate` 가 돌려준 자리의 윗변을 도착 줄에 세운다 — 그 컨테이너만, 즉시(부드러운 스크롤은 가상 리스트의 재측정과 다퉈 엉뚱한 데서 멈춘다).
+ * 잠시 뒤 두 번 더 맞추되, 그사이 사용자가 직접 움직이면 그만둔다(손을 거슬러 되끌지 않는다).
+ */
+export function scrollToReadingLine(container: HTMLElement, locate: () => DOMRect | null): void {
+  const place = (): void => {
+    const rect = locate();
+    if (!rect || (rect.height === 0 && rect.width === 0)) return;
+    const delta = readingLineDelta(rect.top, container.getBoundingClientRect().top, container.clientHeight);
+    if (Math.abs(delta) > JUMP_SETTLE_TOLERANCE_PX) container.scrollTo({ top: container.scrollTop + delta, behavior: 'auto' });
+  };
+  place();
+  const timers = JUMP_SETTLE_DELAYS_MS.map((ms) => window.setTimeout(place, ms));
+  const stop = (): void => {
+    for (const timer of timers) window.clearTimeout(timer);
+    for (const type of USER_SCROLL_EVENTS) container.removeEventListener(type, stop);
+  };
+  for (const type of USER_SCROLL_EVENTS) container.addEventListener(type, stop, { passive: true });
+  window.setTimeout(stop, Math.max(...JUMP_SETTLE_DELAYS_MS) + 20);
+}
+
+const USER_SCROLL_EVENTS = ['wheel', 'pointerdown', 'touchstart', 'keydown'] as const;
+
+/**
+ * 북마크·메모 링크 도착 — 항목이 아니라 **그 글의 첫 줄**을 도착 줄에 세우고 고른다(긴 항목을 중앙에 맞추면 글이 화면 밖에 남는다).
+ * 글을 못 찾으면 항목 머리를 세운다. `el` 이 없으면 컨테이너 전체에서 글을 찾고, 그것도 없으면 false.
+ */
+export function arriveAtStreamText(container: HTMLElement, el: HTMLElement | null, text: string): boolean {
+  const range = findTextRangeInContainer(el ?? container, text);
+  if (!el && !range) return false;
+  scrollToReadingLine(container, () => {
+    const rect = range && typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
+    // 재측정으로 그 글의 노드가 갈렸으면 사각형이 비어 온다 — 항목 머리로 물러선다.
+    if (rect && (rect.height > 0 || rect.width > 0)) return rect;
+    return el?.isConnected ? el.getBoundingClientRect() : null;
+  });
+  if (el) flashElement(el);
+  if (range) markRange(range);
+  return true;
+}
+
 /** 하이라이트 이름 두 벌(index.css `::highlight()` 와 짝): `-find` 지금 자리(선택 색) · `-find-all` 나머지 출현(옅게) — 하나면 어디로 갔는지 안 보인다. */
 const FIND_HIGHLIGHT_NAME = 'vibisual-find';
 const FIND_ALL_HIGHLIGHT_NAME = 'vibisual-find-all';

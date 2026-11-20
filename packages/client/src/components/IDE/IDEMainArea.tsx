@@ -59,7 +59,8 @@ import { measureViewportItems, probePromptPlace, samePromptOutline, settleItemAt
 import { PromptRail } from './PromptRailView.js';
 import { readingItemAttrsNoProse } from './reading/readingModel.js';
 import { useStreamToggle, streamToggleProps, STREAM_TOGGLE_ATTR } from './streamToggle.js';
-import { findTextRangeInContainer, scrollRangeIntoCenter, scrollElementIntoCenter, flashElement, findItemElement, resolveAnchorIdFromSelection, markRange, clearFindHighlight, highlightSearchMatches } from './bookmarkScroll.js';
+import { findTextRangeInContainer, scrollRangeIntoCenter, scrollElementIntoCenter, flashElement, findItemElement, resolveAnchorIdFromSelection, markRange, clearFindHighlight, highlightSearchMatches, arriveAtStreamText } from './bookmarkScroll.js';
+import { rememberStreamCopy } from './streamCopyOrigin.js';
 import { isFindableTextKind, findTextMatches } from './streamSearch.js';
 import { AskQuestionCard } from './AskQuestionCard.js';
 import { PermissionInlineDock } from '../PermissionPrompt/PermissionPromptStack.js';
@@ -173,7 +174,7 @@ function formatTime(ts: number): string {
 }
 
 /**
- * 북마크 이동 스크롤 — anchorId 엘리먼트로 중앙 + 플래시, 없으면 보관 텍스트 검색(공백·노드 경계 관용). 가상 리스트는 먼저 scrollToIndex.
+ * 북마크 이동 스크롤 — anchorId 항목 안 그 글의 첫 줄을 판 위 20% 에 + 플래시(§5.5 #17-36 ⑫ ⓙ), 없으면 보관 텍스트 검색(공백·노드 경계 관용). 가상 리스트는 먼저 scrollToIndex.
  * `preserveFocus` = 검색용 — selection 대신 CSS 하이라이트로 칠해 검색창 caret 을 지킨다(`markRange`).
  */
 function performBookmarkScroll(container: HTMLElement, anchorId: string | undefined, text: string, preserveFocus = false): boolean {
@@ -183,6 +184,7 @@ function performBookmarkScroll(container: HTMLElement, anchorId: string | undefi
       // 인-페이지 검색(preserveFocus)은 **검색어가 든 그 줄**을 중앙에 놓고 선택 색으로 칠한다.
       //   항목 중앙 정렬만 하면 카드가 화면보다 길 때 정작 검색어는 화면 밖에 남는다.
       if (preserveFocus && highlightSearchMatches(container, el, text)) return true;
+      if (!preserveFocus) return arriveAtStreamText(container, el, text);
       scrollElementIntoCenter(container, el);
       flashElement(el);
       // 항목 안에서 정확한 텍스트도 표시해 주면 더 좋다(있으면).
@@ -192,6 +194,7 @@ function performBookmarkScroll(container: HTMLElement, anchorId: string | undefi
     }
   }
   if (preserveFocus && highlightSearchMatches(container, container, text)) return true;
+  if (!preserveFocus) return arriveAtStreamText(container, null, text);
   const range = findTextRangeInContainer(container, text);
   if (range) {
     scrollRangeIntoCenter(container, range, preserveFocus);
@@ -3366,6 +3369,22 @@ export const IDEMainArea = memo(function IDEMainArea({
     setCtxMenu({ x: e.clientX, y: e.clientY, selection: sel, clipboard: clipboard ?? undefined, anchorId });
   }, []);
 
+  /** 복사 — 표 선택은 마크다운으로 싣고, 대화에서 고른 글이면 출처를 기억해 둔다(메모에 붙이면 그 자리로 링크 — §5.5 #17-36 ⑫ ⓘ). */
+  const handleBodyCopy = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
+    copyStreamSelection(e);
+    const body = e.currentTarget;
+    const origin = e.target instanceof Element ? e.target : null;
+    if (origin?.closest('textarea, input, [contenteditable="true"], [data-session-memo]')) return;
+    const sel = window.getSelection();
+    const text = sel && !sel.isCollapsed ? sel.toString() : '';
+    if (!text.trim() || !sel?.anchorNode || !body.contains(sel.anchorNode) || !sel.focusNode || !body.contains(sel.focusNode)) return;
+    const anchorId = resolveAnchorIdFromSelection();
+    rememberStreamCopy({
+      agentId, sessionId: activeSessionId, ...(anchorId ? { anchorId } : {}), text,
+      clipboardText: (e.defaultPrevented ? e.clipboardData.getData('text/plain') : '') || text,
+    });
+  }, [agentId, activeSessionId]);
+
   const closeCtxMenu = useCallback(() => setCtxMenu(null), []);
   const clearMemoSpawn = useCallback(() => setMemoSpawn(null), []);
   // §5.5 #17-36 ⑨ — [겹친 메모 펼치기] 요청 신호. 값이 바뀌면 판(SessionMemoLayer)이 1회 수행한다.
@@ -3382,7 +3401,9 @@ export const IDEMainArea = memo(function IDEMainArea({
         disabled: !hasSel && !ctxMenu?.clipboard,
         disabledTitle: selectionRequired,
         onClick: () => {
-          void writeStreamClipboard(ctxMenu?.clipboard ?? { text: sel }).catch(() => {});
+          const clip = ctxMenu?.clipboard ?? { text: sel };
+          if (sel) rememberStreamCopy({ agentId, sessionId: activeSessionId, ...(ctxMenu?.anchorId ? { anchorId: ctxMenu.anchorId } : {}), text: sel, clipboardText: clip.text });
+          void writeStreamClipboard(clip).catch(() => {});
         },
       },
       {
@@ -4292,7 +4313,7 @@ export const IDEMainArea = memo(function IDEMainArea({
         ref={ideBodyRef}
         data-ide-text-viewport=""
         onClick={handleAckClick}
-        onCopy={copyStreamSelection}
+        onCopy={handleBodyCopy}
         onContextMenu={handleContextMenu}
         className="relative flex min-h-0 flex-1 flex-col bg-gray-950"
         // 손가락 스크롤은 유지하고 페이지 자체의 핀치 확대만 막는다. 지도는 자체 제스처를 쓴다.
