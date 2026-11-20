@@ -150,35 +150,35 @@ describe('중지·덧말로 턴이 갈릴 때 옛 백단 작업이 새 턴에 �
 });
 
 describe('멈춘 백단 자식 처리 — 항목별 만료와 개별 내리기', () => {
-  it('개별 내리기는 그 항목만 내리고 형제는 남긴다', () => {
+  it('개별 내리기는 그 항목만 내리고 형제는 남긴다', async () => {
     const agentId = 'agent-dismiss';
     const sub = newSub(agentId);
     subAgentManager.noteSubagentTaskStart(agentId, 'stuck', sub.id, { description: '멈춘 것' });
     subAgentManager.noteSubagentTaskStart(agentId, 'healthy', sub.id, { description: '도는 것' });
 
-    expect(subAgentManager.dismissRunningTask(agentId, 'stuck')).toBe(true);
+    expect((await subAgentManager.dismissRunningTask(agentId, 'stuck')).dismissed).toBe(true);
     expect(subAgentManager.getRunningSubagentTasks()?.[agentId]?.map((x) => x.id)).toEqual(['healthy']);
   });
 
-  it('스트림 칩 작업도 같은 손잡이로 내려간다', () => {
+  it('스트림 칩 작업도 같은 손잡이로 내려간다', async () => {
     const agentId = 'agent-dismiss-stream';
     const sub = newSub(agentId);
     subAgentManager.noteStreamTaskChip(sub.id, 'task_started', { id: 'bg1', description: '빌드' });
     expect(liveShellIds(agentId)).toEqual(['bg1']);
 
-    expect(subAgentManager.dismissRunningTask(agentId, 'bg1')).toBe(true);
+    expect((await subAgentManager.dismissRunningTask(agentId, 'bg1')).dismissed).toBe(true);
     expect(liveShellIds(agentId)).toEqual([]);
   });
 
-  it('이미 사라진 항목을 내려도 조용히 false — 두 번 눌러도 안전', () => {
-    expect(subAgentManager.dismissRunningTask('agent-none', 'nope')).toBe(false);
+  it('이미 사라진 항목을 내려도 조용히 false — 두 번 눌러도 안전', async () => {
+    expect((await subAgentManager.dismissRunningTask('agent-none', 'nope')).dismissed).toBe(false);
   });
 
-  it('내린 항목은 "방금 끝난 것" 꼬리로 남는다 — 소리 없이 사라지지 않는다', () => {
+  it('내린 항목은 "방금 끝난 것" 꼬리로 남는다 — 소리 없이 사라지지 않는다', async () => {
     const agentId = 'agent-dismiss-tail';
     const sub = newSub(agentId);
     subAgentManager.noteSubagentTaskStart(agentId, 'gone', sub.id, { description: '내릴 것' });
-    subAgentManager.dismissRunningTask(agentId, 'gone');
+    await subAgentManager.dismissRunningTask(agentId, 'gone');
 
     const finished = subAgentManager.getFinishedSubagentTasks()?.[agentId] ?? [];
     expect(finished.some((f) => f.id === 'gone')).toBe(true);

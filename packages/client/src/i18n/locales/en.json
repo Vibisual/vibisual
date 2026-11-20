@@ -6369,10 +6369,13 @@
       "closedByProcessGone": "Cleared — its session is gone",
       "closedByProcessGoneTip": "The process of the session that launched this task no longer exists. There is nowhere for a result to arrive, so it was taken off the list.",
       "closedByUser": "Removed by you",
+      "closedByUserStopped": "Stopped by you",
       "killedProcesses": "{{count}} processes stopped",
       "killedProcessesTip": "The processes this command had started were stopped along with the cleanup. Clearing the list alone would leave the command running.",
       "dismiss": "Stop waiting",
-      "dismissTip": "Removes it from this list. It does not kill the process — a subagent is stopped by the agent that launched it (TaskStop), a shell with KillShell."
+      "dismissTip": "Removes it from this list. It does not kill the process — a subagent is stopped by the agent that launched it (TaskStop), a shell with KillShell.",
+      "stopShell": "Stop",
+      "stopShellTip": "Stops this shell's processes and removes it from the list. Commands that never end on their own (tail -f, while true) keep running until they are stopped."
     },
     "loop": {
       "title": "Repeat loop",

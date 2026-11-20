@@ -6369,10 +6369,13 @@
       "closedByProcessGone": "セッションが消えたため片付け",
       "closedByProcessGoneTip": "この作業を起動したセッションのプロセスがなくなりました。結果の届く先がないため一覧から外しました。",
       "closedByUser": "自分で外しました",
+      "closedByUserStopped": "自分で停止しました",
       "killedProcesses": "プロセス {{count}} 個を停止",
       "killedProcessesTip": "片付けと同時に、このコマンドが起動したプロセスも停止しました。一覧から消すだけではコマンドは動き続けるためです。",
       "dismiss": "待機をやめる",
-      "dismissTip": "この一覧から外します。プロセスは止めません — サブエージェントは起動したエージェントが TaskStop で、シェルは KillShell で止めます。"
+      "dismissTip": "この一覧から外します。プロセスは止めません — サブエージェントは起動したエージェントが TaskStop で、シェルは KillShell で止めます。",
+      "stopShell": "停止",
+      "stopShellTip": "このシェルのプロセスを停止して一覧から外します。自分では終わらないコマンド(tail -f、while true)は停止するまで動き続けます。"
     },
     "loop": {
       "title": "リピートループ",

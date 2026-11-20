@@ -198,11 +198,12 @@ export const RunningTaskRow = memo(function RunningTaskRow({
   task, now, sessionLabel, onDismiss,
 }: {
   task: RunningSubagentTask; now: number; sessionLabel: string | null;
-  /** "더 안 기다림" — 장부에서만 내린다(프로세스를 끊지 않는다). */
+  /** 셸이면 그 프로세스까지 끊고 내린다(§5.5 #17-9 ⑲(e)), 서브에이전트는 장부에서만 내린다(밖에서 하나만 끊을 공개 수단이 없다). */
   onDismiss?: (taskId: string) => void;
 }): React.JSX.Element {
   const { t } = useTranslation();
   const title = task.description || task.subagentType || task.agentType || t('ide.runningSubagents.untitled');
+  const isShell = taskKindKey(task) === 'kindShell';
   // 경과만으로는 오래 도는 것과 끊긴 것이 구별되지 않아 침묵 시간을 따로 적는다.
   // ⑭ — 셸은 `lastOutputAt`(출력 파일 변경), 자식은 `lastActivityAt`(훅이 본 도구 사용). 앞의 것을 먼저 쓴다(서버 조사 판정과 같은 시계).
   // 셸의 조용함은 정상 대기일 수 있어 말을 갈라 쓴다(⑩).
@@ -226,8 +227,8 @@ export const RunningTaskRow = memo(function RunningTaskRow({
           <button
             type="button"
             onClick={() => onDismiss(task.id)}
-            title={t('ide.runningSubagents.dismissTip')}
-            aria-label={t('ide.runningSubagents.dismiss')}
+            title={t(isShell ? 'ide.runningSubagents.stopShellTip' : 'ide.runningSubagents.dismissTip')}
+            aria-label={t(isShell ? 'ide.runningSubagents.stopShell' : 'ide.runningSubagents.dismiss')}
             className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded text-gray-500 transition-colors hover:bg-gray-700/60 hover:text-gray-200 pointer-coarse:h-8 pointer-coarse:w-8"
           >
             <svg className="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" aria-hidden>
@@ -320,6 +321,8 @@ export const FinishedTaskRow = memo(function FinishedTaskRow({
   // ⑭ — 초록 체크는 "스스로 끝났다"는 뜻이다. **우리가 닫은 것**에까지 그 표를 달면 카드가 거짓말을
   //   한다. 아래 사유 줄이 이미 설명하지만, 사용자가 먼저 보는 것은 목록의 왼쪽 글리프 한 줄이다.
   const selfEnded = task.closedBy !== 'probe' && task.closedBy !== 'user';
+  // §5.5 #17-9 ⑲(e) — 셸의 × 는 프로세스까지 끊었다. "내림"과 "종료함"을 같은 낱말로 쓰면 무엇이 일어났는지 못 읽는다.
+  const isShell = taskKindKey(task) === 'kindShell';
 
   return (
     <li className="rounded border border-gray-700/70 bg-gray-800/30 px-2 py-1.5">
@@ -372,9 +375,11 @@ export const FinishedTaskRow = memo(function FinishedTaskRow({
 
       {task.closedBy === 'user' && (
         <p className="mt-1 flex items-center gap-1 text-[12px] font-semibold text-gray-500"
-          title={t('ide.runningSubagents.dismissTip')}>
+          title={t(isShell ? 'ide.runningSubagents.stopShellTip' : 'ide.runningSubagents.dismissTip')}>
           <DismissedGlyph />
-          <span className="min-w-0 truncate">{t('ide.runningSubagents.closedByUser')}</span>
+          <span className="min-w-0 truncate">
+            {t(isShell ? 'ide.runningSubagents.closedByUserStopped' : 'ide.runningSubagents.closedByUser')}
+          </span>
         </p>
       )}
 

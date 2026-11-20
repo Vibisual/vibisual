@@ -19,7 +19,9 @@ import {
   parsePosixPsLines,
   parseWindowsProcessLines,
   processListCommand,
+  selfAndAncestorsOf,
   stripProgramPath,
+  victimsTouchSelf,
   type ProcessRow,
 } from './processDescendants.js';
 
@@ -209,5 +211,39 @@ describe('killMatchedProcesses', () => {
   it('빈 목록이면 아무것도 하지 않는다', () => {
     expect(killMatchedProcesses([], [])).toBe(0);
     expect(killed).toEqual([]);
+  });
+});
+
+/**
+ * §5.5 #17-9 ⑲(f) — 이 앱을 띄운 셸(`node scripts/runapp.mjs`)이 그 앱 안의 세션 카드로 보이는 개발 환경. 그 셸을 끊으면
+ * 앱이 자기 자신을 죽인다 — × · ⑭ 정리 · (C-1) 회수가 함께 쓰는 길이라 여기서 막는다.
+ */
+describe('selfAndAncestorsOf · victimsTouchSelf — 자기 자신과 조상은 끊지 않는다', () => {
+  // 바깥 앱(10) → claude(100) → bash(200) → node runapp(300) → 이 앱(400) → 이 앱의 claude 세션(500)
+  const rows = [
+    row(10, 1, 'Vibisual.exe'),
+    row(100, 10, 'claude.exe'),
+    row(200, 100, 'bash -c "eval \'node scripts/runapp.mjs\'"'),
+    row(300, 200, 'node scripts/runapp.mjs'),
+    row(400, 300, 'electron .'),
+    row(500, 400, 'claude.exe'),
+    row(600, 500, 'bash -c "eval \'tail -f build.log\'"'),
+  ];
+
+  it('조상 사슬을 목록이 닿는 데까지 모은다', () => {
+    expect([...selfAndAncestorsOf(rows, 400)].sort((a, b) => a - b)).toEqual([1, 10, 100, 200, 300, 400]);
+  });
+
+  it('고른 것에 조상이 끼면 참 — 런처 셸을 끊으면 앱이 죽는다', () => {
+    expect(victimsTouchSelf(rows, [rows[2]!, rows[3]!], 400)).toBe(true);
+  });
+
+  it('자기 자손(이 앱이 띄운 세션의 셸)은 끊어도 된다 — 평소의 × 가 이 경우다', () => {
+    expect(victimsTouchSelf(rows, [rows[6]!], 400)).toBe(false);
+  });
+
+  it('PPID 가 고리를 이뤄도 멈춘다', () => {
+    const loop = [row(1, 2, 'a'), row(2, 1, 'b')];
+    expect([...selfAndAncestorsOf(loop, 1)].sort()).toEqual([1, 2]);
   });
 });

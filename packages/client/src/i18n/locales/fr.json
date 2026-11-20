@@ -6369,10 +6369,13 @@
       "closedByProcessGone": "Rangé — sa session a disparu",
       "closedByProcessGoneTip": "Le processus de la session qui a lancé cette tâche n'existe plus. Un résultat n'aurait plus où arriver, l'entrée a donc été retirée de la liste.",
       "closedByUser": "Retiré par vous",
+      "closedByUserStopped": "Arrêté par vous",
       "killedProcesses": "{{count}} processus arrêtés",
       "killedProcessesTip": "Les processus lancés par cette commande ont été arrêtés en même temps que le rangement. Vider la liste seule laisserait la commande tourner.",
       "dismiss": "Ne plus attendre",
-      "dismissTip": "Retire l'élément de cette liste. Cela n'arrête pas le processus : un sous-agent est arrêté par l'agent qui l'a lancé (TaskStop), un shell par KillShell."
+      "dismissTip": "Retire l'élément de cette liste. Cela n'arrête pas le processus : un sous-agent est arrêté par l'agent qui l'a lancé (TaskStop), un shell par KillShell.",
+      "stopShell": "Arrêter",
+      "stopShellTip": "Arrête les processus de ce shell et le retire de la liste. Les commandes qui ne se terminent jamais d'elles-mêmes (tail -f, while true) continuent de tourner jusqu'à ce qu'on les arrête."
     },
     "loop": {
       "title": "Boucle de répétition",

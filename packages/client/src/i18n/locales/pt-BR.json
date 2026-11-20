@@ -6369,10 +6369,13 @@
       "closedByProcessGone": "Recolhido — a sessão dele sumiu",
       "closedByProcessGoneTip": "O processo da sessão que lançou esta tarefa não existe mais. Um resultado não teria para onde chegar, então o item saiu da lista.",
       "closedByUser": "Removido por você",
+      "closedByUserStopped": "Encerrado por você",
       "killedProcesses": "{{count}} processos encerrados",
       "killedProcessesTip": "Ao recolher, os processos que este comando havia iniciado também foram encerrados. Só limpar a lista deixaria o comando rodando.",
       "dismiss": "Parar de esperar",
-      "dismissTip": "Remove desta lista. Não encerra o processo — um subagente é parado pelo agente que o iniciou (TaskStop), e um shell, pelo KillShell."
+      "dismissTip": "Remove desta lista. Não encerra o processo — um subagente é parado pelo agente que o iniciou (TaskStop), e um shell, pelo KillShell.",
+      "stopShell": "Encerrar",
+      "stopShellTip": "Encerra os processos deste shell e o remove da lista. Comandos que nunca terminam sozinhos (tail -f, while true) continuam rodando até serem encerrados."
     },
     "loop": {
       "title": "Loop de repetição",

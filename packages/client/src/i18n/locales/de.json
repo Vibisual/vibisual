@@ -6369,10 +6369,13 @@
       "closedByProcessGone": "Aufgeräumt – die Sitzung ist verschwunden",
       "closedByProcessGoneTip": "Der Prozess der Sitzung, die diese Aufgabe gestartet hat, existiert nicht mehr. Ein Ergebnis hätte kein Ziel mehr, deshalb wurde der Eintrag entfernt.",
       "closedByUser": "Von Ihnen entfernt",
+      "closedByUserStopped": "Von Ihnen beendet",
       "killedProcesses": "{{count}} Prozesse beendet",
       "killedProcessesTip": "Beim Aufräumen wurden auch die von diesem Befehl gestarteten Prozesse beendet. Nur die Liste zu leeren würde den Befehl weiterlaufen lassen.",
       "dismiss": "Nicht mehr warten",
-      "dismissTip": "Entfernt den Eintrag aus dieser Liste. Der Prozess wird nicht beendet – einen Subagenten stoppt der Agent, der ihn gestartet hat (TaskStop), eine Shell stoppt KillShell."
+      "dismissTip": "Entfernt den Eintrag aus dieser Liste. Der Prozess wird nicht beendet – einen Subagenten stoppt der Agent, der ihn gestartet hat (TaskStop), eine Shell stoppt KillShell.",
+      "stopShell": "Beenden",
+      "stopShellTip": "Beendet die Prozesse dieser Shell und entfernt sie aus der Liste. Befehle, die nie von selbst enden (tail -f, while true), laufen weiter, bis sie beendet werden."
     },
     "loop": {
       "title": "Wiederholungsschleife",

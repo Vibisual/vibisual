@@ -166,6 +166,27 @@ export function matchTaskProcesses(
   return [...picked.values()];
 }
 
+/** `pid` 와 그 조상 전부(목록에 있는 데까지). PPID 재사용 고리는 한 번 본 번호에서 멈춘다. */
+export function selfAndAncestorsOf(rows: readonly ProcessRow[], pid: number): Set<number> {
+  const byPid = new Map(rows.map((r) => [r.pid, r]));
+  const out = new Set<number>([pid]);
+  let cur = byPid.get(pid)?.ppid;
+  while (cur !== undefined && !out.has(cur)) {
+    out.add(cur);
+    cur = byPid.get(cur)?.ppid;
+  }
+  return out;
+}
+
+/**
+ * §5.5 #17-9 ⑲(f) — 고른 것 가운데 이 앱 자신이나 그 조상이 있는가. 있으면 끊으면 안 된다 — 앱을 띄운 셸(`node scripts/runapp.mjs`)이
+ * 그 앱 안의 세션 카드로 보일 때 그 셸을 끊으면 앱이 자기 자신을 죽인다.
+ */
+export function victimsTouchSelf(rows: readonly ProcessRow[], victims: readonly ProcessRow[], selfPid: number): boolean {
+  const guarded = selfAndAncestorsOf(rows, selfPid);
+  return victims.some((v) => guarded.has(v.pid));
+}
+
 /**
  * 깊은 것부터 끊는다 — 부모를 먼저 죽이면 그 순간 자식이 고아가 되어 다음 회차에 못 찾는다.
  * @returns 실제로 kill 을 시도한 개수.
@@ -197,17 +218,23 @@ export function killMatchedProcesses(rows: readonly ProcessRow[], victims: reado
 
 /**
  * 그 작업의 프로세스를 찾아 끊는다. 목록을 못 뜨면 **아무것도 하지 않고 `null`**(모른다 ≠ 없다).
+ * 고른 것에 이 앱 자신·조상이 끼면 하나도 끊지 않는다(`0`, ⑲(f)) — × · ⑭ 정리 · (C-1) 회수가 모두 이 길을 탄다.
  */
 export async function terminateTaskProcesses(
   sessionPid: number | undefined,
   command: string,
   platform: NodeJS.Platform = process.platform,
+  selfPid: number = process.pid,
 ): Promise<number | null> {
   if (!sessionPid || !command) return null;
   const rows = await listProcesses(platform);
   if (!rows) return null;
   const victims = matchTaskProcesses(rows, sessionPid, command);
   if (victims.length === 0) return 0;
+  if (victimsTouchSelf(rows, victims, selfPid)) {
+    logger.warn(`[bg-probe] 이 앱 자신이나 그 조상이 대상에 끼어 끊지 않는다 (pid=${victims.map((v) => v.pid).join(',')} self=${selfPid})`);
+    return 0;
+  }
   const killed = killMatchedProcesses(rows, victims);
   logger.info(`[bg-probe] 프로세스 ${killed}개 회수 (pid=${victims.map((v) => v.pid).join(',')})`);
   return killed;

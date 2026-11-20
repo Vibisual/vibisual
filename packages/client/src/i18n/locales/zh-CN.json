@@ -6369,10 +6369,13 @@
       "closedByProcessGone": "会话已消失，已清理",
       "closedByProcessGoneTip": "启动该作业的会话进程已不存在。结果无处可送，因此从列表中移除。",
       "closedByUser": "由你移除",
+      "closedByUserStopped": "由你停止",
       "killedProcesses": "已停止 {{count}} 个进程",
       "killedProcessesTip": "清理时一并停止了该命令启动的进程。只清空列表的话命令仍会继续运行。",
       "dismiss": "不再等待",
-      "dismissTip": "从此列表中移除。不会终止进程 —— 子智能体由启动它的智能体用 TaskStop 停止，Shell 用 KillShell 停止。"
+      "dismissTip": "从此列表中移除。不会终止进程 —— 子智能体由启动它的智能体用 TaskStop 停止，Shell 用 KillShell 停止。",
+      "stopShell": "停止",
+      "stopShellTip": "停止此 Shell 的进程并将其从列表中移除。永远不会自行结束的命令（tail -f、while true）会一直运行，直到被停止。"
     },
     "loop": {
       "title": "重复循环",

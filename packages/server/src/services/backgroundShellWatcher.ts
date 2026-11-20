@@ -210,6 +210,15 @@ export function parseBackgroundShellResponse(
   return { shellId: fromPath ?? idMatch[1], outputPath };
 }
 
+/**
+ * §5.5 #17-9 ⑲(g) — `Monitor` 응답에서 작업 id 를 뽑는다(실측: `Monitor started (task b2g2wii90, expires in 30m …)`).
+ * Bash 와 문구가 달라 위 파서로는 못 읽어, Monitor 로 띄운 감시는 × · 고아 회수 · ⑭ 조사가 명령 원문을 찾지 못했다.
+ */
+export function parseMonitorStartResponse(text: string): string | null {
+  const m = /\(task\s+([A-Za-z0-9_-]+)/.exec(text) ?? /\btask\s+([A-Za-z0-9_-]{4,})\b/i.exec(text);
+  return m?.[1] ?? null;
+}
+
 /** 기존 세션 JSONL에서 아직 살아있는 background shell 목록 추출 */
 export interface ActiveBackgroundShell {
   shellId: string;
@@ -233,9 +242,14 @@ interface ShellScanState {
   /** 짝을 기다리는 **모든** Bash tool_use: toolUseId → { command, timestamp }.
    *  깃발로 거르지 않는다 — 타임아웃 승격분은 깃발이 없다(⑰). 백그라운드 모양으로 답한 것만
    *  `shells` 로 올라가고 나머지는 결과를 받는 즉시 지워진다. */
-  pending: Map<string, { command: string; startedAt: number }>;
+  pending: Map<string, { command: string; startedAt: number; monitor?: true }>;
   /** tool_result(user entry) 에서 shellId/outputPath 까지 짝지어진 셸들 */
   shells: ActiveBackgroundShell[];
+  /**
+   * §5.5 #17-9 ⑲(g) — `Monitor` 로 띄운 감시: task id → 명령 원문. 명령 조회(`findBackgroundShellCommand`) 전용이다 —
+   * `shells`(포트 감시 목록)에는 넣지 않는다(감시 출력은 서버 로그가 아니다).
+   */
+  monitors: Map<string, string>;
   /** KillShell 이 호출된 shell_id 집합 */
   killed: Set<string>;
 }
@@ -246,8 +260,11 @@ const PENDING_BASH_MAX = 200;
 const scanStates = new Map<string, ShellScanState>();
 
 function freshScanState(): ShellScanState {
-  return { offset: 0, size: 0, mtimeMs: 0, pending: new Map(), shells: [], killed: new Set() };
+  return { offset: 0, size: 0, mtimeMs: 0, pending: new Map(), shells: [], monitors: new Map(), killed: new Set() };
 }
+
+/** 한 세션이 기억하는 Monitor 원문 상한 — 감시는 30분마다 다시 걸리기도 해 세션이 길면 쌓인다. 오래된 것부터 버린다. */
+const MONITOR_COMMANDS_MAX = 200;
 
 /** 누적 상태에서 지금 살아있는 셸 목록을 뽑는다(종전 함수 말미의 필터와 동일). */
 function activeShellsOf(state: ShellScanState): ActiveBackgroundShell[] {
@@ -263,7 +280,9 @@ function activeShellsOf(state: ShellScanState): ActiveBackgroundShell[] {
  */
 export function findBackgroundShellCommand(jsonlPath: string, shellId: string): string | undefined {
   scanActiveBackgroundShells(jsonlPath);
-  return scanStates.get(jsonlPath)?.shells.find((s) => s.shellId === shellId)?.command;
+  const state = scanStates.get(jsonlPath);
+  // ⑲(g) — Monitor 감시도 같은 창구에서 답한다(× · (C-1) · ⑭ 가 같은 답을 본다).
+  return state?.shells.find((s) => s.shellId === shellId)?.command ?? state?.monitors.get(shellId);
 }
 
 /** 테스트·재기동용 — 증분 캐시를 비운다. */
@@ -293,7 +312,7 @@ export function scanActiveBackgroundShells(jsonlPath: string): ActiveBackgroundS
   }
 
   const consumeLine = (line: string): void => {
-    const { pending, shells, killed } = state!;
+    const { pending, shells, monitors, killed } = state!;
     let entry: Record<string, unknown>;
     try {
       const parsed: unknown = JSON.parse(line);
@@ -317,9 +336,9 @@ export function scanActiveBackgroundShells(jsonlPath: string): ActiveBackgroundS
 
         // §5.5 #17-9 ⑰ — 깃발이 아니라 하니스의 답으로 판정한다(승격된 셸은 `run_in_background` 가 없다, 실측). 명령문만 들고 있다가 tool_result 가
         // 백그라운드 모양으로 답할 때만 셸로 등록한다 — 깃발만 보면 승격 셸이 끝 표식도 조사도 없이 영원히 남는다.
-        if (name === 'Bash' && uid) {
+        if ((name === 'Bash' || name === 'Monitor') && uid) {
           const cmd = typeof input?.['command'] === 'string' ? (input['command'] as string) : '';
-          pending.set(uid, { command: cmd, startedAt: ts });
+          pending.set(uid, name === 'Monitor' ? { command: cmd, startedAt: ts, monitor: true } : { command: cmd, startedAt: ts });
           // 전경 Bash 까지 담으므로 상한을 둔다 — 짝이 오면 바로 지우지만, 답이 영영 안 오는
           //   줄(중단된 턴)이 남을 수 있다. 결과는 대개 바로 다음 줄이라 이 상한에 안 닿는다.
           capMapSize(pending, PENDING_BASH_MAX);
@@ -345,6 +364,15 @@ export function scanActiveBackgroundShells(jsonlPath: string): ActiveBackgroundS
               text += (c as Record<string, string>)['text'] + '\n';
             }
           }
+        }
+        if (meta.monitor) {
+          const taskId = meta.command ? parseMonitorStartResponse(text) : null;
+          if (taskId) {
+            monitors.set(taskId, meta.command);
+            capMapSize(monitors, MONITOR_COMMANDS_MAX);
+          }
+          pending.delete(forUid);
+          continue;
         }
         const parsed = parseBackgroundShellResponse(text);
         if (parsed) {

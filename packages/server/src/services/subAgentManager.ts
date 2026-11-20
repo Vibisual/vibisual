@@ -26,6 +26,7 @@ import {
   type SessionProbeEvidence,
 } from './sessionLivenessProbe.js';
 import { terminateTaskProcesses } from './processDescendants.js';
+import { isVibisualLauncherCommand } from './processChecker.js';
 import { scanActiveBackgroundShells, findBackgroundShellCommand } from './backgroundShellWatcher.js';
 
 /**
@@ -1031,6 +1032,8 @@ export class SubAgentManager {
   private shellOnlyLogged = new Set<string>();
   /** §5.5 #17-9 ⑰ — 명령 원문을 못 찾아 조사에서 뺀 항목(로그 중복 방지 전용). */
   private probeCommandMissLogged = new Set<string>();
+  /** §5.5 #17-9 ⑲(h) — 작업 폴더를 못 찾아 끝 표식 회수를 못 하는 세션(로그 중복 방지 전용). */
+  private tasksDirMissLogged = new Set<string>();
   /** tool_use_id 미상 페이로드용 합성 키 시퀀스. */
   private pendingSubagentAnonSeq = 0;
   /** Persistent child — 자식이 turn 사이 idle(다음 stdin write 대기) 인가. true 면 reuse 가능.
@@ -2503,6 +2506,7 @@ export class SubAgentManager {
       if (!tasksDir) continue;
 
       let shells: ReturnType<typeof scanActiveBackgroundShells> | null = null;
+      let jsonlPath: string | null = null;
       for (const { id, info } of listDisplayableLiveTasks(state)) {
         const out = readTaskOutputState(tasksDir, id);
         // 파일이 없으면 조용한 시간을 잴 시계가 없고, 표식이 있으면 ⓪ 이 이미 답을 냈다.
@@ -2519,14 +2523,20 @@ export class SubAgentManager {
         if (shells === null) {
           const cwd = this.projectResolver?.(sub.parentAgentId)?.path;
           if (!cwd) break;
+          jsonlPath = getSessionJsonlPath(cwd, sub.sessionId);
           try {
-            shells = scanActiveBackgroundShells(getSessionJsonlPath(cwd, sub.sessionId));
+            shells = scanActiveBackgroundShells(jsonlPath);
           } catch {
             shells = [];
           }
         }
         const shell = shells.find((s) => s.shellId === id);
-        if (!shell) {
+        // §5.5 #17-9 ⑲(g) — Monitor 감시는 포트 목록(`shells`)에 없다 — 같은 창구로 원문을 얻고 출력은 작업 폴더 규약으로 되짚는다.
+        //   앱을 띄운 런처는 포트 목록이 이미 거른다 — 여기서도 명시적으로 거른다(⑲(f), 판정이 끊기로 이어질 수 있다).
+        const fallback = shell || !jsonlPath ? undefined : findBackgroundShellCommand(jsonlPath, id);
+        const command = shell?.command ?? (fallback && !isVibisualLauncherCommand(fallback) ? fallback : undefined);
+        const outputPath = shell?.outputPath ?? path.join(tasksDir, `${id}.output`);
+        if (!command) {
           // 명령을 모르면 판정할 근거가 없다 — 건너뛰되 **한 번은 남긴다**(조용한 건너뜀 ❌).
           const missKey = probeKey(subId, id);
           if (!this.probeCommandMissLogged.has(missKey)) {
@@ -2544,17 +2554,17 @@ export class SubAgentManager {
           subId,
           parentAgentId: sub.parentAgentId,
           taskId: id,
-          command: shell.command,
+          command,
           ...(this.runningChildren.get(subId)?.pid ? { sessionPid: this.runningChildren.get(subId)!.pid as number } : {}),
           evidence: {
             taskId: id,
             ...(info.description ? { description: info.description } : {}),
-            command: shell.command,
+            command,
             startedAgoMin: Math.max(0, Math.floor((now - info.startedAt) / 60_000)),
             quietMin,
-            outputBytes: (() => { try { return fs.statSync(shell.outputPath).size; } catch { return 0; } })(),
-            outputTail: readOutputTail(shell.outputPath),
-            paths: collectPathFacts(shell.command, now, process.platform),
+            outputBytes: (() => { try { return fs.statSync(outputPath).size; } catch { return 0; } })(),
+            outputTail: readOutputTail(outputPath),
+            paths: collectPathFacts(command, now, process.platform),
           },
         };
       }
@@ -2982,10 +2992,11 @@ export class SubAgentManager {
   }
 
   /**
-   * 실행 목록에서 그 항목만 내린다 — **프로세스는 안 죽인다**(CLI 가 밖에서 끊을 수단을 안 준다). 세션·버블이 완료로 갈 수 있게, 훅·스트림 장부 양쪽에서.
-   * @returns 내렸으면 true.
+   * 실행 목록에서 그 항목을 내린다. **셸이면 그 프로세스부터 끊는다**(§5.5 #17-9 ⑲(e)) — 장부만 내리면 상태는 "완료"인데 셸은 계속 돈다.
+   * 서브에이전트(Task/Agent)는 장부에서만 — CLI 프로세스 안에서 돌아 밖에서 하나만 끊을 공개 수단이 없다(세션 [중지]가 끊는다).
+   * @returns 내렸는가 + 끊은 프로세스 수(`null` = 모름 — 명령 원문·세션 PID·프로세스 목록 중 하나를 못 얻었다).
    */
-  dismissRunningTask(parentAgentId: string, taskId: string): boolean {
+  async dismissRunningTask(parentAgentId: string, taskId: string): Promise<{ dismissed: boolean; killedProcesses: number | null }> {
     const m = this.pendingSubagentTasks.get(parentAgentId);
     const hit = m?.get(taskId);
     if (m && hit) {
@@ -2995,22 +3006,48 @@ export class SubAgentManager {
       if (m.size === 0) this.pendingSubagentTasks.delete(parentAgentId);
       logger.info(`[bg-subagent] dismissed by user parent=${parentAgentId} key=${taskId}`);
       this.syncBgSubStatus(parentAgentId);
-      return true;
+      return { dismissed: true, killedProcesses: null };
     }
     // 스트림 칩 쪽 — 이 에이전트에 속한 sub 들의 장부를 훑어 같은 id 를 내린다.
     for (const [subId, state] of this.turnSealStates) {
       if (this.index.get(subId)?.parentAgentId !== parentAgentId) continue;
       const info = state.liveTasks.get(taskId);
-      if (!info || !state.liveTasks.delete(taskId)) continue;
-      // 훅 항목과 달리 여기는 **그냥 지우고 끝**이었다. 같은 목록의 같은 × 를 눌렀는데 한쪽은 꼬리에
-      //   남고 한쪽은 흔적 없이 사라지면 사용자는 무엇이 사라졌는지 되짚을 수 없다. ⑭ 로 닫는 길이
-      //   늘어난 지금은 더더욱, **누가 내렸는지**가 카드에 남아야 자동 정리와 구별된다.
-      this.archiveStreamTask(parentAgentId, subId, taskId, info, Date.now(), undefined, { closedBy: 'user' });
-      logger.info(`[bg-subagent] dismissed stream task by user parent=${parentAgentId} sub=${subId} key=${taskId}`);
+      if (!info) continue;
+      // 끊고 나서 내린다(⑭(f) 와 같은 순서) — 반대면 실패를 카드에 못 적는다. 스트림으로 온 모델 자식은 위 훅 항목과 같은 이유로 장부만.
+      const killedProcesses = info.subagentType ? null : await this.terminateShellTask(subId, taskId);
+      // 끊는 사이 끝 통지가 먼저 와서 장부가 비었으면 그쪽이 이미 꼬리로 옮겼다.
+      if (!state.liveTasks.delete(taskId)) return { dismissed: false, killedProcesses };
+      // 훅 항목과 같이 꼬리에 남긴다 — **누가 내렸는지**(와 끊은 수)가 카드에 남아야 자동 정리와 구별된다.
+      this.archiveStreamTask(parentAgentId, subId, taskId, info, Date.now(), undefined, {
+        closedBy: 'user',
+        ...(killedProcesses !== null ? { killedProcesses } : {}),
+      });
+      logger.info(`[bg-subagent] dismissed stream task by user parent=${parentAgentId} sub=${subId} key=${taskId} 프로세스 ${killedProcesses ?? '미확인'}개`);
       this.syncBgSubStatus(parentAgentId);
-      return true;
+      return { dismissed: true, killedProcesses };
     }
-    return false;
+    return { dismissed: false, killedProcesses: null };
+  }
+
+  /**
+   * §5.5 #17-9 ⑲(e) — 셸 작업 하나의 프로세스를 끊는다(매칭은 ⑭(e)·(C-1) 과 같은 `terminateTaskProcesses`). 사용자가 누른 것이라
+   * 자동 회수 스위치(`processGuard`)에 묶지 않는다. 모르면 `null` — 아무것도 죽이지 않는다.
+   */
+  private async terminateShellTask(subId: string, taskId: string): Promise<number | null> {
+    const sub = this.index.get(subId);
+    const cwd = sub ? this.projectResolver?.(sub.parentAgentId)?.path : undefined;
+    if (!sub?.sessionId || !cwd) return null;
+    const command = findBackgroundShellCommand(getSessionJsonlPath(cwd, sub.sessionId), taskId);
+    if (!command) {
+      logger.warn(`[bg-subagent] 명령 원문을 못 찾아 프로세스는 못 끊었다 sub=${subId} key=${taskId} — 장부만 내린다`);
+      return null;
+    }
+    try {
+      return await terminateTaskProcesses(this.runningChildren.get(subId)?.pid, command);
+    } catch (err) {
+      logger.warn(`[bg-subagent] 셸 종료 실패 sub=${subId} key=${taskId}: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
   }
 
   /**
@@ -3027,7 +3064,11 @@ export class SubAgentManager {
       const sub = this.index.get(subId);
       if (!sub?.sessionId) continue;
       const tasksDir = resolveSessionTasksDir(sub.sessionId, undefined, now);
-      if (!tasksDir) continue; // 폴더를 못 찾음 = 힌트 없음 — 조용히 종전 동작으로.
+      if (!tasksDir) {
+        // 폴더를 못 찾음 = 힌트 없음 — 종전 동작으로 떨어지되 한 번은 남긴다(⑲(h) — 그 세션은 `background` 가 오래 설 수 있다).
+        this.noteTasksDirMiss(subId, sub.sessionId, state, now);
+        continue;
+      }
       for (const { id, info } of listDisplayableLiveTasks(state)) {
         const probe = readTaskOutputState(tasksDir, id);
         if (!probe?.end) continue;
@@ -3091,6 +3132,18 @@ export class SubAgentManager {
     // 승격해 둔 탭 도트를 함께 원위치 — 안 하면 장부만 비고 파란 점이 남는다.
     for (const parentAgentId of touched) this.syncBgSubStatus(parentAgentId);
     return [...touched];
+  }
+
+  /**
+   * §5.5 #17-9 ⑲(h) — ⓪ 이 작업 폴더를 못 찾은 사실을 세션당 한 번 남긴다. 셸이 살아 있는 세션에서 이 일이 생기면 끝 표식으로 내릴 길이
+   * 없어 `background` 가 오래 선다. 막 뜬 셸은 폴더가 아직 없을 수 있어 유예(`LIVE_TASK_ORPHAN_GRACE_MS`)를 넘긴 것만 본다.
+   */
+  private noteTasksDirMiss(subId: string, sessionId: string, state: TurnSealState, now: number): void {
+    if (this.tasksDirMissLogged.has(subId)) return;
+    if (!listDisplayableLiveTasks(state).some(({ info }) => now - info.startedAt > LIVE_TASK_ORPHAN_GRACE_MS)) return;
+    this.tasksDirMissLogged.add(subId);
+    capSetSize(this.tasksDirMissLogged, SESSION_KEYED_MAP_MAX);
+    logger.warn(`[bg-subagent] 작업 폴더를 못 찾았다 sub=${subId} session=${sessionId} — 이 세션의 셸은 끝 통지·프로세스 종료로만 내려간다(끝 표식 회수 불가)`);
   }
 
   /**

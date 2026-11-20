@@ -6369,10 +6369,13 @@
       "closedByProcessGone": "Recogido: su sesión ya no existe",
       "closedByProcessGoneTip": "El proceso de la sesión que lanzó esta tarea ya no existe. Un resultado no tendría adónde llegar, así que se quitó de la lista.",
       "closedByUser": "Lo quitaste tú",
+      "closedByUserStopped": "Lo detuviste tú",
       "killedProcesses": "{{count}} procesos detenidos",
       "killedProcessesTip": "Al recoger también se detuvieron los procesos que este comando había lanzado. Vaciar solo la lista dejaría el comando en marcha.",
       "dismiss": "Dejar de esperar",
-      "dismissTip": "Lo quita de esta lista. No detiene el proceso: a un subagente lo detiene el agente que lo lanzó (TaskStop) y a un shell, KillShell."
+      "dismissTip": "Lo quita de esta lista. No detiene el proceso: a un subagente lo detiene el agente que lo lanzó (TaskStop) y a un shell, KillShell.",
+      "stopShell": "Detener",
+      "stopShellTip": "Detiene los procesos de esta shell y la quita de la lista. Los comandos que nunca terminan por sí solos (tail -f, while true) siguen ejecutándose hasta que se detienen."
     },
     "loop": {
       "title": "Bucle de repetición",

@@ -6369,10 +6369,13 @@
       "closedByProcessGone": "Dibereskan — sesinya sudah tidak ada",
       "closedByProcessGoneTip": "Proses sesi yang menjalankan tugas ini sudah tidak ada. Hasilnya tidak punya tempat untuk sampai, jadi entri ini dikeluarkan dari daftar.",
       "closedByUser": "Anda yang menghapusnya",
+      "closedByUserStopped": "Anda yang menghentikannya",
       "killedProcesses": "{{count}} proses dihentikan",
       "killedProcessesTip": "Saat dibereskan, proses yang dijalankan perintah ini ikut dihentikan. Kalau hanya daftarnya yang dikosongkan, perintahnya tetap berjalan.",
       "dismiss": "Berhenti menunggu",
-      "dismissTip": "Menghapusnya dari daftar ini. Prosesnya tidak dihentikan — subagen dihentikan oleh agen yang menjalankannya (TaskStop), shell dengan KillShell."
+      "dismissTip": "Menghapusnya dari daftar ini. Prosesnya tidak dihentikan — subagen dihentikan oleh agen yang menjalankannya (TaskStop), shell dengan KillShell.",
+      "stopShell": "Hentikan",
+      "stopShellTip": "Menghentikan proses shell ini dan menghapusnya dari daftar. Perintah yang tidak pernah berhenti sendiri (tail -f, while true) terus berjalan sampai dihentikan."
     },
     "loop": {
       "title": "Loop Pengulangan",

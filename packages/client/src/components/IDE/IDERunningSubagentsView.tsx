@@ -58,7 +58,7 @@ export const IDERunningSubagentsView = memo(function IDERunningSubagentsView({
     return () => window.clearInterval(id);
   }, []);
 
-  // 응답 없는 자식을 장부에서만 내린다(프로세스는 그대로) — 그래야 세션이 완료로 갈 수 있다.
+  // 셸은 서버가 그 프로세스까지 끊고 내리며(§5.5 #17-9 ⑲(e)), 서브에이전트는 장부에서만 내린다. 판정은 서버 몫이라 여기선 부르기만 한다.
   const dismissTask = useCallback((taskId: string) => {
     void fetch(`/api/subagents/${agentId}/running-task/${encodeURIComponent(taskId)}`, { method: 'DELETE' })
       .catch(() => { /* 스냅샷이 권위 — 실패하면 다음 스냅샷에서 그대로 남는다 */ });

@@ -6369,10 +6369,13 @@
       "closedByProcessGone": "Archiviata — la sua sessione non c'è più",
       "closedByProcessGoneTip": "Il processo della sessione che ha avviato questa attività non esiste più. Un risultato non avrebbe dove arrivare, quindi la voce è stata tolta dall'elenco.",
       "closedByUser": "Rimossa da te",
+      "closedByUserStopped": "Interrotta da te",
       "killedProcesses": "{{count}} processi interrotti",
       "killedProcessesTip": "Durante la pulizia sono stati interrotti anche i processi avviati da questo comando. Svuotare solo l'elenco lascerebbe il comando in esecuzione.",
       "dismiss": "Smetti di aspettare",
-      "dismissTip": "Lo rimuove dall'elenco. Non termina il processo: un subagent viene fermato dall'agente che l'ha avviato (TaskStop), una shell con KillShell."
+      "dismissTip": "Lo rimuove dall'elenco. Non termina il processo: un subagent viene fermato dall'agente che l'ha avviato (TaskStop), una shell con KillShell.",
+      "stopShell": "Interrompi",
+      "stopShellTip": "Interrompe i processi di questa shell e la rimuove dall'elenco. I comandi che non terminano mai da soli (tail -f, while true) restano in esecuzione finché non vengono interrotti."
     },
     "loop": {
       "title": "Ciclo di ripetizione",

@@ -7823,17 +7823,22 @@ export async function runServer(): Promise<RunServerHandle> {
 
   /**
    * DELETE /api/subagents/:agentId/running-task/:taskId — 실행 중 목록에서 그 항목 하나만 내린다(매달린 자식 하나 때문에 형제 작업까지 죽이지 않게).
-   * 우리 장부에서만 내린다 — 프로세스는 끊지 않는다(개별 자식은 그 자식을 띄운 에이전트가 `TaskStop` 으로 끊는다).
+   * 셸은 그 프로세스까지 끊고 내린다(§5.5 #17-9 ⑲(e)), 서브에이전트는 장부에서만(밖에서 하나만 끊을 공개 수단이 없다).
    */
-  app.delete('/api/subagents/:agentId/running-task/:taskId', (req, res) => {
+  app.delete('/api/subagents/:agentId/running-task/:taskId', async (req, res) => {
     const { agentId, taskId } = req.params;
-    const dismissed = subAgentManager.dismissRunningTask(agentId, taskId);
-    if (dismissed) {
-      graphManager.recomputeCustomAgentStatus(agentId);
-      broadcastSnapshot();
+    try {
+      const { dismissed, killedProcesses } = await subAgentManager.dismissRunningTask(agentId, taskId);
+      if (dismissed) {
+        graphManager.recomputeCustomAgentStatus(agentId);
+        broadcastSnapshot();
+      }
+      // 이미 끝나서 사라진 뒤 눌러도 200 (멱등) — 사용자가 두 번 눌러 에러 카드를 보지 않게.
+      res.json({ ok: true, dismissed, killedProcesses });
+    } catch (err) {
+      logger.error('DELETE /api/subagents/:agentId/running-task/:taskId failed', err);
+      res.status(500).json({ error: 'Internal server error' });
     }
-    // 이미 끝나서 사라진 뒤 눌러도 200 (멱등) — 사용자가 두 번 눌러 에러 카드를 보지 않게.
-    res.json({ ok: true, dismissed });
   });
 
   // Queue and loop cleanup must precede provider stop, whose completion callback may dispatch again.

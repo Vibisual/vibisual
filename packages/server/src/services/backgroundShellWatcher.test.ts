@@ -9,6 +9,8 @@ import path from 'node:path';
 import {
   scanActiveBackgroundShells,
   resetBackgroundShellScanCache,
+  findBackgroundShellCommand,
+  parseMonitorStartResponse,
 } from './backgroundShellWatcher.js';
 
 let dir: string;
@@ -218,5 +220,55 @@ describe('타임아웃 승격 셸 — 깃발 ❌, 하니스의 답 ⭕ (§5.5 #1
     const incremental = scanActiveBackgroundShells(fp);
     expect(incremental.map((s) => s.shellId)).toEqual(['sh1', 'sh2']);
     expect(incremental).toEqual(fullRescan());
+  });
+});
+
+/**
+ * §5.5 #17-9 ⑲(g) — `Monitor` 감시의 명령 원문. 응답 문구가 Bash 와 달라(실측 `Monitor started (task b2g2wii90, …)`)
+ * 종전 스캐너는 원문을 못 찾았고, 그 감시는 × · 고아 회수 · ⑭ 조사 어디에서도 프로세스에 닿지 못했다.
+ */
+describe('Monitor 감시 — 명령 원문은 찾되 포트 감시 목록에는 넣지 않는다', () => {
+  const MONITOR_CMD = 'tail -n +1 -F "/c/work/uat.log" 2>/dev/null | grep -E --line-buffered "BUILD SUCCESSFUL|EXIT="';
+
+  function monitorLines(toolUseId: string, taskId: string): string[] {
+    return [
+      JSON.stringify({
+        timestamp: '2026-11-20T00:00:00.000Z',
+        message: { content: [{ type: 'tool_use', id: toolUseId, name: 'Monitor', input: { command: MONITOR_CMD, timeout_ms: 1_800_000 } }] },
+      }),
+      JSON.stringify({
+        timestamp: '2026-11-20T00:00:01.000Z',
+        message: { content: [{ type: 'tool_result', tool_use_id: toolUseId,
+          content: `Monitor started (task ${taskId}, expires in 30m unless the source ends first; you get one notice at expiry). You will be notified on each event.` }] },
+      }),
+    ];
+  }
+
+  it('응답 문구에서 작업 id 를 뽑는다', () => {
+    expect(parseMonitorStartResponse('Monitor started (task b2g2wii90, expires in 30m unless the source ends first)')).toBe('b2g2wii90');
+    expect(parseMonitorStartResponse('Monitor started for task bq1w2e3r4 — events will arrive as notifications')).toBe('bq1w2e3r4');
+    expect(parseMonitorStartResponse('no id here')).toBeNull();
+  });
+
+  it('id 로 원문을 돌려준다 — Bash 와 같은 창구다', () => {
+    append([...monitorLines('toolu_m1', 'b2g2wii90'), bashLine('toolu_b1', 'npm run dev -- --port 4800'), resultLine('toolu_b1', 'bsh000001')]);
+    expect(findBackgroundShellCommand(fp, 'b2g2wii90')).toBe(MONITOR_CMD);
+    expect(findBackgroundShellCommand(fp, 'bsh000001')).toBe('npm run dev -- --port 4800');
+    expect(findBackgroundShellCommand(fp, 'nope')).toBeUndefined();
+  });
+
+  it('포트 감시 목록에는 감시가 들어가지 않는다 — 감시 출력은 서버 로그가 아니다', () => {
+    append(monitorLines('toolu_m1', 'b2g2wii90'));
+    expect(scanActiveBackgroundShells(fp).map((s) => s.shellId)).toEqual([]);
+  });
+
+  it('증분으로 읽어도 전량 재스캔과 같은 답 — 줄이 나뉘어 와도 짝이 맞는다', () => {
+    const [use, result] = monitorLines('toolu_m1', 'b2g2wii90');
+    append([use!]);
+    expect(findBackgroundShellCommand(fp, 'b2g2wii90')).toBeUndefined();
+    append([result!]);
+    expect(findBackgroundShellCommand(fp, 'b2g2wii90')).toBe(MONITOR_CMD);
+    resetBackgroundShellScanCache();
+    expect(findBackgroundShellCommand(fp, 'b2g2wii90')).toBe(MONITOR_CMD);
   });
 });

@@ -6369,10 +6369,13 @@
       "closedByProcessGone": "세션이 사라져 정리됨",
       "closedByProcessGoneTip": "이 작업을 띄운 세션의 프로세스가 없어졌습니다. 결과를 받을 곳이 없어 목록에서 내렸습니다.",
       "closedByUser": "직접 내림",
+      "closedByUserStopped": "직접 종료함",
       "killedProcesses": "프로세스 {{count}}개 끊음",
       "killedProcessesTip": "정리하면서 이 명령이 띄운 프로세스를 함께 끊었습니다. 장부에서만 지우면 명령은 계속 돌기 때문입니다.",
       "dismiss": "더 안 기다림",
-      "dismissTip": "이 목록에서 내립니다. 프로세스를 끊지는 않습니다 — 서브에이전트는 그것을 띄운 에이전트가 TaskStop 으로, 셸은 KillShell 로 끊습니다."
+      "dismissTip": "이 목록에서 내립니다. 프로세스를 끊지는 않습니다 — 서브에이전트는 그것을 띄운 에이전트가 TaskStop 으로, 셸은 KillShell 로 끊습니다.",
+      "stopShell": "종료",
+      "stopShellTip": "이 셸의 프로세스까지 끊고 목록에서 내립니다. 스스로 끝나지 않는 명령(tail -f, while true)은 끊기 전까지 계속 돕니다."
     },
     "loop": {
       "title": "반복 루프",
