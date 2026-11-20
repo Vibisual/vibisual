@@ -370,7 +370,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
   // 두 훅은 늘 둘 다 부른다(`a() || b()` 면 훅 순서가 바뀐다).
   const coarsePointer = useCoarsePointer();
   const narrowViewport = useIsNarrowViewport();
-  const mobileZoom = coarsePointer || narrowViewport;
+  const isMobileCanvas = coarsePointer || narrowViewport;
 
   // Ctrl 키를 누른 채 줌할 때만 줌 한계를 확장 (기본은 ReactFlow 기본 0.5~2)
   const [zoomCtrlHeld, setZoomCtrlHeld] = useState(false);
@@ -400,7 +400,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
   const syncedViewKeyRef = useRef<string | null>(null);
   const prevProjectRef = useRef<string | null>(null);
   const { memory: viewMemory, restore: restoreViewport, cancelRestore, rememberViewport } = useCanvasViewport({
-    viewKey, ready: canvasDataReady, mobileZoom, flow: rfRef, nodes: flowNodesRef, container: rfContainerRef,
+    viewKey, ready: canvasDataReady, mobileZoom: isMobileCanvas, flow: rfRef, nodes: flowNodesRef, container: rfContainerRef,
   });
 
   const isEmpty = agents.length === 0 && filteredFolders.length === 0;
@@ -3698,9 +3698,9 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
         onMoveStart={(event, viewport) => { previewBudget.setMoving(true, viewport.zoom); rememberViewport(event, viewport); }}
         onMoveEnd={(event, viewport) => { previewBudget.setMoving(false, viewport.zoom); rememberViewport(event, viewport); }}
         defaultEdgeOptions={{ style: { stroke: EDGE_STYLE.inactiveColor, strokeWidth: EDGE_STYLE.inactiveWidth }, type: 'curved', focusable: false, interactionWidth: 0 }}
-        minZoom={zoomCtrlHeld || mobileZoom ? 0.1 : 0.5}
+        minZoom={zoomCtrlHeld || isMobileCanvas ? 0.1 : 0.5}
         maxZoom={zoomCtrlHeld ? 4 : 2}
-        fitViewOptions={mobileZoom ? { maxZoom: 1.2 } : undefined}
+        fitViewOptions={isMobileCanvas ? { maxZoom: 1.2 } : undefined}
         elevateNodesOnSelect={false}
         // React Flow 내부의 누적 판정 키 = Shift(위 상수 주석 — 사용자의 Ctrl/Cmd·Shift 클릭은 우리 손잡이가 받는다).
         multiSelectionKeyCode={MULTI_SELECT_KEYS}
@@ -3732,7 +3732,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
             {activeProject}
           </div>
         )}
-        {currentFolderId === null && interiorView === null && <LayoutBoundsBox />}
+        {currentFolderId === null && interiorView === null && <LayoutBoundsBox resizable={!isMobileCanvas} />}
         {/* §5.9 캡처 버블 이어 붙이기 — 드래그·리사이즈 중 자석이 걸린 축을 보여 주는 가이드선. */}
         <CaptureSnapGuides />
         {/* §5.4 #31 — 무리를 잡고 있는 동안만 뜨는 한 줄("몇 개가 함께 가는가"). */}

@@ -41,6 +41,7 @@ import { registerPersistFlush } from '../utils/persistFlush.js';
 import { decodeSessionInputDrafts, encodeSessionInputDrafts } from './sessionInputDrafts.js';
 import { followIframeTabUrls } from '../utils/iframeTabFollow.js';
 import { structuralShare } from './structuralShare.js';
+import { createLayoutBoundsState, type LayoutBoundsState } from './layoutBoundsState.js';
 import { batchedNotify } from './batchedNotify.js';
 import { guardIDEEditorClose } from './ideEditorClose.js';
 import { diffSubAcknowledgements } from './subAckDiff.js';
@@ -1418,7 +1419,7 @@ export type InteriorView =
       readonly parent?: { readonly kind: 'projectFolder'; readonly label: string };
     };
 
-interface GraphState {
+interface GraphState extends LayoutBoundsState {
   /** 등록된 프로젝트 (projectName → ProjectInfo). 전역 접근용 */
   projects: Record<string, ProjectInfo>;
   /** stub 상태 프로젝트 메타 (projectName → ProjectMetaSnapshot). hydrate 완료 시 projects로 이동 */
@@ -2181,18 +2182,11 @@ interface GraphState {
   reorderProjectTabs: (order: readonly string[]) => Promise<boolean>;
   debugMode: boolean;
   toggleDebug: () => void;
-  /** 프로젝트별 루트 캔버스 바운딩 박스(LAYOUT_CENTER_X/Y 중심, 키 = projectName, 없으면 클라 기본값). 서버 SSOT — 조절하면 POST, 방송으로 돌아온다. */
-  layoutBoundsByProject: Record<string, { hw: number; hh: number }>;
-  applyLayoutBoundsByProject: (map: Record<string, { hw: number; hh: number }> | undefined) => void;
   /** §5.3 #12-3 — 프로젝트별 자물쇠(표시명 키). 어느 버블이 잠겼나는 shared `findPathLockCover` 한 벌(집행과 같은 경로 규칙)로 판정한다. */
   pathLocks: Record<string, PathLock[]>;
   applyPathLocks: (map: Record<string, PathLock[]> | undefined) => void;
   /** `lock` = 대상, `unlock` = 자물쇠 id. 낙관 반영 후 fire-and-forget — 정본은 서버, 다음 스냅샷이 덮는다(통합 앱은 IPC 직결이라 응답을 안 기다린다). */
   updatePathLocks: (projectName: string, lock: PathLockTarget[], unlock: string[]) => void;
-  /** 활성 프로젝트 바운딩 박스 변경 — 로컬 옵티미스틱 only (드래그 중 호출). */
-  setLayoutBoundsSize: (halfWidth: number, halfHeight: number) => void;
-  /** 활성 프로젝트 바운딩 박스를 서버에 영속화 (드래그 종료 시 1회). */
-  flushLayoutBoundsSize: () => void;
   /** Task Edge 연결 중인 소스 노드 ID (null이면 연결 안 함) */
   connectingFrom: string | null;
   setConnectingFrom: (id: string | null) => void;
@@ -5650,9 +5644,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   },
   debugMode: false,
   toggleDebug: () => set((s) => ({ debugMode: !s.debugMode })),
-  layoutBoundsByProject: {},
-  applyLayoutBoundsByProject: (map) =>
-    set((s) => ({ layoutBoundsByProject: structuralShare(s.layoutBoundsByProject, map ?? {}) })),
+  ...createLayoutBoundsState(set, get),
   pathLocks: {},
   // 자물쇠는 사람이 누를 때만 바뀐다 — 내용이 같으면 참조를 그대로 둬 버블이 브로드캐스트마다 깨지 않게.
   applyPathLocks: (map) => set((s) => ({ pathLocks: structuralShare(s.pathLocks, map ?? {}) })),
@@ -5677,28 +5669,6 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ projectName, lock, unlock }),
     }).catch(() => { /* 서버가 정본 — 다음 스냅샷이 실제 상태로 되돌린다 */ });
-  },
-  setLayoutBoundsSize: (halfWidth, halfHeight) => {
-    const hw = Math.min(8000, Math.max(300, Math.round(halfWidth)));
-    const hh = Math.min(8000, Math.max(300, Math.round(halfHeight)));
-    const proj = get().activeProject;
-    if (!proj) return;
-    set((s) => ({
-      layoutBoundsByProject: { ...s.layoutBoundsByProject, [proj]: { hw, hh } },
-    }));
-    // 드래그 중 POST 금지 — broadcast 가 되돌아오며 리렌더 스태거가 생긴다.
-    // 서버 영속화는 flushLayoutBoundsSize() 가 pointerup 에서 1회만 호출.
-  },
-  flushLayoutBoundsSize: () => {
-    const proj = get().activeProject;
-    if (!proj) return;
-    const cur = get().layoutBoundsByProject[proj];
-    if (!cur) return;
-    void fetch(`${API_BASE}/api/layout-bounds/${encodeURIComponent(proj)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ hw: cur.hw, hh: cur.hh }),
-    }).catch(() => { /* 서버 복구 후 다음 snapshot 으로 재동기화 */ });
   },
   connectingFrom: null,
   setConnectingFrom: (id) => set({ connectingFrom: id }),

@@ -1,119 +1,31 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ViewportPortal, useReactFlow } from '@xyflow/react';
+import { ViewportPortal } from '@xyflow/react';
 import { LAYOUT_BOUNDS_DEFAULT, LAYOUT_CENTER_X, LAYOUT_CENTER_Y } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
-import {
-  BOUNDS_HANDLES,
-  handleCursor,
-  handleRect,
-  resizeBounds,
-  type BoundsHandle,
-} from './layoutBoundsHandles.js';
+import { LayoutBoundsResizeHandles } from './LayoutBoundsResizeHandles.js';
 
-/**
- * 루트 캔버스에서 부모 버블을 가두는 바운딩 박스. 변·모서리를 끌어 조절(§5.4 #42), hit 영역은 `layoutBoundsHandles.ts` 의 띠·칸뿐이고 나머지는 통과.
- * 클램프는 usePhysicsLayout 이 layoutBoundsByProject 로 한다. 루트 뷰에서만 마운트.
- */
+interface LayoutBoundsBoxProps {
+  resizable: boolean;
+}
 
-const DEFAULT_HW = LAYOUT_BOUNDS_DEFAULT.hw;
-const DEFAULT_HH = LAYOUT_BOUNDS_DEFAULT.hh;
-
-export function LayoutBoundsBox(): React.JSX.Element | null {
+/** 루트 캔버스의 물리 배치 경계(§5.4 #42). 클램프는 usePhysicsLayout 이 처리한다. */
+export function LayoutBoundsBox({ resizable }: LayoutBoundsBoxProps): React.JSX.Element {
   const { t } = useTranslation();
-  const [showTooltip, setShowTooltip] = useState(false);
   const activeProject = useGraphStore((s) => s.activeProject);
   const bounds = useGraphStore((s) =>
     activeProject ? s.layoutBoundsByProject[activeProject] : undefined,
   );
-  const setSize = useGraphStore((s) => s.setLayoutBoundsSize);
-  const flushSize = useGraphStore((s) => s.flushLayoutBoundsSize);
-  const { screenToFlowPosition } = useReactFlow();
-
-  const halfWidth = bounds?.hw ?? DEFAULT_HW;
-  const halfHeight = bounds?.hh ?? DEFAULT_HH;
-
-  const [dragging, setDragging] = useState<BoundsHandle | null>(null);
-  const dragRef = useRef<{
-    handle: BoundsHandle;
-    startHW: number;
-    startHH: number;
-    startFlowX: number;
-    startFlowY: number;
-  } | null>(null);
-
-  const left = LAYOUT_CENTER_X - halfWidth;
-  const top = LAYOUT_CENTER_Y - halfHeight;
-  const width = halfWidth * 2;
-  const height = halfHeight * 2;
-
-  const onHandlePointerDown = useCallback(
-    (handle: BoundsHandle) => (e: React.PointerEvent) => {
-      e.stopPropagation();
-      e.preventDefault();
-      const flow = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      dragRef.current = {
-        handle,
-        startHW: halfWidth,
-        startHH: halfHeight,
-        startFlowX: flow.x,
-        startFlowY: flow.y,
-      };
-      setDragging(handle);
-      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    },
-    [halfWidth, halfHeight, screenToFlowPosition],
-  );
-
-  useEffect(() => {
-    if (!dragging) return;
-    const onMove = (e: PointerEvent): void => {
-      const ctx = dragRef.current;
-      if (!ctx) return;
-      const flow = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      // 모서리는 두 축을 한 번에 — store 갱신도 한 번
-      const next = resizeBounds(
-        ctx.handle,
-        { hw: ctx.startHW, hh: ctx.startHH },
-        flow.x - ctx.startFlowX,
-        flow.y - ctx.startFlowY,
-      );
-      setSize(next.hw, next.hh);
-    };
-    const onUp = (): void => {
-      dragRef.current = null;
-      setDragging(null);
-      // 드래그 종료 시 1회만 서버에 영속화 — 중간 broadcast 로 인한 리렌더 스태거 방지
-      flushSize();
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-  }, [dragging, screenToFlowPosition, setSize, flushSize]);
-
-  const hitBase: React.CSSProperties = {
-    position: 'absolute',
-    pointerEvents: 'auto',
-    background: 'transparent',
-  };
+  const { hw, hh } = bounds ?? LAYOUT_BOUNDS_DEFAULT;
+  const left = LAYOUT_CENTER_X - hw;
+  const top = LAYOUT_CENTER_Y - hh;
+  const width = hw * 2;
+  const height = hh * 2;
 
   return (
     <ViewportPortal>
       <div
-        style={{
-          position: 'absolute',
-          left,
-          top,
-          width,
-          height,
-          pointerEvents: 'none',
-          zIndex: 0,
-        }}
+        className="pointer-events-none absolute z-0"
+        style={{ left, top, width, height }}
       >
         {/* 회색 점선(드문드문) 테두리 — 시각화만, 인터랙션 없음. 변 4개를 background-image 로 표현. */}
         <div
@@ -149,46 +61,44 @@ export function LayoutBoundsBox(): React.JSX.Element | null {
         >
           <span>{t('canvas.bounds.label')}</span>
           {/* 물음표 — hover/focus 시 툴팁 노출. pointerEvents: auto 로 hit 만 받음. */}
-          <span
-            onMouseEnter={() => setShowTooltip(true)}
-            onMouseLeave={() => setShowTooltip(false)}
-            onFocus={() => setShowTooltip(true)}
-            onBlur={() => setShowTooltip(false)}
-            tabIndex={0}
-            style={{
-              position: 'relative',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: 14,
-              height: 14,
-              borderRadius: 9999,
-              border: '1px solid rgba(148,163,184,0.55)',
-              color: 'rgba(148,163,184,0.85)',
-              cursor: 'help',
-              pointerEvents: 'auto',
-              fontSize: 9,
-              lineHeight: '1',
-            }}
-            aria-label={t('canvas.bounds.tooltip')}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="9"
-              height="9"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+          {resizable && activeProject !== null && (
+            <span
+              className="group/bounds-help"
+              tabIndex={0}
+              style={{
+                position: 'relative',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 14,
+                height: 14,
+                borderRadius: 9999,
+                border: '1px solid rgba(148,163,184,0.55)',
+                color: 'rgba(148,163,184,0.85)',
+                cursor: 'help',
+                pointerEvents: 'auto',
+                fontSize: 9,
+                lineHeight: '1',
+              }}
+              aria-label={t('canvas.bounds.tooltip')}
             >
-              <path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 4" />
-              <circle cx="12" cy="17" r="0.6" fill="currentColor" stroke="none" />
-            </svg>
-            {showTooltip && (
+              <svg
+                viewBox="0 0 24 24"
+                width="9"
+                height="9"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 4" />
+                <circle cx="12" cy="17" r="0.6" fill="currentColor" stroke="none" />
+              </svg>
               <span
                 role="tooltip"
+                className="invisible group-focus/bounds-help:visible group-hover/bounds-help:visible"
                 style={{
                   position: 'absolute',
                   left: '100%',
@@ -211,22 +121,11 @@ export function LayoutBoundsBox(): React.JSX.Element | null {
               >
                 {t('canvas.bounds.tooltip')}
               </span>
-            )}
-          </span>
+            </span>
+          )}
           <span>{width} × {height}</span>
         </div>
-        {/* hit-zone — 변 띠 넷 + 모서리 칸 넷. 보이지 않고 서로 겹치지 않는다. */}
-        {BOUNDS_HANDLES.map((handle) => (
-          <div
-            key={handle}
-            onPointerDown={onHandlePointerDown(handle)}
-            style={{
-              ...hitBase,
-              ...handleRect(handle, width, height),
-              cursor: handleCursor(handle),
-            }}
-          />
-        ))}
+        <LayoutBoundsResizeHandles projectName={activeProject} hw={hw} hh={hh} resizable={resizable} />
       </div>
     </ViewportPortal>
   );
