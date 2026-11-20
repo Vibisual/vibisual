@@ -58,27 +58,36 @@ interface TermSession {
    * §4 (CMD) — 아직 입력줄에 넣지 않은 prefill 과 그 예약. 그 사이 리사이즈가 오면 다시 미룬다 — ConPTY 가 다시 그리며 입력줄 글자를 잘라 낸다.
    * `deadline` 은 창을 계속 끌어도 결국 채워지게 하는 한도 시각.
    */
-  pendingPrefill?: { text: string; deadline: number; timer: ReturnType<typeof setTimeout> };
+  pendingPrefill?: {
+    text: string;
+    deadline: number;
+    timer: ReturnType<typeof setTimeout>;
+    inputAfterLaunch?: string[];
+  };
 }
 
 const sessions = new Map<string, TermSession>();
 
 /**
  * §4 (CMD) — 입력줄 채우기를 예약·재예약하는 단일 창구(`resizeTerminal` 이 안 쓴 prefill 을 보면 다시 불러 되감는다).
- * @param deadline 되감기 한도 시각(`cmdPrefillDelay`). 처음엔 생략 — 지금부터 `CMD_PREFILL_MAX_DEFER_MS`.
  */
-function schedulePrefill(termId: string, text: string, deadline?: number): void {
+function schedulePrefill(termId: string, text: string, autoRun = false): void {
   const s = sessions.get(termId);
   if (!s) return;
-  if (s.pendingPrefill) clearTimeout(s.pendingPrefill.timer);
-  const limit = deadline ?? Date.now() + CMD_PREFILL_MAX_DEFER_MS;
+  const pending = s.pendingPrefill;
+  if (pending) clearTimeout(pending.timer);
+  const deadline = pending?.deadline ?? Date.now() + CMD_PREFILL_MAX_DEFER_MS;
+  // 런처 입력이 먼저 도착하면 셸의 시작 명령과 섞이지 않도록 기다리게 한다.
+  const inputAfterLaunch = pending?.inputAfterLaunch ?? (autoRun ? [] : undefined);
   const timer = setTimeout(() => {
-    const cur = sessions.get(termId);
-    if (cur !== s) return;
-    cur.pendingPrefill = undefined;
-    writeToTerminal(termId, text);
-  }, cmdPrefillDelay(Date.now(), limit));
-  s.pendingPrefill = { text, deadline: limit, timer };
+    if (sessions.get(termId) !== s) return;
+    s.pendingPrefill = undefined;
+    if (!writeToTerminal(termId, text) || !inputAfterLaunch) return;
+    for (const data of inputAfterLaunch) {
+      if (sessions.get(termId) !== s || !writeToTerminal(termId, data)) return;
+    }
+  }, cmdPrefillDelay(Date.now(), deadline));
+  s.pendingPrefill = { text, deadline, timer, inputAfterLaunch };
 }
 
 /** 예약해 둔 입력줄 채우기를 취소한다(세션 종료·회수 시 — 죽은 PTY 에 쓰면 예외가 난다). */
@@ -332,7 +341,8 @@ export function createTerminal(sink: TermSink, spec: CreateTerminalSpec): { ok: 
 
     // §5.5 #17-20 ④ — 실행 런처 갈래. `autoRun` 이면 개행까지 붙여 바로 실행하고(사용자가 [실행]을 이미 눌렀다), 아니면 CLI prefill 처럼 입력만 채운다.
     if (isRunLauncher && runCommand) {
-      schedulePrefill(spec.termId, spec.autoRun === false ? runCommand : `${runCommand}\r`);
+      const autoRun = spec.autoRun !== false;
+      schedulePrefill(spec.termId, autoRun ? `${runCommand}\r` : runCommand, autoRun);
       return { ok: true };
     }
 
@@ -363,6 +373,11 @@ export function createTerminal(sink: TermSink, spec: CreateTerminalSpec): { ok: 
 
 /** renderer 의 xterm 키 입력을 PTY stdin 으로 전달. */
 export function writeTerminal(termId: string, data: string): void {
+  const inputAfterLaunch = sessions.get(termId)?.pendingPrefill?.inputAfterLaunch;
+  if (inputAfterLaunch) {
+    inputAfterLaunch.push(data);
+    return;
+  }
   writeToTerminal(termId, data);
 }
 
@@ -398,7 +413,7 @@ export function resizeTerminal(termId: string, cols: number, rows: number): void
     try { s.pty.resize(cols, rows); } catch { /* PTY already gone */ }
     // §4 (CMD) — 아직 입력줄을 채우지 않았다면 그 시각을 뒤로 미룬다. 지금 채우면 방금 부른
     //   리사이즈의 ConPTY 리페인트가 그 글자를 새 폭으로 재배치하며 잘라 낸다(pendingPrefill 주석).
-    if (s.pendingPrefill) schedulePrefill(termId, s.pendingPrefill.text, s.pendingPrefill.deadline);
+    if (s.pendingPrefill) schedulePrefill(termId, s.pendingPrefill.text);
   }
 }
 

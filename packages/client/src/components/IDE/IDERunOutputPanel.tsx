@@ -5,6 +5,7 @@ import { RUN_OUTPUT_BUFFER_LINES } from '@vibisual/shared';
 
 import { useGraphStore, selectPaneProjectPath } from '../../stores/graphStore.js';
 import { useIDEPaneKey } from './idePane.js';
+import { IDERunInput } from './IDERunInput.js';
 import { ProblemOutputLine } from './ProblemOutputLine.js';
 import { lineRangeOf } from './editorLineRange.js';
 
@@ -139,6 +140,9 @@ export const IDERunOutputPanel = memo(function IDERunOutputPanel({ onClose }: { 
           ))
         )}
       </div>
+      {session.status === 'running' && (
+        <IDERunInput key={`${runId}:${session.startedAt}`} runId={runId} startedAt={session.startedAt} />
+      )}
     </div>
   );
 });

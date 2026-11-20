@@ -1,13 +1,14 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_AGENT_CONFIG } from '@vibisual/shared';
-import { createTerminal, killAllTerminals, killTerminal, terminalController, writeTerminal, type TermSink } from './terminalManager';
+import { CMD_PREFILL_DELAY_MS, DEFAULT_AGENT_CONFIG } from '@vibisual/shared';
+import { createTerminal, killAllTerminals, killTerminal, resizeTerminal, terminalController, writeTerminal, type TermSink } from './terminalManager';
 
 const mocks = vi.hoisted(() => ({ spawn: vi.fn(), killTree: vi.fn(), diagnostic: vi.fn(), adopt: vi.fn(), rootExited: vi.fn() }));
 vi.mock('node-pty', () => ({ spawn: mocks.spawn }));
 vi.mock('node:fs', () => ({ existsSync: () => true, statSync: () => ({ mode: 0o755 }), chmodSync: vi.fn() }));
 vi.mock('@vibisual/server', () => ({
-  getClaudeBin: () => ({ binPath: 'test-claude' }), buildInteractiveCliPrefill: () => ({ managed: false, prefill: '' }),
+  getClaudeBin: () => ({ binPath: 'test-claude' }), buildInteractiveCliPrefill: () => ({ managed: false, prefill: 'test-claude' }),
+  findManagedBin: () => null, codexBinOverride: () => null,
   buildBashTimeoutEnv: () => ({}), buildAgentTokenSaverEnv: () => ({}), prepareInteractiveRulesDir: () => null,
   buildInteractivePluginBlockForAgent: () => '', getCmdResumeSession: () => null, parseCmdTermId: () => null,
   recordDiagnostic: mocks.diagnostic, killTree: mocks.killTree,
@@ -23,10 +24,10 @@ class Terminal extends EventEmitter {
   onData(callback: (data: string) => void) { this.on('data', callback); return { dispose: () => this.off('data', callback) }; }
   onExit(callback: (event: { exitCode: number }) => void) { this.on('exit', callback); return { dispose: () => this.off('exit', callback) }; }
 }
-function create(termId: string) {
+function create(termId: string, launch: { command?: string; autoRun?: boolean } = { command: 'echo test', autoRun: false }) {
   const terminal = new Terminal(); mocks.spawn.mockReturnValueOnce(terminal);
   const sink: TermSink = { id: 'test', isAlive: () => true, sendData: vi.fn(), sendExit: vi.fn() };
-  expect(createTerminal(sink, { termId, cwd: process.cwd(), config: DEFAULT_AGENT_CONFIG, command: 'echo test', autoRun: false })).toEqual({ ok: true });
+  expect(createTerminal(sink, { termId, cwd: process.cwd(), config: DEFAULT_AGENT_CONFIG, ...launch })).toEqual({ ok: true });
   return { terminal, sink };
 }
 beforeEach(() => { vi.useFakeTimers(); vi.clearAllMocks(); });
@@ -84,5 +85,51 @@ describe('PTY failures and delayed events only affect their original session', (
     expect(terminalController.write('second', 'continue')).toBe(true);
     expect(healthy.terminal.write).toHaveBeenCalledWith('continue');
     expect(healthy.terminal.kill).not.toHaveBeenCalled();
+  });
+});
+
+describe('input while an automatic launch is pending', () => {
+  it('sends the launch command before early input even when a resize defers it', () => {
+    const termId = 'run:agent:test';
+    const { terminal } = create(termId, { command: 'echo test', autoRun: true });
+
+    vi.advanceTimersByTime(CMD_PREFILL_DELAY_MS - 1);
+    writeTerminal(termId, 'early');
+    resizeTerminal(termId, 90, 25);
+    writeTerminal(termId, '\r');
+
+    vi.advanceTimersByTime(CMD_PREFILL_DELAY_MS - 1);
+    expect(terminal.write).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(terminal.write.mock.calls).toEqual([['echo test\r'], ['early'], ['\r']]);
+
+    writeTerminal(termId, 'later');
+    expect(terminal.write).toHaveBeenLastCalledWith('later');
+  });
+
+  it('keeps other terminals responsive while an automatic launch waits', () => {
+    const run = create('run:agent:automatic', { command: 'echo test' });
+    const agent = create('term:agent:main', {});
+    const manual = create('run:agent:manual');
+
+    writeTerminal('run:agent:automatic', 'queued');
+    writeTerminal('term:agent:main', 'immediate agent input');
+    writeTerminal('run:agent:manual', 'immediate manual input');
+
+    expect(run.terminal.write).not.toHaveBeenCalled();
+    expect(agent.terminal.write).toHaveBeenCalledExactlyOnceWith('immediate agent input');
+    expect(manual.terminal.write).toHaveBeenCalledExactlyOnceWith('immediate manual input');
+  });
+
+  it('discards early input when a pending launch is stopped and replaced', () => {
+    const termId = 'run:agent:test';
+    const previous = create(termId, { command: 'echo old' });
+    writeTerminal(termId, 'old input');
+    killTerminal(termId);
+    const current = create(termId, { command: 'echo new' });
+
+    vi.runAllTimers();
+    expect(previous.terminal.write).not.toHaveBeenCalled();
+    expect(current.terminal.write).toHaveBeenCalledExactlyOnceWith('echo new\r');
   });
 });
