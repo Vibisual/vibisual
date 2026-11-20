@@ -105,9 +105,11 @@ describe('모델 테이블 — 공개 가격표 대조', () => {
 });
 
 describe('Codex 모델 — Standard API 환산 단가', () => {
-  // Official pricing / individual model pages, checked 2026-10-13.
   // [model ID, input, output, cached input, separate cache writes] per 1M tokens.
   const TABLE: ReadonlyArray<readonly [string, number, number, number, number]> = [
+    ['gpt-6.2-astra', 8, 40, 0.4, 10],
+    ['gpt-6.2-sol', 2, 10, 0.1, 2.5],
+    ['gpt-6.1-terra', 1, 5, 0.05, 1.25],
     ['gpt-6-astra', 10, 50, 1, 12.5],
     ['gpt-6.1-sol', 2, 10, 0.1, 2.5],
     ['gpt-6-sol', 2, 10, 0.2, 2.5],
@@ -131,11 +133,32 @@ describe('Codex 모델 — Standard API 환산 단가', () => {
   ];
 
   it.each(TABLE)('%s uses its published model rate rather than the Claude fallback', (id, input, output, cacheRead, cacheWrite) => {
-    expect(resolveModelPricing(id)).toEqual({
+    expect(resolveModelPricing(id)).toMatchObject({
       pricing: { input, output, cacheRead, cacheWrite },
       source: 'seed',
     });
     expect(isPricingEstimated(id)).toBe(false);
+  });
+
+  it.each([
+    ['gpt-6.2-astra', 16, 60, 0.8, 20],
+    ['gpt-6.2-sol', 4, 15, 0.2, 5],
+    ['gpt-6.1-terra', 2, 7.5, 0.1, 2.5],
+  ] as const)('%s applies the long rate to a request above 272K input tokens', (id, input, output, cacheRead, cacheWrite) => {
+    const pricing = getModelPricing(id);
+    expect(pricing.longPrompt).toEqual({ aboveTokens: 272_000, input, output, cacheRead, cacheWrite });
+
+    const atThreshold = calculateTokenCost(151_000, 1_000, 120_000, 1_000, id, null, { singleRequest: true });
+    expect(atThreshold.output).toBeCloseTo(pricing.output / 1_000);
+
+    const aboveThreshold = calculateTokenCost(151_001, 1_000, 120_000, 1_000, id, null, { singleRequest: true });
+    expect(aboveThreshold.input).toBeCloseTo(0.151001 * input);
+    expect(aboveThreshold.output).toBeCloseTo(output / 1_000);
+    expect(aboveThreshold.cacheRead).toBeCloseTo(0.12 * cacheRead);
+    expect(aboveThreshold.cacheWrite).toBeCloseTo(cacheWrite / 1_000);
+
+    const aggregate = calculateTokenCost(151_001, 1_000, 120_000, 1_000, id);
+    expect(aggregate.output).toBeCloseTo(pricing.output / 1_000);
   });
 
   it('prices cached input separately from already-normalized uncached input', () => {

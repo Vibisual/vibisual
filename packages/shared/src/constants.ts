@@ -2318,6 +2318,7 @@ function makePricing(
 
 /** Haiku 5.5 길이 구간 요금 — 프롬프트가 10만 토큰을 넘는 요청은 전체가 $0.50/$2.50(이하 $0.10/$0.50, 확인 2026-10-15). 시드·패밀리 디폴트가 같이 쓴다. */
 const HAIKU_5_5_PRICING: ModelPricing = makePricing(0.1, 0.5, 0.1, { aboveTokens: 100_000, input: 0.5, output: 2.5 });
+const GPT_LONG_PROMPT_THRESHOLD = 272_000;
 
 /**
  * 풀ID → 가격 시드. 같은 패밀리도 값이 갈려(Sonnet 5 $2/$10 · 4.6 $3/$15) 아는 ID 는 여기 적는다. 출처: 공개 가격표 Model pricing(확인 2026-09-02, Sonnet 5.5·Haiku 5.5 는 2026-10-15, Fable 5.2 는 2026-11-10).
@@ -2342,9 +2343,11 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
   'claude-sonnet-4-0': makePricing(3, 15),
   'claude-haiku-5-5': HAIKU_5_5_PRICING, // 길이 구간 요금 — 10만 토큰 초과 요청은 5배
   'claude-haiku-4-5': makePricing(1, 5),
-  // OpenAI Standard API rates per 1M tokens, checked 2026-10-13: https://developers.openai.com/api/docs/pricing
-  // (older Codex models: https://developers.openai.com/api/docs/models/<model-id>). Token-cost equivalent, not a ChatGPT subscription charge.
-  // No separate cache-write billing → 0 (uncached input covers it).
+  // OpenAI Standard API rates per 1M tokens with 30-minute cache writes. See https://developers.openai.com/api/docs/pricing
+  // Model pages give the thresholds and rate multipliers for long requests.
+  'gpt-6.2-astra': makePricing(8, 40, 0.05, { aboveTokens: GPT_LONG_PROMPT_THRESHOLD, input: 16, output: 60 }),
+  'gpt-6.2-sol': makePricing(2, 10, 0.05, { aboveTokens: GPT_LONG_PROMPT_THRESHOLD, input: 4, output: 15 }),
+  'gpt-6.1-terra': makePricing(1, 5, 0.05, { aboveTokens: GPT_LONG_PROMPT_THRESHOLD, input: 2, output: 7.5 }),
   'gpt-6-astra': { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
   'gpt-6.1-sol': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   'gpt-6-sol': { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
@@ -2474,7 +2477,7 @@ export function resolveAliasToLatest(alias: string | undefined | null, registry?
 
 /**
  * 한 요청의 프롬프트 길이(입력 + 캐시 읽기 + 캐시 쓰기)로 단가 한 벌을 고른다.
- * 구간 요금(`longPrompt`)이 없거나 문턱 **이하**면 기본 단가 그대로다 — 가격표는 "over 100,000 tokens" 만 장문이다.
+ * 구간 요금(`longPrompt`)이 없거나 문턱 이하인 요청은 기본 단가로 센다.
  */
 export function pricingForPromptTokens(pricing: ModelPricing, promptTokens: number): ModelPricing {
   const long = pricing.longPrompt;
