@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repository": "Vibisual/vibisual",
-  "collectionStartedAt": "2026-11-28T11:52:32.473Z",
-  "observedAt": "2026-11-28T11:52:33.633Z",
+  "collectionStartedAt": "2026-11-29T12:01:09.682Z",
+  "observedAt": "2026-11-29T12:01:10.869Z",
   "source": {
     "provider": "GitHub REST API",
     "apiVersion": "2022-11-28",
@@ -28,14 +28,14 @@
   },
   "totals": {
     "publicReleases": 34,
-    "allAssetDownloads": 1917,
+    "allAssetDownloads": 1923,
     "packageDownloads": 402,
     "packagesByPlatform": {
       "windows": 116,
       "macos": 157,
       "linux": 129
     },
-    "updateMetadataDownloads": 1326,
+    "updateMetadataDownloads": 1332,
     "blockmapDownloads": 165,
     "otherAssetDownloads": 24
   },
@@ -64,7 +64,7 @@
         {
           "id": 755007659,
           "name": "latest.yml",
-          "download_count": 78,
+          "download_count": 84,
           "created_at": "2026-11-16T13:42:04Z",
           "updated_at": "2026-11-16T13:42:04Z"
         },
