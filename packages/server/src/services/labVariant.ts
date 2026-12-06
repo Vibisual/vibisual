@@ -1,4 +1,8 @@
-import { LAB_RULES_BEGIN, LAB_RULES_END, type AgentConfig, type LabResultStatus, type LabVariant, type QueuedCommand } from '@vibisual/shared';
+import {
+  LAB_RULES_BEGIN, LAB_RULES_END, canPromoteLabResult, type AgentConfig, type LabAcceptance,
+  type LabResult, type LabResultStatus, type LabVariant, type QueuedCommand, type ReviewCheckRecord,
+} from '@vibisual/shared';
+import { wrappedReviewCommand } from './reviewEvidence.js';
 
 /**
  * §5.18 — 변형 하나의 설정 조립. 기준 config 전량을 스프레드한 위에 변형 축만 덮는다.
@@ -21,20 +25,61 @@ export function mergeLabVariantConfig(base: AgentConfig, variant: Pick<LabVarian
   };
 }
 
-/** 이 회차의 마지막 명령이 판정 근거 — 오류면 failed, 사용자 중지면 stopped, 나머지 완료는 success(§5.18, 서버 판정). */
-export function labResultStatus(last: Pick<QueuedCommand, 'status' | 'result'>): LabResultStatus {
-  if (last.status === 'error') return 'failed';
-  if (typeof last.result === 'string' && last.result.startsWith('[Stopped by user]')) return 'stopped';
-  return 'success';
+export function labResultStatus(command: Pick<QueuedCommand, 'status' | 'result' | 'stopReason'>): LabResultStatus {
+  if (command.status === 'queued') return 'pending';
+  if (command.status === 'executing') return 'running';
+  if (command.stopReason === 'cancelled' || (!command.stopReason && command.result?.startsWith('[Stopped by user]'))) {
+    return 'stopped';
+  }
+  if (command.status === 'error') return 'failed';
+  return command.stopReason && command.stopReason !== 'end_turn' ? 'stopped' : 'success';
 }
 
-/** 명령들의 토큰 합. 하나도 못 읽었으면 그 축은 `undefined` — 0 으로 채우면 "공짜로 끝났다"가 된다(§5.18). */
-export function sumLabTokens(done: readonly Pick<QueuedCommand, 'inputTokens' | 'outputTokens'>[]): { inputTokens?: number; outputTokens?: number } {
-  let inputTokens: number | undefined;
-  let outputTokens: number | undefined;
-  for (const cmd of done) {
-    if (typeof cmd.inputTokens === 'number') inputTokens = (inputTokens ?? 0) + cmd.inputTokens;
-    if (typeof cmd.outputTokens === 'number') outputTokens = (outputTokens ?? 0) + cmd.outputTokens;
+export function labPromotionConfig(base: AgentConfig, result?: LabResult): AgentConfig | undefined {
+  if (!result?.testedConfig || !canPromoteLabResult(result)) return;
+  return mergeLabVariantConfig(base, { config: result.testedConfig });
+}
+
+export function captureLabCompletion(
+  result: LabResult | undefined, done: readonly QueuedCommand[],
+  captureChecks: (command: QueuedCommand, criteria: string[]) => ReviewCheckRecord[],
+): { command: QueuedCommand; status: LabResultStatus; acceptance: LabAcceptance } | undefined {
+  if (result?.status !== 'running') return;
+  const command = done.find((entry) => entry.id === result.commandId);
+  if (!command || (command.status !== 'completed' && command.status !== 'error')) return;
+  const criteria = result.acceptance?.criteria ?? [];
+  const status = labResultStatus(command);
+  return { command, status, acceptance: labAcceptance(status, criteria, captureChecks(command, criteria)) };
+}
+
+export function labAcceptance(execution: LabResultStatus, criteria: readonly string[], checks: readonly ReviewCheckRecord[]): LabAcceptance {
+  const result: LabAcceptance = { status: 'unverified', criteria: [...criteria], checks: [...checks] };
+  const finished = execution === 'success' || execution === 'failed';
+  const latest = new Map<string, Pick<ReviewCheckRecord, 'at' | 'status'>>();
+  for (const check of checks) {
+    if (criteria.length && check.source !== 'shell') continue;
+    const wrapped = check.source === 'shell' ? wrappedReviewCommand(check.command) : undefined;
+    const keys = criteria.length ? [check.command, wrapped] : [`${check.source}/${wrapped ?? check.command}`];
+    for (const command of keys) {
+      if (!command) continue;
+      const previous = latest.get(command);
+      if (!previous || check.at > previous.at) {
+        latest.set(command, check);
+      } else if (check.at === previous.at && check.status !== previous.status) {
+        // Millisecond timestamps cannot order conflicting attempts.
+        latest.set(command, { at: check.at, status: 'unverified' });
+      }
+    }
   }
-  return { ...(inputTokens !== undefined ? { inputTokens } : {}), ...(outputTokens !== undefined ? { outputTokens } : {}) };
+  if (!criteria.length) {
+    if (finished && [...latest.values()].some((check) => check.status === 'failed')) result.status = 'failed';
+    return result;
+  }
+  const missing = criteria.filter((command) => !latest.has(command));
+  if (missing.length) result.missingCriteria = missing;
+  if (!finished) return result;
+  const outcomes = criteria.map((command) => latest.get(command)?.status);
+  if (outcomes.includes('failed')) result.status = 'failed';
+  else if (execution === 'success' && outcomes.every((status) => status === 'passed')) result.status = 'passed';
+  return result;
 }

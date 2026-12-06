@@ -36,6 +36,8 @@ const SKIP_DIRS = new Set([
 export interface LocalToolOutcome {
   content: string;
   isError: boolean;
+  exitCode?: number;
+  completionStatus?: 'interrupted' | 'declined';
 }
 
 function ok(content: string): LocalToolOutcome {
@@ -309,10 +311,10 @@ function toolBash(root: string, args: Record<string, unknown>, signal?: AbortSig
   //   던지지 않고 **결과로** 알린다: 모델이 왜 막혔는지 읽고 루트 안의 경로로 고쳐 쓸 수 있어야 한다.
   const escape = detectLocalBashEscape(command);
   if (escape) {
-    return Promise.resolve(fail(
+    return Promise.resolve({ ...fail(
       `refused: this command reaches outside the project root (saw \`${escape}\`).`
       + ` Tools here are confined to ${root}. Rewrite the command with a path inside the project.`,
-    ));
+    ), completionStatus: 'declined' });
   }
   return new Promise<LocalToolOutcome>((resolve) => {
     const isWin = process.platform === 'win32';
@@ -325,30 +327,30 @@ function toolBash(root: string, args: Record<string, unknown>, signal?: AbortSig
     const out = createHeadTailBuffer(LOCAL_BASH_OUTPUT_HEAD_CHARS, LOCAL_BASH_OUTPUT_TAIL_CHARS);
     let done = false;
     // 판정 줄(종료 코드·시간 초과·중지)은 맨 앞 — 뒤에 두면 긴 출력을 자를 때 함께 잘려 모델이 실패를 모른다.
-    const finish = (status: string | null, isError: boolean): void => {
+    const finish = (status: string | null, isError: boolean, details: Pick<LocalToolOutcome, 'exitCode' | 'completionStatus'>): void => {
       if (done) return;
       done = true;
       clearTimeout(timer);
       const body = out.render().trim() || '(no output)';
-      resolve({ content: status ? `${status}\n${body}` : body, isError });
+      resolve({ content: status ? `${status}\n${body}` : body, isError, ...details });
     };
     const stop = (): void => {
       try { terminateChildTree(child); } catch { /* 이미 죽었으면 그만 */ }
     };
     const timer = setTimeout(() => {
       stop();
-      finish(`[command timed out after ${String(LOCAL_TOOL_COMMAND_TIMEOUT_MS)}ms]`, true);
+      finish(`[command timed out after ${String(LOCAL_TOOL_COMMAND_TIMEOUT_MS)}ms]`, true, { completionStatus: 'interrupted' });
     }, LOCAL_TOOL_COMMAND_TIMEOUT_MS);
     // [중지]는 도구 실행도 함께 끊는다 — 안 끊으면 멈춘 뒤에도 명령이 계속 돈다.
     signal?.addEventListener('abort', () => {
       stop();
-      finish('[stopped by user]', true);
+      finish('[stopped by user]', true, { completionStatus: 'interrupted' });
     }, { once: true });
     child.stdout?.on('data', (d: Buffer) => { out.push(d.toString()); });
     child.stderr?.on('data', (d: Buffer) => { out.push(d.toString()); });
-    child.on('error', (err) => finish(`[cannot run command: ${err.message}]`, true));
+    child.on('error', (err) => finish(`[cannot run command: ${err.message}]`, true, { completionStatus: 'declined' }));
     child.on('close', (code) => {
-      finish(code === 0 ? null : `[exit code ${String(code)}]`, code !== 0);
+      finish(code === 0 ? null : `[exit code ${String(code)}]`, code !== 0, code !== null ? { exitCode: code } : { completionStatus: 'interrupted' });
     });
   });
 }

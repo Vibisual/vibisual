@@ -25,9 +25,13 @@ const MANAGE: Record<ApiCreditVendor, Record<'subscription' | 'personal' | 'busi
   },
 };
 
-/** 관리자 키를 만드는 곳과, 개인(individual) 계정이 조직을 먼저 만드는 곳(공식 문서가 가리키는 화면). */
+/**
+ * 관리자 키를 만드는 곳과, 개인(individual) 계정이 조직을 먼저 만드는 곳(공식 문서가 가리키는 화면).
+ * Anthropic 은 Console `settings/admin-keys` 화면이 조직 관리자에게만 열리고 개인 계정·비관리자에게는
+ * "찾을 수 없는 페이지"로 뜬다 → 조직 유형별로 키 만드는 곳을 안내하는 공식 문서로 보낸다(2026-11-24 확인).
+ */
 const ADMIN_KEYS_URL: Record<ApiCreditVendor, string> = {
-  anthropic: 'https://platform.claude.com/settings/admin-keys',
+  anthropic: 'https://platform.claude.com/docs/en/manage-claude/admin-api-keys',
   openai: 'https://platform.openai.com/settings/organization/admin-keys',
 };
 const CONSOLE_ORGANIZATION_URL = 'https://platform.claude.com/settings/organization';

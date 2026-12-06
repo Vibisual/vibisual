@@ -1,3 +1,6 @@
+export { TEAM_REVIEW_MAX_BYTES, teamReviewOrigin, isTeamReviewLocation, isTeamReviewRepository } from './teamReview.js';
+export type { TeamReviewLocation, TeamReviewPublishInput, TeamReviewPublishError, TeamReviewPublishResult } from './teamReview.js';
+
 export type {
   SkillSharingEntry,
   SkillSharingResult,
@@ -47,6 +50,7 @@ export type {
   ReviewRequest,
   LabVariantConfig,
   LabResultStatus,
+  LabAcceptance,
   LabResult,
   LabVariant,
   LabRunStatus,
@@ -121,6 +125,7 @@ export type {
   AgentQuestionItem,
   AgentQuestions,
   AgentReview,
+  ReviewCheckRecord,
   AgentList,
   AgentFeedbackVerdict,
   AgentFeedbackTargetType,
@@ -459,6 +464,7 @@ export type {
   CodexHookEntry,
   CodexAgentsDocEntry,
   CodexInventory,
+  CodexSkillsInventory,
   CodexReviewMode,
   CodexReviewRun,
   LocalEngineBackend,
@@ -479,6 +485,7 @@ export type {
   ManagedEngineId,
   ManagedEngineVersionEntry,
   ManagedEngineStatus,
+  StreamDriftEntry,
   CodexBinSource,
   CodexInstall,
   CodexInstallsInfo,
@@ -837,6 +844,9 @@ export {
   getModelPricing,
   getModelContextLimit,
   normalizeModelId,
+  isPlaceholderModelId,
+  realModelName,
+  lastRealTurnModel,
   resolveModelPricing,
   resolveModelContextLimit,
   isPricingEstimated,
@@ -893,9 +903,15 @@ export {
   AVAILABLE_AGENT_TOOLS,
   BACKFILL_AGENT_TOOLS,
   AGENT_TOOLS_BACKFILL_GEN,
+  AGENT_TOOLS_GEN_ADDITIONS,
   backfillAgentTools,
   CLI_BUILTIN_TOOLS,
-  LEGACY_AGENT_TOOLS,  ASK_USER_QUESTION_TIMEOUT_MS,
+  CLI_UNDOCUMENTED_TOOLS,
+  CLI_TOOL_WIRE_ALIASES,
+  CLAUDE_COMPAT_BASELINE_VERSION,
+  toolsMissingFromCatalog,
+  LEGACY_AGENT_TOOLS,
+  ASK_USER_QUESTION_TIMEOUT_MS,
   CLAUDE_VERSION_PROBE_TIMEOUT_MS,
   CLAUDE_INSTALL_SCAN_MAX,
   // §4 앱 전용 엔진
@@ -907,6 +923,13 @@ export {
   MANAGED_ENGINE_LATEST_DISPLAY_TTL_MS,
   MANAGED_ENGINE_PROBE_TIMEOUT_MS,
   MANAGED_ENGINE_PROBE_CONCURRENCY,
+  MANAGED_ENGINE_TOOL_PROBE_TIMEOUT_MS,
+  CLAUDE_TOOL_PROBE_ENV,
+  CLAUDE_TOOL_PROBE_STRIP_ENV,
+  CLAUDE_TOOL_PROBE_STRIP_ENV_PREFIX,
+  STREAM_DRIFT_MAX_KINDS,
+  STREAM_DRIFT_IGNORED_LINE_TYPES,
+  STREAM_DRIFT_IGNORED_BLOCK_TYPES,
   MANAGED_ENGINE_DISK_HEADROOM_RATIO,
   MANAGED_ENGINE_LOOKUP_TIMEOUT_MS,
   MANAGED_ENGINE_PROGRESS_PUSH_MS,
@@ -1146,6 +1169,7 @@ export {
   AGENT_QUESTIONS_MAX_PER_AGENT,
   buildAgentQuestionRules,
   AGENT_REVIEWS_MAX_PER_AGENT,
+  normalizeReviewPurpose,
   STREAM_DENSITIES,
   STREAM_DIFF_AUTO_EXPAND_MAX_LINES,
   DIFF_COMMENT_MAX,
@@ -2666,6 +2690,8 @@ export {
 } from './coworkSessionPaths.js';
 
 export type { ProviderUsage, ProviderUsageWindow } from './providerUsage.js';
+// §5.5 #17-27 ⑮ (i) — 에이전트의 웹 페이지 판 조작(입력 정규화·판 고르기·규칙 글·주입 조각).
+export * from './previewControl.js';
 export * from './codexToolPolicy.js';
 export * from './localAssist.js';
 export { parseCodexTransportNotice, readCodexTransportNotice } from './codexTransport.js';
@@ -2872,8 +2898,20 @@ export type { KindBundle, KindBundleFileInput, KindBundleKind, KindBundleOptions
 export { fileUrlToPath, localLinkTargets, presentedFilesIn, PresentedFileTracker, PRESENTED_SESSIONS_MAX, PRESENTED_SEEN_MAX, PRESENTED_LINE_MAX } from './presentedFiles.js';
 export type { LinkTarget, PresentedEventLike } from './presentedFiles.js';
 export { detectCommandApps, commandAppBrandOf, commandAppGroupKey, mergeCommandAppTarget, COMMAND_ACTIVITY_LIMITS } from './commandApps.js';
+export { buildLabTaskPrompt, canPromoteLabResult, parseLabAcceptanceCriteria, LAB_ACCEPTANCE_CRITERIA_MAX, LAB_ACCEPTANCE_COMMAND_MAX } from './labAcceptance.js';
 export type { CommandAppBrand, CommandAppTarget } from './commandApps.js';
 export { FOLDER_CONTEXT_MENU_DEFAULT_ENABLED, isFolderContextMenuEnabled } from './folderContextMenu.js';
 export type { FolderContextMenuStatus, FolderContextMenuTarget } from './folderContextMenu.js';
 export { buildCmdCardGuide, buildCmdCardCommonGuide, CMD_CARD_GUIDE_KINDS } from './constants.js';
 export type { CmdCardGuideKind } from './constants.js';
+// §5.5 #17 「붙여넣기 자동 압축」 — 붙여넣은 긴 글의 무손실 정리 규칙과 바꿔 넣을지 판정.
+export { PASTE_COMPACT, compactPastedText, planPasteCompaction } from './pasteCompaction.js';
+export type {
+  PasteCompactLimits,
+  PasteCompactionStats,
+  PasteCompactionMarkers,
+  PasteCompactionResult,
+  PasteCompactionPlan,
+} from './pasteCompaction.js';
+export * from './sessionSketch.js';
+export * from './sessionTint.js';

@@ -90,6 +90,9 @@ function shell(id: string): ReactTestInstance {
   return view!.root.findAllByProps({ 'data-app-window': '' }).find(node => node.findAllByProps({ 'data-editor': id }).length > 0)!;
 }
 function editor(id: string): ReactTestInstance { return view!.root.findByProps({ 'data-editor': id }); }
+function titleBar(id: string): ReactTestInstance { return shell(id).findByProps({ 'data-app-window-titlebar': '' }); }
+/** 앱 화면을 담는 창 몸통 — §5.13 (S-12) 앱 화면 안 머리줄의 누름은 여기서 창 손잡이로 넘어간다. */
+function windowBody(id: string): ReactTestInstance { return shell(id).find(node => node.type === 'div' && node.props['aria-busy'] !== undefined); }
 function emit(type: string, event: unknown): void { for (const listener of [...listeners.get(type) ?? []]) listener(event); }
 function expectHidden(id: string): void {
   expect(shell(id).props.style.display).toBe('none');
@@ -304,7 +307,7 @@ describe('project-scoped internal app windows', () => {
   ])('cancels $gesture when switching projects', async ({ clientX }) => {
     vi.useFakeTimers();
     act(mountHost);
-    const titlebar = shell(windowA.id).find(node => node.type === 'div' && typeof node.props.onDoubleClick === 'function');
+    const titlebar = titleBar(windowA.id);
     act(() => titlebar.props.onMouseDown({
       button: 0, clientX: 120, clientY: 120, screenX: 120, screenY: 120,
       target: { closest: () => null }, preventDefault: vi.fn(),
@@ -330,7 +333,7 @@ describe('project-scoped internal app windows', () => {
   it('hides the body behind an outline while pulling out, and restores it in place when opening fails', async () => {
     mocks.open.mockResolvedValue(false);
     act(mountHost);
-    const titlebar = shell(windowA.id).find(node => node.type === 'div' && typeof node.props.onDoubleClick === 'function');
+    const titlebar = titleBar(windowA.id);
     act(() => titlebar.props.onMouseDown({
       button: 0, clientX: 120, clientY: 120, screenX: 120, screenY: 120,
       target: { closest: () => null }, preventDefault: vi.fn(),
@@ -363,7 +366,7 @@ describe('project-scoped internal app windows', () => {
     Object.assign(window, { setTimeout, clearTimeout, setInterval, clearInterval });
     act(mountHost);
     const rendersBefore = mocks.hostRenders;
-    const titlebar = shell(windowA.id).find(node => node.type === 'div' && typeof node.props.onDoubleClick === 'function');
+    const titlebar = titleBar(windowA.id);
     act(() => titlebar.props.onMouseDown({
       button: 0, clientX: 120, clientY: 120, screenX: 120, screenY: 120,
       target: { closest: () => null }, preventDefault: vi.fn(),
@@ -446,5 +449,58 @@ describe('project-scoped internal app windows', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(mocks.open).toHaveBeenCalledOnce();
+  });
+});
+
+// §5.13 (S-12) — 헤더는 앱 안 창보다 위 층이고 OS 끌기 영역이라, 그 밑에 깔린 타이틀바는 잡을 수 없다. 창은 늘 헤더 아래에 서고,
+//   머리줄 자리를 쓰지 않는 앱의 화면 안 머리줄(`data-window-drag`)도 타이틀바와 같은 손잡이다.
+describe('§5.13 (S-12) a window can always be grabbed', () => {
+  /** 앱 화면 안 머리줄의 누름 대상 — `control` 이면 그 안의 단추다. */
+  const inAppHeader = (control = false) => ({
+    closest: (selector: string) => (selector === '[data-window-drag]' || control ? {} : null),
+  });
+  const pressAt = (clientX: number, clientY: number, target: unknown) => ({
+    button: 0, clientX, clientY, screenX: clientX, screenY: clientY, target, preventDefault: vi.fn(),
+  });
+
+  it('opens a window whose place lies in the app header band right below the header', () => {
+    useAppWindowsStore.setState({ windows: [{ ...windowA, geometry: { x: 100, y: 0, w: 600, h: 400 } }] });
+    act(mountHost);
+    expect(shell(windowA.id).props.style).toMatchObject({ left: 100, top: 36 });
+  });
+
+  it('settles a window dropped into the app header band right below the header', () => {
+    act(mountHost);
+    act(() => titleBar(windowA.id).props.onMouseDown(pressAt(120, 120, { closest: () => null })));
+    act(() => emit('mousemove', { clientX: 120, clientY: 50, screenX: 120, screenY: 50 }));
+    act(() => emit('mouseup', { button: 0 }));
+    expect(shell(windowA.id).props.style).toMatchObject({ left: 100, top: 36, opacity: 1 });
+    expect(mocks.open).not.toHaveBeenCalled();
+  });
+
+  it('moves the window from the app’s own header inside the window body', () => {
+    act(mountHost);
+    act(() => windowBody(windowA.id).props.onMouseDown(pressAt(300, 160, inAppHeader())));
+    expect(listeners.get('mousemove')?.size).toBe(1);
+    act(() => emit('mousemove', { clientX: 400, clientY: 260, screenX: 400, screenY: 260 }));
+    act(() => emit('mouseup', { button: 0 }));
+    expect(shell(windowA.id).props.style).toMatchObject({ left: 200, top: 200 });
+    expect(mocks.open).not.toHaveBeenCalled();
+  });
+
+  it('leaves the header’s own controls and the rest of the app screen alone', () => {
+    act(mountHost);
+    act(() => windowBody(windowA.id).props.onMouseDown(pressAt(300, 160, inAppHeader(true))));
+    act(() => windowBody(windowA.id).props.onMouseDown(pressAt(300, 300, { closest: () => null })));
+    expect(listeners.get('mousemove')?.size ?? 0).toBe(0);
+    act(() => windowBody(windowA.id).props.onDoubleClick({ target: inAppHeader(true) }));
+    act(() => windowBody(windowA.id).props.onDoubleClick({ target: { closest: () => null } }));
+    expect(shell(windowA.id).findAllByProps({ title: 'panel.apps.window.restore' })).toHaveLength(0);
+  });
+
+  it('toggles maximize on a double click in the app’s own header', () => {
+    act(mountHost);
+    act(() => windowBody(windowA.id).props.onDoubleClick({ target: inAppHeader() }));
+    expect(shell(windowA.id).findByProps({ title: 'panel.apps.window.restore' })).toBeDefined();
   });
 });

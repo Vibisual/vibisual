@@ -5,6 +5,7 @@ import {
   FILE_DOC_ITEM_ID,
   assetsNeedingMeasurement,
   buildFileDocOps,
+  buildFileSourceRefreshOps,
   buildMeasurementOps,
   evenSide,
   isUntouchedDoc,
@@ -130,5 +131,27 @@ describe('§5.13 (R-3) 빠진 실측값 채우기', () => {
   it('keeps detected embedded audio when opening a video as a document', () => {
     const d = apply(base(), buildFileDocOps(base(), file, { ...portrait, hasAudio: true }));
     expect(d.assets[FILE_DOC_ASSET_ID]?.hasAudio).toBe(true);
+  });
+});
+
+describe("§5.13 (R-3) 다시 렌더한 파일의 새 길이", () => {
+  const opened = (): VideoDoc => apply(base(), buildFileDocOps(base(), file, { duration: 489.17, width: 1920, height: 1080, hasAudio: true }));
+
+  it("같은 경로의 원본 소재는 실측 길이로 덮어 타임라인이 늘어난다", () => {
+    const d = opened();
+    const ops = buildFileSourceRefreshOps(d, file.path, { duration: 907.6, width: 1920, height: 1080, hasAudio: true });
+    expect(ops).toHaveLength(1);
+    expect(resolveTimeline(apply(d, ops)).duration).toBeCloseTo(907.6);
+  });
+
+  it("길이·크기·소리가 그대로면 헛패치를 만들지 않는다", () => {
+    expect(buildFileSourceRefreshOps(opened(), file.path, { duration: 489.1702, width: 1920, height: 1080, hasAudio: true })).toEqual([]);
+  });
+
+  it("못 쟀거나 다른 경로를 가리키면 건드리지 않는다", () => {
+    const d = opened();
+    expect(buildFileSourceRefreshOps(d, file.path, { duration: null, width: null, height: null })).toEqual([]);
+    expect(buildFileSourceRefreshOps(d, file.path, undefined)).toEqual([]);
+    expect(buildFileSourceRefreshOps(d, "other.mp4", { duration: 907.6, width: 1920, height: 1080 })).toEqual([]);
   });
 });

@@ -1,11 +1,24 @@
 import type { BashEntry, HookEventPayload } from '@vibisual/shared';
 
+export function shellResultDetails(payload: HookEventPayload): Pick<BashEntry, 'exitCode' | 'interrupted' | 'declined'> {
+  const response = payload.tool_response;
+  const codes = [response?.['exit_code'], response?.['exitCode']].filter((code) => code !== undefined);
+  const exitCode = codes[0];
+  const status = response?.['status'];
+  return {
+    ...(Number.isSafeInteger(exitCode) && typeof exitCode === 'number' && codes.every((code) => code === exitCode) ? { exitCode } : {}),
+    ...(payload.is_interrupt === true || response?.['interrupted'] === true || status === 'interrupted' || status === 'cancelled' || status === 'canceled' ? { interrupted: true } : {}),
+    ...(status === 'declined' ? { declined: true } : {}),
+  };
+}
+
 /** A background launch and an unknown legacy result are not successful executions. */
 export function bashProcedureOutcome(payload: HookEventPayload): NonNullable<BashEntry['status']> {
   if (payload.hook_event_name === 'PostToolUseFailure') return 'error';
   if (payload.hook_event_name !== 'PostToolUse') return 'running';
   const response = payload.tool_response;
   if (!response) return 'running';
+  if (payload.is_interrupt === true || ['interrupted', 'canceled', 'declined'].includes(String(response['status']))) return 'error';
   if (response['is_error'] === true || response['isError'] === true || response['interrupted'] === true) return 'error';
   const status = response['status'];
   if (status === 'failed' || status === 'error' || status === 'cancelled') return 'error';

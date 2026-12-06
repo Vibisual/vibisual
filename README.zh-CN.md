@@ -85,10 +85,27 @@ Claude Code 的 hook 事件 —— 包括 `PreToolUse`、`PostToolUse`、`UserPr
 
 ## 快速开始
 
-### 安装
+先安装适合你操作系统的桌面应用。三种引擎都可以从应用内开始配置，无需预装任何代理 CLI。[下载最新版本](https://github.com/Vibisual/vibisual/releases/latest) · [官方安装指南（英文）](https://vibisual.pro/docs/install/?lang=zh)
 
-Vibisual 运行在 [Claude CLI](https://claude.com/claude-code) 之上，你需要先安装它，
-并确保它在 PATH 中可用。
+### 选择引擎并开始第一个任务
+
+首次启动时，同意桌面应用的使用条款，然后为新代理选择默认引擎。你也可以稍后添加其他引擎。选择 Claude Code 或 Codex 时，Vibisual 会检查对应的 CLI 和登录状态，跳过已完成的步骤。
+
+| 引擎 | 提前准备 | Vibisual 会安装什么 | 何时登录 |
+|---|---|---|---|
+| Claude Code | 需要联网，并准备可使用 Claude Code 的 Claude 订阅或按量计费的 Anthropic Console 账户。 | 如果缺少 Claude Code CLI，点击**安装**，由应用从 Anthropic 下载并管理一份副本。 | CLI 就绪后，如果出现登录提示，在浏览器中完成授权。 |
+| Codex | 需要联网，并准备可使用 Codex 的 ChatGPT 账户。 | 如果缺少 Codex CLI，点击**安装**，由应用从 OpenAI 下载并管理一份副本。 | CLI 就绪后，如果出现登录提示，选择**浏览器登录**或**设备代码**。 |
+| 本地模型 | 首次下载需要联网，还要有足够的磁盘空间存放模型，以及足够的内存运行模型。 | 先选择项目文件夹，再打开代理气泡，下载 llama.cpp 推理引擎和适合本机的 GGUF 模型。 | 无需账户、API 密钥或登录。 |
+
+选择代理要处理的文件夹，例如仓库根目录。在项目画布的空白处点击右键，按所选引擎创建气泡。
+
+- **Claude Code** — 选择 **Claude → 创建 Claude Agent**，双击新气泡打开 IDE。
+- **Codex** — 选择 **Codex → 创建 Codex Agent**，双击新气泡即可使用 CLI 的默认模型进入 IDE。
+- **本地模型** — 选择**所有模型**，双击新气泡，点击**下载并安装引擎**。从 Hugging Face 目录选一个 GGUF 文件，点击**下载**。模型就绪后，该气泡的 IDE 会自动打开。
+
+在 IDE 中输入第一条请求，然后点击**运行**。可以先试试“给一个待办事项应用起三个名字”。
+
+### 安装
 
 如果你不想自己挑文件，一行就够。两个脚本都只做一件事：从 GitHub 下载已发布的安装包，
 交给你系统自己的安装器 —— 运行前建议先读一遍
@@ -112,23 +129,20 @@ irm https://raw.githubusercontent.com/Vibisual/vibisual/main/scripts/install.ps1
 | Debian / Ubuntu / Mint | `vibisual_<version>_amd64.deb` | 双击打开，或 `sudo apt install ./vibisual_<version>_amd64.deb`。依赖会自动解决。 |
 | Fedora / RHEL / openSUSE | `vibisual-<version>.x86_64.rpm` | 双击打开，或 `sudo dnf install ./vibisual-<version>.x86_64.rpm`。 |
 | 其他 Linux | `Vibisual-<version>.AppImage` | 需要 `libfuse2`，见下文。发行版能装 .deb/.rpm 的话优先用那个。 |
-| macOS (Apple Silicon) | `Vibisual-<version>-arm64.dmg` | 需要多执行一条命令，见下文。 |
-| macOS (Intel) | `Vibisual-<version>.dmg` | 需要多执行一条命令，见下文。 |
+| macOS (Apple Silicon) | `Vibisual-<version>-arm64.dmg` | 打开 DMG，将 Vibisual 拖入「应用程序」。 |
+| macOS (Intel) | `Vibisual-<version>.dmg` | 打开 DMG，将 Vibisual 拖入「应用程序」。 |
 
-#### macOS —— 应用还没有代码签名
+#### macOS 首次打开应用
 
-macOS 构建尚未签名，所以 Gatekeeper 会拦下首次启动：你看到的是一个警告框而不是应用。
-把 `Vibisual.app` 移到 `/Applications`，然后清除一次隔离属性：
+从「应用程序」打开 Vibisual。如果 macOS 显示警告，请在 [Release 工作流记录](https://github.com/Vibisual/vibisual/actions/workflows/release.yml)中找到对应版本标签，查看与你的处理器匹配的摘要。配置相应凭据后，发布流程会对 DMG 中的 `Vibisual.app` 签名并提交公证。摘要分别列出 DMG 和应用的检查结果。
 
-```bash
-xattr -cr /Applications/Vibisual.app
-```
+- **Developer ID 签名。** 配置了分发证书时，CI 会给应用签名。没有证书时，应用可能未签名，也可能只有临时签名（ad hoc）。这两种情况都无法向 macOS 证明开发者身份。
+- **Apple 公证。** 配齐所需的 Apple 凭据后，CI 会将签名后的应用提交公证。应用附带的公证票据通过验证即可确认公证成功。如果未能验证附带票据，只有在 Gatekeeper 允许应用运行且报告来源为 `Notarized Developer ID` 时，CI 才会确认公证成功。
+- **Gatekeeper 判定。** 构建机会分别检查 Gatekeeper 是否允许打开 DMG，以及是否允许运行其中的应用。首次打开时，你的 Mac 会根据本机的安全设置作出判定。
 
-之后就能正常打开，也不需要再执行第二次。这不是猜测 —— CI 会在真实的 macOS runner 上
-下载已发布的 dmg，给它加上浏览器式的隔离属性，确认应用确实被拦下，再确认上面这条命令
-能解开它，Apple Silicon 和 Intel 两边都验过。
+仅配置签名的构建必须具有有效的 Developer ID 签名。配置了公证的构建还必须附带有效的公证票据，并通过 Gatekeeper 检查。对于其他构建，Gatekeeper 可能会阻止首次打开。如果 macOS 提示无法验证开发者，或无法检查应用是否含有恶意软件，请先核实 DMG 来自官方发布页，再按实际警告查看 [Apple 的安全打开应用指南](https://support.apple.com/zh-cn/102445)。
 
-出于同样的原因，macOS 上的更新是以通知形式送达而不是就地安装 —— 就地更新需要签名。
+如果旧版本没有摘要，可以在处理器匹配且装有 Xcode 工具的 Mac 上，以 `observe` 模式运行[安装包检查脚本](.github/scripts/inspect-macos-installer.sh)。
 
 #### Linux —— 能装 .deb 或 .rpm 就装它
 
@@ -179,25 +193,19 @@ pnpm build:win     # 也可以是 build:mac、build:linux
 
 ### 关于 hook 安装器
 
-首次启动时，Vibisual 会往 `~/.claude/settings.json` 写入一段受管理的 hook 配置，
-好让 Claude CLI 的会话能流进气泡地图。原文件会带时间戳备份在旁边
-（`.bak-vibisual-*`）。如果你想自己接线，在首次启动前设置
-`VIBISUAL_SKIP_HOOK_INSTALL=1`。
+桌面应用正常启动时，无论你选哪种引擎，Vibisual 都会在 `~/.claude/settings.json` 中注册自己的 hook，让外部 Claude Code 会话显示在画布上。修改已有文件前会创建带时间戳的备份（`.bak-vibisual-*`），正常退出时会移除本次注册的 hook。要自行管理全局 hook，可以在启动前设置 `VIBISUAL_SKIP_HOOK_INSTALL=1`。使用 `VIBISUAL_HOME` 的隔离实例也会跳过这一步。Codex 的全局 hook 需要手动启用。
 
-面向 Windows、macOS（Apple Silicon 与 Intel）和 Linux 发布的安装包，都会在对应操作系统
-的真实 runner 上被下载、安装并启动，所以三个平台都确认过能起来。日常开发在 Windows 上进行。
+发布前，冒烟测试工作流会在 Windows、macOS（Apple Silicon 和 Intel）与 Linux 各自的运行环境中安装并启动对应的构建。日常开发在 Windows 上进行。
 
 ## 状态
 
-Vibisual 目前是早期预览版。这条 0.1.x 线适合用来尝试、演示和提反馈：请预期会遇到 bug、
-未完成的功能、粗糙的边角，以及偶尔的破坏性变更。需要一个不再变动的版本，就把版本号钉住。
+Vibisual 目前是早期预览版，功能可能随版本变化。当前版本号和安装包见[最新发布页](https://github.com/Vibisual/vibisual/releases/latest)。
 
 **主要在 Windows 上测试。** 日常开发都在 Windows 上进行，所以 macOS 和 Linux 上手实测的
 机会少得多。如果在这两个平台上遇到问题，请
 [提一个 issue](https://github.com/Vibisual/vibisual/issues/new) —— 我们会尽快修。
 
-它完全跑在你自己的机器上 —— 没有账号，没有遥测，也不会把任何东西发给我们 —— 所以拿它
-对着什么由你决定，你的代码不会因为试用它而离开这台机器。
+Vibisual 在本机运行，无需 Vibisual 账号。Claude Code 和 Codex 会将提示词及相关的项目上下文发送给各自的服务提供商。本地模型在你的电脑上完成推理。
 
 ## 安全与隐私
 

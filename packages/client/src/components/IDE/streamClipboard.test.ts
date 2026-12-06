@@ -45,6 +45,20 @@ describe('stream table clipboard', () => {
     expect(streamSelectionClipboard(asElement(root), null)).toBeNull();
   });
 
+  it('turns path handles into marked links for link-only selections while plain text stays native', () => {
+    const glyph = tag('svg'); glyph.setAttribute('aria-hidden', 'true');
+    const handle = tag('button', glyph, 'player mover'); handle.setAttribute('data-clipboard-href', 'C:/Game/Mover.cpp#L10');
+    const web = tag('a', 'docs'); web.setAttribute('href', 'https://example.test');
+    const root = tag('div', tag('p', 'Use ', handle, ' and ', web, '.'));
+    const paragraph = root.childNodes[0]!;
+    const selected = Object.assign(selection(root, paragraph.childNodes[0]!, 0, paragraph.childNodes[4]!, 1), { toString: () => 'Use player mover and docs.' });
+    const copied = streamSelectionClipboard(asElement(root), selected)!;
+    expect(copied.text).toBe('Use player mover and docs.');
+    expect(copied.html).toBe('<p>Use <a href="C:/Game/Mover.cpp#L10" data-stream-link="">player mover</a> and <a href="https://example.test" data-stream-link="">docs</a>.</p>');
+    const plain = tag('div', tag('p', 'no links here'));
+    expect(streamSelectionClipboard(asElement(plain), selection(plain, plain.childNodes[0]!.childNodes[0]!, 0, plain.childNodes[0]!.childNodes[0]!, 4))).toBeNull();
+  });
+
   it('writes both formats for keyboard copy without requiring the asynchronous clipboard API', () => {
     const { root, cells } = fixture();
     const selected = selection(root, cells[0]!.childNodes[0]!, 0, cells[3]!.childNodes[0]!, 5);

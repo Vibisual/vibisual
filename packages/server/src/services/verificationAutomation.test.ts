@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VERIFICATION_AUTOMATION as L, parseVerificationAction, parseVerificationCheck, parseVerificationTarget, type VerificationRun } from '@vibisual/shared';
 import { ProjectGraph, normalizeVerificationDemo, normalizeVerificationRun } from './projectGraph.js';
 import { VerificationAutomationService, verificationEvidenceVerdict, verificationToolHandler, buildVerificationAutomationPrompt } from './verificationAutomation.js';
+import { reviewAppChecks } from './reviewAppChecks.js';
 import type { VerificationAutomationAdapter } from './verificationAutomationAdapter.js';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aM9sAAAAASUVORK5CYII=', 'base64');
@@ -27,7 +28,7 @@ async function harness(procedure?: VerificationRun['procedure']) {
   const run: VerificationRun = { id: 'ver-test', agentId: 'a', subAgentId: 's', projectName: 'fixture',
     target: { kind: 'browser', url: 'http://localhost:9000/' }, expected: 'Expected result',
     ...(procedure ? { procedure, requiredSteps: procedure.length } : {}),
-    recipeSource: 'none', status: 'running', verdict: 'unknown', startedAt: Date.now(), pendingCommandId: 'cmd-test', attempts: [], toolEvents: [], evidence: [] };
+    recipeSource: 'none', status: 'running', verdict: 'unknown', startedAt: Date.now(), commandId: 'cmd-test', pendingCommandId: 'cmd-test', attempts: [], toolEvents: [], evidence: [] };
   graph.addVerificationRun(run);
   const service = new VerificationAutomationService({ findRun: (id) => graph.findVerificationRun(id), updateRun: (id, patch) => graph.updateVerificationRun(id, patch), projectRoot: () => root,
     adapter: () => adapter, isCommandActive: () => activeCommand, changed: vi.fn() });
@@ -43,12 +44,37 @@ async function harness(procedure?: VerificationRun['procedure']) {
 }
 
 describe('actual verification evidence ledger', () => {
+  it('copies individual adapter checks, retries, interruptions and unexecuted steps into the owning review', async () => {
+    const check = { kind: 'visible' as const, selector: '#ready' };
+    const h = await harness([{ atMs: 0, text: 'Ready', check }, { atMs: 1, text: 'Next', check: { kind: 'url', expected: '/next' } }]);
+    h.setCheck(false);
+    await h.invoke('check', { stepIndex: 0 });
+    h.setCheck(true);
+    await h.invoke('check', { stepIndex: 0 });
+    const run = { ...h.current(), status: 'stopped' as const, pendingCommandId: undefined };
+    const rows = reviewAppChecks([run], 'cmd-test');
+    expect(rows.map((row) => [row.command, row.status])).toEqual([
+      ['visible #ready', 'failed'], ['visible #ready', 'passed'], ['url = /next', 'unverified'], ['Expected result', 'interrupted'],
+    ]);
+    expect(reviewAppChecks([run], 'other-turn')).toEqual([]);
+    expect(reviewAppChecks([{ ...run, evidence: [] }], 'cmd-test')[1]!.status).toBe('unverified');
+  });
   it('holds an unsupported success claim and closes tools after finalization', async () => {
     const h = await harness();
     await h.invoke('finalize', { verdict: 'pass', reason: 'I say it works', attempts: [{ kind: 'run', exitCode: 0 }] });
     expect(h.current().verdict).toBe('held');
+    expect(reviewAppChecks([h.current()], 'cmd-test').map((row) => row.status)).toEqual(['unverified']);
     expect((await h.invoke('act', { action: { kind: 'click', selector: '#ok' } })).isError).toBe(true);
     expect(h.adapter.act).not.toHaveBeenCalled();
+  });
+  it('shows a failed interaction after an earlier passing check on the review card', async () => {
+    const h = await harness();
+    await h.invoke('check', { check: { kind: 'visible', selector: '#ready' } });
+    vi.mocked(h.adapter.act).mockRejectedValueOnce(new Error('Button unavailable'));
+    await h.invoke('act', { action: { kind: 'click', selector: '#next' } });
+    await h.invoke('finalize', { verdict: 'pass' });
+    expect(reviewAppChecks([h.current()], 'cmd-test').map((row) => row.status)).toEqual(['passed', 'failed']);
+    expect(h.current().verdict).toBe('fail');
   });
   it('records actual images and hashes, passes only after the final action was checked, and preserves them in snapshots', async () => {
     const h = await harness();
@@ -57,6 +83,7 @@ describe('actual verification evidence ledger', () => {
     await h.invoke('check', { check: { kind: 'text', selector: '#result', expected: 'Expected result' } });
     await h.invoke('finalize', { verdict: 'pass' });
     expect(h.current().verdict).toBe('pass');
+    expect(reviewAppChecks([h.current()], 'cmd-test')).toMatchObject([{ command: 'text #result = Expected result', status: 'passed', source: 'app' }]);
     expect(h.current().evidence).toHaveLength(2);
     const image = h.current().evidence![1]!;
     expect(image.sha256).toBe(createHash('sha256').update(png).digest('hex'));

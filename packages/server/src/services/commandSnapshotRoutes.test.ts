@@ -44,8 +44,11 @@ function route(method: string, url: string): string {
 }
 const interrupt = extract((node) => ts.isFunctionDeclaration(node)
   && node.name?.text === 'interruptForImmediateCommand').getText(tree);
+const sealStopped = extract((node) => ts.isFunctionDeclaration(node)
+  && node.name?.text === 'sealStoppedHeir').getText(tree);
 const callbacks = ts.transpileModule(`
   ${interrupt}
+  ${sealStopped}
   return {
     post: ${route('post', '/api/commands/:sessionId')},
     patch: ${route('patch', '/api/commands/:sessionId/:commandId/mode')},
@@ -72,7 +75,7 @@ function setup() {
   const sessionId = 'command-snapshot-session';
   const subAgentId = 'command-snapshot-sub';
   const graph = new ProjectGraph();
-  graph.registerProject(root);
+  const project = graph.registerProject(root);
   graph.processHookEvent({
     session_id: sessionId, hook_event_name: 'PostToolUse', tool_name: 'Read',
     tool_use_id: 'command-snapshot-tool', tool_input: { file_path: path.join(root, 'a.txt') }, cwd: root,
@@ -104,6 +107,7 @@ function setup() {
   const snapshots: GraphSnapshot[] = [];
   const scope = {
     commandQueues, poppedCommands: new Map(), prioritizeImmediateFollowUp,
+    archiveCompletedCommands: vi.fn(),
     isLiveFollowUpLocked, deliverLiveFollowUp: vi.fn(), sealHeirCutByImmediate: vi.fn(),
     settleDispatchCommand: vi.fn(), logger: { info: vi.fn(), warn: vi.fn() },
     subAgentManager: {
@@ -113,6 +117,7 @@ function setup() {
     },
     graphManager: {
       findAgentIdBySession: () => agentId,
+      findLabVariantByAgent: manager.findLabVariantByAgent.bind(manager),
       getAgentBySession: () => ({ customCreated: true }),
       getAgentConfig: () => ({ provider: { kind: 'codex-cli' } }),
       getOrchestraRootForAgent: () => null,
@@ -142,7 +147,7 @@ function setup() {
     return reply;
   }
   const visible = () => snapshots.at(-1)?.commandQueues[agentId] ?? [];
-  return { ...scope, snapshots, agentId, subAgentId, call, visible };
+  return { ...scope, snapshots, agentId, subAgentId, graph, projectName: project.name, sessionId, call, visible };
 }
 
 describe('command routes publish current queues while the graph snapshot cache is warm', () => {
@@ -171,6 +176,27 @@ describe('command routes publish current queues while the graph snapshot cache i
   it('removes a deleted follow-up from the first broadcast', () => {
     const h = setup();
     expect(h.call('delete', {}).status).toBe(200);
+    expect(h.visible().map((entry) => entry.id)).toEqual(['running', 'first']);
+    expect(h.archiveCompletedCommands).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { id: 'second', status: 200 },
+    { id: 'running', status: 409 },
+  ])('seals queued lab tasks and keeps executing tasks attached to their completion ($id)', ({ id, status }) => {
+    const h = setup();
+    const run = h.graph.createLabRun({ projectName: h.projectName, x: 0, y: 0, width: 240, height: 150, variants: [{}] });
+    const variantId = run.variants[0]!.id;
+    h.graph.prepareLabVariant(run.id, variantId, id);
+    h.graph.attachLabVariantRun(run.id, variantId, { agentId: h.agentId, sessionId: h.sessionId, commandId: id });
+    expect(h.call('delete', {}, id).status).toBe(status);
+    if (id === 'running') {
+      expect(h.archiveCompletedCommands).not.toHaveBeenCalled();
+      expect(h.commandQueues.get(h.sessionId)?.map((c) => c.id)).toEqual(['running', 'first', 'second']);
+      return;
+    }
+    expect(h.archiveCompletedCommands).toHaveBeenCalledWith(h.sessionId,
+      [expect.objectContaining({ id: 'second', status: 'completed', stopReason: 'cancelled' })]);
     expect(h.visible().map((entry) => entry.id)).toEqual(['running', 'first']);
   });
 

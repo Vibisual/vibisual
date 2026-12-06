@@ -6,6 +6,7 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { claudeModelOptions } from '../Panel/claudeModelOptions.js';
 import {
   AGENT_TOOL_TEMPLATES,
   ORCHESTRA_ANALYSIS_INSIGHTS,
@@ -33,7 +34,6 @@ import {
   resolveOrchestraFormationBasis,
   ORCHESTRA_FORMATION_BASES,
   listEffortLevels,
-  listModelFamilies,
   orchestraScopeStates,
   orchestraEnginePreparation,
   resolveOrchestraConductorPermission,
@@ -898,8 +898,8 @@ export const IDEOrchestraView = memo(function IDEOrchestraView({
   const codexAuth = useGraphStore((s) => s.codexAuth);
   const prepareEngine = useGraphStore((s) => s.prepareOrchestraEngine);
   const claudeModelOpts = useMemo<Opt[]>(
-    () => listModelFamilies(modelRegistry).map((m) => ({ value: m, label: m })),
-    [modelRegistry],
+    () => claudeModelOptions(t, modelRegistry),
+    [t, modelRegistry],
   );
   const claudeEffortOpts = useMemo<Opt[]>(
     // `default` 는 "덮어쓰지 않음"이다 — 여기서는 빈 칸이 그 뜻이라 두 번 세우지 않는다.
@@ -907,7 +907,7 @@ export const IDEOrchestraView = memo(function IDEOrchestraView({
     [modelRegistry],
   );
   const codexModelOpts = useMemo<Opt[]>(
-    () => (codexModels ?? []).map((m) => ({ value: m.slug, label: m.displayName || m.slug })),
+    () => (codexModels ?? []).map((m) => ({ value: m.slug, label: m.slug })),
     [codexModels],
   );
   /* 멤버 생성 도구 목록(설정 창 템플릿 이름 그대로, §4). `all` 은 뺀다 — 곧 기본값이라 좁힌 줄 알게 된다(기본은 빈 칸). */

@@ -6,16 +6,15 @@ interface CodexSelectOption { value: string; label: string; description: string 
 export function codexModelOptionsFor(
   models: readonly CodexModelEntry[],
   selected: string,
-  selectedName: string | undefined,
   retainedDescription: string,
 ): CodexSelectOption[] {
   const options = models.map((model) => ({
     value: model.slug,
-    label: model.displayName || model.slug,
-    description: model.description || model.slug,
+    label: model.slug,
+    description: model.description || (model.displayName !== model.slug ? model.displayName : ''),
   }));
   if (selected && !options.some((option) => option.value === selected)) {
-    options.unshift({ value: selected, label: selectedName || selected, description: retainedDescription });
+    options.unshift({ value: selected, label: selected, description: retainedDescription });
   }
   return options;
 }

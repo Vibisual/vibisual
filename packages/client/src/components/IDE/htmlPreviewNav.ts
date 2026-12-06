@@ -15,6 +15,25 @@ export function readHtmlPreviewReport(data: unknown): string | null {
   return sitePathnameOf(url) === null ? null : url;
 }
 
+/** Chromium 이 다크 `color-scheme` 페이지를 바탕색 없이 그릴 때 칠하는 Canvas 색(실측 rgb(18,18,18)). */
+export const HTML_PREVIEW_DARK_CANVAS = '#121212';
+
+/** 불투명 sRGB 의 `getComputedStyle` 직렬화 — 이 꼴만 받는다(iframe 안 스크립트가 아무 CSS 값이나 넣지 못하게). */
+const OPAQUE_RGB = /^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/;
+
+/**
+ * ⑮ (b) 신고에 실린 페이지 바탕 — 판 경계를 끌어 넓힐 때 페이지가 새 폭을 늦게 그려 드러나는 틈을 같은 색으로 덮는다.
+ * 칠한 색 > 다크 Canvas > `null`(흰 종이 그대로). 바탕이 안 실린 신고(문서 읽는 중)·남의 메시지는 `undefined` — 직전 값을 둔다.
+ */
+export function readHtmlPreviewBackdrop(data: unknown): string | null | undefined {
+  if (readHtmlPreviewReport(data) === null) return undefined;
+  const record = data as Record<string, unknown>;
+  if (!('bg' in record) && !('dark' in record)) return undefined;
+  const bg = record['bg'];
+  if (typeof bg === 'string' && OPAQUE_RGB.test(bg)) return bg;
+  return record['dark'] === true ? HTML_PREVIEW_DARK_CANVAS : null;
+}
+
 /** URL 문자열에서 우리 창구의 pathname 만. 우리 것이 아니면 null. */
 function sitePathnameOf(url: string): string | null {
   let pathname: string;

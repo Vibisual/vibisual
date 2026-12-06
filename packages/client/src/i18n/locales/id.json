@@ -566,6 +566,10 @@
           "retryAt": "Akan dicoba lagi otomatis pada {{time}}.",
           "tryNow": "Gunakan \"{{updateNow}}\" di bawah untuk mencoba lagi sekarang.",
           "waiting": "Salinan yang dikelola aplikasi belum siap, jadi instalasi ini dipakai untuk sementara. Pengunduhannya berjalan otomatis."
+        },
+        "compat": {
+          "missingTools": "Claude Code {{version}} memiliki tool bawaan yang belum disediakan Vibisual: {{tools}}. Agent yang dimulai dari Vibisual tidak dapat memakainya sampai Vibisual diperbarui.",
+          "streamDrift": "Output Claude Code yang belum ditampilkan Vibisual (terlihat sejak aplikasi dimulai): {{kinds}}."
         }
       },
       "agent": {
@@ -1378,7 +1382,7 @@
         "Monitor": "Menunggu shell latar atau sebuah kondisi selesai.",
         "BashOutput": "Membaca keluaran shell latar.",
         "KillShell": "Menghentikan shell latar.",
-        "TaskOutput": "Membaca keluaran tugas atau subagen latar belakang.",
+        "TaskOutput": "Dihapus di Claude Code 2.1.277 — output latar belakang kini dibaca dengan Read. Dipertahankan agar setelan lama tetap berfungsi.",
         "TaskStop": "Menghentikan tugas atau subagen latar belakang.",
         "MultiEdit": "Menerapkan beberapa suntingan pada satu berkas sekaligus.",
         "SendMessage": "Mengirim pesan lanjutan ke subagen yang sedang berjalan.",
@@ -1409,7 +1413,17 @@
         "ListMcpResourcesTool": "Menampilkan sumber daya yang diekspos oleh server MCP yang terhubung.",
         "ReadMcpResourceTool": "Membaca satu sumber daya dari server MCP yang terhubung.",
         "WaitForMcpServers": "Menunggu hingga server MCP yang sedang tersambung siap.",
-        "strippedByEdgeHint": "Didelegasikan melalui edge STRICT — agent ini tidak bisa memakainya saat runtime (dipulihkan saat edge dihapus)"
+        "strippedByEdgeHint": "Didelegasikan melalui edge STRICT — agent ini tidak bisa memakainya saat runtime (dipulihkan saat edge dihapus)",
+        "SubagentHandback": "Serahkan laporan akhir subagen kembali ke percakapan yang mendelegasikan pekerjaan.",
+        "DesignSync": "Sinkronkan design system proyek ini ke Claude Design (/design-sync).",
+        "ListSkills": "Tampilkan daftar skill yang aktif di akun claude.ai Anda (hanya sesi cloud dan aplikasi desktop).",
+        "SearchSkills": "Cari skill claude.ai (hanya sesi cloud dan aplikasi desktop).",
+        "SuggestSkills": "Tampilkan kartu skill claude.ai yang dapat Anda tambahkan (hanya sesi cloud dan aplikasi desktop).",
+        "propose_skills": "Usulkan skill baru untuk Anda tinjau dan simpan ke claude.ai (hanya sesi Cowork cloud).",
+        "ListPlugins": "Tampilkan daftar plugin yang aktif di akun claude.ai Anda (hanya sesi cloud dan aplikasi desktop).",
+        "SearchPlugins": "Cari katalog plugin claude.ai Anda (hanya sesi cloud dan aplikasi desktop).",
+        "SuggestPluginInstall": "Tampilkan kartu plugin yang disarankan dan dapat Anda tambahkan (hanya sesi cloud dan aplikasi desktop).",
+        "REPL": "Jalankan JavaScript yang ditulis agen saat Code Mode aktif."
       },
       "maxTurns": "Maks Giliran",
       "maxBudgetUsd": "Anggaran ($, 0=∞)",
@@ -5061,25 +5075,9 @@
   },
   "ide": {
     "skillSharing": {
-      "title": "Keterampilan dari {{provider}}",
-      "hint": "Bagikan keterampilan pengguna dengan {{provider}} dan tambahkan ke draf saat ini.",
-      "loading": "Memuat keterampilan yang dapat dibagikan…",
-      "empty": "Tidak ada keterampilan pengguna dari {{provider}} yang tersedia.",
-      "noMatch": "Tidak ada keterampilan bersama yang cocok dengan “{{query}}”.",
-      "refresh": "Muat ulang keterampilan yang dapat dibagikan",
       "retry": "Coba lagi",
-      "shareAndUse": "Bagikan dan gunakan",
-      "use": "Gunakan",
-      "sharing": "Membagikan…",
-      "sharedHint": "Ditambahkan ke draf saat ini. Kirim jika sudah siap.",
-      "loadFailed": "Tidak dapat memuat keterampilan yang dapat dibagikan. {{reason}}",
-      "shareFailed": "Tidak dapat membagikan keterampilan ini. {{reason}}",
       "project": "Proyek",
       "global": "Global",
-      "available": "Tersedia",
-      "shared": "Dibagikan",
-      "conflict": "Konflik nama",
-      "unsupported": "Khusus penyedia",
       "conflictHint": "Keterampilan lain dengan nama ini sudah ada.",
       "unsupportedHint": "Keterampilan ini menggunakan fitur yang tidak didukung oleh {{provider}}.",
       "invalidResponse": "Server mengembalikan respons yang tidak valid.",
@@ -5103,6 +5101,53 @@
     "skillTabs": {
       "label": "Mesin keterampilan",
       "own": "Keterampilan {{provider}} untuk agen ini"
+    },
+    "skills": {
+      "searchPlaceholder": "Cari skill",
+      "searchClear": "Hapus pencarian",
+      "noMatch": "Tidak ada skill yang cocok dengan \"{{query}}\".",
+      "ownHint": "Klik skill untuk menambahkannya ke draf Anda. Skill {{other}} dapat diimpor dari tab berikutnya.",
+      "group": {
+        "favorites": "Favorit",
+        "project": "Proyek ini",
+        "global": "Global",
+        "plugin": "Plugin",
+        "user": "Ditambahkan oleh Anda",
+        "system": "Bawaan Codex"
+      }
+    },
+    "skillImport": {
+      "tab": "Impor dari {{provider}}",
+      "reload": "Muat ulang skill {{provider}}",
+      "intro": "Bawa skill {{source}} ke {{target}} untuk dipakai di sini. Aslinya tetap utuh — yang dibuat adalah salinan.",
+      "loading": "Mencari skill {{provider}}…",
+      "loadFailed": "Tidak dapat membaca skill {{provider}}. {{reason}}",
+      "importFailed": "Tidak dapat mengimpor skill ini. {{reason}}",
+      "rejected": "{{name}} tidak diimpor. {{reason}}",
+      "empty": "Anda belum punya skill {{provider}} untuk diimpor.",
+      "done": "Diimpor dan ditambahkan ke draf Anda: {{token}}",
+      "usedDone": "Ditambahkan ke draf Anda: {{token}}",
+      "groupReady": "Siap diimpor",
+      "groupImported": "Sudah diimpor",
+      "groupBlocked": "Tidak dapat diimpor",
+      "groupEngineOnly": "Khusus {{provider}}",
+      "engineOnlyNote": "Ditampilkan sebagai referensi — skill ini tetap di {{provider}}.",
+      "actionImport": "Impor",
+      "actionUse": "Gunakan",
+      "actionWhy": "Alasan",
+      "actionBusy": "Mengimpor…",
+      "rowImport": "Impor {{name}} ke {{target}} dan tambahkan ke draf Anda",
+      "rowUse": "Tambahkan {{name}} ke draf Anda",
+      "rowWhy": "Lihat alasan {{name}} tidak dapat diimpor",
+      "details": "Detail",
+      "source": "Sumber: {{path}}",
+      "notes": "{{count}} perlu dicek",
+      "statusConflict": "Nama sudah dipakai",
+      "statusUnsupported": "Memakai fitur khusus {{provider}}",
+      "scopeSystem": "Bawaan {{provider}}",
+      "scopePlugin": "Plugin · {{plugin}}",
+      "onlySystem": "Bawaan {{provider}} dan terikat pada alatnya sendiri, jadi tidak diimpor.",
+      "onlyPlugin": "Dikelola oleh plugin {{plugin}}, jadi tidak diimpor."
     },
     "diff": {
       "addComment": "Beri komentar pada baris ini",
@@ -5323,7 +5368,14 @@
       "more": "{{count}} lagi — persempit berdasarkan nama untuk melihatnya",
       "count": "{{count}} ditemukan",
       "browse": "Telusuri folder",
-      "browseHint": "Buka pohon folder di bilah samping untuk mencarinya di sana"
+      "browseHint": "Buka pohon folder di bilah samping untuk mencarinya di sana",
+      "address": {
+        "placeholder": "Ketik alamat web lalu tekan Enter (example.com, localhost:5173)",
+        "label": "Alamat web",
+        "go": "Buka",
+        "invalid": "Bukan alamat web — ketik misalnya example.com atau https://…",
+        "noWebview": "Jendela ini tidak dapat menampilkan halaman internet dengan aman. Buka di browser Anda."
+      }
     },
     "terminal": {
       "unavailable": "Terminal tertanam hanya tersedia di aplikasi desktop Vibisual.",
@@ -5526,6 +5578,27 @@
       "inputCtxSelectAll": "Pilih semua",
       "inputClear": "Kosongkan input",
       "inputClearUndoHint": "Urungkan dengan {{shortcut}}",
+      "pasteCompact": {
+        "notice": "Teks tempelan dipadatkan · ~{{before}} → {{after}} token (−{{percent}}%)",
+        "restore": "Pulihkan asli",
+        "restoreTitle": "Ganti teks yang dipadatkan dengan persis apa yang Anda tempel",
+        "turnOff": "Matikan",
+        "turnOffTitle": "Mulai sekarang teks ditempel persis seperti yang disalin. Anda dapat menyalakannya lagi dari menu klik kanan kolom input.",
+        "statEscapes": "Kode warna/terminal {{count}}",
+        "statOverwrites": "Gambar ulang progres {{count}}",
+        "statRepeatedLines": "Baris berulang {{count}}",
+        "statBlankLines": "Baris kosong {{count}}",
+        "statTrailing": "Spasi di akhir baris {{count}}",
+        "statIndent": "Indentasi bersama {{count}}",
+        "statInvisibles": "Karakter tak terlihat {{count}}",
+        "statSpaces": "Spasi khusus {{count}}",
+        "statRecomposed": "Huruf terurai yang digabung {{count}}",
+        "repeatLine": "[baris di atas berulang {{count}} kali lagi]",
+        "repeatBlock": "[{{lines}} baris di atas berulang {{count}} kali lagi]",
+        "menuLabel": "Padatkan tempelan panjang",
+        "menuNoteOn": "Aktif: menghapus kode warna, deretan baris kosong, dan baris berulang tanpa mengubah makna",
+        "menuNoteOff": "Nonaktif: teks yang ditempel masuk persis seperti yang disalin"
+      },
       "stopAll": "Hentikan semua",
       "stopAllTitle": "Hentikan semua yang dijalankan agent ini (tab lain + tugas latar belakang)",
       "stopSessionTitle": "Hentikan sesi ini beserta sub-agent yang dimulainya (tab sesi lain tetap berjalan)",
@@ -5934,10 +6007,6 @@
       "files": "File ({{count}})",
       "noFileEdits": "Belum ada edit file",
       "skills": "Skill ({{count}})",
-      "projectSkills": "Proyek ({{count}})",
-      "globalSkills": "Global ({{count}})",
-      "pluginSkills": "Plugin ({{count}})",
-      "favoriteSkills": "Favorit ({{count}})",
       "favoriteAdd": "Tambah ke favorit",
       "favoriteRemove": "Hapus dari favorit",
       "refreshSkills": "Segarkan skill",
@@ -5949,11 +6018,14 @@
       "deleteSkillYes": "Hapus",
       "deleteSkillNo": "Batal",
       "copySkillTitle": "Salin ke proyek lain",
+      "copySkillImportTitle": "Bawa ke proyek ini atau salin ke tempat lain",
       "copySkillHeader": "Salin ke",
       "copySkillGlobal": "Global (semua proyek)",
+      "copySkillHere": "Proyek ini",
       "copySkillNoTargets": "Tidak ada proyek lain untuk disalin",
       "copySkillAll": "Semua",
       "copySkillDo": "Salin",
+      "copySkillDoCount": "Salin ({{count}})",
       "copySkillBusy": "Menyalin…",
       "copySkillCancel": "Batal",
       "copySkillClose": "Tutup",
@@ -6071,7 +6143,9 @@
         "viewPage": "Halaman",
         "viewSource": "Sumber",
         "viewPageHint": "Tampilkan berkas ini sebagai halaman yang dirender",
-        "viewSourceHint": "Tampilkan sumber HTML dan sunting"
+        "viewSourceHint": "Tampilkan sumber HTML dan sunting",
+        "agentControlOn": "Kontrol AI aktif — agen Anda dapat membaca dan mengklik halaman ini. Klik untuk menonaktifkan.",
+        "agentControlOff": "Kontrol AI nonaktif — agen Anda tidak dapat menyentuh halaman ini. Klik untuk mengaktifkan."
       },
       "ctx": {
         "cut": "Potong",
@@ -6276,9 +6350,55 @@
     },
     "review": {
       "title": "Permintaan Tinjauan",
+      "team": {
+        "share": "Bagikan ke tim",
+        "repo": "Repositori GitHub privat",
+        "origin": "Alamat layanan tinjauan tim (opsional)",
+        "badOrigin": "Masukkan asal HTTPS tanpa jalur atau alamat localhost.",
+        "diff": "Sertakan selisih kode yang tercatat",
+        "snapshot": "Versi tinjauan",
+        "room": "Buka ruang tinjauan",
+        "copyLink": "Salin tautan tinjauan",
+        "publish": "Terbitkan ke repositori privat",
+        "wait": "Menerbitkan…",
+        "size": "Versi ini melebihi batas 256 KiB.",
+        "partial": "Hanya bukti yang tersedia. Seluruh pohon kerja belum dapat diverifikasi sehingga persetujuan tim tidak tersedia.",
+        "gh": "Pasang GitHub CLI lalu masuk dengan gh auth login.",
+        "private": "Pilih repositori GitHub privat.",
+        "access": "Periksa nama repositori, status masuk GitHub CLI, dan izin tulis.",
+        "conflict": "Cabang tinjauan yang ada tidak cocok dengan versi ini.",
+        "failed": "Gagal menerbitkan tinjauan. Periksa izin lalu coba lagi.",
+        "bookmark": "Tinjauan diterbitkan. Salin tautannya di sini karena tautan gagal disimpan pada kartu."
+      },
+      "prSummary": {
+        "copy": "Salin ringkasan PR",
+        "purpose": "Tujuan perubahan",
+        "files": "Berkas utama yang diubah",
+        "tests": "Hasil pengujian yang terverifikasi",
+        "unverifiedItems": "Hal yang belum diverifikasi",
+        "unverified": "Belum diverifikasi",
+        "notRecorded": "Tidak tercatat di kartu ini",
+        "passed": "Lulus",
+        "failed": "Gagal"
+      },
       "instructionTitle": "Instruksi yang diberikan",
       "changesTitle": "Apa yang diubah",
-      "checkpointsTitle": "Mohon periksa"
+      "checkpointsTitle": "Mohon periksa",
+      "evidence": {
+        "reportedFiles": "Berkas yang dilaporkan berubah oleh Agent",
+        "gitFiles": "Berkas yang berubah menurut Git",
+        "noFileList": "Tidak ada daftar berkas yang tercatat.",
+        "recordedChecks": "Pemeriksaan dalam catatan eksekusi",
+        "noRecords": "Belum terverifikasi · Tidak ada catatan eksekusi",
+        "unverified": "Belum terverifikasi",
+        "shell": "Catatan eksekusi shell",
+        "app": "Catatan verifikasi aplikasi",
+        "unverifiedItems": "Hal yang belum terverifikasi",
+        "reportOnly": "Hanya laporan Agent · Belum terverifikasi",
+        "noneReported": "Agent tidak melaporkan apa pun.",
+        "agentNote": "Catatan Agent",
+        "reportedChanges": "Perubahan yang dilaporkan Agent"
+      }
     },
     "reviewLane": {
       "unknownBranch": "(branch tidak diketahui)",
@@ -6303,6 +6423,7 @@
       "reasonHint": "Alasan menjadi perintah berikutnya.",
       "rejectPromptHeader": "Perubahan ini ditolak saat review. Perbaiki sesuai alasan di bawah, lalu beri tahu saya apa yang kamu ubah.",
       "decisionFailed": "Tidak dapat mencatat keputusan: {{error}}",
+      "mergeFailedAfterApprove": "Persetujuan dicatat, tetapi penggabungan gagal: {{error}}",
       "historyTitle": "Riwayat keputusan ({{count}})",
       "changeType": {
         "added": "Ditambahkan",
@@ -6739,7 +6860,8 @@
         "codexHooks": "Hook Codex",
         "codexSystemPrompt": "System prompt Codex",
         "codexRuntimeMcp": "Server MCP Codex lain yang terdeteksi",
-        "codexRuntimePlugins": "Plugin Codex lain yang terdeteksi"
+        "codexRuntimePlugins": "Plugin Codex lain yang terdeteksi",
+        "previewControl": "Kontrol panel halaman web"
       },
       "hint": {
         "tools": "Pilih daftar tool di Pengaturan Agent",
@@ -6981,6 +7103,11 @@
             "what": "Plugin Codex yang terdeteksi di luar entri konfigurasi eksplisit yang diatur di atas.",
             "more": "Dilaporkan oleh inventaris plugin Codex. Entri ini tidak tercakup oleh sakelar plugin yang dikonfigurasi.",
             "off": "Baris ini tidak bisa menonaktifkan plugin-plugin tersebut. Kelola melalui integrasi Codex atau pengaturan yang menambahkannya."
+          },
+          "previewControl": {
+            "what": "Cara agen membaca dan mengklik halaman yang terbuka di panel Halaman web IDE.",
+            "more": "Tidak ada yang dikirim sampai Anda mengaktifkan kontrol AI di panel Halaman web. Setelah itu petunjuk dikirim sekali per percakapan dalam pesan giliran, dan giliran berikutnya hanya mendapat satu baris daftar panel yang kontrol AI-nya aktif.",
+            "off": "Agen tidak lagi tahu bahwa ia bisa memakai panel, meski kontrol AI aktif, dan hanya bekerja dari kode."
           }
         },
         "cat": {
@@ -7437,15 +7564,7 @@
         "readOnly": "Hanya-baca. Tambah atau hapus ini dengan Codex CLI - Vibisual tidak pernah mengubah config Codex Anda."
       },
       "skills": {
-        "title": "Skill",
-        "empty": "Belum ada skill yang tersedia di Codex. Skill adalah folder yang berisi SKILL.md.",
-        "searchPlaceholder": "Cari skill",
-        "noMatch": "Tidak ada skill yang cocok dengan \"{{query}}\".",
-        "favorites": "Favorit {{count}}",
-        "groupUser": "Milik Anda {{count}}",
-        "groupSystem": "Bawaan {{count}}",
-        "groupPlugin": "Dari plugin {{count}}",
-        "hint": "Klik keterampilan untuk menambahkannya ke draf saat ini. Keterampilan pengguna dari Claude yang kompatibel dapat dibagikan dari tab Claude."
+        "empty": "Belum ada skill yang tersedia di Codex. Skill adalah folder yang berisi SKILL.md."
       },
       "plugins": {
         "title": "Plugin",
@@ -8145,6 +8264,30 @@
         "skipped": "dilewati",
         "actionFailed": "Tidak dapat melakukannya: {{reason}}"
       }
+    },
+    "sketch": {
+      "button": "Menggambar di atas percakapan",
+      "buttonActive": "Sedang menggambar — klik untuk selesai",
+      "needSession": "Buka tab sesi untuk menggambar di atas percakapannya",
+      "needConversation": "Kembali ke tampilan percakapan untuk menggambar",
+      "toolbar": "Alat gambar",
+      "eraser": "Penghapus — menghapus seluruh goresan",
+      "colorSwatch": "Warna {{hex}}",
+      "hide": "Sembunyikan gambar",
+      "show": "Tampilkan gambar",
+      "clear": "Hapus semua gambar di sesi ini",
+      "done": "Selesai menggambar ({{shortcut}})",
+      "doneLabel": "Selesai",
+      "limit": "Gambar di sesi ini sudah penuh. Hapus beberapa goresan untuk menggambar lagi.",
+      "saveFailed": "Gambar tidak dapat disimpan. Gambar akan dikirim ulang pada perubahan berikutnya."
+    },
+    "tint": {
+      "bar": "Format teks",
+      "applyHint": "Terapkan warna terakhir ({{shortcut}})",
+      "underline": "Garis bawah",
+      "clear": "Hapus format",
+      "limit": "Sesi ini memiliki terlalu banyak bagian berformat. Hapus sebagian format terlebih dahulu.",
+      "saveFailed": "Format tidak dapat disimpan. Format akan dikirim ulang pada perubahan berikutnya."
     }
   },
   "bubbleMap": {
@@ -8668,6 +8811,13 @@
       "progressRunning": "Berjalan {{done}}/{{total}}",
       "progressIdle": "Selesai {{done}}/{{total}}",
       "taskLabel": "Tugas (sama untuk setiap varian)",
+      "criteriaLabel": "Pemeriksaan penerimaan (satu perintah per baris)",
+      "criteriaLimit": "Masukkan hingga {{max}} perintah, masing-masing hingga {{length}} karakter.",
+      "noCriteria": "Tidak ada kriteria penerimaan yang ditetapkan untuk eksekusi ini.",
+      "acceptance": {
+        "passed": "Terpenuhi",
+        "failed": "Tidak terpenuhi"
+      },
       "taskLocked": "Tugas terkunci selama varian berjalan",
       "taskPlaceholder": "Tulis perintahnya satu kali saja. Antar varian hanya pengaturannya yang boleh berbeda.",
       "noVariants": "Belum ada varian. Tambahkan kombinasi pengaturan di bawah.",
@@ -8675,8 +8825,8 @@
       "inherit": "(ikuti pengaturan dasar)",
       "maxTurns": "Maks giliran",
       "rulesAppend": "Instruksi khusus varian ini (opsional)",
-      "promote": "Jadikan default",
-      "promoteHint": "Hanya varian yang berhasil bisa dijadikan default",
+      "promote": "Jadikan pengaturan eksekusi ini sebagai bawaan",
+      "promoteHint": "Eksekusi harus berakhir secara normal dan memenuhi kriteria penerimaan.",
       "promotedBadge": "Default",
       "runOne": "Jalankan",
       "rerun": "Jalankan lagi",
@@ -8686,7 +8836,7 @@
         "model": "Model",
         "effort": "Effort",
         "permission": "Izin",
-        "status": "Status",
+        "status": "Status eksekusi",
         "duration": "Durasi",
         "files": "Berkas",
         "lines": "± baris",
@@ -8697,7 +8847,7 @@
       "status": {
         "pending": "Menunggu",
         "running": "Berjalan",
-        "success": "Berhasil",
+        "success": "Berakhir normal",
         "failed": "Gagal",
         "stopped": "Dihentikan"
       },
@@ -9799,6 +9949,26 @@
       "cell": "Baris {{row}}, kolom {{col}}",
       "apply": "Terapkan ke catatan",
       "gridHint": "Enter turun satu baris dan menambah baris di akhir. Menerapkan akan mengganti tabel ini di catatan."
+    },
+    "tint": {
+      "text": "Warna teks",
+      "bg": "Warna latar",
+      "apply": "Terapkan warna terakhir",
+      "open": "Warna lainnya",
+      "default": "Bawaan",
+      "textLabel": "Teks: {{name}}",
+      "bgLabel": "Latar: {{name}}",
+      "name": {
+        "gray": "Abu-abu",
+        "brown": "Cokelat",
+        "orange": "Oranye",
+        "yellow": "Kuning",
+        "green": "Hijau",
+        "blue": "Biru",
+        "purple": "Ungu",
+        "pink": "Merah muda",
+        "red": "Merah"
+      }
     }
   }
 }

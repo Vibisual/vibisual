@@ -31,7 +31,7 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...actual, default: { ...actual, homedir: () => process.env.__VIBI_FAKE_HOME__ ?? actual.homedir() } };
 });
 
-const { ensureClaudeHooksInstalled, HOOK_EVENTS } = await import('./hookInstaller.js');
+const { ensureClaudeHooksInstalled, HOOK_EVENTS, DEFERRED_HOOK_EVENTS } = await import('./hookInstaller.js');
 
 // ─────────────────────────────────────────────────────────────
 describe('§3.6 — 훅 이벤트 등록 전수', () => {
@@ -78,6 +78,14 @@ describe('§3.6 — 훅 이벤트 등록 전수', () => {
     const hooks = installed();
     expect(HOOK_EVENTS).toHaveLength(33);
     expect(Object.keys(hooks).sort()).toEqual([...HOOK_EVENTS].sort());
+  });
+
+  it('보류한 이벤트는 설정 파일에 쓰지 않는다 — 옛 판 CLI 가 그 이름을 보면 시작 때 대화상자를 연다', () => {
+    const hooks = installed();
+    for (const ev of Object.keys(DEFERRED_HOOK_EVENTS)) {
+      expect(hooks[ev], `${ev} 가 등록됐다`).toBeUndefined();
+      expect(HOOK_EVENTS as readonly string[]).not.toContain(ev);
+    }
   });
 });
 // ─────────────────────────────────────────────────────────────

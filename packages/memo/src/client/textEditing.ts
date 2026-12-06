@@ -1,4 +1,5 @@
 import { readMemoImage } from '../memoImageSyntax.js';
+import { NO_TINT, paintTint, parseTintOpen, tintOpen, TINT_CLOSE, type TintPaint } from '../tints.js';
 
 export interface TextEdit { value: string; start: number; end: number }
 
@@ -39,27 +40,96 @@ function lineSpan(value: string, start: number, end: number): [number, number] {
   return [lineStart(value, start), lineEnd(value, last)];
 }
 
+/**
+ * §5.13 MEMO M12 (C-1) — 일반 글의 들여쓰기 한 단(목록 한 단과 같은 2em).
+ * 일반 공백은 Markdown 이 문단 앞에서 걷고 네 칸이면 코드 블록이 되므로 전각 공백을 쓴다.
+ */
+export const TEXT_INDENT = '\u3000\u3000';
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
+/** 들여쓰면 구조가 깨지는 줄: 표 행·구분선. */
+const FIXED_LINE = /^\s*(?:\||([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
+/** 들여쓰기를 넣을 자리 앞에 서는 표식(제목·인용) — 표식 앞에 넣으면 그 줄이 제목·인용이 아니게 된다. */
+const TEXT_LEAD = /^ {0,3}(?:#{1,6}[ \t]+|>[ \t]?)/;
+type IndentKind = 'list' | 'code' | 'text' | 'blank' | 'fixed';
+
+/** ls 줄이 열린 코드 울타리 안인지 — 그 앞 줄들의 울타리를 차례로 연다/닫는다. */
+function fenceBefore(value: string, ls: number): string | null {
+  let open: string | null = null;
+  for (const line of value.slice(0, ls).split('\n').slice(0, -1)) open = fenceStep(open, line).open;
+  return open;
+}
+function fenceStep(open: string | null, line: string): { open: string | null; fence: boolean } {
+  if (open) {
+    const close = new RegExp(`^ {0,3}${open[0] === '`' ? '`' : '~'}{${open.length},}\\s*$`).test(line);
+    return { open: close ? null : open, fence: close };
+  }
+  const m = FENCE_OPEN.exec(line);
+  return m ? { open: m[1]!, fence: true } : { open: null, fence: false };
+}
+function lineKinds(value: string, ls: number, lines: readonly string[]): IndentKind[] {
+  let open = fenceBefore(value, ls);
+  return lines.map(line => {
+    const inside = open !== null;
+    const step = fenceStep(open, line);
+    open = step.open;
+    if (step.fence) return 'fixed';
+    if (inside) return 'code';
+    if (!line.trim()) return 'blank';
+    if (imageLine(line) || FIXED_LINE.test(line)) return 'fixed';
+    // 인용은 LIST 에 들지만 단이 없다 — 표식 뒤에 글 들여쓰기를 넣는다.
+    return LIST.test(line) && !TEXT_LEAD.test(line) ? 'list' : 'text';
+  });
+}
+/** 한 줄의 들여쓰기 고침: 줄 안 at 자리에서 cut 글자를 걷고 add 를 넣는다. */
+interface LineCut { at: number; cut: number; add: string }
+function lineCut(line: string, kind: IndentKind, outdent: boolean): LineCut | null {
+  if (kind === 'blank' || kind === 'fixed') return null;
+  const at = kind === 'text' ? TEXT_LEAD.exec(line)?.[0].length ?? 0 : 0;
+  if (!outdent) return { at, cut: 0, add: kind === 'text' ? TEXT_INDENT : '  ' };
+  const rest = line.slice(at);
+  const cut = (kind === 'text' ? /^\u3000{1,2}/.exec(rest)?.[0].length : 0)
+    || (rest.startsWith('\t') ? 1 : /^ {1,2}/.exec(rest)?.[0].length ?? 0);
+  return cut ? { at, cut, add: '' } : null;
+}
+
+/**
+ * Tab / Shift+Tab. 커서만 있는 일반 글·코드 줄은 그 자리에 한 단을 넣고(메모장처럼),
+ * 고른 글자가 있거나 목록 줄이면 닿은 줄 앞에 넣는다 — 고른 글자는 지우지 않는다.
+ */
 export function indentLines(value: string, start: number, end: number, outdent: boolean): TextEdit | null {
   const [ls, le] = lineSpan(value, start, end);
   const lines = value.slice(ls, le).split('\n');
-  if (lines.length < 2 && !LIST.test(lines[0] ?? '')) return null;
-  let firstDelta = 0;
-  let total = 0;
+  const kinds = lineKinds(value, ls, lines);
+  const only = kinds.length === 1 ? kinds[0]! : null;
+  if (!outdent && start === end && only && only !== 'list') {
+    if (only === 'fixed') return { value, start, end };
+    const lead = only === 'text' ? TEXT_LEAD.exec(lines[0]!)?.[0].length ?? 0 : 0;
+    const at = Math.max(start, ls + lead);
+    const add = only === 'code' ? '  ' : TEXT_INDENT;
+    return { value: value.slice(0, at) + add + value.slice(at), start: at + add.length, end: at + add.length };
+  }
+  const edits: (LineCut & { from: number })[] = [];
+  let from = ls;
   const next = lines.map((line, i) => {
-    if (imageLine(line)) return line;
-    let delta = 2;
-    let out = `  ${line}`;
-    if (outdent) {
-      const cut = line.startsWith('\t') ? 1 : /^ {1,2}/.exec(line)?.[0].length ?? 0;
-      delta = -cut;
-      out = line.slice(cut);
-    }
-    if (i === 0) firstDelta = delta;
-    total += delta;
-    return out;
+    const edit = lineCut(line, kinds[i]!, outdent);
+    const base = from;
+    from += line.length + 1;
+    if (!edit) return line;
+    edits.push({ ...edit, from: base + edit.at });
+    return line.slice(0, edit.at) + edit.add + line.slice(edit.at + edit.cut);
   });
-  const ns = start === ls && start !== end ? start : Math.max(ls, start + firstDelta);
-  return { value: value.slice(0, ls) + next.join('\n') + value.slice(le), start: ns, end: Math.max(ns, end + total) };
+  // 원문 자리 → 새 자리. 줄 앞에서 시작한 선택은 넣은 들여쓰기까지 품도록 앞에 붙인다.
+  const map = (pos: number, before: boolean): number => {
+    let shift = 0;
+    for (const e of edits) {
+      if (pos < e.from || (before && pos === e.from && e.cut === 0)) break;
+      if (pos < e.from + e.cut) return e.from + shift;
+      shift += e.add.length - e.cut;
+    }
+    return pos + shift;
+  };
+  const ns = map(start, start !== end);
+  return { value: value.slice(0, ls) + next.join('\n') + value.slice(le), start: ns, end: Math.max(ns, map(end, false)) };
 }
 
 /** 줄 앞 표식(제목·인용·목록·체크박스) — 감싸는 기호가 이 앞에 서면 그 줄이 목록·제목이 아니게 된다. */
@@ -81,6 +151,27 @@ function wrapSpans(value: string, start: number, end: number): [number, number][
     at += line.length + 1;
   }
   return spans;
+}
+
+/**
+ * 원문 칸(서식 칸이 없는 호스트·예외 블록)에서 고른 글자에 색을 건다(M12 (F)). 줄마다 색 칸으로 감싸고,
+ * 이미 고른 글이 색 칸 하나면 그 칸의 색만 바꾼다(기본값이면 칸을 벗긴다).
+ */
+export function tintSelection(value: string, start: number, end: number, paint: TintPaint): TextEdit | null {
+  if (start === end) return null;
+  const spans = wrapSpans(value, start, end);
+  if (spans.length === 0) return null;
+  let out = ''; let last = 0;
+  for (const [from, to] of spans) {
+    const text = value.slice(from, to);
+    const whole = /^(<span[^>]*>)([\s\S]*)<\/span>$/.exec(text);
+    const current = whole ? parseTintOpen(whole[1]!) : null;
+    const inner = current ? whole![2]! : text;
+    const next = paintTint(current ?? NO_TINT, paint);
+    out += value.slice(last, from) + (next.color || next.bg ? tintOpen(next) + inner + TINT_CLOSE : inner);
+    last = to;
+  }
+  return { value: out + value.slice(last), start: spans[0]![0], end: out.length };
 }
 
 /** 선택을 서식 기호로 감싸거나 벗긴다. Markdown 서식은 줄을 넘지 못하므로 여러 줄은 줄마다 감싼다. */

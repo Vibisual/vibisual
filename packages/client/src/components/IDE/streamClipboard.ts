@@ -1,11 +1,23 @@
-import { clipboardElementToMarkdown } from '@vibisual/memo';
+import { clipboardElementToMarkdown, STREAM_LINK_ATTR } from '@vibisual/memo';
 
 export interface StreamClipboard { text: string; html?: string }
 
 const OMIT = '[data-clipboard-ignore], .select-none, [aria-hidden="true"], script, style, input, textarea, select';
-const ATTRIBUTES = new Set(['href', 'align', 'colspan', 'rowspan', 'start']);
+const ATTRIBUTES = new Set(['href', 'align', 'colspan', 'rowspan', 'start', STREAM_LINK_ATTR]);
+
+/** 경로 손잡이(버튼)를 주소가 든 `<a>` 로 — 메모 등 붙여넣는 곳이 링크를 그대로 받는다. 표식은 메모가 표 없는 HTML 도 읽게 한다. */
+function restoreLinks(root: HTMLElement): void {
+  root.querySelectorAll('[data-clipboard-href]').forEach(handle => {
+    const anchor = root.ownerDocument.createElement('a');
+    anchor.setAttribute('href', handle.getAttribute('data-clipboard-href') ?? '');
+    anchor.append(...Array.from(handle.childNodes));
+    handle.replaceWith(anchor);
+  });
+  root.querySelectorAll('a').forEach(anchor => { if (anchor.getAttribute('href')) anchor.setAttribute(STREAM_LINK_ATTR, ''); });
+}
 
 function cleanFragment(root: HTMLElement): void {
+  restoreLinks(root);
   root.querySelectorAll(OMIT).forEach(node => node.remove());
   root.querySelectorAll('button').forEach(button => button.replaceWith(...button.childNodes));
   root.querySelectorAll('*').forEach(element => {
@@ -58,8 +70,10 @@ export function streamSelectionClipboard(root: HTMLElement, selection: Selection
       if (fragment) wrapper.append(fragment);
     }
     cleanFragment(wrapper);
-    if (!wrapper.querySelector('table')) return null;
-    return { text: clipboardElementToMarkdown(wrapper), html: wrapper.innerHTML };
+    if (wrapper.querySelector('table')) return { text: clipboardElementToMarkdown(wrapper), html: wrapper.innerHTML };
+    // 링크만 든 선택은 일반 글자를 브라우저 복사와 같게 두고(다른 칸에 붙이면 종전 그대로), HTML 에만 주소를 싣는다.
+    if (!wrapper.querySelector(`[${STREAM_LINK_ATTR}]`)) return null;
+    return { text: selection.toString(), html: wrapper.innerHTML };
   } catch {
     // A streamed item can disappear between selection and copy; native copy remains available.
     return null;

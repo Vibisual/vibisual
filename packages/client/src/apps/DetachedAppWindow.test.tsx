@@ -279,6 +279,30 @@ describe('detached internal app chrome and handoff', () => {
     expect(mocks.maximize).toHaveBeenCalledOnce();
   });
 
+  // §5.13 (S-12) — 머리줄 자리를 쓰지 않는 앱의 화면 안 머리줄(`data-window-drag`)도 제목줄과 같은 손잡이다.
+  it('drags and maximizes from the app’s own header inside the window body, but not from its controls or the rest of the screen', async () => {
+    act(() => mount());
+    const body = view!.root.find(node => node.type === 'div' && typeof node.props.onMouseDown === 'function'
+      && node.props['data-app-window-titlebar'] === undefined);
+    const header = (control = false) => ({ closest: (selector: string) => (selector === '[data-window-drag]' || control ? {} : null) });
+    const press = (target: unknown) => ({ button: 0, clientX: 10, clientY: 60, target, preventDefault: vi.fn() });
+
+    act(() => body.props.onMouseDown(press(header(true))));
+    act(() => body.props.onMouseDown(press({ closest: () => null })));
+    expect(listeners.get('mousemove')?.size ?? 0).toBe(0);
+    act(() => body.props.onMouseDown(press(header())));
+    await act(async () => emit('mousemove', { buttons: 1, clientX: 30, clientY: 60 }));
+    expect(mocks.startDrag).toHaveBeenCalledOnce();
+    await act(async () => emit('mouseup', { button: 0 }));
+    expect(mocks.endDrag).toHaveBeenCalledOnce();
+
+    act(() => body.props.onDoubleClick({ target: header(true) }));
+    act(() => body.props.onDoubleClick({ target: { closest: () => null } }));
+    expect(mocks.maximize).not.toHaveBeenCalled();
+    act(() => body.props.onDoubleClick({ target: header() }));
+    expect(mocks.maximize).toHaveBeenCalledOnce();
+  });
+
   // §5.13 (S-11) — 본체가 이 창의 문서를 캔버스에서 다시 열면 main 이 이 창을 앞으로 세우고 기척을 보낸다. 이미 보이던
   //   창이면 앞으로 오는 것만으로는 화면이 그대로라, 이 창이 테두리로 한 번 대답한다(IDE 창 §5.5 #17-6 (H-16) 과 같다).
   it('answers a call from the main window with one border flash, for its own app only', () => {

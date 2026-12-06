@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { continueList, diffRange, flipTask, indentLines, insertBlock, isUrl, linkSelection, moveLines, taskMarks, toggleLinePrefix, toggleTask, toggleTaskAt, wrapSelection } from './textEditing.js';
+import { continueList, diffRange, flipTask, indentLines, insertBlock, isUrl, linkSelection, moveLines, taskMarks, toggleLinePrefix, toggleTask, tintSelection, toggleTaskAt, wrapSelection } from './textEditing.js';
 
 describe('continueList', () => {
   it('continues bullets and increments numbers', () => {
@@ -26,7 +26,24 @@ describe('continueList', () => {
 });
 
 describe('indentLines', () => {
-  it('returns null for a plain single line', () => { expect(indentLines('abc', 1, 1, false)).toBeNull(); });
+  const I = '\u3000\u3000';
+  it('inserts a text indent at the caret on a plain line, like a notepad', () => {
+    expect(indentLines('abc', 1, 1, false)).toEqual({ value: `a${I}bc`, start: 3, end: 3 });
+    expect(indentLines('', 0, 0, false)).toEqual({ value: I, start: 2, end: 2 });
+    expect(indentLines('# abc', 0, 0, false)?.value).toBe(`# ${I}abc`);
+  });
+  it('indents the touched line without deleting a selection inside one line', () => {
+    expect(indentLines('abc def', 4, 7, false)).toEqual({ value: `${I}abc def`, start: 6, end: 9 });
+    expect(indentLines(`${I}abc`, 3, 3, true)).toEqual({ value: 'abc', start: 1, end: 1 });
+    expect(indentLines(`> ${I}q`, 4, 4, true)?.value).toBe('> q');
+    expect(indentLines('  abc', 3, 3, true)?.value).toBe('abc');
+  });
+  it('uses spaces inside a code fence and leaves fence, table and blank lines alone', () => {
+    expect(indentLines('```\nx\n```', 5, 5, false)?.value).toBe('```\nx  \n```');
+    expect(indentLines('```\nx\n```', 0, 9, false)?.value).toBe('```\n  x\n```');
+    expect(indentLines('| a |', 2, 2, false)).toEqual({ value: '| a |', start: 2, end: 2 });
+    expect(indentLines('a\n\nb', 0, 4, false)?.value).toBe(`${I}a\n\n${I}b`);
+  });
   it('indents a list item and outdents back', () => {
     const a = indentLines('- a', 3, 3, false);
     expect(a).toEqual({ value: '  - a', start: 5, end: 5 });
@@ -34,7 +51,7 @@ describe('indentLines', () => {
   });
   it('indents every selected line', () => {
     const r = indentLines('a\nb\nc', 0, 5, false);
-    expect(r).toEqual({ value: '  a\n  b\n  c', start: 0, end: 11 });
+    expect(r).toEqual({ value: `${I}a\n${I}b\n${I}c`, start: 0, end: 11 });
     expect(indentLines(r!.value, 0, 11, true)?.value).toBe('a\nb\nc');
   });
   it('outdent never removes more than 2 spaces or non-space chars', () => {
@@ -42,7 +59,7 @@ describe('indentLines', () => {
     expect(indentLines('a\nb', 0, 3, true)?.value).toBe('a\nb');
   });
   it('excludes the line after a trailing newline selection', () => {
-    expect(indentLines('a\nb\nc', 0, 4, false)?.value).toBe('  a\n  b\nc');
+    expect(indentLines('a\nb\nc', 0, 4, false)?.value).toBe(`${I}a\n${I}b\nc`);
     expect(indentLines('- a\nb', 0, 4, false)?.value).toBe('  - a\nb');
   });
 });
@@ -183,5 +200,16 @@ describe('quote prefix', () => {
     expect(toggleLinePrefix('> said', 0, 0, '> ').value).toBe('said');
     expect(toggleLinePrefix('> said', 0, 0, '- ').value).toBe('- said');
     expect(toggleLinePrefix('- a', 0, 0, '- ', true).value).toBe('- a');
+  });
+});
+
+describe('tintSelection (raw source fields)', () => {
+  it('wraps each selected line, recolors an existing color span and strips it back to default', () => {
+    expect(tintSelection('가 나 다', 2, 3, { color: 'red' })).toEqual({ value: '가 <span data-color="red">나</span> 다', start: 2, end: 33 });
+    expect(tintSelection('- 하나\n- 둘', 0, 9, { bg: 'yellow' })!.value).toBe('- <span data-bg="yellow">하나</span>\n- <span data-bg="yellow">둘</span>');
+    const red = '<span data-color="red">나</span>';
+    expect(tintSelection(red, 0, red.length, { bg: 'yellow' })!.value).toBe('<span data-color="red" data-bg="yellow">나</span>');
+    expect(tintSelection(red, 0, red.length, { color: null })!.value).toBe('나');
+    expect(tintSelection('글', 1, 1, { color: 'red' })).toBeNull();
   });
 });

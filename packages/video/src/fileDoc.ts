@@ -83,6 +83,29 @@ export function buildFileDocOps(
   return ops;
 }
 
+/** 실측 오차로 헛패치가 나지 않게 이 차(초) 이하는 같은 길이로 본다. */
+const FILE_SOURCE_DURATION_EPS = 1e-3;
+
+/**
+ * §5.13 (R-3) — 파일로 연 문서의 원본 소재(`src`)는 그 파일의 거울이라 실측이 진실이다. 같은 이름으로 다시 렌더하면 옛 길이에
+ * 묶여 뒤가 잘리므로, 열 때마다 잰 값과 다르면 덮는다(다른 소재는 `buildMeasurementOps` 처럼 빈 값만 채운다).
+ */
+export function buildFileSourceRefreshOps(doc: VideoDoc, path: string, measured: MediaMeasurement | undefined): VideoDocOp[] {
+  const asset = doc.assets[FILE_DOC_ASSET_ID];
+  if (!asset || asset.kind !== 'video' || asset.source.kind !== 'file' || asset.source.path !== path) return [];
+  if (!measured || !positive(measured.duration)) return [];
+  const next: VideoAsset = {
+    ...asset,
+    duration: measured.duration,
+    ...(positive(measured.width) ? { width: measured.width } : {}),
+    ...(positive(measured.height) ? { height: measured.height } : {}),
+    ...(typeof measured.hasAudio === 'boolean' ? { hasAudio: measured.hasAudio } : {}),
+  };
+  const sameDuration = asset.duration !== undefined && Math.abs(asset.duration - measured.duration) <= FILE_SOURCE_DURATION_EPS;
+  if (sameDuration && next.width === asset.width && next.height === asset.height && next.hasAudio === asset.hasAudio) return [];
+  return [{ op: 'setAsset', asset: next }];
+}
+
 /** Measure missing duration and detect embedded audio on older video assets. */
 export function assetsNeedingMeasurement(doc: VideoDoc): VideoAsset[] {
   return Object.values(doc.assets).filter(

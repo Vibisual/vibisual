@@ -7,6 +7,7 @@ import {
   PREVIEW_PICK_TEXT_MAX,
   previewScrollbarInjection,
   workspaceSiteInspectorScript,
+  workspaceSiteControlScript,
 } from '@vibisual/shared';
 
 /**
@@ -172,5 +173,7 @@ export function buildPreviewPickerScript(proxyBase: string, target: string): str
 export function buildPreviewInjectionTail(proxyBase: string, target: string): string {
   return buildPreviewPickerScript(proxyBase, target)
     + workspaceSiteInspectorScript()
+    // §5.5 #17-27 ⑱ (j) ⑤ — 프록시로 연 로컬 페이지도 웹 탭 [AI 조작] 대상이다. 부모가 부르기 전에는 콘솔 버퍼만 채운다.
+    + workspaceSiteControlScript()
     + previewScrollbarInjection();
 }

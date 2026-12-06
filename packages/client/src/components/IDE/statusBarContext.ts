@@ -7,6 +7,7 @@
 import {
   isThinkingAlwaysOnModel,
   isThinkingEnabled,
+  realModelName,
   resolveCmdCliKind,
   type CodexEffectiveConfig,
   type CodexModelEntry,
@@ -65,14 +66,17 @@ export function resolveStatusBarContext(
   return { used: src.contextUsed ?? 0, max: src.contextMax as number };
 }
 
-/** 모델 칸 — 고른 세션의 실측 모델 → 이 에이전트의 설정 모델(다른 세션 실측 ❌). 창 크기 폴백이 이 값에 매여 따로 뺐다. */
+/**
+ * 모델 칸 — 고른 세션의 실측 모델 → 이 에이전트의 설정 모델(다른 세션 실측 ❌). 창 크기 폴백이 이 값에 매여 따로 뺐다.
+ * `<synthetic>`(한도로 끊긴 턴의 합성 줄)은 실측이 아니다 — 옛 세션에 저장된 값이어도 설정 모델로 떨어진다.
+ */
 export function resolveStatusBarModel(
   agent: StatusBarScopeSource,
   activeSession: StatusBarScopeSource | null | undefined,
   configuredModel?: string,
 ): string | undefined {
   const src: StatusBarScopeSource = activeSession ?? agent;
-  return src.modelName ?? configuredModel;
+  return realModelName(src.modelName) ?? realModelName(configuredModel);
 }
 
 export interface StatusBarUsageOptions {

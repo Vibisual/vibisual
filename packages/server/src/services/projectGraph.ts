@@ -1,10 +1,13 @@
 import { parseVerificationTarget, parseVerificationAction, parseVerificationCheck, VERIFICATION_AUTOMATION, bundleSatelliteKey, satelliteSourceNodeId } from '@vibisual/shared';
+import { canPromoteLabResult } from '@vibisual/shared';
+import { labAcceptance } from './labVariant.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { validatePathWithinRoot } from './pathValidator.js';
 // 경로 대소문자 정책 SSOT — win32/darwin 만 접고 linux 는 접지 않는다(`shared/pathCase.ts`).
 import { CASE_INSENSITIVE_FS, HOST_PLATFORM, pathKey, samePath } from './pathKey.js';
+import { relocateMissingCwd, worktreeRootOf } from './worktreeLocation.js';
 // §5.1 #2-1 — 작업물 별자리(위성 상한의 "묶음은 자리 하나")와 내용 언급(비동기로 읽어 스냅샷 사본에만 싣는다).
 import { BUNDLE_BUBBLE, CONSTELLATION, EXTERNAL_NODE_KEY_MARK, createMentionResolver, isPreviewBundleFile, previewBundleKindOf, isMentionScannablePath, keepSatelliteSeats, type KindBundleKind, type MentionCandidate } from '@vibisual/shared';
 import { buildPreviewSessionState, type PreviewSessionState } from './previewSessionState.js';
@@ -12,6 +15,7 @@ import { buildPreviewInventory, type PreviewInventoryGroup } from './previewBund
 import type { BundleFilePage } from '@vibisual/shared';
 // §5.1 #2-1 (F) — 앱 작업물: 어느 앱 노드의 작업인가(명령 → 꼬리표) · 작업 폴더 훑기의 기준 자리.
 import { APP_WORK, commandAppNodeIds, extractBashScanAnchors, sameAppWork, withAppWorkMark, isPendingQueuedCommand } from '@vibisual/shared';
+import { realModelName } from '@vibisual/shared';
 import { FileMentionScanner } from './fileMentionScanner.js';
 import { followsActivityBubbleLifecycle } from './activityBubbleLifecycle.js';
 // §5.1 #3-5 — 에이전트별 최근 사용 순서(링 크기). 표시 전용 관찰이라 저장하지 않는다.
@@ -256,12 +260,12 @@ import { resolveSessionTitle, readUserMessages, readLastAssistantMessage, readCo
 import { readCodexContext, readCodexTokenUsage } from './codexContext.js';
 import { logger } from '../logger.js';
 import { appStateGetRetention } from './appState.js';
-import { isLiveWorktreeDir, isWorktreeUnderConstruction } from './worktreeLiveness.js';
+import { isLiveWorktreeDir, isWorktreeUnderConstruction, noteWorktreeRoot } from './worktreeLiveness.js';
 import { dbg } from './debugLog.js';
 import { userDefaultsService } from './userDefaultsService.js';
 // §5.10 — 폐기된 브레인 요약이 앉아 있던 스냅샷 자리를 잇는다(통폐합).
 import { getAutoGoalSummary as computeAutoGoalSummary } from './autoGoalService.js';
-import { bashProcedureOutcome } from './bashProcedureOutcome.js';
+import { bashProcedureOutcome, shellResultDetails } from './bashProcedureOutcome.js';
 import { applyTaskEdgeStatus, type TaskEdgeStatusOptions } from './taskEdgeStatus.js';
 
 // ─── 유틸 (순수 함수) ───
@@ -504,38 +508,84 @@ function isAbsoluteNormalized(normalizedPath: string): boolean {
   return /^[a-zA-Z]:\//.test(normalizedPath) || normalizedPath.startsWith('/');
 }
 
-/** git 워크트리 → 메인 워크트리(부모 repo) 해석 결과 캐시. key=normalizedCwd, value=결과|null. */
-const gitWorktreeParentCache = new Map<string, { parentPath: string; worktreeName: string } | null>();
+interface GitProjectLocation {
+  repositoryRoot: string;
+  worktreeParent: { parentPath: string; worktreeName: string } | null;
+}
+
+const gitProjectLocations = new Map<string, GitProjectLocation | null>();
 
 /**
  * `git rev-parse` 로 cwd 가 linked 워크트리인지 판정해 메인 워크트리 경로를 낸다(cwd 단위 캐시). `--isolation worktree` 는 repo 밖에도 만들어
  * 경로 패턴만으론 부모를 잘못 잡는다(작업이 `(ext)` 고아로 뜬다). `--show-toplevel` ≠ `--git-common-dir` 의 부모이면 linked.
  */
-export function resolveGitWorktreeParent(
-  normalizedCwd: string,
-): { parentPath: string; worktreeName: string } | null {
-  if (gitWorktreeParentCache.has(normalizedCwd)) return gitWorktreeParentCache.get(normalizedCwd)!;
-  let result: { parentPath: string; worktreeName: string } | null = null;
+function gitProjectLocation(cwd: string): GitProjectLocation | null {
+  const key = normalize(cwd);
+  const cached = gitProjectLocations.get(key);
+  if (cached !== undefined) return cached;
+  let result: GitProjectLocation | null = null;
   try {
     const out = execFileSync(
       'git',
-      ['-C', normalizedCwd, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'],
+      ['-C', cwd, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'],
       { windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] },
     ).toString();
     const [topRaw, commonRaw] = out.split('\n').map((s) => s.trim()).filter(Boolean);
     if (topRaw && commonRaw) {
       const wtRoot = normalize(topRaw);
+      result = { repositoryRoot: topRaw.replace(/\\/g, '/'), worktreeParent: null };
       // linked 워크트리의 common-dir 은 `<메인repo>/.git` → 부모 = 그 디렉토리.
       // 메인 워크트리면 common-dir 이 `<repo>/.git` 이고 toplevel==repo 라 부모가 자기 자신 → 워크트리 아님.
       const commonDir = normalize(commonRaw);
       const mainRoot = normalize(path.dirname(commonRaw));
       if (/(^|\/)\.git$/.test(commonDir) && mainRoot && mainRoot !== wtRoot) {
-        result = { parentPath: mainRoot, worktreeName: path.basename(wtRoot) };
+        result.worktreeParent = { parentPath: mainRoot, worktreeName: path.basename(wtRoot) };
       }
     }
   } catch { /* git 없음 / repo 아님 — 워크트리 아님으로 처리 */ }
-  gitWorktreeParentCache.set(normalizedCwd, result);
+  gitProjectLocations.set(key, result);
   return result;
+}
+
+export function resolveGitWorktreeParent(cwd: string): GitProjectLocation['worktreeParent'] {
+  return gitProjectLocation(cwd)?.worktreeParent ?? null;
+}
+
+/** Restoring checkpoints precedes worktree detection. Walk local markers without spawning Git during startup. */
+function repositoryRootForFolder(cwd: string): string | undefined {
+  const known = gitProjectLocations.get(normalize(cwd));
+  if (known !== undefined) return known?.repositoryRoot;
+  if (!path.isAbsolute(cwd)) return undefined;
+  try {
+    let dir = path.resolve(cwd);
+    for (;;) {
+      const marker = fs.statSync(path.join(dir, '.git'), { throwIfNoEntry: false });
+      if (marker?.isDirectory() || marker?.isFile()) return dir.replace(/\\/g, '/');
+      const parent = path.dirname(dir);
+      if (parent === dir) return undefined;
+      dir = parent;
+    }
+  } catch { return undefined; }
+}
+
+function withRepositoryRoot(info: ProjectInfo): ProjectInfo {
+  if (!info?.path) return info;
+  const root = repositoryRootForFolder(info.path);
+  // 등록·복원이 모두 여기를 지난다 — 패턴 밖 워크트리 뿌리를 죽음 판정기에 알린다. 복원 때는 지워진 뒤라
+  //   새로 잰 뿌리가 부모로 떨어지므로 저장돼 있던 값도 함께 넘긴다(부모를 품는 후보는 `worktreeRootOf` 가 버린다).
+  //   뿌리는 `.git` 이 있던 `repositoryRoot` 만 — 프로젝트 경로(하위 폴더)를 넣으면 살아 있는 워크트리가 죽음으로 읽힌다.
+  if (info.parentProjectPath) {
+    for (const candidate of [info.repositoryRoot, root]) {
+      if (!candidate) continue;
+      const wtRoot = worktreeRootOf({ ...info, repositoryRoot: candidate }, HOST_PLATFORM);
+      if (wtRoot && samePath(wtRoot, candidate)) noteWorktreeRoot(wtRoot);
+    }
+  }
+  if (root === info.repositoryRoot) return info;
+  const updated = { ...info };
+  if (root) updated.repositoryRoot = root;
+  else delete updated.repositoryRoot;
+  return updated;
 }
 
 /**
@@ -1837,12 +1887,12 @@ export class ProjectGraph {
 
       const existingWt = this.projects.get(normalized);
       if (!existingWt) {
-        const wtInfo: ProjectInfo = {
+        const wtInfo = withRepositoryRoot({
           name: projectDisplayName(cwd),
           path: cwd.replace(/\\/g, '/'),
           parentProjectPath: parentInfo.path,
           worktreeName: wt.worktreeName,
-        };
+        });
         this.projects.set(normalized, wtInfo);
         logger.info(`Worktree registered: "${wtInfo.name}" under "${parentInfo.name}" (${wtInfo.path})`);
       }
@@ -1864,10 +1914,10 @@ export class ProjectGraph {
       return existing;
     }
 
-    const info: ProjectInfo = {
+    const info = withRepositoryRoot({
       name: projectDisplayName(cwd),
       path: cwd.replace(/\\/g, '/'),
-    };
+    });
     this.projects.set(normalized, info);
     if (!this.root) {
       this.root = normalized;
@@ -3099,6 +3149,14 @@ export class ProjectGraph {
       for (const [k, v] of this.agentReviews) out[k] = this.stableCopy(v);
       return out;
     });
+  }
+
+  rememberTeamReview(agentId: string, cardId: string, location: NonNullable<AgentReview['teamReview']>): boolean {
+    const cards = this.agentReviews.get(agentId);
+    if (!cards?.some((card) => card.id === cardId)) return false;
+    this.agentReviews.set(agentId, cards.map((card) => card.id === cardId ? { ...card, teamReview: location } : card));
+    this.bumpMutationVersion();
+    return true;
   }
 
   /** §4 — 번호 목록 정렬 카드 추가(append + ring buffer 캡). 커스텀/스폰 에이전트가 `POST /api/agent-list` 로 보낸 번호 목록. */
@@ -4399,7 +4457,10 @@ export class ProjectGraph {
         this.agentLinkRecords.delete(agent.id);
         this.agentMemos.delete(agent.id);
         // 명시적인 최종 삭제만 세션 기록을 걷는다. 자동 회수는 세션 복원 경로가 남아 있다.
-        if (opts.purgeTaskEdges) subAgentManager.clearAgentMemos(agent.id);
+        if (opts.purgeTaskEdges) {
+          subAgentManager.clearAgentMemos(agent.id);
+          subAgentManager.clearAgentSketches(agent.id);
+        }
         this.agentQuestions.delete(agent.id);
         this.agentReviews.delete(agent.id);
         this.agentLists.delete(agent.id);
@@ -4847,7 +4908,9 @@ export class ProjectGraph {
       const specialType = SPECIAL_TOOL_TYPES[payload.tool_name];
       let bashEntry: BashEntry | undefined;
       if (specialType === 'bash') {
-        bashEntry = this.recordBashEntry(payload);
+        const subId = workerSubId ?? payload._vibisualSubAgentId;
+        const owner = subId ? subAgentManager.getSub(subId) : undefined;
+        bashEntry = this.recordBashEntry(payload, owner && owner.parentAgentId === this.agents.get(payload.session_id)?.id ? owner.id : undefined);
         // §2.1 #3 쓰기 축 — 셸로 고친 파일의 수정 이력(사전 스냅샷 → 사후 대조).
         this.recordBashFileEdits(payload);
       }
@@ -6277,9 +6340,10 @@ export class ProjectGraph {
 
       // 커스텀 에이전트는 subCtx 우선(= 마지막 sub 기준). 그 외는 자체 세션 정보 우선.
       const preferSub = Boolean(a.customCreated);
+      const latestSubModel = realModelName(latestSub?.modelName);
       const modelName = preferSub
-        ? (subCtx?.modelName ?? latestSub?.modelName ?? ctx?.modelName)
-        : (ctx?.modelName ?? subCtx?.modelName ?? latestSub?.modelName);
+        ? (subCtx?.modelName ?? latestSubModel ?? ctx?.modelName)
+        : (ctx?.modelName ?? subCtx?.modelName ?? latestSubModel);
       const contextUsed = preferSub
         ? (subCtx?.contextUsed ?? ctx?.contextUsed)
         : (ctx?.contextUsed ?? subCtx?.contextUsed);
@@ -6287,7 +6351,7 @@ export class ProjectGraph {
         ? (subCtx?.contextMax ?? ctx?.contextMax)
         : (ctx?.contextMax ?? subCtx?.contextMax);
       // 커스텀일 때만, 그리고 sub 쪽 데이터가 실제로 쓰였을 때만 sub 라벨 첨부.
-      const contextSourceSubLabel = preferSub && latestSub && (subCtx?.modelName || latestSub.modelName)
+      const contextSourceSubLabel = preferSub && latestSub && (subCtx?.modelName || latestSubModel)
         ? latestSub.label
         : undefined;
 
@@ -6416,7 +6480,8 @@ export class ProjectGraph {
               contextMax: info.contextMax,
               // §4 (CLI 사양 추종) (5) 창 하한 — 화면이 스폰과 같은 함수로 실제 압축 창을 적는 근거(시작 문맥).
               ...('firstContextUsed' in info && info.firstContextUsed > 0 ? { contextFloor: info.firstContextUsed } : {}),
-              modelName: codexInfo?.modelName ?? s.modelName ?? info.modelName,
+              // 저장된 `<synthetic>`(한도로 끊긴 턴)이 대화록의 실제 모델을 가리지 않게 거른다.
+              modelName: codexInfo?.modelName ?? realModelName(s.modelName) ?? info.modelName,
               ...(isCodex ? { reasoningEffort: codexInfo?.reasoningEffort } : {}),
               // §5.5 — 누적 토큰도 여기서 싣는다(`subAgentManager` 는 명령이 끝날 때만 갱신해 도는 세션은 숫자가 언다). 합산식은 `readSessionTokenData` 와 같다(input + cacheRead + cacheCreate).
               // 스냅샷 사본이라 매니저 누적 상태는 안 건드린다.
@@ -7371,7 +7436,7 @@ export class ProjectGraph {
     // 키는 `normalize(v.path)` 로 다시 만든다 — 옛 체크포인트는 소문자 키라 linux 에서 프로젝트를 못 찾는다.
     for (const [k, v] of Object.entries(cp.graph.projects)) {
       const key = v?.path ? normalize(v.path) : k;
-      if (!this.projects.has(key)) this.projects.set(key, v);
+      if (!this.projects.has(key)) this.projects.set(key, withRepositoryRoot(v));
     }
 
     // 계층 병합
@@ -7418,7 +7483,7 @@ export class ProjectGraph {
         const entries = v.slice(0, MAX_BASH_HISTORY).map(restoredBashEntry);
         this.bashHistory.set(k, entries);
         for (const entry of entries) {
-          const key = this.bashEntryKey(k, entry.id);
+          const key = this.bashEntryKey(k, entry.id, entry.subAgentId);
           if (!this.bashEntryIndex.has(key)) this.bashEntryIndex.set(key, entry);
         }
       }
@@ -7572,11 +7637,12 @@ export class ProjectGraph {
           this.agentReviews.set(agentId, [...reviews]);
         } else {
           const seen = new Set(existing.map((r) => r.id));
-          for (const r of reviews) if (!seen.has(r.id)) existing.push(r);
-          existing.sort((a, b) => a.createdAt - b.createdAt);
-          if (existing.length > AGENT_REVIEWS_MAX_PER_AGENT) {
-            existing.splice(0, existing.length - AGENT_REVIEWS_MAX_PER_AGENT);
-          }
+          const additions = reviews.filter((r) => !seen.has(r.id));
+          const savedLinks = new Map(reviews.filter((r) => r.teamReview).map((r) => [r.id, r.teamReview]));
+          if (!additions.length && !existing.some((r) => !r.teamReview && savedLinks.has(r.id))) continue;
+          const withLinks = existing.map((r) => !r.teamReview && savedLinks.has(r.id) ? { ...r, teamReview: savedLinks.get(r.id) } : r);
+          const merged = [...withLinks, ...additions].sort((a, b) => a.createdAt - b.createdAt);
+          this.agentReviews.set(agentId, merged.slice(-AGENT_REVIEWS_MAX_PER_AGENT));
         }
       }
     }
@@ -8033,7 +8099,7 @@ export class ProjectGraph {
     this.nodes = new Map(Object.entries(cp.graph.nodes));
     // 키는 `normalize(info.path)` 로 다시 만든다 — 옛 저장분은 소문자 키라 linux 에서 조회가 빗나간다.
     this.projects = new Map(
-      Object.entries(cp.graph.projects).map(([k, v]) => [v?.path ? normalize(v.path) : k, v] as const),
+      Object.entries(cp.graph.projects).map(([k, v]) => [v?.path ? normalize(v.path) : k, withRepositoryRoot(v)] as const),
     );
     this.topLevelPaths = new Set(cp.graph.hierarchy.topLevelPaths);
     this.childrenMap = new Map(
@@ -8107,7 +8173,7 @@ export class ProjectGraph {
     this.bashEntryIndex.clear();
     for (const [sessionId, entries] of this.bashHistory) {
       for (const entry of entries) {
-        const key = this.bashEntryKey(sessionId, entry.id);
+        const key = this.bashEntryKey(sessionId, entry.id, entry.subAgentId);
         if (!this.bashEntryIndex.has(key)) this.bashEntryIndex.set(key, entry);
       }
     }
@@ -11225,6 +11291,26 @@ export class ProjectGraph {
     return result;
   }
 
+  /**
+   * 작업 폴더가 사라졌으면(워크트리를 합치고 지운 뒤 등) 그 폴더를 쓰던 세션 전부를 옮길 자리로 바꾼다.
+   * 안 바꾸면 매 턴 spawn 이 ENOENT 로 죽는다. 옮겼으면 새 cwd, 폴더가 있거나 옮길 곳이 없으면 null.
+   */
+  relocateMissingAgentCwd(cwd: string, exists: (p: string) => boolean = fs.existsSync): string | null {
+    if (exists(cwd)) return null;
+    const next = relocateMissingCwd(cwd, this.getProjectForCwd(cwd), HOST_PLATFORM, exists);
+    if (!next) return null;
+    const from = normalize(cwd);
+    let moved = 0;
+    for (const [key, value] of this.sessionCwds) {
+      if (normalize(value) !== from) continue;
+      this.sessionCwds.set(key, next);
+      moved += 1;
+    }
+    if (moved === 0) return null;
+    logger.warn(`Working folder missing, moved ${moved} session(s): "${cwd}" -> "${next}"`);
+    return next;
+  }
+
   /** cwd → 가장 깊이 매치하는 ProjectInfo (worktree와 부모가 모두 매치되면 worktree 우선). 없으면 null. */
   private getProjectForCwd(cwd: string): ProjectInfo | null {
     const norm = normalize(cwd);
@@ -11620,13 +11706,13 @@ export class ProjectGraph {
     return result;
   }
 
-  private bashEntryKey(sessionId: string, toolUseId: string): string {
-    return JSON.stringify([sessionId, toolUseId]);
+  private bashEntryKey(sessionId: string, toolUseId: string, subAgentId?: string): string {
+    return JSON.stringify([sessionId, subAgentId, toolUseId]);
   }
 
   private dropBashHistory(sessionId: string): void {
     for (const entry of this.bashHistory.get(sessionId) ?? []) {
-      this.bashEntryIndex.delete(this.bashEntryKey(sessionId, entry.id));
+      this.bashEntryIndex.delete(this.bashEntryKey(sessionId, entry.id, entry.subAgentId));
     }
     this.bashHistory.delete(sessionId);
     this.reconcileCommandAppActivity();
@@ -11635,7 +11721,7 @@ export class ProjectGraph {
   private boundCommandActivity(): void {
     const removed = trimCommandActivity(this.bashHistory);
     for (const { sessionId, entry } of removed) {
-      const key = this.bashEntryKey(sessionId, entry.id);
+      const key = this.bashEntryKey(sessionId, entry.id, entry.subAgentId);
       if (this.bashEntryIndex.get(key) === entry) this.bashEntryIndex.delete(key);
       const list = this.bashHistory.get(sessionId);
       if (list) this.bashHistoryViewCache.delete(list);
@@ -11780,12 +11866,17 @@ export class ProjectGraph {
   }
 
   /** Bash 명령을 히스토리에 기록 / output 매칭 */
-  private recordBashEntry(payload: HookEventPayload): BashEntry | undefined {
+  getSessionShellHistory(sessionId: string): readonly BashEntry[] {
+    return this.bashHistory.get(sessionId) ?? [];
+  }
+
+  private recordBashEntry(payload: HookEventPayload, subAgentId?: string): BashEntry | undefined {
     // §3.6 — `PostToolUseFailure` 도 사후로 센다 — 아니면 같은 tool_use_id 로 사전 엔트리가 또 생겨 중복된다.
     const isPost = isPostToolPhase(payload);
     const toolUseId = payload.tool_use_id;
     const sid = payload.session_id;
-    const existing = toolUseId ? this.bashEntryIndex.get(this.bashEntryKey(sid, toolUseId)) : undefined;
+    const key = toolUseId ? this.bashEntryKey(sid, toolUseId, subAgentId) : undefined;
+    const existing = key ? this.bashEntryIndex.get(key) : undefined;
     const command = typeof payload.tool_input?.['command'] === 'string' ? payload.tool_input['command'] : '';
     // §5.1 #1-1 (C) — 이력의 cwd·앱 감지의 기준은 그 명령이 시작될 때의 폴더다(사후 이벤트의 cwd 는 그 명령의 cd 뒤다).
     const cwd = this.shellStartCwdFor(payload);
@@ -11797,29 +11888,31 @@ export class ProjectGraph {
       if (existing) {
         const matches = !command || command.slice(0, COMMAND_ACTIVITY_LIMITS.commandChars) === existing.command;
         const status = matches ? bashProcedureOutcome(payload) : 'running';
-        updated = boundedBashEntry({ ...existing, output, status,
+        const { exitCode: _exit, interrupted: _interrupted, declined: _declined, ...prior } = existing;
+        updated = boundedBashEntry({ ...prior, output, status, ...(matches ? shellResultDetails(payload) : {}),
           ...(status !== 'running' ? { endedAt: existing.endedAt ?? Date.now() } : {}),
         });
-        if (updated.output === existing.output && updated.status === existing.status && updated.endedAt === existing.endedAt) {
+        if (updated.output === existing.output && updated.status === existing.status && updated.endedAt === existing.endedAt &&
+            updated.exitCode === existing.exitCode && updated.interrupted === existing.interrupted && updated.declined === existing.declined) {
           updated = undefined;
         } else {
           const list = this.bashHistory.get(sid);
           const index = list?.indexOf(existing) ?? -1;
           if (list && index >= 0) { list[index] = updated; this.bashHistoryViewCache.delete(list); }
-          this.bashEntryIndex.set(this.bashEntryKey(sid, existing.id), updated);
+          if (key) this.bashEntryIndex.set(key, updated);
         }
       } else if (command) {
         // Some adapters report only completion. Keep it without inventing a start time.
         const status = bashProcedureOutcome(payload);
         updated = boundedBashEntry({ id: toolUseId ?? `bash-${Date.now()}-${hashString(command)}`,
-          command, output, timestamp: Date.now(), cwd, status,
+          command, output, timestamp: Date.now(), cwd, status, ...(subAgentId ? { subAgentId } : {}), ...shellResultDetails(payload),
           ...(status !== 'running' ? { endedAt: Date.now() } : {}),
           apps: detectCommandApps(command, { cwd, platform: HOST_PLATFORM }),
         });
         let list = this.bashHistory.get(sid);
         if (!list) { list = []; this.bashHistory.set(sid, list); }
         list.unshift(updated);
-        if (toolUseId) this.bashEntryIndex.set(this.bashEntryKey(sid, toolUseId), updated);
+        if (key) this.bashEntryIndex.set(key, updated);
       }
       // run_in_background 응답에서 shell_id + output 경로 파싱 → 파일 감시 시작
       if (payload.tool_input?.['run_in_background'] === true) {
@@ -11834,6 +11927,7 @@ export class ProjectGraph {
     // PreToolUse → 새 엔트리 생성
     if (!command || existing) return;
 
+    const turnId = subAgentId ? subAgentManager.getCurrentTurnId(subAgentId) : undefined;
     const entry: BashEntry = boundedBashEntry({
       id: toolUseId ?? `bash-${Date.now()}-${hashString(command)}`,
       command,
@@ -11841,14 +11935,16 @@ export class ProjectGraph {
       startedAt: Date.now(),
       cwd,
       status: 'running',
+      ...(subAgentId ? { subAgentId } : {}),
+      ...(turnId ? { turnId } : {}),
       apps: detectCommandApps(command, { cwd, platform: HOST_PLATFORM }),
     });
 
     let list = this.bashHistory.get(sid);
     if (!list) { list = []; this.bashHistory.set(sid, list); }
     list.unshift(entry);
-    if (toolUseId) {
-      this.bashEntryIndex.set(this.bashEntryKey(sid, toolUseId), entry);
+    if (key) {
+      this.bashEntryIndex.set(key, entry);
     }
     this.boundCommandActivity();
 
@@ -16180,6 +16276,8 @@ export class ProjectGraph {
     worktreePath: string;
     branch?: string;
     baseBranch?: string;
+    sourceCommit?: string;
+    captureComplete?: boolean;
     files: ReviewFileChange[];
     filesTruncated?: boolean;
     diff: string;
@@ -16198,6 +16296,8 @@ export class ProjectGraph {
       worktreePath: input.worktreePath,
       ...(input.branch ? { branch: input.branch } : {}),
       ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
+      ...(input.sourceCommit ? { sourceCommit: input.sourceCommit } : {}),
+      ...(input.captureComplete !== undefined ? { captureComplete: input.captureComplete } : {}),
       files,
       ...(input.filesTruncated === true || files.length < input.files.length ? { filesTruncated: true } : {}),
       diff: input.diff.slice(0, REVIEW_DIFF_MAX_BYTES),
@@ -16309,6 +16409,7 @@ export class ProjectGraph {
     height: number;
     title?: string;
     task?: string;
+    acceptanceCriteria?: string[];
     baseAgentId?: string;
     variants?: { label?: string; config?: LabVariantConfig }[];
   }): LabRun {
@@ -16328,6 +16429,7 @@ export class ProjectGraph {
         .slice(0, LAB_MAX_VARIANTS)
         .map((v, i) => this.newLabVariant(v.label ?? `V${i + 1}`, v.config ?? {})),
       status: 'draft',
+      ...(input.acceptanceCriteria ? { acceptanceCriteria: [...input.acceptanceCriteria] } : {}),
       ...(input.baseAgentId ? { baseAgentId: input.baseAgentId } : {}),
       createdAt: now,
       updatedAt: now,
@@ -16365,7 +16467,7 @@ export class ProjectGraph {
   /** 도는 중에는 과제를 못 바꾼다(표가 무엇을 비교했는지 모르게 된다). 변형 목록은 `setLabVariants` 로만 — 실행 결과를 실수로 지우지 않게 문을 나눈다. */
   updateLabRun(
     id: string,
-    updates: Partial<Pick<LabRun, 'x' | 'y' | 'width' | 'height' | 'title' | 'task' | 'baseAgentId' | 'preservePinned'>>,
+    updates: Partial<Pick<LabRun, 'x' | 'y' | 'width' | 'height' | 'title' | 'task' | 'acceptanceCriteria' | 'baseAgentId' | 'preservePinned'>>,
   ): LabRun | null {
     const run = this.labRuns.get(id);
     if (!run) return null;
@@ -16378,6 +16480,7 @@ export class ProjectGraph {
     if (typeof updates.task === 'string' && run.status !== 'running') {
       run.task = updates.task.slice(0, LAB_TASK_MAX);
     }
+    if (updates.acceptanceCriteria && run.status !== 'running') run.acceptanceCriteria = [...updates.acceptanceCriteria];
     if (typeof updates.baseAgentId === 'string') run.baseAgentId = updates.baseAgentId;
     if (typeof updates.preservePinned === 'boolean') run.preservePinned = updates.preservePinned;
 
@@ -16439,11 +16542,35 @@ export class ProjectGraph {
     return run;
   }
 
-  /** 실행이 걸린 변형에 카드·워크트리를 붙이고 `pending → running`. `/api/lab-runs/:id/start` 가 둘을 만든 직후에 부른다. */
+  /** 워크트리 생성보다 먼저 회차를 예약해 중복 발사와 수용 기준 변경을 막는다. */
+  prepareLabVariant(id: string, variantId: string, commandId: string): boolean {
+    const run = this.labRuns.get(id);
+    const variant = run?.variants.find((v) => v.id === variantId);
+    if (!run || !variant || variant.result?.status === 'pending' || variant.result?.status === 'running') return false;
+    const now = Date.now();
+    if (run.status !== 'running') run.startedAt = now;
+    delete run.finishedAt;
+    delete variant.agentId;
+    delete variant.sessionId;
+    delete variant.worktreePath;
+    delete variant.worktreeProjectName;
+    delete variant.branch;
+    variant.result = {
+      status: 'pending', commandId, testedConfig: { ...variant.config },
+      acceptance: labAcceptance('pending', run.acceptanceCriteria ?? [], []),
+    };
+    run.updatedAt = now;
+    this.recomputeLabStatus(run);
+    this.bumpMutationVersion();
+    return true;
+  }
+
+  /** 실행이 걸린 변형에 카드·워크트리를 붙이고 `pending → running`. */
   attachLabVariantRun(
     id: string,
     variantId: string,
     info: {
+      commandId?: string;
       agentId: string;
       sessionId: string;
       worktreeProjectName?: string;
@@ -16456,13 +16583,15 @@ export class ProjectGraph {
     if (!run) return null;
     const variant = run.variants.find((v) => v.id === variantId);
     if (!variant) return null;
+    if (variant.result?.commandId !== info.commandId || (info.commandId && variant.result?.status !== 'pending')) return null;
     const now = info.startedAt ?? Date.now();
     variant.agentId = info.agentId;
     variant.sessionId = info.sessionId;
     if (info.worktreeProjectName) variant.worktreeProjectName = info.worktreeProjectName;
     if (info.worktreePath) variant.worktreePath = info.worktreePath;
     if (info.branch) variant.branch = info.branch;
-    variant.result = { status: 'running', startedAt: now };
+    const prepared = variant.result?.status === 'pending' ? variant.result : undefined;
+    variant.result = { ...prepared, status: 'running', startedAt: now };
     run.startedAt = run.startedAt ?? now;
     delete run.finishedAt;
     run.updatedAt = now;
@@ -16481,11 +16610,18 @@ export class ProjectGraph {
     if (!run) return null;
     const variant = run.variants.find((v) => v.id === variantId);
     if (!variant) return null;
+    // Git 변경량을 기다리는 동안 중복 완료나 다른 회차로 넘어갈 수 있다.
+    if (variant.result?.commandId !== result.commandId || (result.commandId
+      && variant.result?.status !== 'running' && variant.result?.status !== 'pending')) return null;
     const now = Date.now();
     const startedAt = result.startedAt ?? variant.result?.startedAt;
     const finishedAt = result.finishedAt ?? now;
+    const acceptance = result.acceptance ?? variant.result?.acceptance;
     const merged: LabResult = {
       status: result.status,
+      ...(result.commandId ? { commandId: result.commandId } : {}),
+      ...(variant.result?.testedConfig ? { testedConfig: variant.result.testedConfig } : {}),
+      ...(acceptance ? { acceptance } : {}),
       ...(startedAt !== undefined ? { startedAt } : {}),
       finishedAt,
       ...(startedAt !== undefined ? { durationMs: Math.max(0, finishedAt - startedAt) } : {}),
@@ -16511,7 +16647,7 @@ export class ProjectGraph {
   markLabPromoted(id: string, variantId: string): LabRun | null {
     const run = this.labRuns.get(id);
     if (!run) return null;
-    if (!run.variants.some((v) => v.id === variantId)) return null;
+    if (!canPromoteLabResult(run.variants.find((v) => v.id === variantId)?.result)) return null;
     run.promotedVariantId = variantId;
     run.updatedAt = Date.now();
     this.bumpMutationVersion();
@@ -16521,7 +16657,7 @@ export class ProjectGraph {
   /** 파생 상태 계산 — 서버만 한다(§3.1). 하나라도 도는 중이면 running, 하나라도 끝났으면 done. */
   private recomputeLabStatus(run: LabRun): void {
     const results = run.variants.map((v) => v.result).filter((r): r is LabResult => r !== undefined);
-    if (results.some((r) => r.status === 'running')) {
+    if (results.some((r) => r.status === 'running' || r.status === 'pending')) {
       run.status = 'running';
       return;
     }

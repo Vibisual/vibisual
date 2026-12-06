@@ -77,12 +77,8 @@ function TerminalCardItem({ card, review, agentId, sessionId, onSendPrompt }: {
       did: card.did, userActions: card.userActions, nextSteps: card.nextSteps,
       note: card.note, createdAt: card.createdAt,
     };
-    const mergedReview: AgentReview | undefined = review && review.kind === 'review'
-      ? {
-          id: review.id, agentId, subAgentId,
-          instruction: review.instruction, changes: review.changes, checkpoints: review.checkpoints,
-          note: review.note, createdAt: review.createdAt,
-        }
+    const mergedReview: AgentReview | undefined = review?.kind === 'review'
+      ? { ...review, agentId, subAgentId }
       : undefined;
     return <AgentReportCard report={report} review={mergedReview} />;
   }
@@ -95,12 +91,7 @@ function TerminalCardItem({ card, review, agentId, sessionId, onSendPrompt }: {
     return <AgentQuestionCard questions={questions} onSendPrompt={onSendPrompt} />;
   }
   if (card.kind === 'review') {
-    const review: AgentReview = {
-      id: card.id, agentId, subAgentId,
-      instruction: card.instruction, changes: card.changes, checkpoints: card.checkpoints,
-      note: card.note, createdAt: card.createdAt,
-    };
-    return <AgentReviewCard review={review} />;
+    return <AgentReviewCard review={{ ...card, agentId, subAgentId }} />;
   }
   const list: AgentList = {
     id: card.id, agentId, subAgentId,

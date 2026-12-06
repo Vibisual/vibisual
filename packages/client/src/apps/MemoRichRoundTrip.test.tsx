@@ -45,6 +45,11 @@ describe('memo rich editing round trip through the real renderer', () => {
   ])('rewrites %j to the same source', source => {
     expect(rewrite(source)).toBe(source);
   });
+  // M12 (C-1) — Tab 으로 넣은 글 들여쓰기(전각 공백)는 렌더러가 걷지 않고 코드 블록도 되지 않는다.
+  it.each(['\u3000\u3000들여쓴 문단', '\u3000\u3000\u3000\u3000두 단', '## \u3000\u3000제목', '> \u3000\u3000인용'])('keeps the text indent in %j', source => {
+    expect(renderToStaticMarkup(createElement(MemoMarkdown, { text: source }))).not.toContain('<pre');
+    expect(rewrite(source)).toBe(source);
+  });
   it.each([
     ['__굵게__ 와 _기울임_', '**굵게** 와 *기울임*'], ['a &amp; b', 'a & b'], ['5 *별 하나', '5 \\*별 하나'], ['-', '- '], ['#', '# '],
   ])('rewrites %j in its own spelling, and that spelling draws the same block', (source, expected) => {
@@ -55,5 +60,30 @@ describe('memo rich editing round trip through the real renderer', () => {
   it('draws what a rewritten source says: bold and italic together', () => {
     expect(blockShape(draw('- [x] ***둘 다***'))).toBe('<UL><LI>[x]</LI></UL>');
     expect(rewrite('- [x] ***둘 다***')).toBe('- [x] ***둘 다***');
+  });
+});
+
+describe('memo text and background colors through the real renderer', () => {
+  it.each([
+    '앞 <span data-color="red">빨강</span> 뒤',
+    '<span data-bg="yellow">형광</span> 글',
+    '<span data-color="blue" data-bg="pink">둘 다</span>',
+    '<span data-color="green">**굵은 초록**</span> 끝',
+    '- 항목 <span data-color="purple">보라</span>',
+    '## <span data-color="orange">주황 제목</span>',
+    '[<span data-color="red">링크</span>](https://example.com)',
+  ])('draws and rewrites %s unchanged', source => {
+    expect(rewrite(source)).toBe(source);
+  });
+  it('draws a colored span with its theme classes and keeps foreign spans as visible source', () => {
+    const html = renderToStaticMarkup(createElement(MemoMarkdown, { text: '<span data-color="red">빨강</span> <span style="color:red">남의 것</span>' }));
+    expect(html).toContain('data-color="red"');
+    expect(html).toContain('text-red-400');
+    expect(html).toContain('data-md="&lt;span style=&quot;color:red&quot;&gt;"');
+  });
+  it('keeps an unclosed color tag as visible source instead of coloring the rest', () => {
+    const html = renderToStaticMarkup(createElement(MemoMarkdown, { text: '<span data-color="red">열기만 함' }));
+    expect(html).not.toContain('text-red-400');
+    expect(rewrite('<span data-color="red">열기만 함')).toBe('<span data-color="red">열기만 함');
   });
 });

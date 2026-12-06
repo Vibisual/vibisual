@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-06
+
+### Added
+- **Draw and highlight on a session conversation.** A pen button in the IDE title bar adds pen, highlighter and eraser strokes that stay attached to messages while scrolling, and selected conversation text can take the memo app's text colour, background colour, underline and strikethrough. Both are saved with the session.
+- **Web pages inside the IDE.** An empty web tab has an address bar; public sites open in an isolated web view and local servers through a proxy. File previews and web tabs share one browser bar, and typing a web address in a file preview opens a new web tab.
+- **Let an agent use a web tab or HTML preview.** An opt-in "AI control" toggle lets the agent read, click and type in that page without MCP. It is off by default and costs no tokens until switched on, and the link survives switching tabs, sessions and projects.
+- **Paste compaction.** Long text pasted into the input drops noise only — colour codes, progress bars, trailing spaces, blank and repeated lines — shows the tokens saved and offers "Use original".
+- **Review cards keep evidence.** Changed files, the same turn's command runs and unverified items are stored with the card, so self-reported and actual results stay apart. Cards can be copied as PR-ready Markdown, and team review can pin a reviewed version in a private team repository with approver checks, access revocation and live cursors.
+- **Lab variants separate run status from acceptance criteria** and keep the check records of each command.
+- **Memo: pictures in the body** at the cursor or drop point, movable and resizable, with an edit button that opens the image editor; text and background colours (Ctrl/Cmd+Shift+H repeats the last one); Tab/Shift+Tab indentation in plain text; and a right-click menu for editing, formatting, inserting and links.
+- **Memo: formatted-shape editing.** The open block is edited in its formatted look, and mouse selection continues across neighbouring blocks.
+- **Links from the conversation into memos.** Text or file links copied from the IDE and pasted into a memo link back to that spot, and jumps land with the first line near the top of the view.
+- **Run output panel input** sends a line to the running command or program and shows its reply in the same panel.
+- **Sessions with a running background shell show a separate "background" state**, and closing a shell card stops its processes.
+- **Model rates for GPT-6.2 Astra and Sol and GPT-6.1 Terra**, including long-request tiers.
+- **macOS release checks** record app signature, notarisation ticket and Gatekeeper verdict for each architecture.
+
+### Changed
+- **Both engines' skill panels share one layout** with search, collapsible groups and the same rows. Picking an import row copies it and inserts it into the input; skills only the other engine supports are listed with the reason. Codex skills load without waiting for MCP and plugins.
+- **Permission cards dock above the input** when you are viewing that agent's IDE and pop up otherwise; the popup can be turned off from the card.
+- **The status bar shows the prompt behind a turn**, including extra notes added to the work, and follows the bubble you scroll to.
+- **The model picker shows plain model IDs** for Codex and Claude, and the status bar always names the real model instead of synthetic placeholder lines.
+- **Long Markdown lines wrap** in the editor, with line numbers, follow and search tracking the wrapped position.
+- **Mobile canvas locks layout-box resizing** and shows its current size; each project keeps its last canvas bounds.
+- **Floating app windows stay below the app header** and come back fully on screen, and in-app header strips act as drag handles.
+- **Comment boxes join multi-selection**, and the single-key shortcuts `C` and `~` are ignored while typing or during key auto-repeat.
+- **Worktree approve, sync and delete find the parent project** even outside the default worktree folder; sessions of merged and removed worktrees move to the parent with their conversation history.
+- **Reconnecting a Claude or Codex account clears that provider's stored run keys and admin keys.**
+- **Scrubbing by dragging along the video studio's scene strip**, and pointer clicks on studio controls no longer steal playback keys.
+
+### Fixed
+- Scrolling up no longer gets pushed back while new text arrives below, and manual scrolling immediately releases bottom-follow.
+- The lightbox text field commits on the Enter that ends an IME composition and keeps typed text when another spot is clicked.
+- Re-picking a skill in the IDE input reopens search after editing its name and keeps the arguments after it.
+- Codex subagents are also turned off through `agents.enabled` on newer Codex versions.
+- Videos opened from files re-measure their sources, so a re-rendered file with the same name is not stuck at its old length.
+
 ## [0.2.8] - 2026-11-16
 
 ### Added
@@ -891,7 +928,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Dropped preset options from the custom agent settings.
 
-[Unreleased]: https://github.com/Vibisual/vibisual/compare/v0.2.8...HEAD
+[Unreleased]: https://github.com/Vibisual/vibisual/compare/v0.2.9...HEAD
+[0.2.9]: https://github.com/Vibisual/vibisual/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/Vibisual/vibisual/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/Vibisual/vibisual/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/Vibisual/vibisual/compare/v0.2.5...v0.2.6

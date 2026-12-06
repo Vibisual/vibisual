@@ -114,14 +114,15 @@ export const IDEEditorTabs = memo(function IDEEditorTabs({
               <button
                 type="button"
                 onClick={() => onSelect(file.relPath)}
-                title={opener ? t('ide.paneOpener.tabHint') : file.relPath}
+                title={file.webUrl ?? (opener ? t('ide.paneOpener.tabHint') : file.relPath)}
                 aria-current={isActive ? 'true' : undefined}
                 className={`max-w-[160px] truncate py-1 text-left text-[12px] ${opener ? 'flex items-center gap-1' : ''}`}
               >
                 {opener ? (
                   <>
                     <PaneKindGlyph kind={opener} />
-                    <span className="truncate">{t(PANE_KIND_TEXT[opener].label)}</span>
+                    {/* ⑱ (j) — 웹 탭은 호스트 이름(갈래 이름이 아니라 무엇을 보는지가 라벨이다). */}
+                    <span className="truncate">{file.webUrl ? file.name : t(PANE_KIND_TEXT[opener].label)}</span>
                   </>
                 ) : (labels[file.relPath] ?? file.name)}
               </button>

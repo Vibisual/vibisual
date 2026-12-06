@@ -165,12 +165,28 @@ export interface ManagedEngineMeta {
   /** 받은 파일 크기(바이트). */
   size: number;
   installedAt: number;
+  /** §4 (앱 전용 엔진) ⑭ — 그 판의 `init` 이 보고한 기본 도구 목록(Claude 만). 아직 안 쟀으면 없다. */
+  toolInventory?: ManagedToolInventory;
+}
+
+export interface ManagedToolInventory {
+  tools: string[];
+  probedAt: number;
+}
+
+function readToolInventory(raw: unknown): ManagedToolInventory | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as { tools?: unknown; probedAt?: unknown };
+  if (!Array.isArray(r.tools)) return undefined;
+  const tools = r.tools.filter((t): t is string => typeof t === 'string' && t.length > 0);
+  return { tools, probedAt: typeof r.probedAt === 'number' ? r.probedAt : 0 };
 }
 
 export function readManagedMeta(dir: string): ManagedEngineMeta | null {
   try {
     const j = JSON.parse(fs.readFileSync(path.join(dir, MANAGED_ENGINE_META_NAME), 'utf8')) as Partial<ManagedEngineMeta>;
     if (typeof j.version !== 'string' || typeof j.sha256 !== 'string') return null;
+    const toolInventory = readToolInventory(j.toolInventory);
     return {
       engine: j.engine === 'codex' ? 'codex' : 'claude',
       version: j.version,
@@ -179,9 +195,29 @@ export function readManagedMeta(dir: string): ManagedEngineMeta | null {
       source: typeof j.source === 'string' ? j.source : '',
       size: typeof j.size === 'number' ? j.size : 0,
       installedAt: typeof j.installedAt === 'number' ? j.installedAt : 0,
+      ...(toolInventory ? { toolInventory } : {}),
     };
   } catch {
     return null;
+  }
+}
+
+/**
+ * §4 (앱 전용 엔진) ⑭ — 판 폴더의 메타에 도구 목록을 얹는다. 메타가 없거나 못 읽으면 쓰지 않는다(받은 출처·지문을 지어내지 않는다).
+ * 같은 폴더의 임시 파일에 쓰고 바꿔 끼운다 — 반쯤 쓴 메타는 그 판의 출처 기록까지 잃게 한다.
+ */
+export function writeManagedToolInventory(dir: string, inventory: ManagedToolInventory): boolean {
+  const meta = readManagedMeta(dir);
+  if (!meta) return false;
+  const file = path.join(dir, MANAGED_ENGINE_META_NAME);
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify({ ...meta, toolInventory: inventory }, null, 2), 'utf8');
+    fs.renameSync(tmp, file);
+    return true;
+  } catch {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* 없음 */ }
+    return false;
   }
 }
 

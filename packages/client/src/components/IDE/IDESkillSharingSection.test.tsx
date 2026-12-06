@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SkillSharingEntry } from '@vibisual/shared';
 import { IDESkillSharingSection } from './IDESkillSharingSection.js';
 import { useSkillSharing, type SkillSharingOptions } from './useSkillSharing.js';
+import type { EngineOnlySkill } from './skillImportList.js';
 
 const fixture = vi.hoisted(() => ({ pane: { agentId: 'agent-a', activeSessionId: 'session-a' }, provider: 'codex-cli' as string | undefined }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -28,18 +29,29 @@ function shared(status = 'shared', issues: string[] = []): Response {
   return new Response(JSON.stringify({ ok: true, result: { status, name: skill.name, path: '/project/.agents/skills/review', issues } }));
 }
 /** 스킬 칸이 하는 그대로 — 부모가 훅을 쥐고 목록에 상태를 내려 준다(탭 개수·머리줄 새로고침이 같은 한 벌을 본다). */
-function SharingPane(props: SkillSharingOptions): React.ReactElement {
+function SharingPane(props: SkillSharingOptions & { engineOnly?: EngineOnlySkill[] }): React.ReactElement {
   const sharing = useSkillSharing(props);
-  return createElement(IDESkillSharingSection, { sharing, provider: props.provider, agentId: props.agentId });
+  return createElement(IDESkillSharingSection, { sharing, provider: props.provider, agentId: props.agentId, engineOnly: props.engineOnly ?? null });
 }
-function element(activeSessionId = 'session-a', agentId = 'agent-a'): React.ReactElement {
-  return createElement(SharingPane, { agentId, activeSessionId, provider: 'codex', onUse, onShared });
+function element(activeSessionId = 'session-a', agentId = 'agent-a', engineOnly?: EngineOnlySkill[]): React.ReactElement {
+  return createElement(SharingPane, { agentId, activeSessionId, provider: 'codex', onUse, onShared, ...(engineOnly ? { engineOnly } : {}) });
 }
-function button(label: string): ReactTestInstance {
-  return view!.root.findAllByType('button').find((node) => node.children.includes(`ide.skillSharing.${label}`))!;
+/** 줄 단추 — 줄 전체가 하나의 단추이고, 알약이 그 동작(import·use·why·busy)을 말한다. */
+function rowButton(id = 'source-1'): ReactTestInstance {
+  return view!.root.find((node) => node.type === 'button' && node.props['data-import-id'] === id);
 }
-async function render(): Promise<void> {
-  await act(async () => { view = create(element()); });
+function rowButtons(): ReactTestInstance[] {
+  return view!.root.findAll((node) => node.type === 'button' && typeof node.props['data-import-id'] === 'string');
+}
+function groupHeader(label: string): ReactTestInstance {
+  return view!.root.find((node) => node.type === 'button' && node.props['aria-expanded'] !== undefined
+    && node.findAll((child) => child.type === 'span' && child.children.includes(label)).length > 0);
+}
+function text(): string {
+  return JSON.stringify(view!.toJSON());
+}
+async function render(engineOnly?: EngineOnlySkill[]): Promise<void> {
+  await act(async () => { view = create(element('session-a', 'agent-a', engineOnly)); });
 }
 function deferredResponse(): { promise: Promise<Response>; resolve: (value: Response) => void } {
   let resolve!: (value: Response) => void;
@@ -60,14 +72,16 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('user skill sharing interactions', () => {
-  it('shares by opaque source ID, inserts only after success, refreshes the installed list, then offers Use', async () => {
+describe('skill import tab — one click on a row imports and inserts', () => {
+  it('imports by opaque source ID on a row click, inserts only after success, then offers Use', async () => {
     const pending = deferredResponse();
     fetchMock.mockResolvedValueOnce(response()).mockReturnValueOnce(pending.promise);
     await render();
-    expect(JSON.stringify(view!.toJSON())).toContain('Review the project');
-    await act(async () => button('shareAndUse').props.onClick());
-    expect(button('sharing').props.disabled).toBe(true);
+    expect(text()).toContain('Review the project');
+    expect(rowButton().props['data-import-action']).toBe('import');
+    await act(async () => rowButton().props.onClick());
+    expect(rowButton().props['data-import-action']).toBe('busy');
+    expect(rowButton().props.disabled).toBe(true);
     expect(onUse).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenLastCalledWith('/api/skill-sharing', expect.objectContaining({
       method: 'POST', body: JSON.stringify({ agentId: 'agent-a', sourceId: 'source-1' }),
@@ -75,57 +89,87 @@ describe('user skill sharing interactions', () => {
     await act(async () => pending.resolve(shared()));
     expect(onUse).toHaveBeenCalledExactlyOnceWith('review');
     expect(onShared).toHaveBeenCalledOnce();
-    expect(button('use').props.disabled).toBe(false);
-    expect(JSON.stringify(view!.toJSON())).toContain('ide.skillSharing.sharedHint');
+    expect(rowButton().props['data-import-action']).toBe('use');
+    expect(rowButton().props.disabled).toBe(false);
+    expect(text()).toContain('ide.skillImport.done');
   });
 
-  it('revalidates an already shared skill before use and does not insert after a new conflict', async () => {
-    fetchMock.mockResolvedValueOnce(response([{ ...skill, status: 'shared' }])).mockResolvedValueOnce(shared('conflict', ['name-conflict']));
-    await render();
-    await act(async () => button('use').props.onClick());
-    expect(onUse).not.toHaveBeenCalled();
-    expect(onShared).not.toHaveBeenCalled();
-    expect(button('shareAndUse').props.disabled).toBe(true);
-    expect(JSON.stringify(view!.toJSON())).toContain('ide.skillSharing.issues.name-conflict');
+  it('groups by what can be done — ready first, imported next, blocked and engine-only folded away', async () => {
+    fetchMock.mockResolvedValueOnce(response([
+      { ...skill, id: 'blocked', name: 'hooked', status: 'unsupported', issues: ['provider-hooks'] },
+      { ...skill, id: 'done', name: 'already', status: 'shared' },
+      { ...skill, id: 'ready', name: 'fresh', scope: 'global' },
+    ]));
+    await render([{ key: 'sys', name: 'imagegen', kind: 'system' }]);
+    expect(rowButtons().map((node) => node.props['data-import-id'])).toEqual(['ready', 'done']);
+    await act(async () => groupHeader('ide.skillImport.groupBlocked').props.onClick());
+    await act(async () => groupHeader('ide.skillImport.groupEngineOnly').props.onClick());
+    expect(rowButtons().map((node) => node.props['data-import-action'])).toEqual(['import', 'use', 'why', 'why']);
   });
 
-  it('shows blocked reasons but allows advisory tool dependencies', async () => {
+  it('opens the reason on a blocked row instead of importing, and keeps advisory notes behind Details', async () => {
     fetchMock.mockResolvedValueOnce(response([
       { ...skill, status: 'unsupported', issues: ['provider-hooks'] },
       { ...skill, id: 'source-2', name: 'portable', issues: ['tool-dependency'] },
     ]));
     await render();
-    const actions = view!.root.findAllByType('button').filter((node) => node.children.includes('ide.skillSharing.shareAndUse'));
-    expect(actions.map((node) => node.props.disabled)).toEqual([true, false]);
-    expect(JSON.stringify(view!.toJSON())).toContain('ide.skillSharing.issues.provider-hooks');
-    expect(JSON.stringify(view!.toJSON())).toContain('ide.skillSharing.issues.tool-dependency');
+    expect(rowButton('source-2').props['data-import-action']).toBe('import');
+    expect(text()).toContain('ide.skillImport.notes');
+    expect(text()).not.toContain('ide.skillSharing.issues.tool-dependency');
+    await act(async () => groupHeader('ide.skillImport.groupBlocked').props.onClick());
+    await act(async () => rowButton().props.onClick());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(text()).toContain('ide.skillSharing.issues.provider-hooks');
+    // 「가져올 수 있음」 묶음이 먼저 서므로 첫 번째 자세히가 portable 줄이다.
+    const details = view!.root.findAll((node) => node.type === 'button' && node.props['aria-label'] === 'ide.skillImport.details');
+    await act(async () => details[0]!.props.onClick());
+    expect(text()).toContain('ide.skillSharing.issues.tool-dependency');
+  });
+
+  it('revalidates an already imported skill before use and says why when it is refused now', async () => {
+    fetchMock.mockResolvedValueOnce(response([{ ...skill, status: 'shared' }])).mockResolvedValueOnce(shared('conflict', ['name-conflict']));
+    await render();
+    await act(async () => rowButton().props.onClick());
+    expect(onUse).not.toHaveBeenCalled();
+    expect(onShared).not.toHaveBeenCalled();
+    // 줄은 접힌 「가져올 수 없음」으로 옮겨 가므로 머리에 이유가 선다.
+    expect(text()).toContain('ide.skillImport.rejected');
+    await act(async () => groupHeader('ide.skillImport.groupBlocked').props.onClick());
+    expect(rowButton().props['data-import-action']).toBe('why');
   });
 
   it('retains a retryable load failure instead of claiming the list is empty', async () => {
     fetchMock.mockResolvedValueOnce(new Response('', { status: 503 })).mockResolvedValueOnce(response());
     await render();
-    expect(JSON.stringify(view!.toJSON())).toContain('ide.skillSharing.loadFailed');
-    expect(JSON.stringify(view!.toJSON())).not.toContain('ide.skillSharing.empty');
-    await act(async () => button('retry').props.onClick());
-    expect(button('shareAndUse').props.disabled).toBe(false);
+    expect(text()).toContain('ide.skillImport.loadFailed');
+    expect(text()).not.toContain('ide.skillImport.empty');
+    const retry = view!.root.findAllByType('button').find((node) => node.children.includes('ide.skillSharing.retry'))!;
+    await act(async () => retry.props.onClick());
+    expect(rowButton().props.disabled).toBe(false);
   });
 
   it('does not insert on failed import and can retry the same row', async () => {
     fetchMock.mockResolvedValueOnce(response()).mockResolvedValueOnce(new Response('', { status: 500 })).mockResolvedValueOnce(shared());
     await render();
-    await act(async () => button('shareAndUse').props.onClick());
+    await act(async () => rowButton().props.onClick());
     expect(onUse).not.toHaveBeenCalled();
-    expect(JSON.stringify(view!.toJSON())).toContain('ide.skillSharing.shareFailed');
-    expect(button('shareAndUse').props.disabled).toBe(false);
-    await act(async () => button('shareAndUse').props.onClick());
+    expect(text()).toContain('ide.skillImport.importFailed');
+    expect(rowButton().props.disabled).toBe(false);
+    await act(async () => rowButton().props.onClick());
     expect(onUse).toHaveBeenCalledExactlyOnceWith('review');
+  });
+
+  it('says there is nothing to import only when the list was read and is empty', async () => {
+    fetchMock.mockResolvedValueOnce(response([]));
+    await render();
+    expect(text()).toContain('ide.skillImport.empty');
   });
 
   it('does not insert if the active session changes before React rerenders', async () => {
     const pending = deferredResponse();
     fetchMock.mockResolvedValueOnce(response()).mockReturnValueOnce(pending.promise);
     await render();
-    await act(async () => button('shareAndUse').props.onClick());
+    await act(async () => rowButton().props.onClick());
     fixture.pane.activeSessionId = 'session-b';
     await act(async () => pending.resolve(shared()));
     expect(onUse).not.toHaveBeenCalled();
@@ -136,20 +180,20 @@ describe('user skill sharing interactions', () => {
     const pending = deferredResponse();
     fetchMock.mockResolvedValueOnce(response()).mockReturnValueOnce(pending.promise).mockResolvedValueOnce(response([]));
     await render();
-    await act(async () => button('shareAndUse').props.onClick());
+    await act(async () => rowButton().props.onClick());
     fixture.pane = { agentId: 'agent-b', activeSessionId: 'session-b' };
     await act(async () => view!.update(element('session-b', 'agent-b')));
     await act(async () => pending.resolve(shared()));
     expect(onUse).not.toHaveBeenCalled();
     expect(onShared).not.toHaveBeenCalled();
-    expect(JSON.stringify(view!.toJSON())).toContain('ide.skillSharing.empty');
+    expect(text()).toContain('ide.skillImport.empty');
   });
 
   it('does not insert if the agent engine changes before React rerenders', async () => {
     const pending = deferredResponse();
     fetchMock.mockResolvedValueOnce(response()).mockReturnValueOnce(pending.promise);
     await render();
-    await act(async () => button('shareAndUse').props.onClick());
+    await act(async () => rowButton().props.onClick());
     fixture.provider = undefined;
     await act(async () => pending.resolve(shared()));
     expect(onUse).not.toHaveBeenCalled();
@@ -163,15 +207,15 @@ describe('user skill sharing interactions', () => {
     fixture.pane = { agentId: 'agent-b', activeSessionId: 'session-b' };
     await act(async () => view!.update(element('session-b', 'agent-b')));
     await act(async () => pending.resolve(response()));
-    expect(JSON.stringify(view!.toJSON())).toContain('ide.skillSharing.empty');
-    expect(JSON.stringify(view!.toJSON())).not.toContain('Review the project');
+    expect(text()).toContain('ide.skillImport.empty');
+    expect(text()).not.toContain('Review the project');
   });
 
   it('ignores an import completion after the skills pane closes', async () => {
     const pending = deferredResponse();
     fetchMock.mockResolvedValueOnce(response()).mockReturnValueOnce(pending.promise);
     await render();
-    await act(async () => button('shareAndUse').props.onClick());
+    await act(async () => rowButton().props.onClick());
     await act(async () => view!.unmount());
     await act(async () => pending.resolve(shared()));
     expect(onUse).not.toHaveBeenCalled();

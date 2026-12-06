@@ -1,4 +1,5 @@
 import { splitBlocks, type LiveBlockKind } from './liveBlocks.js';
+import { isMemoTint, NO_TINT, paintTint, tintKey, tintOpen, TINT_CLOSE, type Tint, type TintPaint } from '../tints.js';
 
 /**
  * §5.13 MEMO M13 (H) — 서식 그대로 고치는 칸의 DOM ↔ Markdown 원문 변환(순수 함수).
@@ -19,6 +20,8 @@ export interface RichRead {
 }
 
 const BOLD = 1; const ITALIC = 2; const STRIKE = 4; const CODE = 8;
+/** 쓰기 스택에서 색 칸을 가리키는 표지(글자 서식 비트와 겹치지 않는다). */
+const TINT = -1;
 const TRIMMED = [BOLD, ITALIC, STRIKE] as const;
 const MARK_TAG: Record<string, number> = { STRONG: BOLD, B: BOLD, EM: ITALIC, I: ITALIC, DEL: STRIKE, S: STRIKE, STRIKE, CODE };
 const BLOCK_TAGS = new Set(['P', 'DIV', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TABLE', 'HR']);
@@ -75,8 +78,8 @@ export function stripLead(source: string): string {
 }
 
 type Tok =
-  | { type: 'char'; ch: string; marks: number; link: Node | null; node: Node; off: number; skip: boolean; lit: boolean; cell: boolean; esc?: boolean }
-  | { type: 'atom'; raw: string; marks: number; link: Node | null; node: Node }
+  | { type: 'char'; ch: string; marks: number; link: Node | null; tint: Tint; node: Node; off: number; skip: boolean; lit: boolean; cell: boolean; esc?: boolean }
+  | { type: 'atom'; raw: string; marks: number; link: Node | null; tint: Tint; node: Node }
   | { type: 'sep'; text: string }
   | { type: 'end'; node: Node };
 
@@ -116,26 +119,35 @@ function styleMarks(node: Node, marks: number): number {
 function breakBefore(walk: Walk): void {
   for (; walk.pending > 0; walk.pending--) walk.toks.push({ type: 'sep', text: '\n' });
 }
-function visit(node: Node, marks: number, link: Node | null, lit: boolean, cell: boolean, walk: Walk): void {
+/** 색 칸(`data-color`·`data-bg`)은 바깥 색을 물려받고 자기가 적은 것만 덮는다. */
+function tintOf(node: Node, tint: Tint): Tint {
+  const color = attr(node, 'data-color'); const bg = attr(node, 'data-bg');
+  if (color === null && bg === null) return tint;
+  return { color: isMemoTint(color) ? color : tint.color, bg: isMemoTint(bg) ? bg : tint.bg };
+}
+function visit(node: Node, marks: number, link: Node | null, tint: Tint, lit: boolean, cell: boolean, walk: Walk): void {
   walk.starts.set(node, walk.toks.length);
   if (isText(node)) {
     if (!isFormatting(node)) {
       const text = data(node);
       if (text) breakBefore(walk);
+      // 글자 자리는 앞 블록과의 줄바꿈 뒤부터 — 앞에 두면 둘째 줄의 고른 범위가 한 칸 당겨져 마지막 글자가 칠해지지 않는다.
+      walk.starts.set(node, walk.toks.length);
       for (let i = 0; i < text.length; i++) {
         const ch = text[i]!;
-        const skip = ch === ZWSP || (walk.head && !lit && SPACE.test(ch));
+        // 전각 공백은 일반 글 들여쓰기(M12 (C-1))라 줄 앞에서도 글자로 남긴다.
+        const skip = ch === ZWSP || (walk.head && !lit && ch !== '\u3000' && SPACE.test(ch));
         if (!skip) walk.head = false;
-        walk.toks.push({ type: 'char', ch: ch === '\u00a0' ? ' ' : ch, marks: lit ? 0 : marks, link: lit ? null : link, node, off: i, skip, lit, cell });
+        walk.toks.push({ type: 'char', ch: ch === '\u00a0' ? ' ' : ch, marks: lit ? 0 : marks, link: lit ? null : link, tint: lit ? NO_TINT : tint, node, off: i, skip, lit, cell });
       }
     }
   } else if (node.nodeType === 1) {
     const name = tag(node);
     const raw = attr(node, 'data-md');
-    if (raw !== null) { breakBefore(walk); walk.head = false; walk.toks.push({ type: 'atom', raw, marks, link, node }); }
+    if (raw !== null) { breakBefore(walk); walk.head = false; walk.toks.push({ type: 'atom', raw, marks, link, tint, node }); }
     else if (name === 'INPUT') { walk.box = { checked: (node as HTMLInputElement).checked === true }; walk.head = true; }
     else if (name === 'BR') {
-      if (!isFiller(node)) { breakBefore(walk); walk.toks.push({ type: 'char', ch: '\n', marks: 0, link: null, node, off: 0, skip: false, lit, cell }); }
+      if (!isFiller(node)) { breakBefore(walk); walk.toks.push({ type: 'char', ch: '\n', marks: 0, link: null, tint: NO_TINT, node, off: 0, skip: false, lit, cell }); }
     } else if (name === 'TABLE') table(node, walk);
     else if (name !== 'HR') {
       const href = attr(node, 'data-href') ?? (name === 'A' ? attr(node, 'href') : null);
@@ -143,7 +155,8 @@ function visit(node: Node, marks: number, link: Node | null, lit: boolean, cell:
       const from = walk.toks.length;
       if (block && walk.toks.length > 0 && walk.pending === 0 && walk.toks[walk.toks.length - 1]!.type !== 'sep') walk.pending = 1;
       const inner = styleMarks(node, marks | (MARK_TAG[name] ?? 0));
-      for (const child of kids(node)) visit(child, inner, href !== null ? node : link, lit || name === 'PRE', cell, walk);
+      const tinted = lit ? NO_TINT : tintOf(node, tint);
+      for (const child of kids(node)) visit(child, inner, href !== null ? node : link, tinted, lit || name === 'PRE', cell, walk);
       if (block && walk.toks.length > from) walk.pending = name === 'P' && node.parentNode && tag(node.parentNode) === 'BLOCKQUOTE' ? 2 : 1;
     }
   }
@@ -161,7 +174,7 @@ function table(node: Node, walk: Walk): void {
     cells.forEach((cell, c) => {
       if (c > 0) walk.toks.push({ type: 'sep', text: ' | ' });
       walk.starts.set(cell, walk.toks.length); walk.head = true;
-      for (const child of kids(cell)) visit(child, 0, null, false, true, walk);
+      for (const child of kids(cell)) visit(child, 0, null, NO_TINT, false, true, walk);
       walk.pending = 0;
       walk.ends.set(cell, walk.toks.length);
       walk.toks.push({ type: 'end', node: cell });
@@ -232,11 +245,14 @@ function linkParts(node: Node): { open: string; close: string } {
   return { open: '[', close: `](${target}${title ? ` "${title.replace(/"/g, '\\"')}"` : ''})` };
 }
 
+/** 칸 안 [from, to) 의 글자에 색을 칠해 적는다(M12 (F)). 코드 글자는 칠하지 않는다 — 코드 안의 태그는 글자가 된다. */
+export interface RichPaint { from: RichPoint; to: RichPoint; tint: TintPaint }
+
 /** DOM 을 블록 원문으로 적는다. cuts 의 자리에서는 서식을 모두 닫았다 다시 열어, 그 자리에 줄바꿈·글자를 끼워도 서식이 찢어지지 않는다. */
-export function readBlock(root: Node, source: string, cuts: readonly RichPoint[] = []): RichRead {
+export function readBlock(root: Node, source: string, cuts: readonly RichPoint[] = [], paint?: RichPaint): RichRead {
   const lead = blockLead(source);
   const walk: Walk = { toks: [], starts: new Map(), ends: new Map(), box: null, pending: 0, head: true };
-  visit(root, 0, null, false, false, walk);
+  visit(root, 0, null, NO_TINT, false, false, walk);
   walk.toks.push({ type: 'end', node: root });
   const toks = walk.toks;
   const indexOf = (point: RichPoint): number | null => {
@@ -249,6 +265,13 @@ export function readBlock(root: Node, source: string, cuts: readonly RichPoint[]
   };
   const cutSet = new Set<number>();
   for (const point of cuts) { const at = indexOf(point); if (at !== null) cutSet.add(at); }
+  if (paint) {
+    const from = indexOf(paint.from); const to = indexOf(paint.to);
+    if (from !== null && to !== null) for (let i = Math.min(from, to); i < Math.max(from, to); i++) {
+      const tok = toks[i]!;
+      if ((tok.type === 'char' && !tok.lit && !(tok.marks & CODE) && tok.ch !== '\n') || tok.type === 'atom') tok.tint = paintTint(tok.tint, paint.tint);
+    }
+  }
   trimMarks(toks, cutSet);
   guardLineStart(toks, lead, walk.box !== null);
 
@@ -257,7 +280,7 @@ export function readBlock(root: Node, source: string, cuts: readonly RichPoint[]
   if (lead.kind === 'list' && walk.box) out += `[${walk.box.checked ? 'x' : ' '}] `;
   const first = out.length;
   const gap: number[] = [];
-  type Open = { bit: number; link: Node | null; close: string };
+  type Open = { bit: number; link: Node | null; key?: string; close: string };
   const stack: Open[] = [];
   const pop = (): void => { out += stack.pop()!.close; };
   const visible = (index: number): string | undefined => {
@@ -276,12 +299,17 @@ export function readBlock(root: Node, source: string, cuts: readonly RichPoint[]
     if (tok.type === 'char' && tok.skip) { gap[i] = out.length; continue; }
     const marks = tok.type === 'char' || tok.type === 'atom' ? tok.marks : 0;
     const link = tok.type === 'char' || tok.type === 'atom' ? tok.link : null;
-    const wanted = (open: Open): boolean => open.bit === 0 ? open.link === link : (marks & open.bit) !== 0;
+    const tint = tok.type === 'char' || tok.type === 'atom' ? tok.tint : NO_TINT;
+    const key = tint.color || tint.bg ? tintKey(tint) : '';
+    const wanted = (open: Open): boolean => open.bit === 0 ? open.link === link : open.bit === TINT ? open.key === key : (marks & open.bit) !== 0;
     let keep = 0;
     if (!cutSet.has(i)) while (keep < stack.length && wanted(stack[keep]!)) keep++;
+    // 색 칸은 링크 안쪽·글자 서식 바깥에 선다 — 코드 안에서 열면 태그가 글자가 되고, 굵게 기호가 태그 안쪽에 붙어야 서식으로 읽힌다.
+    if (key && !stack.some(open => open.bit === TINT && open.key === key)) keep = Math.min(keep, stack[0]?.bit === 0 && wanted(stack[0]) ? 1 : 0);
     while (stack.length > keep) pop();
     gap[i] = out.length;
     if (link && !stack.some(open => open.bit === 0)) { const parts = linkParts(link); out += parts.open; stack.push({ bit: 0, link, close: parts.close }); }
+    if (key && !stack.some(open => open.bit === TINT)) { out += tintOpen(tint); stack.push({ bit: TINT, link: null, key, close: TINT_CLOSE }); }
     for (const [bit, mark] of [[BOLD, '**'], [ITALIC, '*'], [STRIKE, '~~']] as const) {
       if ((marks & bit) && !stack.some(open => open.bit === bit)) { out += mark; stack.push({ bit, link: null, close: mark }); }
     }

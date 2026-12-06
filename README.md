@@ -100,10 +100,30 @@ fix it on the spot instead of switching to another app.
 
 ## Quick Start
 
-### Install
+Install the desktop app for your OS. No agent CLI is required beforehand.
+[Download the latest release](https://github.com/Vibisual/vibisual/releases/latest) · [Official installation guide](https://vibisual.pro/docs/install/)
 
-Vibisual runs on top of the [Claude CLI](https://claude.com/claude-code),
-which must already be installed and available on your PATH.
+### Choose an engine and start your first task
+
+On first launch, accept the desktop app terms and choose a default engine for new
+agents. You can add the others later. Vibisual checks for an existing Claude Code
+or Codex CLI and skips sign-in if that CLI is already authenticated.
+
+| Engine | What to have ready | What Vibisual installs | When to sign in |
+|---|---|---|---|
+| Claude Code | Internet access and either a Claude subscription with Claude Code access or a usage-billed Anthropic Console account. | If the Claude Code CLI is missing, click **Install** to download an app-managed copy from Anthropic. | Once the CLI is ready, approve the sign-in in your browser if prompted. |
+| Codex | Internet access and a ChatGPT account with Codex access. | If the Codex CLI is missing, click **Install** to download an app-managed copy from OpenAI. | Once the CLI is ready, use **Browser sign-in** or **Device code** if prompted. |
+| Local models | Internet for the initial downloads, disk space for the model and enough memory to run it. | Choose a project folder first. From the agent bubble, download the llama.cpp engine and a GGUF model that fits your computer. | No account, API key or sign-in is required. |
+
+Choose the folder the agent should work in, such as your repository root. Right-click an empty spot on its canvas and follow the path for your engine.
+
+- **Claude Code** — Choose **Claude → Create Claude Agent**, then double-click the new bubble to open its IDE.
+- **Codex** — Choose **Codex → Create Codex Agent**, then double-click the new bubble to open its IDE with the CLI’s default model.
+- **Local models** — Choose **All Model**, double-click the new bubble and click **Download & install engine**. Pick a GGUF file from the Hugging Face catalog and click **Download**. The bubble’s IDE opens when the model is ready.
+
+Enter your first request in the IDE and click **Run**. Try “Suggest three names for a to-do app.”
+
+### Install
 
 One line, if you would rather not pick a file yourself. Both scripts download a
 published release from GitHub and hand it to your system installer — read them
@@ -129,26 +149,29 @@ Or download the build for your platform from the
 | Debian / Ubuntu / Mint | `vibisual_<version>_amd64.deb` | Open it, or `sudo apt install ./vibisual_<version>_amd64.deb`. Dependencies are resolved for you. |
 | Fedora / RHEL / openSUSE | `vibisual-<version>.x86_64.rpm` | Open it, or `sudo dnf install ./vibisual-<version>.x86_64.rpm`. |
 | Other Linux | `Vibisual-<version>.AppImage` | Needs `libfuse2` — see below. Prefer the .deb/.rpm if your distro takes one. |
-| macOS (Apple Silicon) | `Vibisual-<version>-arm64.dmg` | One extra command — see below. |
-| macOS (Intel) | `Vibisual-<version>.dmg` | One extra command — see below. |
+| macOS (Apple Silicon) | `Vibisual-<version>-arm64.dmg` | Open the DMG and drag Vibisual into Applications. |
+| macOS (Intel) | `Vibisual-<version>.dmg` | Open the DMG and drag Vibisual into Applications. |
 
-#### macOS — the app is not code-signed yet
+#### macOS first launch
 
-macOS builds are unsigned, so Gatekeeper blocks the first launch: you get a
-warning dialog instead of the app. Move `Vibisual.app` into
-`/Applications`, then clear the quarantine attribute once:
+Open Vibisual from Applications. If macOS warns you, check the summary for
+your version tag and processor in the [Release workflow runs](https://github.com/Vibisual/vibisual/actions/workflows/release.yml).
+The release pipeline signs and notarizes `Vibisual.app` inside the DMG when
+configured. The summary reports the DMG and the enclosed app separately.
 
-```bash
-xattr -cr /Applications/Vibisual.app
-```
+- **Developer ID signature.** CI signs the app when a distribution certificate is configured. Without one, the app can be unsigned or ad hoc signed. Neither identifies its developer to macOS.
+- **Apple notarization.** CI submits the signed app when the required Apple credentials are configured. A valid stapled ticket confirms notarization. Without a verified ticket, CI reports notarization as confirmed only if Gatekeeper accepts the app with the source `Notarized Developer ID`.
+- **Gatekeeper.** The runner checks whether Gatekeeper allows the DMG to open and whether it allows the app to run. Your Mac applies its own security settings on first launch.
 
-It opens normally after that, and you never need to repeat it. This is not
-guesswork — CI downloads the published dmg on a real macOS runner, attaches a
-browser-style quarantine attribute, confirms the app is blocked, and confirms
-that the command above unblocks it, on both Apple Silicon and Intel.
+A signing-only build must have a valid Developer ID signature. A build configured
+for notarization must also have a valid stapled ticket and pass Gatekeeper.
+Gatekeeper may block other builds on first launch. If macOS cannot verify
+the developer or check the app for malicious software,
+confirm that the DMG came from the official release and follow the instructions
+for the warning you see. [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445)
 
-macOS also receives updates as a notification rather than installing them in
-place, for the same reason: the in-place updater requires a signature.
+For an older release without a summary, run the installer check in `observe`
+mode on a Mac with the matching processor and Xcode tools. [Installer check script](.github/scripts/inspect-macos-installer.sh)
 
 #### Linux — take the .deb or .rpm if you can
 
@@ -204,30 +227,22 @@ pnpm build:win     # or build:mac, build:linux
 
 ### About the hook installer
 
-On first launch, Vibisual writes a managed hook block into
-`~/.claude/settings.json` so Claude CLI sessions can stream into the
-bubble map. A timestamped backup is kept next to it
-(`.bak-vibisual-*`). If you'd rather wire hooks yourself, set
-`VIBISUAL_SKIP_HOOK_INSTALL=1` before first launch.
+On a normal desktop launch, Vibisual registers its hooks in `~/.claude/settings.json` regardless of which engine you choose, so external Claude Code sessions can appear on the canvas. It backs up an existing file before changing it (`.bak-vibisual-*`) and removes its hooks on normal shutdown. Set `VIBISUAL_SKIP_HOOK_INSTALL=1` before launch to manage global hooks yourself. Isolated instances using `VIBISUAL_HOME` also skip this step. Global Codex hooks are opt-in.
 
-The published installers for Windows, macOS (Apple Silicon and Intel) and Linux
-are each downloaded, installed and launched on a real runner of that OS, so all
-three are known to start. Day-to-day development happens on Windows.
+Before publication, the smoke workflow installs and launches the Windows,
+macOS (Apple Silicon and Intel) and Linux builds on their respective runners.
+Day-to-day development happens on Windows.
 
 ## Status
 
-Vibisual is an early preview. This 0.1.x line is meant for experimentation,
-demos, and feedback: expect bugs, incomplete features, rough edges, and
-occasional breaking changes. Pin a version if you need one that holds still.
+Vibisual is an early preview. Features may change between releases. The current version and its installers are on the [latest release page](https://github.com/Vibisual/vibisual/releases/latest).
 
 **Tested mostly on Windows.** Day-to-day development happens on Windows, so
 macOS and Linux get far less hands-on use. If something is broken on either,
 please [open an issue](https://github.com/Vibisual/vibisual/issues/new) — we'll
 fix it quickly.
 
-It runs entirely on your own machine — no account, no telemetry, nothing sent
-to us — so what you point it at is your call, and nothing about your code
-leaves the room because you tried it.
+Vibisual runs on your machine and requires no Vibisual account. Claude Code and Codex send prompts and relevant project context to their providers. Local models run inference on your computer.
 
 ## Security and privacy
 

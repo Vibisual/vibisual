@@ -43,7 +43,13 @@ export const ProviderDefaults = forwardRef<ProviderDefaultsHandle, { engine: Age
     ? { label: t('panel.agentConfig.effective.resolved', { value: codexInheritedValueText(t, field, String(inheritedProvider[field])), source: t('providers.globalScope') }), description: t('providers.projectSettingsHint') }
     : codexInheritedOptionFor(t, field, { config: codexConfig, model: codexBound, modelsLoaded: true, sandbox: resolveCodexPermission(draft.permissionMode).sandbox });
   const modelEmpty = ((): { label: string; description: string } => {
-    if (inheritedProvider?.modelId) return { label: `${inheritedProvider.modelName || inheritedProvider.modelId} (${t('providers.globalScope')})`, description: t('providers.projectSettingsHint') };
+    if (inheritedProvider?.modelId) return {
+      label: t('panel.agentConfig.effective.resolved', {
+        value: engine === 'codex' ? inheritedProvider.modelId : inheritedProvider.modelName || inheritedProvider.modelId,
+        source: t('providers.globalScope'),
+      }),
+      description: t('providers.projectSettingsHint'),
+    };
     if (engine === 'codex') return { label: t('providers.codexModelInherited'), description: t('providers.codexModelInheritedHint') };
     const first = localModels?.find(m => m.id === localBoundId);
     if (!first) return { label: t('providers.modelChosenOnOpen'), description: '' };
@@ -76,7 +82,7 @@ export const ProviderDefaults = forwardRef<ProviderDefaultsHandle, { engine: Age
       {engine === 'claude' ? <input className={cls} value={draft.model ?? ''} onChange={e => { setDirty(true); setDraft(d => ({ ...d, model: e.target.value })); }} /> : <select className={cls} value={provider?.modelId ?? ''} onChange={e => updateProvider({ modelId: e.target.value, ...(engine === 'codex' ? { reasoningEffort: undefined } : {}), modelName: engine === 'codex' ? codexModels?.find(m => m.slug === e.target.value)?.displayName : localModels?.find(m => m.id === e.target.value)?.name })}>
         <option value="" title={modelEmpty.description}>{modelEmpty.label}</option>
         {provider?.modelId && !(engine === 'codex' ? codexModels?.some(m => m.slug === provider.modelId) : localModels?.some(m => m.id === provider.modelId)) && <option value={provider.modelId}>{provider.modelId}</option>}
-        {engine === 'codex' ? codexModels?.map(m => <option key={m.slug} value={m.slug}>{m.displayName || m.slug}</option>) : localModels?.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+        {engine === 'codex' ? codexModels?.map(m => <option key={m.slug} value={m.slug}>{m.slug}</option>) : localModels?.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
       </select>}
     </label>
     {engine === 'codex' && <label className="text-xs text-gray-300">{t('providers.effort')}<select className={cls} value={provider?.reasoningEffort ?? ''} onChange={e => updateProvider({ reasoningEffort: e.target.value || undefined })}><option value="" title={codexInherited('reasoningEffort').description}>{codexInherited('reasoningEffort').label}</option>{provider?.reasoningEffort && !codexBound?.reasoningLevels.includes(provider.reasoningEffort) && <option value={provider.reasoningEffort}>{provider.reasoningEffort}</option>}{codexBound?.reasoningLevels.map(e => <option key={e} value={e}>{e}</option>)}</select></label>}

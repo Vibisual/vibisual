@@ -9,7 +9,7 @@ const inventory = (name: string): CodexInventory => ({
   skills: [{ name, path: `/${name}/SKILL.md` }], mcpServers: [], plugins: [], hooks: [], agentsDocs: [], checkedAt: 1,
 });
 const response = (name: string): Response => new Response(JSON.stringify(inventory(name)));
-const stored = (agentId: string): CodexInventory | undefined => {
+const stored = (agentId: string) => {
   const state = useGraphStore.getState();
   return state.codexInventories[codexInventoryScopeKey(state, agentId)];
 };
@@ -55,6 +55,36 @@ it('does not apply an unscoped snapshot to either project inventory', async () =
   useGraphStore.getState().applyCodexInventory(inventory('another-window'));
   expect(stored('a')).toEqual(inventory('a-only'));
   expect(stored('b')).toBeUndefined();
+});
+
+it('publishes skills before the full inventory and retains a later skills refresh when the full read finishes', async () => {
+  const full = deferResponse();
+  const skills = (name: string, checkedAt: number): Response =>
+    new Response(JSON.stringify({ skills: inventory(name).skills, checkedAt }));
+  fetchMock.mockReturnValueOnce(full.promise).mockResolvedValueOnce(skills('first', 2)).mockResolvedValueOnce(skills('after-edit', 3));
+  const refresh = useGraphStore.getState().refreshCodexInventory;
+  const pending = refresh('a', false);
+  await refresh('a', false, 'skills');
+  expect(stored('a')?.skills[0]?.name).toBe('first');
+  expect(stored('a')?.plugins).toBeUndefined();
+  await refresh('a', true, 'skills');
+  expect(fetchMock.mock.calls.slice(1)).toEqual([
+    ['/api/codex-inventory?agentId=a&section=skills', { method: 'GET' }],
+    ['/api/codex-inventory/refresh?agentId=a&section=skills', { method: 'POST' }],
+  ]);
+  full.finish(new Response(JSON.stringify({ ...inventory('older'), skillsCheckedAt: 1, checkedAt: 4, errors: { plugins: 'timeout' } })));
+  await pending;
+  expect(stored('a')).toMatchObject({ skills: inventory('after-edit').skills, plugins: [], errors: { plugins: 'timeout' } });
+});
+
+it('shows initial request failure and allows a manual retry to replace it with a valid empty list', async () => {
+  fetchMock.mockResolvedValueOnce(new Response('', { status: 503 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ skills: [], checkedAt: 1 })));
+  const refresh = useGraphStore.getState().refreshCodexInventory;
+  await refresh('a', false, 'skills');
+  expect(stored('a')?.errors?.skills).toBe('HTTP 503');
+  await refresh('a', true, 'skills');
+  expect(stored('a')).toEqual({ skills: [], checkedAt: 1 });
 });
 
 it('an agent moving projects cannot receive its old project’s delayed inventory', async () => {

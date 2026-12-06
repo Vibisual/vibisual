@@ -3,7 +3,8 @@ import { memoImageInsertionPoint } from '../memoImages.js';
 import { readMemoImage, type MemoImage } from '../memoImageSyntax.js';
 import { blockAt, endRange, itemSource, rangeOf, sourceOffset, splitBlocks, type LiveBlock, type LiveRange } from './liveBlocks.js';
 import type { BodyCaret } from './MemoBody.js';
-import { liveSelection, liveSourceOffset } from './liveSelection.js';
+import { useLiveDrag } from './liveDrag.js';
+import { liveSelection, liveSourceOffset, selectionBackward } from './liveSelection.js';
 import { nodePath, pointFromXY } from './richDom.js';
 import { shownSource } from './richText.js';
 
@@ -16,6 +17,8 @@ interface MemoLiveBodyProps {
   /** 칸이 서식 모양 그대로다(M13 (H)) — 자리를 따로 잡지 않고 블록 흐름에 그대로 둔다. */
   flow: boolean;
   undo: (redo: boolean) => void;
+  /** M12 (F) — Ctrl/Cmd+Shift+H: 고른 글자에 마지막 색을 다시 건다. */
+  tintLast?: () => void;
   /** 서식 화면에서 고른 범위의 원문(서식 기호 포함)을 돌려준다. cut 이면 그 범위를 지운다. */
   copySelection: (start: number, end: number, cut: boolean) => string;
   activate: (range: LiveRange | null, caret?: BodyCaret, clickY?: number) => void;
@@ -32,6 +35,11 @@ interface MemoLiveBodyProps {
   onFileDrop: (files: FileList, at: number) => void;
   onImageDrop: (at: number) => void;
   imageDragging: () => boolean;
+  composing: () => boolean;
+  /** 끌기 선택이 열린 칸 밖으로 이어졌다(M13 (J)) — 칸을 닫고 이 원문 범위를 서식 화면 선택으로 세운다. */
+  selectSpan: (start: number, end: number, backward: boolean) => void;
+  /** 끌기가 원문 칸을 벗어났거나(inside) 밖에서 시작해 닿았다 — 칸을 닫고 선택의 닻에서 잇는다. */
+  leaveField: (inside: boolean, x: number, y: number) => void;
 }
 
 // 블록 사이 간격은 원문의 빈 줄이 맡으므로 서식 모양 자체의 위아래 여백은 지운다.
@@ -83,9 +91,19 @@ export function liveBodyPoint(body: string, target: Element, x?: number, y?: num
 }
 
 /** §5.13 MEMO M13 — 본문은 늘 서식 모양이고, 열린 블록도 같은 모양으로 고친다(flow). 서식 그대로 고칠 수 없는 블록만 원문 칸이다. */
-export function MemoLiveBody({ body, range, segment, activeBlock, locked, Markdown, children, flow, undo, copySelection, activate, toggleTask, keepInside, hint, selectAll, deleteSelection, rootRef, renderImage, onFileDrop, onImageDrop, imageDragging }: MemoLiveBodyProps): JSX.Element {
-  const latest = useRef({ body, range, activate, toggleTask });
-  latest.current = { body, range, activate, toggleTask };
+export function MemoLiveBody({ body, range, segment, activeBlock, locked, Markdown, children, flow, undo, tintLast, copySelection, activate, toggleTask, keepInside, hint, selectAll, deleteSelection, rootRef, renderImage, onFileDrop, onImageDrop, imageDragging, composing, selectSpan, leaveField }: MemoLiveBodyProps): JSX.Element {
+  const latest = useRef({ body, range, segment, activate, toggleTask });
+  latest.current = { body, range, segment, activate, toggleTask };
+  useLiveDrag(rootRef, {
+    composing, leave: leaveField,
+    span: rich => {
+      const { body: text, range: open, segment: source } = latest.current; const root = rootRef.current;
+      const picked = root && open ? liveSelection(root, text, { root: rich, start: open.start, source }) : null;
+      if (!root || !picked) return false;
+      selectSpan(picked.start, picked.end, selectionBackward(root));
+      return true;
+    },
+  });
   const open = range !== null;
   // 끝 빈 곳에서 연 새 줄은 아래 여백 자리를 쓴다. 첫 글자로 실제 줄이 돼도 그 줄을 쓰는 동안은 여백을 되살리지 않아 아래 칸이 밀리지 않는다.
   const endLine = useRef(false);
@@ -235,6 +253,9 @@ export function MemoLiveBody({ body, range, segment, activeBlock, locked, Markdo
     if (!locked && !event.defaultPrevented && !event.nativeEvent?.isComposing && (event.ctrlKey || event.metaKey)
       && !event.altKey && !event.shiftKey && (event.code === 'KeyA' || event.key.toLowerCase() === 'a')) {
       event.preventDefault(); event.stopPropagation(); selectAll();
+    }
+    if (tintLast && (event.ctrlKey || event.metaKey) && !event.altKey && event.shiftKey && event.code === 'KeyH') {
+      event.preventDefault(); event.stopPropagation(); tintLast(); return;
     }
     if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === 'Delete' || event.key === 'Backspace')) {
       const selected = rootRef.current ? liveSelection(rootRef.current, body) : null;

@@ -29,11 +29,18 @@ describe('buildSkillCopyTargets', () => {
   it('전역 스킬 — 전역 항목이 빠지고 지금 프로젝트도 대상이 된다(가져오기)', () => {
     const targets = buildSkillCopyTargets(PROJECTS, { source: 'global', currentProjectPath: 'C:/work/alpha' });
     expect(targets.map((t) => t.ref)).toEqual(['C:/work/alpha', 'C:/work/beta']);
+    expect(targets.map((t) => t.current === true)).toEqual([true, false]);
   });
 
-  it('플러그인 스킬 — 전역과 모든 프로젝트가 대상', () => {
-    const targets = buildSkillCopyTargets(PROJECTS, { source: 'plugin', currentProjectPath: 'C:/work/alpha' });
-    expect(targets.map((t) => t.ref)).toEqual([SKILL_COPY_GLOBAL_TARGET, 'C:/work/alpha', 'C:/work/beta']);
+  it('플러그인 스킬 — 지금 프로젝트(가져올 곳)가 맨 위, 그다음 전역과 다른 프로젝트', () => {
+    const targets = buildSkillCopyTargets(PROJECTS, { source: 'plugin', currentProjectPath: 'C:/work/beta' });
+    expect(targets.map((t) => t.ref)).toEqual(['C:/work/beta', SKILL_COPY_GLOBAL_TARGET, 'C:/work/alpha']);
+    expect(targets[0]).toEqual({ ref: 'C:/work/beta', label: 'beta', kind: 'project', current: true });
+  });
+
+  it('프로젝트 스킬에는 지금 프로젝트 표시가 없다 — 원본 자신이라 대상에서 빠진다', () => {
+    const targets = buildSkillCopyTargets(PROJECTS, { source: 'project', currentProjectPath: 'C:/work/alpha' });
+    expect(targets.some((t) => t.current)).toBe(false);
   });
 
   it('프로젝트가 없으면 전역 하나만 남는다', () => {

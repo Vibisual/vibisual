@@ -179,11 +179,6 @@ function homebrew(sums) {
 
   app "Vibisual.app"
 
-  # ⚠️ 아직 Developer ID 서명이 없다. Homebrew 는 받은 파일에 격리 속성을 붙이므로
-  #    첫 실행에서 Gatekeeper 가 막는다. \`--no-quarantine\` 로 설치하면 넘어가지만,
-  #    그건 사용자가 선택할 일이지 우리가 캐스크에서 끌 수 있는 것이 아니다.
-  #    서명이 붙으면 이 주석과 함께 사라질 문제다.
-
   zap trash: [
     "~/Library/Application Support/Vibisual",
     "~/Library/Logs/Vibisual",

@@ -61,6 +61,7 @@ import {
 import { HexColorPicker } from 'react-colorful';
 import { ScrollFade } from '../ScrollFade.js';
 import { applyLocalProviderDraft } from './localProviderPayload.js';
+import { claudeModelOptions } from './claudeModelOptions.js';
 import { CodexAdvancedSettings, type CodexAdvancedDraft } from '../Codex/CodexAdvancedSettings.js';
 import { CodexToolPermissions } from './CodexToolPermissions.js';
 import { normalizeCodexToolPolicy, type CodexToolPolicy } from '@vibisual/shared';
@@ -102,8 +103,6 @@ const API_BASE = '';
 //   기존 체크포인트를 건드려야 하므로, 바꾸는 것은 이름뿐이다.
 interface SelectOption { value: string; description: string; disabled?: boolean; label?: string; detail?: string }
 
-// §4 — 전용 설명문(i18n `panel.agentConfig.model.<패밀리>`)이 있는 패밀리. 나머지는 `model.unknownFamily` 폴백 — 출시 모델은 여기 넣을 것.
-const KNOWN_MODEL_FAMILIES = ['opus', 'sonnet', 'haiku', 'fable'] as const;
 // §4 (CLI 사양 추종) — 권한 모드는 설치된 CLI 내부 enum 과 같은 6종. 하드코딩 사본을 두지 않고
 //   shared 상수를 그대로 쓴다(CLI 가 값을 늘리면 여기 한 줄이 아니라 shared 한 곳만 고친다).
 const PERMISSION_VALUES = AVAILABLE_PERMISSION_MODES;
@@ -292,7 +291,7 @@ function CustomSelect({ value, onChange, options, disabled, compact, ariaLabel }
         aria-label={ariaLabel}
         className={`flex items-center justify-between rounded border border-gray-700 bg-gray-800 text-left outline-none hover:border-gray-600 focus:border-blue-500 disabled:cursor-not-allowed disabled:opacity-40 ${compact ? 'px-2 py-0.5 text-xs text-gray-300 pointer-coarse:min-h-8' : 'px-2.5 py-1.5 text-sm text-gray-200'}`}
       >
-        <span>{options.find((o) => o.value === value)?.label ?? value}</span>
+        <span className="min-w-0 wrap-anywhere">{options.find((o) => o.value === value)?.label ?? value}</span>
         <svg className="ml-2 h-3 w-3 shrink-0 text-gray-500" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2}>
           <polyline points="2 4 6 8 10 4" />
         </svg>
@@ -307,8 +306,8 @@ function CustomSelect({ value, onChange, options, disabled, compact, ariaLabel }
               onClick={() => { if (opt.disabled) return; onChange(opt.value); close(); }}
               className={`flex w-full flex-col gap-0.5 px-3 py-1.5 text-left transition-colors ${opt.disabled ? 'cursor-not-allowed opacity-40' : 'hover:bg-blue-500/15'} ${opt.value === value ? 'bg-blue-500/10' : ''}`}
             >
-              <span className={`text-xs font-medium ${opt.value === value ? 'text-blue-400' : 'text-gray-200'}`}>{opt.label ?? opt.value}</span>
-              <span className="text-[12px] leading-tight text-gray-500">{opt.description}</span>
+              <span className={`wrap-anywhere text-xs font-medium ${opt.value === value ? 'text-blue-400' : 'text-gray-200'}`}>{opt.label ?? opt.value}</span>
+              {opt.description && <span className="text-[12px] leading-tight text-gray-500">{opt.description}</span>}
               {opt.detail && <span className="font-mono text-[12px] leading-tight text-gray-600">{opt.detail}</span>}
             </button>
           ))}
@@ -559,22 +558,6 @@ export function AgentConfigPopup({
   const strictStripSet = useStrictStripSet(agentId);
   const modelRegistry = useGraphStore((s) => s.modelRegistry);
 
-  // §4 — Model 목록은 레지스트리 기반(기본 alias 3종 + 새로 찾은 패밀리 자동 추가). 미지 패밀리는 displayName + 'unknownFamily' 설명.
-  const MODEL_OPTIONS: SelectOption[] = useMemo(() => {
-    const known = new Set<string>(KNOWN_MODEL_FAMILIES);
-    return listModelFamilies(modelRegistry).map((fam) => {
-      if (known.has(fam)) return { value: fam, description: t(`panel.agentConfig.model.${fam}`) };
-      const latest = modelRegistry?.entries.find((e) => e.family === fam && e.isLatestOfFamily)
-        ?? modelRegistry?.entries.find((e) => e.family === fam);
-      const label = latest?.displayName ?? fam;
-      return {
-        value: fam,
-        description: t('panel.agentConfig.model.unknownFamily', {
-          name: label,
-        }),
-      };
-    });
-  }, [t, modelRegistry]);
   // §4 (CLI 사양 추종) — 저장값 `'default'` 의 CLI 표시명은 **manual** 이라 이름만 바꿔 보여준다
   //   (저장값을 바꾸면 기존 에이전트 설정을 전부 마이그레이션해야 하고, CLI 내부 enum 도 여전히 `default` 다).
   const PERMISSION_OPTIONS: SelectOption[] = useMemo(() => PERMISSION_VALUES.map((v) => ({
@@ -851,9 +834,8 @@ export function AgentConfigPopup({
   /** §5.25 (G-2) — 빈 칸에 실제 적용될 값의 근거(코덱스가 작업 폴더에서 읽을 설정 파일). 못 읽으면 `'failed'` — 빈 목록이면 파일 값을 없는 것으로 읽는다. */
   const codexConfig = useCodexEffectiveConfig(isCodex, agentId);
   const codexModelOptions: SelectOption[] = useMemo(
-    () => codexModelOptionsFor(codexModels?.models ?? [], codexModelId,
-      provider?.modelId === codexModelId ? provider.modelName : undefined, t('providers.retainedModelHint')),
-    [codexModels, codexModelId, provider?.modelId, provider?.modelName, t],
+    () => codexModelOptionsFor(codexModels?.models ?? [], codexModelId, t('providers.retainedModelHint')),
+    [codexModels, codexModelId, t],
   );
   /** 이 모델이 **신고한** 단계만 고를 수 있다 — 없는 단계를 보이면 그것을 고를 수 있는 것으로 읽는다. */
   const codexEffortLevels = useMemo(
@@ -977,14 +959,15 @@ export function AgentConfigPopup({
   }, [onClose, showRulesEditor]);
 
   const handleModelChange = useCallback((v: string) => {
+    if (v === model) return;
     setModel(v);
     // Effort 칸이 닫히는 모델로 갈 때만 되돌린다 — 네 패밀리 사이를 오가면 고른 값을 지킨다.
     if (!supportsEffortSelection(v)) setEffort('default');
     // §4 — 패밀리를 바꾸면 modelVersion 핀은 무효 → alias=latest.
     setModelVersion(undefined);
-  }, []);
+  }, [model]);
 
-  // §4 — 현재 패밀리의 버전 옵션: 최신 + 직전 1개 + Latest(alias) + Custom = 최대 4개(semver 내림차순).
+  // §4 — 현재 패밀리의 버전 옵션: 별칭 추종(해소된 ID 로 표시) + 직전 1개 + Custom(semver 내림차순). "최신" 낱말은 쓰지 않는다.
   const VERSION_OPTIONS = useMemo((): SelectOption[] => {
     // §4 — 화이트리스트 없음. 선택 패밀리의 레지스트리 entry 로 버전 목록을 만든다.
     const family = model || null;
@@ -1000,12 +983,11 @@ export function AgentConfigPopup({
     // 최신 + 직전 1개만 (사용자가 핀한 modelVersion 이 그 둘에 없으면 추가로 포함 — 표시 유지)
     const topTwo = fams.slice(0, 2).map((e) => e.id);
     const visible = new Set(topTwo);
-    if (modelVersion && !visible.has(modelVersion)) visible.add(modelVersion);
     const latestId = resolveAliasToLatest(family, modelRegistry);
-    const latestLabel = latestId
-      ? t('panel.agentConfig.modelVersion.latestWith', { defaultValue: 'Latest ({{id}})', id: latestId })
-      : t('panel.agentConfig.modelVersion.latest', { defaultValue: 'Latest (alias)' });
-    const opts: SelectOption[] = [{ value: '__latest__', description: latestLabel }];
+    // 별칭 항목이 이미 그 ID 로 적히므로 고정 후보에서 뺀다(같은 이름 두 줄 방지). 이미 고정한 값은 남긴다.
+    if (latestId && modelVersion !== latestId) visible.delete(latestId);
+    if (modelVersion && !visible.has(modelVersion)) visible.add(modelVersion);
+    const opts: SelectOption[] = [{ value: '__latest__', description: latestId ?? family }];
     for (const e of fams) {
       if (!visible.has(e.id)) continue;
       opts.push({ value: e.id, description: e.id });
@@ -1030,20 +1012,21 @@ export function AgentConfigPopup({
     else setModelVersion(v);
   }, [model]);
 
-  // §4 — `--fallback-model` 선택지. Model 과 같은 레지스트리라 이름을 박지 않는다(자유 입력은 오타가 스폰 뒤에야 드러난다). 끝 '직접 입력'은 콤마 목록·정확한 id 용.
+  const MODEL_OPTIONS = useMemo(() => claudeModelOptions(t, modelRegistry, model, modelVersion), [t, modelRegistry, model, modelVersion]);
+
   const FALLBACK_MODEL_OPTIONS: SelectOption[] = useMemo(() => ([
     {
       value: '',
       label: t('panel.agentConfig.fallbackModel.unsetLabel'),
       description: t('panel.agentConfig.fallbackModel.unset'),
     },
-    ...MODEL_OPTIONS,
+    ...claudeModelOptions(t, modelRegistry),
     {
       value: '__custom__',
       label: t('panel.agentConfig.fallbackModel.customLabel'),
       description: t('panel.agentConfig.fallbackModel.custom'),
     },
-  ]), [t, MODEL_OPTIONS]);
+  ]), [t, modelRegistry]);
   const effectiveFallbackValue = fallbackCustom ? '__custom__' : fallbackModel.trim();
   const handleFallbackChange = useCallback((v: string) => {
     // '직접 입력'은 지금 값을 그대로 둔 채 입력칸만 연다 — 고른 순간 값이 지워지면 안 된다.
@@ -1051,13 +1034,6 @@ export function AgentConfigPopup({
     setFallbackCustom(false);
     setFallbackModel(v);
   }, []);
-
-  // §4 — CLI 에 실제로 갈 모델 인자 라벨(alias 면 "opus[1m]", 핀이면 풀ID).
-  const effectiveCliArg = useMemo(() => {
-    const base = modelVersion?.trim() || model;
-    const suffix = (model === 'opus' && contextWindow !== '200k') ? '[1m]' : '';
-    return base + suffix;
-  }, [model, modelVersion, contextWindow]);
 
   // §4 (Fast 모드) — Opus 계열에서만 실제로 켜진다. 판정 대상은 `--model` 로 나가는 값과 같아야
   //   하므로 풀ID 핀을 alias 보다 먼저 본다(서버 `wantsFastMode` 와 같은 규칙).
@@ -1486,7 +1462,7 @@ export function AgentConfigPopup({
       </label>
       <CustomSelect value={codexModelId} onChange={handleCodexModelChange} options={[
         { value: '', ...(codexParentProvider?.modelId
-          ? { label: `${codexParentProvider.modelName || codexParentProvider.modelId} (${t('providers.inheritProject')})`, description: t('providers.individualSettingsHint', { inherit: t('providers.inheritProject') }) }
+          ? { label: t('panel.agentConfig.effective.resolved', { value: codexParentProvider.modelId, source: t('providers.inheritProject') }), description: t('providers.individualSettingsHint', { inherit: t('providers.inheritProject') }) }
           : { label: t('providers.codexModelInherited'), description: t('providers.codexModelInheritedHint') }) },
         ...codexModelOptions,
       ]} />
@@ -1530,7 +1506,7 @@ export function AgentConfigPopup({
       <label className="flex items-center text-xs font-medium text-gray-400">{t('panel.agentConfig.model.label')}<InfoTip text={FIELD_TIPS.model} />{diffDot('model')}</label>
       <CustomSelect value={model} onChange={handleModelChange} options={MODEL_OPTIONS} />
 
-      {/* §4 — 인라인 버전 줄(native select, Latest / 최신 / 직전 / Custom…). */}
+      {/* §4 — 인라인 버전 줄(native select, 별칭 추종 ID / 직전 / Custom…). 위 목록과 겹치는 인자 미리보기는 그리지 않는다. */}
       {/* 좁은 폭에서는 줄을 바꿔 쌓는다 — 한 줄로 못 박아 두면 긴 버전 이름과 인자 미리보기가 창 밖으로 나간다. */}
       <div className="mt-0.5 flex flex-wrap items-center gap-1 px-0.5 text-[12px] text-gray-500">
         <span className="uppercase tracking-wider">{t('panel.agentConfig.modelVersion.label', { defaultValue: 'Version' })}:</span>{diffDot('modelVersion')}
@@ -1543,10 +1519,6 @@ export function AgentConfigPopup({
             <option key={o.value} value={o.value}>{o.description}</option>
           ))}
         </select>
-        {/* alias 모드일 때 → 실제 전달 인자 미리보기 */}
-        {modelVersion === undefined && (
-          <span className="min-w-0 max-w-full truncate font-mono text-gray-600">→ {effectiveCliArg}</span>
-        )}
         {isCustomVersion && (
           <input
             type="text"
@@ -1854,8 +1826,7 @@ export function AgentConfigPopup({
                   {t('ide.overlay.codexLabel', { defaultValue: 'Codex' })}
                 </span>
                 <span className="truncate text-emerald-400/80">
-                  {provider?.modelName || provider?.modelId
-                    || t('panel.agentConfig.codex.noModel', { defaultValue: '아직 모델을 고르지 않았습니다' })}
+                  {provider?.modelId || t('panel.agentConfig.codex.noModel', { defaultValue: '아직 모델을 고르지 않았습니다' })}
                 </span>
               </span>
             )}

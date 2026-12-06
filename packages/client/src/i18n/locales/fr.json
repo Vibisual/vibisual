@@ -566,6 +566,10 @@
           "retryAt": "Nouvelle tentative automatique à {{time}}.",
           "tryNow": "Utilisez « {{updateNow}} » ci-dessous pour réessayer maintenant.",
           "waiting": "La copie gérée par l'app n'est pas encore prête : cette installation est donc utilisée pour l'instant. Le téléchargement se fait automatiquement."
+        },
+        "compat": {
+          "missingTools": "Claude Code {{version}} intègre des outils que Vibisual ne propose pas encore : {{tools}}. Les agents lancés depuis Vibisual ne peuvent pas les utiliser tant que Vibisual n’est pas mis à jour.",
+          "streamDrift": "Sorties de Claude Code que Vibisual n’affiche pas encore (observées depuis le lancement de l’application) : {{kinds}}."
         }
       },
       "agent": {
@@ -1378,7 +1382,7 @@
         "Monitor": "Attend la fin d’un shell en arrière-plan ou d’une condition.",
         "BashOutput": "Lit la sortie d’un shell en arrière-plan.",
         "KillShell": "Arrête un shell en arrière-plan.",
-        "TaskOutput": "Lit la sortie d’une tâche ou d’un sous-agent en arrière-plan.",
+        "TaskOutput": "Supprimé dans Claude Code 2.1.277 : la sortie en arrière-plan se lit désormais avec Read. Conservé pour que les anciennes configurations continuent de fonctionner.",
         "TaskStop": "Arrête une tâche ou un sous-agent en arrière-plan.",
         "MultiEdit": "Applique plusieurs modifications à un même fichier en une fois.",
         "SendMessage": "Envoie un message de suivi à un sous-agent en cours.",
@@ -1409,7 +1413,17 @@
         "ListMcpResourcesTool": "Lister les ressources exposées par les serveurs MCP connectés.",
         "ReadMcpResourceTool": "Lire une ressource depuis un serveur MCP connecté.",
         "WaitForMcpServers": "Attendre que les serveurs MCP en cours de connexion soient prêts.",
-        "strippedByEdgeHint": "Délégué via un edge STRICT — cet Agent ne peut pas l'utiliser à l'exécution (restauré quand l'edge est supprimé)"
+        "strippedByEdgeHint": "Délégué via un edge STRICT — cet Agent ne peut pas l'utiliser à l'exécution (restauré quand l'edge est supprimé)",
+        "SubagentHandback": "Renvoyer le rapport final d’un sous-agent à la conversation qui lui a délégué le travail.",
+        "DesignSync": "Synchroniser le design system de ce projet avec Claude Design (/design-sync).",
+        "ListSkills": "Lister les skills activés pour votre compte claude.ai (sessions cloud et application de bureau uniquement).",
+        "SearchSkills": "Rechercher des skills claude.ai (sessions cloud et application de bureau uniquement).",
+        "SuggestSkills": "Afficher une carte de skills claude.ai que vous pouvez ajouter (sessions cloud et application de bureau uniquement).",
+        "propose_skills": "Proposer de nouveaux skills à examiner et enregistrer dans claude.ai (sessions Cowork cloud uniquement).",
+        "ListPlugins": "Lister les plugins activés pour votre compte claude.ai (sessions cloud et application de bureau uniquement).",
+        "SearchPlugins": "Rechercher dans votre catalogue de plugins claude.ai (sessions cloud et application de bureau uniquement).",
+        "SuggestPluginInstall": "Afficher une carte de plugins suggérés que vous pouvez ajouter (sessions cloud et application de bureau uniquement).",
+        "REPL": "Exécuter le JavaScript écrit par l’agent lorsque Code Mode est activé."
       },
       "maxTurns": "Tours maximum",
       "maxBudgetUsd": "Budget ($, 0=∞)",
@@ -5061,25 +5075,9 @@
   },
   "ide": {
     "skillSharing": {
-      "title": "Compétences de {{provider}}",
-      "hint": "Partagez une compétence utilisateur avec {{provider}} et ajoutez-la au brouillon actuel.",
-      "loading": "Chargement des compétences partageables…",
-      "empty": "Aucune compétence utilisateur de {{provider}} n’est disponible.",
-      "noMatch": "Aucune compétence partagée ne correspond à « {{query}} ».",
-      "refresh": "Actualiser les compétences partageables",
       "retry": "Réessayer",
-      "shareAndUse": "Partager et utiliser",
-      "use": "Utiliser",
-      "sharing": "Partage en cours…",
-      "sharedHint": "Ajoutée au brouillon actuel. Envoyez-le lorsque vous êtes prêt.",
-      "loadFailed": "Impossible de charger les compétences partageables. {{reason}}",
-      "shareFailed": "Impossible de partager cette compétence. {{reason}}",
       "project": "Projet",
       "global": "Global",
-      "available": "Disponible",
-      "shared": "Partagée",
-      "conflict": "Conflit de nom",
-      "unsupported": "Propre au fournisseur",
       "conflictHint": "Une autre compétence portant ce nom existe déjà.",
       "unsupportedHint": "Cette compétence utilise des fonctionnalités non prises en charge par {{provider}}.",
       "invalidResponse": "Le serveur a renvoyé une réponse non valide.",
@@ -5103,6 +5101,53 @@
     "skillTabs": {
       "label": "Moteurs de compétences",
       "own": "Compétences {{provider}} de cet agent"
+    },
+    "skills": {
+      "searchPlaceholder": "Rechercher des compétences",
+      "searchClear": "Effacer la recherche",
+      "noMatch": "Aucune compétence ne correspond à « {{query}} ».",
+      "ownHint": "Cliquez sur une compétence pour l’ajouter à votre brouillon. Les compétences {{other}} s’importent depuis l’onglet suivant.",
+      "group": {
+        "favorites": "Favoris",
+        "project": "Ce projet",
+        "global": "Globales",
+        "plugin": "Plugins",
+        "user": "Ajoutées par vous",
+        "system": "Intégrées à Codex"
+      }
+    },
+    "skillImport": {
+      "tab": "Importer depuis {{provider}}",
+      "reload": "Recharger les compétences {{provider}}",
+      "intro": "Importez des compétences {{source}} dans {{target}} pour les utiliser ici. L’original reste intact : une copie est créée.",
+      "loading": "Recherche des compétences {{provider}}…",
+      "loadFailed": "Impossible de lire les compétences {{provider}}. {{reason}}",
+      "importFailed": "Impossible d’importer cette compétence. {{reason}}",
+      "rejected": "{{name}} n’a pas été importée. {{reason}}",
+      "empty": "Vous n’avez encore aucune compétence {{provider}} à importer.",
+      "done": "Importée et ajoutée à votre brouillon : {{token}}",
+      "usedDone": "Ajoutée à votre brouillon : {{token}}",
+      "groupReady": "Prêtes à importer",
+      "groupImported": "Déjà importées",
+      "groupBlocked": "Non importables",
+      "groupEngineOnly": "{{provider}} uniquement",
+      "engineOnlyNote": "Affichées pour information : ces compétences restent dans {{provider}}.",
+      "actionImport": "Importer",
+      "actionUse": "Utiliser",
+      "actionWhy": "Pourquoi",
+      "actionBusy": "Importation…",
+      "rowImport": "Importer {{name}} dans {{target}} et l’ajouter à votre brouillon",
+      "rowUse": "Ajouter {{name}} à votre brouillon",
+      "rowWhy": "Voir pourquoi {{name}} ne peut pas être importée",
+      "details": "Détails",
+      "source": "Source : {{path}}",
+      "notes": "{{count}} à vérifier",
+      "statusConflict": "Nom déjà pris",
+      "statusUnsupported": "Utilise des fonctions propres à {{provider}}",
+      "scopeSystem": "Intégrée à {{provider}}",
+      "scopePlugin": "Plugin · {{plugin}}",
+      "onlySystem": "Intégrée à {{provider}} et liée à ses propres outils, elle n’est donc pas importée.",
+      "onlyPlugin": "Gérée par le plugin {{plugin}}, elle n’est donc pas importée."
     },
     "diff": {
       "addComment": "Commenter cette ligne",
@@ -5323,7 +5368,14 @@
       "more": "{{count}} de plus — affinez par nom pour les voir",
       "count": "Résultats : {{count}}",
       "browse": "Parcourir les dossiers",
-      "browseHint": "Ouvrir l'arborescence des dossiers dans la barre latérale pour y trouver le fichier"
+      "browseHint": "Ouvrir l'arborescence des dossiers dans la barre latérale pour y trouver le fichier",
+      "address": {
+        "placeholder": "Saisissez une adresse web puis Entrée (example.com, localhost:5173)",
+        "label": "Adresse web",
+        "go": "Ouvrir",
+        "invalid": "Ce n’est pas une adresse web — saisissez par exemple example.com ou https://…",
+        "noWebview": "Cette fenêtre ne peut pas afficher les pages internet en toute sécurité. Ouvrez-la plutôt dans votre navigateur."
+      }
     },
     "terminal": {
       "unavailable": "Le terminal intégré n'est disponible que dans l'application de bureau Vibisual.",
@@ -5526,6 +5578,27 @@
       "inputCtxSelectAll": "Tout sélectionner",
       "inputClear": "Effacer la saisie",
       "inputClearUndoHint": "Annuler avec {{shortcut}}",
+      "pasteCompact": {
+        "notice": "Texte collé compacté · ~{{before}} → {{after}} tokens (−{{percent}} %)",
+        "restore": "Restaurer l'original",
+        "restoreTitle": "Remplacer le texte compacté par exactement ce que vous avez collé",
+        "turnOff": "Désactiver",
+        "turnOffTitle": "Désormais, le texte est collé exactement tel qu'il a été copié. Vous pouvez réactiver cette option depuis le menu contextuel du champ de saisie.",
+        "statEscapes": "Codes couleur/terminal {{count}}",
+        "statOverwrites": "Redessins de progression {{count}}",
+        "statRepeatedLines": "Lignes répétées {{count}}",
+        "statBlankLines": "Lignes vides {{count}}",
+        "statTrailing": "Espaces en fin de ligne {{count}}",
+        "statIndent": "Indentation commune {{count}}",
+        "statInvisibles": "Caractères invisibles {{count}}",
+        "statSpaces": "Espaces spéciales {{count}}",
+        "statRecomposed": "Lettres décomposées réunies {{count}}",
+        "repeatLine": "[la ligne ci-dessus se répète encore {{count}} fois]",
+        "repeatBlock": "[les {{lines}} lignes ci-dessus se répètent encore {{count}} fois]",
+        "menuLabel": "Compacter les longs collages",
+        "menuNoteOn": "Activé : retire les codes couleur, les suites de lignes vides et les lignes répétées sans changer le sens",
+        "menuNoteOff": "Désactivé : le texte collé est inséré exactement tel qu'il a été copié"
+      },
       "stopAll": "Tout arrêter",
       "stopAllTitle": "Arrête tout ce que cet agent exécute (autres onglets + tâches en arrière-plan)",
       "stopSessionTitle": "Arrête cette session et les sous-agents qu'elle a démarrés (les autres onglets de session continuent de s'exécuter)",
@@ -5934,10 +6007,6 @@
       "files": "Fichiers ({{count}})",
       "noFileEdits": "Aucune modification de fichier pour l'instant",
       "skills": "Compétences ({{count}})",
-      "projectSkills": "Projet ({{count}})",
-      "globalSkills": "Globales ({{count}})",
-      "pluginSkills": "Plugins ({{count}})",
-      "favoriteSkills": "Favoris ({{count}})",
       "favoriteAdd": "Ajouter aux favoris",
       "favoriteRemove": "Retirer des favoris",
       "refreshSkills": "Actualiser les compétences",
@@ -5949,11 +6018,14 @@
       "deleteSkillYes": "Supprimer",
       "deleteSkillNo": "Annuler",
       "copySkillTitle": "Copier vers un autre projet",
+      "copySkillImportTitle": "Importer dans ce projet ou copier ailleurs",
       "copySkillHeader": "Copier vers",
       "copySkillGlobal": "Global (tous les projets)",
+      "copySkillHere": "Ce projet",
       "copySkillNoTargets": "Aucun autre projet où copier",
       "copySkillAll": "Tout",
       "copySkillDo": "Copier",
+      "copySkillDoCount": "Copier ({{count}})",
       "copySkillBusy": "Copie en cours…",
       "copySkillCancel": "Annuler",
       "copySkillClose": "Fermer",
@@ -6071,7 +6143,9 @@
         "viewPage": "Page",
         "viewSource": "Source",
         "viewPageHint": "Afficher ce fichier comme une page rendue",
-        "viewSourceHint": "Afficher le code source HTML et le modifier"
+        "viewSourceHint": "Afficher le code source HTML et le modifier",
+        "agentControlOn": "Contrôle IA activé — votre agent peut lire cette page et cliquer dessus. Cliquez pour le désactiver.",
+        "agentControlOff": "Contrôle IA désactivé — votre agent ne peut pas toucher cette page. Cliquez pour l’activer."
       },
       "ctx": {
         "cut": "Couper",
@@ -6276,9 +6350,55 @@
     },
     "review": {
       "title": "Demande de révision",
+      "team": {
+        "share": "Partager avec l’équipe",
+        "repo": "Dépôt GitHub privé",
+        "origin": "Adresse du service de revue (facultatif)",
+        "badOrigin": "Saisissez une origine HTTPS sans chemin ou une adresse localhost.",
+        "diff": "Inclure les modifications de code enregistrées",
+        "snapshot": "Version à examiner",
+        "room": "Ouvrir la salle de revue",
+        "copyLink": "Copier le lien de revue",
+        "publish": "Publier dans le dépôt privé",
+        "wait": "Publication…",
+        "size": "Cette version dépasse 256 Kio.",
+        "partial": "Éléments disponibles uniquement. La version complète de l’arbre de travail n’a pas pu être vérifiée. L’approbation est indisponible.",
+        "gh": "Installez GitHub CLI et connectez-vous avec gh auth login.",
+        "private": "Choisissez un dépôt GitHub privé.",
+        "access": "Vérifiez le nom du dépôt, la connexion GitHub CLI et les droits d’écriture.",
+        "conflict": "La branche de revue existante ne correspond pas à cette version.",
+        "failed": "La publication a échoué. Vérifiez les droits et réessayez.",
+        "bookmark": "Version publiée. Le lien n’a pas été enregistré sur la carte, copiez-le ici."
+      },
+      "prSummary": {
+        "copy": "Copier le résumé de la PR",
+        "purpose": "Objectif de la modification",
+        "files": "Principaux fichiers modifiés",
+        "tests": "Résultats de tests vérifiés",
+        "unverifiedItems": "Éléments non vérifiés",
+        "unverified": "Non vérifié",
+        "notRecorded": "Non renseigné sur cette carte",
+        "passed": "Réussi",
+        "failed": "Échoué"
+      },
       "instructionTitle": "Instruction donnée",
       "changesTitle": "Ce qui a été modifié",
-      "checkpointsTitle": "À vérifier"
+      "checkpointsTitle": "À vérifier",
+      "evidence": {
+        "reportedFiles": "Fichiers modifiés signalés par l’Agent",
+        "gitFiles": "Fichiers modifiés d’après Git",
+        "noFileList": "Aucune liste de fichiers enregistrée.",
+        "recordedChecks": "Contrôles consignés dans le journal d’exécution",
+        "noRecords": "Non vérifié · Aucune trace d’exécution",
+        "unverified": "Non vérifié",
+        "shell": "Journal d’exécution du shell",
+        "app": "Journal de vérification de l’application",
+        "unverifiedItems": "Éléments non vérifiés",
+        "reportOnly": "Déclaration de l’Agent uniquement · Non vérifié",
+        "noneReported": "Aucun élément signalé par l’Agent.",
+        "agentNote": "Note de l’Agent",
+        "reportedChanges": "Modifications signalées par l’Agent"
+      }
     },
     "reviewLane": {
       "unknownBranch": "(branche inconnue)",
@@ -6303,6 +6423,7 @@
       "reasonHint": "Le motif devient la prochaine consigne.",
       "rejectPromptHeader": "Cette modification a été rejetée à la revue. Corrige-la selon le motif ci-dessous, puis dis-moi ce que tu as changé.",
       "decisionFailed": "Impossible d'enregistrer la décision : {{error}}",
+      "mergeFailedAfterApprove": "Approbation enregistrée, mais la fusion a échoué : {{error}}",
       "historyTitle": "Historique des décisions ({{count}})",
       "changeType": {
         "added": "Ajouté",
@@ -6739,7 +6860,8 @@
         "codexHooks": "Hooks Codex",
         "codexSystemPrompt": "Prompt système Codex",
         "codexRuntimeMcp": "Autres serveurs MCP Codex détectés",
-        "codexRuntimePlugins": "Autres plugins Codex détectés"
+        "codexRuntimePlugins": "Autres plugins Codex détectés",
+        "previewControl": "Contrôle du volet Page web"
       },
       "hint": {
         "tools": "Choisissez la liste d'outils dans Paramètres de l'agent",
@@ -6981,6 +7103,11 @@
             "what": "Plugins Codex détectés en dehors des entrées de configuration explicites contrôlées ci-dessus.",
             "more": "Signalés par l'inventaire des plugins de Codex. Ces entrées ne sont pas couvertes par l'interrupteur des plugins configurés.",
             "off": "Cette ligne ne peut pas désactiver ces plugins. Gérez-les via l'intégration Codex ou les paramètres qui les ont ajoutés."
+          },
+          "previewControl": {
+            "what": "La façon dont l’agent lit la page ouverte dans le volet Page web de l’IDE et clique dessus.",
+            "more": "Rien n’est envoyé tant que vous n’activez pas le contrôle IA dans un volet Page web. Le mode d’emploi est alors envoyé une fois par conversation dans un message de tour, et les tours suivants ne reçoivent qu’une ligne listant les volets où le contrôle IA est activé.",
+            "off": "L’agent ne sait plus qu’il peut utiliser le volet, même avec le contrôle IA activé, et travaille uniquement à partir du code."
           }
         },
         "cat": {
@@ -7437,15 +7564,7 @@
         "readOnly": "Lecture seule. Ajoutez ou supprimez ces éléments avec Codex CLI – Vibisual ne modifie jamais votre configuration Codex."
       },
       "skills": {
-        "title": "Skills",
-        "empty": "Aucune compétence disponible dans Codex pour l'instant. Une compétence est un dossier contenant un SKILL.md.",
-        "searchPlaceholder": "Rechercher des compétences",
-        "noMatch": "Aucune compétence ne correspond à « {{query}} ».",
-        "favorites": "Favoris {{count}}",
-        "groupUser": "Les vôtres {{count}}",
-        "groupSystem": "Intégrées {{count}}",
-        "groupPlugin": "Des plug-ins {{count}}",
-        "hint": "Cliquez sur une compétence pour l’ajouter au brouillon actuel. Les compétences utilisateur compatibles de Claude peuvent être partagées depuis l’onglet Claude."
+        "empty": "Aucune compétence disponible dans Codex pour l'instant. Une compétence est un dossier contenant un SKILL.md."
       },
       "plugins": {
         "title": "Plugins",
@@ -8145,6 +8264,30 @@
         "skipped": "ignorée",
         "actionFailed": "Action impossible : {{reason}}"
       }
+    },
+    "sketch": {
+      "button": "Dessiner sur la conversation",
+      "buttonActive": "Dessin en cours — cliquez pour terminer",
+      "needSession": "Ouvrez un onglet de session pour dessiner sur sa conversation",
+      "needConversation": "Revenez à la vue conversation pour dessiner",
+      "toolbar": "Outils de dessin",
+      "eraser": "Gomme — efface des traits entiers",
+      "colorSwatch": "Couleur {{hex}}",
+      "hide": "Masquer les dessins",
+      "show": "Afficher les dessins",
+      "clear": "Effacer tous les dessins de cette session",
+      "done": "Terminer le dessin ({{shortcut}})",
+      "doneLabel": "Terminé",
+      "limit": "Le dessin de cette session est plein. Effacez quelques traits pour continuer.",
+      "saveFailed": "Impossible d'enregistrer le dessin. Il sera renvoyé à votre prochaine modification."
+    },
+    "tint": {
+      "bar": "Mise en forme du texte",
+      "applyHint": "Appliquer la dernière couleur ({{shortcut}})",
+      "underline": "Souligné",
+      "clear": "Effacer la mise en forme",
+      "limit": "Cette session contient trop de passages mis en forme. Effacez d’abord une partie de la mise en forme.",
+      "saveFailed": "Impossible d'enregistrer la mise en forme. Elle sera renvoyée à votre prochaine modification."
     }
   },
   "bubbleMap": {
@@ -8668,6 +8811,13 @@
       "progressRunning": "En cours {{done}}/{{total}}",
       "progressIdle": "Terminé {{done}}/{{total}}",
       "taskLabel": "Tâche (identique pour chaque variante)",
+      "criteriaLabel": "Vérifications d’acceptation (une commande par ligne)",
+      "criteriaLimit": "Saisissez jusqu’à {{max}} commandes de {{length}} caractères maximum chacune.",
+      "noCriteria": "Aucun critère d’acceptation n’a été défini pour cette exécution.",
+      "acceptance": {
+        "passed": "Satisfaits",
+        "failed": "Non satisfaits"
+      },
       "taskLocked": "La tâche est verrouillée pendant l’exécution",
       "taskPlaceholder": "Écrivez la consigne une seule fois. Seuls les réglages doivent différer entre les variantes.",
       "noVariants": "Aucune variante. Ajoutez des combinaisons de réglages ci-dessous.",
@@ -8675,8 +8825,8 @@
       "inherit": "(hériter des réglages de référence)",
       "maxTurns": "Tours max",
       "rulesAppend": "Consigne propre à cette variante (facultatif)",
-      "promote": "Définir par défaut",
-      "promoteHint": "Seules les variantes réussies peuvent être promues",
+      "promote": "Utiliser les réglages de cette exécution par défaut",
+      "promoteHint": "L’exécution doit se terminer normalement et satisfaire aux critères d’acceptation.",
       "promotedBadge": "Par défaut",
       "runOne": "Lancer",
       "rerun": "Relancer",
@@ -8686,7 +8836,7 @@
         "model": "Modèle",
         "effort": "Effort",
         "permission": "Permission",
-        "status": "Statut",
+        "status": "État de l’exécution",
         "duration": "Durée",
         "files": "Fichiers",
         "lines": "± lignes",
@@ -8697,7 +8847,7 @@
       "status": {
         "pending": "En attente",
         "running": "En cours",
-        "success": "Réussi",
+        "success": "Fin normale",
         "failed": "Échec",
         "stopped": "Arrêté"
       },
@@ -9799,6 +9949,26 @@
       "cell": "Ligne {{row}}, colonne {{col}}",
       "apply": "Appliquer à la note",
       "gridHint": "Entrée descend d’une ligne et en ajoute une à la fin. L’application remplace ce tableau dans la note."
+    },
+    "tint": {
+      "text": "Couleur du texte",
+      "bg": "Couleur de fond",
+      "apply": "Appliquer la dernière couleur",
+      "open": "Plus de couleurs",
+      "default": "Par défaut",
+      "textLabel": "Texte : {{name}}",
+      "bgLabel": "Fond : {{name}}",
+      "name": {
+        "gray": "Gris",
+        "brown": "Marron",
+        "orange": "Orange",
+        "yellow": "Jaune",
+        "green": "Vert",
+        "blue": "Bleu",
+        "purple": "Violet",
+        "pink": "Rose",
+        "red": "Rouge"
+      }
     }
   }
 }

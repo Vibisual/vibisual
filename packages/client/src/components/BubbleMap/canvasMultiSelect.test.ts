@@ -7,11 +7,13 @@ import indexCss from 'virtual:vibisual-css-source/index';
 import {
   applySelectChanges,
   canvasSelectionChanges,
+  commentBoxesInMarquee,
   flowSelectable,
   isCanvasMultiSelectable,
   keepStoreSelectionOnly,
   NAV_BUBBLE_IDS,
   ownedByStoreSelection,
+  rectFromPoints,
 } from './canvasMultiSelect.js';
 
 describe('묶음에 들 수 있는 노드', () => {
@@ -152,5 +154,40 @@ describe('캔버스 배선', () => {
     // §4 앱 테마 — 캔버스 바탕은 테마 토큰(`canvas.background` → `bg-vb-canvas`)이다. 이 검사가 지키는 것은
     //   위 CSS 규칙이 걸리는 `vibisual-canvas` 클래스가 캔버스에 붙어 있다는 사실이다.
     expect(code('/src/components/BubbleMap/BubbleMap.tsx')).toContain('vibisual-canvas bg-vb-canvas');
+  });
+
+  it('캔버스 노드에는 브라우저 포커스 사각 테두리를 그리지 않는다', () => {
+    expect(css).toMatch(/\.vibisual-canvas \.react-flow__node:focus,\s*\.vibisual-canvas \.react-flow__node:focus-visible\s*\{\s*outline:\s*none;/);
+  });
+
+  it('박스 선택이 도는 동안 메모 상자는 캔버스가 센다', () => {
+    const c = code('/src/components/BubbleMap/BubbleMap.tsx');
+    expect(c).toContain('onSelectionStart={handleMarqueeStart}');
+    expect(c).toContain('commentBoxesInMarquee(');
+  });
+});
+
+describe('메모 상자는 머리띠로 박스 선택에 든다', () => {
+  const box = { id: 'box-1', x: 100, y: 100, width: 400, height: 300 };
+  const HEADER = 28;
+
+  it('머리띠에 걸치면 든다 — 상자를 통째로 감싸도 같다', () => {
+    expect(commentBoxesInMarquee([box], { x: 50, y: 90, width: 100, height: 20 }, HEADER)).toEqual(['box-1']);
+    expect(commentBoxesInMarquee([box], { x: 0, y: 0, width: 900, height: 900 }, HEADER)).toEqual(['box-1']);
+  });
+
+  it('몸통 안에서만 끈 박스는 상자를 넣지 않는다(안의 버블만 고르는 손짓)', () => {
+    expect(commentBoxesInMarquee([box], { x: 150, y: 200, width: 200, height: 150 }, HEADER)).toEqual([]);
+    expect(commentBoxesInMarquee([box], { x: 0, y: 150, width: 900, height: 900 }, HEADER)).toEqual([]);
+  });
+
+  it('닿기만 한 것·옆으로 비낀 것은 세지 않는다', () => {
+    expect(commentBoxesInMarquee([box], { x: 0, y: 0, width: 100, height: 200 }, HEADER)).toEqual([]);
+    expect(commentBoxesInMarquee([box], { x: 600, y: 90, width: 50, height: 50 }, HEADER)).toEqual([]);
+  });
+
+  it('어느 방향으로 끌어도 같은 사각형이다', () => {
+    expect(rectFromPoints({ x: 30, y: 40 }, { x: 10, y: 5 })).toEqual({ x: 10, y: 5, width: 20, height: 35 });
+    expect(rectFromPoints({ x: 10, y: 5 }, { x: 30, y: 40 })).toEqual({ x: 10, y: 5, width: 20, height: 35 });
   });
 });

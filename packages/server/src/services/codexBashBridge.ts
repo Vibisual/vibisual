@@ -32,6 +32,8 @@ export function createCodexBashBridge(turnId: string, cwd: string): (event: Code
       ...base, phase: 'post',
       ...(hook.toolResponse !== undefined ? { toolResponse: hook.toolResponse } : {}),
       ...(consistent && hook.toolIsError !== undefined ? { toolIsError: hook.toolIsError } : {}),
+      ...(consistent && hook.exitCode !== undefined ? { exitCode: hook.exitCode } : {}),
+      ...(consistent && hook.completionStatus ? { completionStatus: hook.completionStatus } : {}),
     }];
   };
 }

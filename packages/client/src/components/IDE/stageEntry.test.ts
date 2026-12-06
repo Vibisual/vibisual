@@ -115,7 +115,8 @@ describe('㉔ 우측에 서는 판은 하나 — 무대는 그 판의 탭이다'
     const src = source('IDEEditorPane.tsx');
     expect(src).toContain('const paneShown = stageActive || (files.length > 0 && !!activePath);');
     // #17-20 ④ — 실행 출력만으로도 판이 선다(파일도 무대도 없이 [출력]만 누른 자리).
-    expect(src).toContain('if (!paneShown && !runOutput) return null;');
+    expect(src).toContain('const backgroundOnly = !paneShown && !runOutput;');
+    expect(src).toContain('if (backgroundOnly && !retained.size) return null;');
   });
 
   it('[판 닫기] 는 무대까지 내린다 — 무대만 남은 판에서 헛버튼이 되지 않게', () => {

@@ -16,9 +16,14 @@ function code(text: string, cell: boolean): string {
   return `${fence}${padding}${cell ? value.replace(/\|/g, '\\|') : value}${padding}${fence}`;
 }
 
+/** IDE 대화의 경로 링크가 복사본에 다는 표식 — 이 표식이 있는 HTML 은 표가 없어도 서식째 붙인다. */
+export const STREAM_LINK_ATTR = 'data-stream-link';
+
 function link(element: Element, text: string): string {
-  const href = element.getAttribute('href')?.trim() ?? '';
-  if (!/^(?:https?:\/\/|mailto:|#|\/|\.\.?\/)/i.test(href)) return text;
+  let href = element.getAttribute('href')?.trim() ?? '';
+  // 드라이브 경로(`C:\…`)·`file:` 도 받는다 — IDE 에서 복사한 파일 링크가 메모에서 주소를 잃지 않게.
+  if (/^[A-Za-z]:[\\/]/.test(href)) href = href.replace(/\\/g, '/');
+  if (!/^(?:https?:\/\/|mailto:|file:|#|\/|\.\.?\/|[A-Za-z]:\/)/i.test(href)) return text;
   const target = href.replace(/[\s<>|\\()]/g, char => encodeURIComponent(char).replace(/\(/g, '%28').replace(/\)/g, '%29'));
   return `[${text}](${target})`;
 }
@@ -52,7 +57,12 @@ function convert(node: Node, cell: boolean): string {
     const fence = '`'.repeat(Math.max(2, ...(text.match(/`+/g) ?? []).map(run => run.length)) + 1);
     return `\n\n${fence}\n${text}\n${fence}\n\n`;
   }
-  if (tag === 'CODE') return code(element.textContent ?? '', cell);
+  if (tag === 'CODE') {
+    // 경로 칩(`<code><a>경로</a></code>`)은 코드 모양 그대로 링크로 감싼다.
+    const anchor = element.children.length === 1 && element.children[0]?.tagName.toUpperCase() === 'A' ? element.children[0] : null;
+    const value = code(element.textContent ?? '', cell);
+    return anchor ? link(anchor, value) : value;
+  }
   if (tag === 'UL' || tag === 'OL') return list(element, cell);
   const text = children(element, cell);
   const marker = WRAP[tag];
@@ -73,6 +83,8 @@ export function clipboardHtmlToMarkdown(html: string): string | null {
   if (!html || typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
   const template = document.createElement('template');
   template.innerHTML = html;
-  if (!template.content.querySelector('table')) return null;
-  return normalize(children(template.content));
+  const content = template.content;
+  const ours = Array.from(content.querySelectorAll('a')).some(anchor => anchor.hasAttribute(STREAM_LINK_ATTR));
+  if (!content.querySelector('table') && !ours) return null;
+  return normalize(children(content));
 }

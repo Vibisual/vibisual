@@ -97,6 +97,14 @@ describe('resolveStatusBarModel', () => {
   it('세션을 안 골랐으면 버블 모델', () => {
     expect(resolveStatusBarModel({ modelName: 'claude-opus-5' }, null)).toBe('claude-opus-5');
   });
+
+  it('`<synthetic>`(한도로 끊긴 턴)은 실측이 아니다 — 설정 모델로 떨어진다', () => {
+    expect(resolveStatusBarModel({ modelName: 'claude-opus-5' }, { modelName: '<synthetic>' }, 'claude-opus-5-5'))
+      .toBe('claude-opus-5-5');
+    expect(resolveStatusBarModel({ modelName: '<synthetic>' }, null, 'claude-sonnet-5-5')).toBe('claude-sonnet-5-5');
+    // 세션을 골랐을 때 다른 세션(버블) 실측은 여전히 빌리지 않는다.
+    expect(resolveStatusBarModel({ modelName: 'claude-opus-5' }, { modelName: '<synthetic>' })).toBeUndefined();
+  });
 });
 
 describe('resolveStatusBarUsage', () => {

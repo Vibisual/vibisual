@@ -16,7 +16,9 @@ import { liveEdges } from './liveEdges.js';
 import { LIST_PAD, MemoLiveBody } from './MemoLiveBody.js';
 import { MemoInlineImage } from './MemoInlineImage.js';
 import { MemoRichBlock, type RichField } from './MemoRichBlock.js';
-import { liveSelection, selectLive } from './liveSelection.js';
+import { anchorLive, liveAnchor, liveSelection, paintLive, selectLive } from './liveSelection.js';
+import type { TintPaint } from '../tints.js';
+import { lastTint } from './tintMemory.js';
 import { MemoContextLink } from './MemoContextLink.js';
 import { MemoTableDialog } from './MemoTableDialog.js';
 import { MemoTags } from './MemoTags.js';
@@ -68,6 +70,7 @@ export function MemoEditor({ tr, editor, disabled, host, now, locale, suggestion
   const pendingFormat = useRef<string | null>(null);
   const pendingPick = useRef<TextEdit | null>(null);
   const pendingAll = useRef(false);
+  const pendingDrag = useRef<{ body: string; span?: { start: number; end: number; backward: boolean }; anchor?: { at: number; x: number; y: number } } | null>(null);
   const live = !!Markdown;
   const stored = opened?.session === editor.session ? opened.range : (body === '' && !trash ? { start: 0, tail: 0, lead: '' } : null);
   const validRange = live && !trash && stored && rangeFits(body, stored) ? stored : null;
@@ -81,6 +84,7 @@ export function MemoEditor({ tr, editor, disabled, host, now, locale, suggestion
   const settling = rich && !!range && !range.lead && blocks.length > 1;
   const activate = useCallback((next: LiveRange | null, at?: BodyCaret, clickY?: number): void => {
     documentSession.current = null;
+    if (next) pendingDrag.current = null;
     setOpened({ session: editor.session, range: next });
     if (next && at) { pendingCaret.current = { ...at, clickY }; setCaret({ start: at.start, end: at.end }); }
   }, [editor.session]);
@@ -144,7 +148,14 @@ export function MemoEditor({ tr, editor, disabled, host, now, locale, suggestion
     const block = blockAt(splitBlocks(next.value), next.start);
     if (block) activate(rangeOf(next.value, block), { start: next.start - block.start, end: Math.min(next.end, block.end) - block.start });
   };
-  const edit = useBodyEdit(editor, bodyRef, editor.session, commit, live ? idle : undefined);
+  // M12 (F) — 열린 칸이 없을 때 색은 서식 화면에서 고른 글자에만 건다(고른 것이 없으면 색만 기억한다).
+  const tintIdle = (paint: TintPaint): void => {
+    const change = liveRef.current ? paintLive(liveRef.current, body, paint) : null;
+    if (!change) return;
+    pendingPick.current = change;
+    setBody(change.value);
+  };
+  const edit = useBodyEdit(editor, bodyRef, editor.session, commit, live ? idle : undefined, live ? tintIdle : undefined);
   useLayoutEffect(() => {
     const pick = pendingPick.current;
     if (!pick || pick.value !== body) return;
@@ -157,6 +168,25 @@ export function MemoEditor({ tr, editor, disabled, host, now, locale, suggestion
     const root = liveRef.current; const selection = root?.ownerDocument?.getSelection?.();
     if (!root || !selection) return;
     root.focus({ preventScroll: true }); selection.selectAllChildren(root);
+  });
+  // 끌기 선택이 열린 칸 밖으로 이어졌다(M13 (J)) — 칸이 닫힌 서식 화면에 그 범위(끄는 중이면 닻)를 되세우고, 키 입력을 본문 뿌리가 받게 한다.
+  const selectSpan = (start: number, end: number, backward: boolean): void => { pendingDrag.current = { body, span: { start, end, backward } }; activate(null); };
+  const leaveField = (inside: boolean, x: number, y: number): void => {
+    const area = areaRef.current; const root = liveRef.current;
+    if (!range || !root) return;
+    const at = !inside ? liveAnchor(root, body)
+      : area ? Math.min(body.length, range.start + (area.selectionDirection === 'backward' ? area.selectionEnd : area.selectionStart)) : null;
+    if (at === null) return;
+    pendingDrag.current = { body, anchor: { at, x, y } }; activate(null);
+  };
+  useLayoutEffect(() => {
+    const drag = pendingDrag.current; const root = liveRef.current;
+    if (!drag || range) return;
+    pendingDrag.current = null;
+    if (!root || drag.body !== body) return;
+    root.focus({ preventScroll: true });
+    if (drag.span) selectLive(root, body, drag.span.start, drag.span.end, drag.span.backward);
+    else if (drag.anchor) anchorLive(root, body, drag.anchor.at, drag.anchor.x, drag.anchor.y);
   });
   // 커서가 칸 안의 다른 블록으로 넘어가면 칸을 그 블록으로 줄여, 나머지는 바로 서식 모양이 된다(M13 (B)).
   useLayoutEffect(() => {
@@ -254,7 +284,7 @@ export function MemoEditor({ tr, editor, disabled, host, now, locale, suggestion
       const surface = target.getAttribute('data-select-scope') === 'document' ? liveRef.current ?? areaRef.current : target;
       return surface ? memoBodyTarget({ body, range, fieldRange: menuRange, kind: activeBlock?.kind, bodyRef, area: areaRef.current, live: liveRef.current }, surface, x, y) : null;
     },
-    apply: applyFromMenu, wrap: wrapFromMenu,
+    apply: applyFromMenu, wrap: wrapFromMenu, tint: (_target, paint) => edit.tint(paint),
     undo: (target, redo) => {
       if (nativeUndo(target)) {
         target.element.focus({ preventScroll: true });
@@ -376,9 +406,10 @@ export function MemoEditor({ tr, editor, disabled, host, now, locale, suggestion
       <div data-memo-body-context="" data-text-menu={host.ContextMenu ? 'own' : undefined} {...contextMenu.bind}>
         {Markdown
           ? <MemoLiveBody rootRef={liveRef} body={body} range={range} segment={segment} activeBlock={activeBlock} locked={locked} Markdown={Markdown} activate={activate} toggleTask={checkRead} keepInside={keepInside} selectAll={selectAll} deleteSelection={deleteSelection}
-            flow={rich} undo={undo} copySelection={copySelection} hint={!body && !locked ? tr('slashHint') : null}
+            flow={rich} undo={undo} tintLast={() => edit.tint(lastTint())} copySelection={copySelection} hint={!body && !locked ? tr('slashHint') : null}
             renderImage={renderImage} onFileDrop={(files, at) => { if (!editor.composing) attach(files, at); }}
-            onImageDrop={imageDrop} imageDragging={() => dragged.current?.session === editor.session}>
+            onImageDrop={imageDrop} imageDragging={() => dragged.current?.session === editor.session}
+            composing={() => editor.composing} selectSpan={selectSpan} leaveField={leaveField}>
             {range && (rich
               ? <MemoRichBlock key={editor.session} tr={tr} editor={editor} locked={locked} locale={locale} Markdown={Markdown} source={segment} block={activeBlock} settling={settling}
                 fieldRef={richRef} caret={caret} setCaret={setCaret} commit={value => commit(value)} apply={value => commit(value, true)} edge={edge} move={move} selectAll={selectAll} undo={undo} unsafe={unsafe}

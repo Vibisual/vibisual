@@ -12,6 +12,7 @@ import { TrashPurgeDialog } from '../Panel/TrashPurgeDialog.js';
 import { MediaConvertDialog } from '../IDE/MediaConvertDialog.js';
 import { AppWindowHost } from '../../apps/AppWindow.js';
 import { FileWindowHost } from '../IDE/FileWindow.js';
+import { IDEPaneHost } from '../IDE/IDEPaneHost.js';
 import { PermissionPromptStack } from '../PermissionPrompt/PermissionPromptStack.js';
 import { OptionsWindowHost } from '../Options/OptionsWindowHost.js';
 import { useGraphStore } from '../../stores/graphStore.js';
@@ -107,6 +108,7 @@ export function DetachedShell({ kind, tabKey }: DetachedShellProps): React.JSX.E
           ) : (
             <DetachedMissingPlaceholder kind={kind} targetName={targetName} />
           )}
+          <IDEPaneHost canvasVisible={kind === 'project' && !!activeProjectInfo} />
         </main>
       </DetailPanelHost>
       {/* InspectorOverlay 는 main.tsx 에서 전역 1회 마운트(창 종류 무관) — 여기 중복 마운트 ❌ */}

@@ -3,14 +3,19 @@ import path from 'node:path';
 import {
   AVAILABLE_PERMISSION_MODES,
   CLAUDE_MANAGED_SPAWN_ENV,
+  CLAUDE_TOOL_PROBE_ENV,
+  CLAUDE_TOOL_PROBE_STRIP_ENV,
+  CLAUDE_TOOL_PROBE_STRIP_ENV_PREFIX,
   CODEX_MANAGED_TUI_ARGS,
   MANAGED_ENGINE_PROBE_CONCURRENCY,
   MANAGED_ENGINE_PROBE_TIMEOUT_MS,
+  MANAGED_ENGINE_TOOL_PROBE_TIMEOUT_MS,
   resolveCodexPermission,
   toCliPermissionMode,
   type ManagedEngineId,
 } from '@vibisual/shared';
 import { buildCliInvocation } from './claudeCliRun.js';
+import { withOnlyEnvKey } from './envKey.js';
 import { killTree, processGroupSpawnOptions } from './processTree.js';
 
 /**
@@ -237,6 +242,113 @@ export function probeEnvFor(engine: ManagedEngineId, isolatedHome: string, base:
   return engine === 'claude'
     ? { ...base, ...CLAUDE_MANAGED_SPAWN_ENV, CLAUDE_CONFIG_DIR: isolatedHome }
     : { ...base, CODEX_HOME: isolatedHome };
+}
+
+/**
+ * §4 (앱 전용 엔진) ⑭ — 도구 목록 점검 env. 빈 설정 홈 + 인증 변수 걷기 + 무효 키 + 닫힌 로컬 포트.
+ * mac 은 빈 설정 홈에서도 키체인 로그인을 읽을 수 있어 홈 격리만으로는 실제 호출을 못 막는다. Windows 는 이름 대소문자를 무시해 걷는다.
+ */
+export function toolProbeEnvFor(isolatedHome: string, base: NodeJS.ProcessEnv, platform: NodeJS.Platform): NodeJS.ProcessEnv {
+  let env: NodeJS.ProcessEnv = { ...base };
+  const prefix = CLAUDE_TOOL_PROBE_STRIP_ENV_PREFIX.toUpperCase();
+  for (const key of Object.keys(env)) {
+    const name = platform === 'win32' ? key.toUpperCase() : key;
+    if (name.startsWith(platform === 'win32' ? prefix : CLAUDE_TOOL_PROBE_STRIP_ENV_PREFIX)) delete env[key];
+  }
+  for (const name of [...CLAUDE_TOOL_PROBE_STRIP_ENV, ...Object.keys(CLAUDE_TOOL_PROBE_ENV)]) {
+    env = withOnlyEnvKey(env, name, platform, CLAUDE_TOOL_PROBE_ENV[name]);
+  }
+  return { ...env, ...CLAUDE_MANAGED_SPAWN_ENV, CLAUDE_CONFIG_DIR: isolatedHome };
+}
+
+/** 도구 목록 점검 인자 — `-p` 에 글자 하나를 줘야 `init` 이 나온다(사용자 메시지 없이는 안 온다 — `initialize` 응답에도 도구가 없다). */
+export const CLAUDE_TOOL_PROBE_ARGS: readonly string[] = [
+  '-p', 'x', '--output-format', 'stream-json', '--verbose', '--tools', 'default', '--max-turns', '1',
+];
+
+/** 끊은 점검 프로세스가 닫히기를 기다리는 상한 — 넘으면 그대로 돌려준다(점검 결과는 이미 손에 있다). */
+const TOOL_PROBE_EXIT_GRACE_MS = 5_000;
+
+/** stream-json 한 줄이 `system/init` 이면 그 도구 목록, 아니면 null. */
+export function readInitTools(line: string): string[] | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('{')) return null;
+  try {
+    const obj = JSON.parse(trimmed) as Record<string, unknown>;
+    if (obj['type'] !== 'system' || obj['subtype'] !== 'init' || !Array.isArray(obj['tools'])) return null;
+    return (obj['tools'] as unknown[]).filter((t): t is string => typeof t === 'string' && t.length > 0);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * §4 (앱 전용 엔진) ⑭ — 그 판이 기본으로 켜는 내장 도구 목록. `init` 줄을 받는 즉시 트리째 끊는다(그 뒤의 모델 요청은 닫힌 포트로 간다).
+ * 못 받으면(시간 초과 · 띄우기 실패 · 형식 변경) null — 판 교체를 막지 않는다.
+ */
+export function probeClaudeToolInventory(
+  bin: string,
+  opts: { isolatedHome: string; scratchDir: string; platform?: NodeJS.Platform; timeoutMs?: number; baseEnv?: NodeJS.ProcessEnv },
+): Promise<string[] | null> {
+  const platform = opts.platform ?? process.platform;
+  const env = toolProbeEnvFor(opts.isolatedHome, opts.baseEnv ?? process.env, platform);
+  return new Promise((resolve) => {
+    let settled = false;
+    let closed = false;
+    let child: ReturnType<typeof spawn> | undefined;
+    let buf = '';
+    const finish = (tools: string[] | null): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const running = child;
+      if (!running || closed) {
+        resolve(tools);
+        return;
+      }
+      // Windows 는 taskkill 이 비동기라 끊은 직후에도 작업 폴더를 쥐고 있다(바로 지우면 EBUSY) — 실제로 닫힌 뒤 돌려준다.
+      const done = (): void => {
+        clearTimeout(grace);
+        resolve(tools);
+      };
+      const grace = setTimeout(done, TOOL_PROBE_EXIT_GRACE_MS);
+      running.once('close', done);
+      killTree(running.pid, platform);
+    };
+    const timer = setTimeout(() => finish(null), opts.timeoutMs ?? MANAGED_ENGINE_TOOL_PROBE_TIMEOUT_MS);
+    try {
+      const invocation = buildCliInvocation(bin, [...CLAUDE_TOOL_PROBE_ARGS], platform);
+      child = spawn(invocation.file, invocation.args, {
+        cwd: opts.scratchDir,
+        env,
+        shell: invocation.shell,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+        ...processGroupSpawnOptions(platform),
+      });
+    } catch {
+      finish(null);
+      return;
+    }
+    child.stdout?.on('data', (c) => {
+      buf += String(c);
+      let nl = buf.indexOf('\n');
+      while (nl >= 0) {
+        const tools = readInitTools(buf.slice(0, nl));
+        if (tools) {
+          finish(tools);
+          return;
+        }
+        buf = buf.slice(nl + 1);
+        nl = buf.indexOf('\n');
+      }
+    });
+    child.on('error', () => finish(null));
+    child.on('close', () => {
+      closed = true;
+      finish(readInitTools(buf));
+    });
+  });
 }
 
 /** `--version` 출력이 그 판을 말하는가. */

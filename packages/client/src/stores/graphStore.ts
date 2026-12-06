@@ -60,6 +60,7 @@ import {
   DEFAULT_READING_SETTINGS, DEFAULT_IDE_STREAM_DENSITY, DEFAULT_IDE_TEXT_ZOOM, normalizeReadingSettings,
 } from '../components/IDE/reading/readingModel.js';
 import { recordCommandHistory, dropSessionCommandHistory } from '../components/IDE/commandHistory.js';
+import { notifyCommandSubmission } from './commandSubmission.js';
 import { useRecentlyClosedSessionsStore } from './recentlyClosedSessionsStore.js';
 import { insertEventInTurnOrder } from '../components/IDE/turnOrder.js';
 import { hasRecentEventId, mergeDeepWindow, spliceMissingInServerOrder } from '../components/IDE/streamGapFill.js';
@@ -88,6 +89,7 @@ import {
 } from './detachedIDEFocus.js';
 import {
   switchEditorTabScope,
+  copyEditorTab,
   setEditorTabsPinned,
   pruneEditorTabScopes,
   type EditorTabStash,
@@ -117,8 +119,8 @@ import { resolveCodexEntry } from '../components/Codex/codexModelEntry.js';
 import { resolveClaudeEntry, windowHostsSetupGates } from '../components/Auth/setupGateFlow.js';
 import { classifyProjectFolderResponse, type ProjectFolderOpenResult } from '../components/Auth/projectFolderGateFlow.js';
 import { codexModelCatalogClient } from './codexModelCatalogClient.js';
-import { codexInventoryClient, codexInventoryScopeKey } from './codexInventoryClient.js';
-import { cacheCodexInventory } from './codexInventoryCache.js';
+import { codexInventoryClient, codexInventoryScopeKey, codexSkillsClient, type CodexPaneInventory } from './codexInventoryClient.js';
+import { cacheCodexInventory, mergeCodexPaneInventory } from './codexInventoryCache.js';
 
 /**
  * §5.3 #28 — IDE TerminalInput 세션 스코프 draft(텍스트+첨부). 키 `${agentId}|${sessionId ?? '__new__'}`.
@@ -224,6 +226,8 @@ const IDE_TEXT_ZOOM_KEY = 'vibisual:ideTextZoom';
 //   ⑱ 띄어쓰기 복원 — 규칙 기반이라 틀리는 자리가 있어 끌 길을 둔다.
 const IDE_VOICE_DENOISE_KEY = 'vibisual:ideVoiceDenoise';
 const IDE_VOICE_RESPACE_KEY = 'vibisual:ideVoiceRespace';
+// §5.5 #17 「붙여넣기 자동 압축」 (E) — 받아쓰기 스위치와 같은 순수 클라 입력 환경설정(기본 켜짐).
+const IDE_PASTE_COMPACT_KEY = 'vibisual:idePasteCompact';
 // §5.5 #17-27 — 내장 편집창 폭(px). 줌·밀도와 동형인 순수 클라 표시 환경설정(서버 미전달).
 const IDE_EDITOR_WIDTH_KEY = 'vibisual:ideEditorWidth';
 // §5.5 #17-17 ㉔ — 무대는 우측 판의 탭이라 폭은 `IDE_EDITOR_WIDTH_KEY` 하나다(따로 두면 탭을 옮길 때마다 폭이 바뀐다).
@@ -615,6 +619,8 @@ export interface IDEEditorFile {
   dirty?: boolean;
   /** §5.5 #17-27 ⑱ — 빈 탭이면 그 갈래(`relPath` 는 경로 아닌 키, `absPath`·`name` 은 빈 값). 판정은 언제나 이 칸으로 — 키를 읽지 않는다. */
   opener?: EditorPaneFileKind;
+  /** §5.5 #17-27 ⑱ (j) — 주소로 연 웹 탭이면 그 주소(`opener:'html'` 과 함께 — 빈 탭의 예외 처리를 그대로 탄다). 판정은 이 칸으로. */
+  webUrl?: string;
 }
 
 /** §5.5 #17-27 ⑪ — 편집창행 편집 신호(`fileEdits` 에서 뽑은 것). relPath = 다시 읽을 탭 · newString = 스크롤 실마리 · at = 중복 처리 방지. */
@@ -1713,9 +1719,9 @@ interface GraphState extends LayoutBoundsState {
   codexInventory: CodexInventory | null;
   applyCodexInventory: (inventory: CodexInventory | undefined) => void;
   /** Scoped HTTP results; unscoped snapshots cannot replace a pane's project inventory. */
-  codexInventories: Record<string, CodexInventory>;
+  codexInventories: Record<string, CodexPaneInventory>;
   /** 이 버블의 프로젝트 기준으로 인벤토리를 다시 읽는다(목록 새로고침 버튼). */
-  refreshCodexInventory: (agentId?: string, force?: boolean) => Promise<void>;
+  refreshCodexInventory: (agentId?: string, force?: boolean, section?: 'skills') => Promise<void>;
   /** §5.25 (N) — 코덱스 리뷰 이력(최근 것이 앞). 화면이 `agentId` 로 걸러 본다. */
   codexReviews: CodexReviewRun[] | null;
   applyCodexReviews: (runs: CodexReviewRun[] | undefined) => void;
@@ -2046,8 +2052,8 @@ interface GraphState extends LayoutBoundsState {
   createLabRun: (input: { projectName: string; x: number; y: number; title?: string }) => Promise<LabRun | null>;
   updateLabRun: (
     id: string,
-    updates: Partial<Pick<LabRun, 'x' | 'y' | 'width' | 'height' | 'title' | 'task' | 'baseAgentId' | 'preservePinned'>>,
-  ) => Promise<void>;
+    updates: Partial<Pick<LabRun, 'x' | 'y' | 'width' | 'height' | 'title' | 'task' | 'acceptanceCriteria' | 'baseAgentId' | 'preservePinned'>>,
+  ) => Promise<LabRun | null>;
   /** 변형 목록 통째 교체(패널 편집 결과). 이미 측정된 결과는 서버가 지킨다. */
   setLabVariants: (id: string, variants: { id?: string; label?: string; config?: LabVariantConfig }[]) => Promise<void>;
   addLabVariant: (id: string, label?: string, config?: LabVariantConfig) => Promise<void>;
@@ -2665,6 +2671,9 @@ interface GraphState extends LayoutBoundsState {
    */
   ideVoiceRespace: boolean;
   setIdeVoiceRespace: (on: boolean) => void;
+  /** §5.5 #17 「붙여넣기 자동 압축」 (E) — 긴 글을 붙여넣을 때 뜻이 바뀌지 않는 군더더기를 걷을 것인가. 기본 켜짐. */
+  idePasteCompact: boolean;
+  setIdePasteCompact: (on: boolean) => void;
   /** IDE 본문(스트림/대화) 텍스트 줌 배율(1 = 100%). Ctrl+휠로 조절. 캔버스·창 UI 와 무관. localStorage 영속. */
   ideTextZoom: number;
   /** IDE 본문 텍스트 줌 배율 설정(0.6~2.4 로 클램프 + 영속). */
@@ -3340,6 +3349,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     // §5.5 #17-23 — **보낸** 프롬프트를 그 세션의 ↑/↓ 히스토리에 적재(유일한 전송 창구 — 서버 큐를 되읽으면 완료 순간 사라진다).
     // 키는 **사용자가 친 자리**(subAgentId, 메인 탭이면 null) — 서버가 세션을 배정하기 전이다.
     recordCommandHistory(agentId, draftSessionId, draftText);
+    notifyCommandSubmission(agentId, subAgentId ?? null);
     // §5.7 #23-1 — 첫 명령 발사 직전에 Claude Code 버전 체크(outdated 면 모달 결정까지 보류).
     // 호출자는 전송 표시를 응답·실패 초안 복원까지 유지할 수 있다. 실행 상태는 서버 스냅샷이 결정한다.
     return (async (): Promise<CommandReceipt | null> => {
@@ -4360,19 +4370,21 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     }
   },
   updateLabRun: async (id, updates) => {
-    set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? { ...r, ...updates } : r)) }));
+    if (updates.task === undefined && updates.acceptanceCriteria === undefined) {
+      set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? { ...r, ...updates } : r)) }));
+    }
     try {
       const res = await fetch(`${API_BASE}/api/lab-runs/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates),
       });
-      if (!res.ok) return;
-      // 도는 중에는 서버가 과제 변경을 거절한다 — 응답으로 덮어 로컬 낙관값을 진실로 되돌린다.
+      if (!res.ok) return null;
       const data = await res.json() as { ok: boolean; data?: LabRun };
       const run = data.data;
       if (run) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? run : r)) }));
-    } catch { /* 다음 스냅샷이 진실 */ }
+      return run ?? null;
+    } catch { return null; }
   },
   setLabVariants: async (id, variants) => {
     try {
@@ -5571,6 +5583,12 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     saveJSON(IDE_VOICE_RESPACE_KEY, on);
     return { ideVoiceRespace: on };
   }),
+  idePasteCompact: loadJSON<boolean>(IDE_PASTE_COMPACT_KEY, true) !== false,
+  setIdePasteCompact: (on) => set((state) => {
+    if (state.idePasteCompact === on) return state;
+    saveJSON(IDE_PASTE_COMPACT_KEY, on);
+    return { idePasteCompact: on };
+  }),
   ideTextZoom: clampIdeTextZoom(loadJSON<number>(IDE_TEXT_ZOOM_KEY, DEFAULT_IDE_TEXT_ZOOM)),
   setIdeTextZoom: (z) => set((state) => {
     const next = clampIdeTextZoom(z);
@@ -6618,7 +6636,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     const cur = s.ideOverlays[key];
     if (!cur) return {};
     const already = cur.editorFiles.some((f) => f.relPath === file.relPath);
-    let files = already ? cur.editorFiles : [...cur.editorFiles, file];
+    let files = already ? cur.editorFiles : [...cur.editorFiles, { ...file }];
     // 상한을 넘으면 **저장할 것이 없는 가장 오래된 탭**부터 밀어낸다(고치던 파일은 남는다).
     if (!already && files.length > IDE_EDITOR_MAX_TABS) {
       const victim = files.find((f) => !f.dirty && f.relPath !== file.relPath);
@@ -6742,7 +6760,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
         ...s.ideOverlays,
         [key]: {
           ...cur,
-          editorFiles: cur.editorFiles.map((f) => (f.relPath === relPath ? { ...f, dirty } : f)),
+          editorFiles: cur.editorFiles.map((f) => (f.relPath === relPath ? copyEditorTab(f, { dirty }) : f)),
         },
       },
     };
@@ -7344,7 +7362,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   applyCodexInventory: (inventory) => set((s) => ({
     codexInventory: structuralShare(s.codexInventory, inventory ?? null),
   })),
-  refreshCodexInventory: async (agentId, force = true) => {
+  refreshCodexInventory: async (agentId, force = true, section) => {
     const scope = codexInventoryScopeKey(get(), agentId);
     let current = true;
     // A scope change permanently invalidates this attempt, including A → B → A.
@@ -7352,16 +7370,17 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       if (codexInventoryScopeKey(state, agentId) !== scope) current = false;
     });
     try {
-      const inventory = await codexInventoryClient.refresh(scope, agentId, force, () => current);
+      const client = section === 'skills' ? codexSkillsClient : codexInventoryClient;
+      const inventory = await client.refresh(scope, agentId, force, () => current);
       if (!inventory || !current) return;
       // Another pane may be active, but this agent must still own the requested scope.
       set((s) => {
         const pinned = new Set(Object.values(s.ideOverlays)
           .filter(pane => pane.agentId && !pane.collapsed)
           .map(pane => codexInventoryScopeKey(s, pane.agentId)));
-        return { codexInventories: cacheCodexInventory(
-          s.codexInventories, scope, structuralShare(s.codexInventories[scope], inventory), pinned,
-        ) };
+        const previous = s.codexInventories[scope];
+        const merged = mergeCodexPaneInventory(previous, inventory);
+        return { codexInventories: cacheCodexInventory(s.codexInventories, scope, structuralShare(previous, merged), pinned) };
       });
     } finally { unsubscribe(); }
   },
@@ -8073,15 +8092,16 @@ if (typeof window !== 'undefined') {
   });
 }
 
-// §5.5 #17-38 ⑰⑱ — 받아쓰기 두 스위치도 창 사이를 따라간다(별창·메인은 독립 store 라 없으면 한 창에서 끈 것이 다른 창에선 켜져 있다).
+// §5.5 #17-38 ⑰⑱ · #17 붙여넣기 자동 압축 — 입력 스위치도 창 사이를 따라간다(별창·메인은 독립 store 라 없으면 한 창에서 끈 것이 다른 창에선 켜져 있다).
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
-    if (e.key !== IDE_VOICE_DENOISE_KEY && e.key !== IDE_VOICE_RESPACE_KEY) return;
-    // 지운 경우(`newValue === null`)는 기본값으로 돌아간다 — 둘 다 **기본 켜짐**이다.
+    if (e.key !== IDE_VOICE_DENOISE_KEY && e.key !== IDE_VOICE_RESPACE_KEY && e.key !== IDE_PASTE_COMPACT_KEY) return;
+    // 지운 경우(`newValue === null`)는 기본값으로 돌아간다 — 셋 다 **기본 켜짐**이다.
     let on = true;
     try { on = e.newValue === null ? true : (JSON.parse(e.newValue) as boolean) !== false; } catch { on = true; }
     useGraphStore.setState(
-      e.key === IDE_VOICE_DENOISE_KEY ? { ideVoiceDenoise: on } : { ideVoiceRespace: on },
+      e.key === IDE_VOICE_DENOISE_KEY ? { ideVoiceDenoise: on }
+        : e.key === IDE_VOICE_RESPACE_KEY ? { ideVoiceRespace: on } : { idePasteCompact: on },
     );
   });
 }

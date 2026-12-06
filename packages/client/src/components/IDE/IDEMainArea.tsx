@@ -35,10 +35,13 @@ import { useIDEProjectRoot } from './useIDEProjectRoot.js';
 import type { AgentSessionInputAttachment, EditorFollowMark } from '../../stores/graphStore.js';
 import { useAvailableSkills, type SkillInfo, type BuiltinCommandInfo } from '../../hooks/useAvailableSkills.js';
 import { builtinSlashDescription } from './slashBuiltinDesc.js';
+import { useSlashCommandToken } from './useSlashCommandToken.js';
 // §5.5 #17-33 ⑦ — 스킬 상태 태그. 여기서는 **표시 전용**(`onFix` 를 안 넘긴다).
 import { SkillStateTag } from '../SkillStateTag.js';
 import { useSessionStop } from '../../hooks/useSessionStop.js';
-import { clearFieldText } from '../../hooks/textFieldActions.js';
+import { clearFieldText, focusWithSelection, readFieldSelection, replaceFieldSelection } from '../../hooks/textFieldActions.js';
+import { usePasteCompaction } from '../../hooks/usePasteCompaction.js';
+import { PasteCompactNotice } from './PasteCompactNotice.js';
 import { IDEContextMenu, type ContextMenuItem } from './IDEContextMenu.js';
 import { openWebSearch } from './webSearchUrl.js';
 import { StreamRenderer, StreamEndGap, type StreamRendererHandle } from './StreamRenderer.js';
@@ -47,14 +50,17 @@ import { StreamImageThumb } from './StreamImageThumb.js';
 import { useAttachmentThumbs } from './attachmentThumb.js';
 import { providerBadgeOf } from './ideProviderViews.js';
 import { ImageLightboxView } from './ImageAnnotator.js';
-import { decideFollow } from './followDecision.js';
+import { observeStreamScrollIntent } from './followDecision.js';
+import { observeCommandSubmission } from '../../stores/commandSubmission.js';
 import { FOLLOW_SKIP_SHORT_KEYS, followSessionKey } from './editorFollow.js';
 import { useVirtuosoFrontShift } from './frontShift.js';
+import { installScrollCompensationGuard } from './scrollCompensationGuard.js';
 import {
   DENSITY_ANCHOR_HOLD_MS, pickDensityAnchorEntries, resolveDensityAnchor, sessionSnapshotKey,
   type DensityAnchorEntry,
 } from './densityAnchor.js';
 import { statusBarPinsToRunning, VIEWED_TOP_MARGIN } from './streamViewedCommand.js';
+import { isTurnInputBubble, latestTurnInput, resolveViewedInput } from './statusBarInput.js';
 import { measureViewportItems, probePromptPlace, samePromptOutline, settleItemAtTop, PROMPT_JUMP_TOP_GAP, type PromptProbe, type PromptRailEntry } from './promptRail.js';
 import { PromptRail } from './PromptRailView.js';
 import { readingItemAttrsNoProse } from './reading/readingModel.js';
@@ -71,6 +77,8 @@ import { AgentListCard } from './AgentListCard.js';
 import { UnseenCardPills, type UnseenCardMeta } from './UnseenCardPills.js';
 import { IDETerminalPanes } from './IDETerminalPanes.js';
 import { SessionMemoLayer } from './SessionMemoLayer.js';
+import { SessionSketchLayer } from './SessionSketchLayer.js';
+import { SessionTintLayer } from './SessionTintLayer.js';
 import { SessionBubbleView, isInsideSessionBubbles, sessionBubbleStreamsOf, useOlderSessionIds } from './SessionBubbleView.js';
 import { bubbleMapSessionOf } from './sessionBubbles.js';
 import type { SessionBubbleStream } from './sessionBubbles.js';
@@ -138,9 +146,6 @@ const EMPTY_REPORTS: import('@vibisual/shared').AgentReport[] = [];
 const EMPTY_QUESTIONS: import('@vibisual/shared').AgentQuestions[] = [];
 const EMPTY_REVIEWS: import('@vibisual/shared').AgentReview[] = [];
 const EMPTY_LISTS: import('@vibisual/shared').AgentList[] = [];
-
-// 바닥 추종 의도 판정 임계(px). 스크롤 후 바닥과의 거리가 이보다 가까우면 "추종 중"으로 본다.
-const FOLLOW_BOTTOM_THRESHOLD = 80;
 
 interface IDEMainAreaProps {
   agentId: string;
@@ -990,7 +995,8 @@ export function TerminalLine({ entry, density, run, agentId }: { entry: Terminal
       : undefined;
     return (
       // §4 — 폰(max-md)에선 좌우 여백 압축(Sub 탭 블록들과 같은 방침).
-      <div className="px-3 py-1 max-md:px-1.5" data-cmd-id={entry.isFollowUp ? undefined : entry.id}>
+      // §5.5 #17-12 ③-2 (b) — `data-cmd-id` = 상태바가 세는 입력(턴 명령 + 실린 덧말). Sub 탭 `CommandBlock` 과 같은 술어.
+      <div className="px-3 py-1 max-md:px-1.5" data-cmd-id={isTurnInputBubble(entry.isFollowUp, entry.command?.liveDelivery) ? entry.id : undefined}>
         <CollapsiblePrompt prompt={entry.text} command={command} submittedAt={entry.submittedAt} />
         <CommandAttachments attachments={entry.attachments} />
       </div>
@@ -1295,6 +1301,12 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
       updateAgentSessionInputAttachments(agentId, activeSessionId, updater),
     [agentId, activeSessionId, updateAgentSessionInputAttachments],
   );
+  // §5.5 #17 「붙여넣기 자동 압축」 — 키보드·메뉴 붙여넣기가 같은 판정을 지난다. 알림은 이 칸(세션 초안) 것만.
+  const pasteCompaction = usePasteCompaction(draftKey, text);
+  const {
+    plan: planPaste, record: recordPaste, dismiss: dismissPasteNotice,
+    enabled: pasteCompactEnabled, setEnabled: setPasteCompactEnabled,
+  } = pasteCompaction;
   // §5.3 #28 — 외부 트리거가 setAgentInputDraft 로 넣은 시드를 textarea 로 옮기고 consume 한다. 자동 send ❌(사용자가 Send 를 누른다).
   const draftForAgent = useGraphStore((s) => s.agentInputDrafts[agentId]);
   const consumeAgentInputDraft = useGraphStore((s) => s.consumeAgentInputDraft);
@@ -1535,16 +1547,26 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
 
   const handlePaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const items = e.clipboardData?.items;
-    if (!items) return;
     const files: File[] = [];
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
+    for (let i = 0; i < (items?.length ?? 0); i++) {
+      const item = items?.[i];
       if (item && item.kind === 'file' && item.type.startsWith('image/')) {
         const f = item.getAsFile();
         if (f) files.push(f);
       }
     }
-    if (files.length === 0) return;
+    if (files.length === 0) {
+      // 그림이 없을 때만 글을 줄인다. 줄일 게 없으면 브라우저 붙여넣기 그대로(편집 명령 한 번이라 되돌리기도 한 번).
+      const raw = e.clipboardData?.getData?.('text/plain') ?? '';
+      const plan = planPaste(raw);
+      if (!plan) return;
+      e.preventDefault();
+      const el = e.currentTarget;
+      const selection = readFieldSelection(el);
+      replaceFieldSelection(el, selection, plan.text);
+      recordPaste(plan, raw, selection.start ?? el.value.length);
+      return;
+    }
     e.preventDefault();
     // 첨부 미리보기 줄이 끼며 textarea 가 focus 를 잃을 수 있어 paste 직후와 다음 프레임에 focus 를 되돌린다.
     const el = e.currentTarget;
@@ -1553,7 +1575,7 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
     for (const f of files) void uploadFile(f, sessionAtPaste);
     restoreInputSelection(el, valueAtPaste, el.selectionStart, el.selectionEnd,
       () => isCurrentInput(el, draftKey), true);
-  }, [uploadFile, activeSessionId, draftKey, isCurrentInput]);
+  }, [uploadFile, activeSessionId, draftKey, isCurrentInput, planPaste, recordPaste]);
 
   const removeAttachment = useCallback((tempId: string) => {
     setAttachments((prev) => {
@@ -1625,7 +1647,8 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
     // 전송하면 히스토리 탐색 상태·힌트 초기화(적재는 addCommand 가 한다 — #17-23).
     historyNavRef.current = null;
     setHint(null);
-  }, [draftKey, isCurrentInput, agentId, activeSessionId, addCommand, clearStopOutcome, registerAttachmentPreview, clearAgentSessionInput, setText, setAttachments, setHint]);
+    dismissPasteNotice();
+  }, [draftKey, isCurrentInput, agentId, activeSessionId, addCommand, clearStopOutcome, registerAttachmentPreview, clearAgentSessionInput, setText, setAttachments, setHint, dismissPasteNotice]);
 
   // §5.5 #17-10 — [중지] 단위는 보고 있는 세션(+ 그 서브): 세션 탭은 stop-session, 메인 탭만 stop-all(올리면 다른 탭까지 끊긴다). 둘 다 멱등(200).
 
@@ -1637,12 +1660,10 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
   const isInteractiveTerminalAgent = useGraphStore(
     (s) => (agentId ? s.agentConfigs[agentId]?.executionMode === 'interactive-terminal' : false),
   );
+  const { token: slashToken, trackCaret: trackSlashCaret, resetCaret: resetSlashCaret } = useSlashCommandToken(draftKey, text);
   const slashState = useMemo(() => {
-    if (isProviderAgent) return null;
-    if (!text.startsWith('/')) return null;
-    const firstWord = text.slice(1).split(/\s/)[0] ?? '';
-    if (text.length > firstWord.length + 1) return null;
-    const filter = firstWord.toLowerCase();
+    if (isProviderAgent || !slashToken) return null;
+    const { filter } = slashToken;
     const skillMatched = filter.length === 0
       ? availableSkills
       : availableSkills.filter((s) => s.name.toLowerCase().includes(filter));
@@ -1658,10 +1679,10 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
       ...builtinMatched.map((c): SlashItem => ({ kind: 'builtin', name: c.name, builtin: c })),
     ];
     return { filter, matched };
-  }, [text, availableSkills, builtinCommands, isProviderAgent]);
+  }, [slashToken, availableSkills, builtinCommands, isProviderAgent]);
 
   const slashOpen = slashState !== null;
-  const slashKey = slashState?.filter ?? '';
+  const slashKey = slashState?.filter;
   useEffect(() => {
     setSlashIndex(0);
     slashListRef.current?.scrollTo({ top: 0 });
@@ -1677,11 +1698,13 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
 
   const confirmSlash = useCallback((item: SlashItem) => {
     const el = textareaRef.current;
-    if (!el || isInputComposing(el)) return;
-    const next = `/${item.name} `;
-    setAgentSessionInputText(agentId, activeSessionId, next);
-    restoreCaret(el, next, next.length);
-  }, [agentId, activeSessionId, setAgentSessionInputText, restoreCaret]);
+    if (!el || !slashToken || el.value !== text || isInputComposing(el)) return;
+    // 구분자까지 한 번에 편집해야 다음 커서 이동을 덮어쓰지 않고 뒤의 인자도 보존한다.
+    const separator = text.charAt(slashToken.end);
+    replaceFieldSelection(el, { start: slashToken.start, end: slashToken.end + separator.length },
+      `/${item.name}${separator || ' '}`);
+    resetSlashCaret();
+  }, [text, slashToken, resetSlashCaret]);
 
   // §5.5 #17-23 — 이 세션의 프롬프트를 ↑/↓ 로(첫 줄 ↑ · 끝 줄 ↓ 만, 슬래시·IME 중엔 쉼). 진입은 두 번 누름(첫 키는 힌트, 꺼낼 게 없으면 안 가로챈다).
   // 목록은 구독 ❌ — 키를 누를 때 commandHistory 캐시에서 읽는다(큐 구독은 리렌더만 늘고 완료분이 빠진다). 탭을 옮기면 탐색 상태를 버린다.
@@ -1769,7 +1792,12 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
       }
       if (e.key === 'Escape') {
         e.preventDefault();
-        setText('');
+        resetSlashCaret();
+        if (slashToken && text.slice(slashToken.end).trim()) {
+          focusWithSelection(e.currentTarget as HTMLTextAreaElement, { start: text.length, end: text.length });
+        } else {
+          setText('');
+        }
         return;
       }
     }
@@ -1822,7 +1850,7 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
         });
       }
     }
-  }, [slashOpen, slashState, slashIndex, confirmSlash, setText, handleSubmit, agentId, activeSessionId, applyHistoryText, setHint, draftKey, isCurrentInput]);
+  }, [slashOpen, slashState, slashIndex, slashToken, confirmSlash, resetSlashCaret, text, setText, handleSubmit, agentId, activeSessionId, applyHistoryText, setHint, draftKey, isCurrentInput]);
 
   const handleInput = useCallback(() => {
     const el = textareaRef.current;
@@ -1919,7 +1947,12 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
           if (!ctx || typeof navigator === 'undefined' || !navigator.clipboard?.readText) return;
           navigator.clipboard
             .readText()
-            .then((clip) => { if (clip) replaceInputRange(ctx, clip); })
+            .then((clip) => {
+              if (!clip) return;
+              const plan = planPaste(clip);
+              replaceInputRange(ctx, plan ? plan.text : clip);
+              if (plan) recordPaste(plan, clip, ctx.start);
+            })
             .catch(() => {});
         },
       },
@@ -1932,8 +1965,22 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
           el.select();
         },
       },
+      {
+        // §5.5 #17 「붙여넣기 자동 압축」 (E) — 켜짐은 글리프와 아랫줄 둘 다로 말한다(읽어 주는 도구는 글리프를 못 본다).
+        id: 'paste-compact',
+        label: t('ide.mainArea.pasteCompact.menuLabel'),
+        note: t(pasteCompactEnabled ? 'ide.mainArea.pasteCompact.menuNoteOn' : 'ide.mainArea.pasteCompact.menuNoteOff'),
+        separatorBefore: true,
+        icon: (
+          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="3" />
+            {pasteCompactEnabled && <path d="m8 12 3 3 5-6" />}
+          </svg>
+        ),
+        onClick: () => { setPasteCompactEnabled(!pasteCompactEnabled); },
+      },
     ];
-  }, [inputCtx, t, replaceInputRange]);
+  }, [inputCtx, t, replaceInputRange, planPaste, recordPaste, pasteCompactEnabled, setPasteCompactEnabled]);
 
   return (
     <div ref={inputRootRef} className="relative flex flex-col gap-1.5 border-t border-gray-700 bg-gray-900/80 px-3 py-2">
@@ -2252,6 +2299,17 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
           </button>
         </div>
       )}
+      {pasteCompaction.notice && (
+        <PasteCompactNotice
+          beforeTokens={pasteCompaction.notice.beforeTokens}
+          afterTokens={pasteCompaction.notice.afterTokens}
+          stats={pasteCompaction.notice.stats}
+          autoEnabled={pasteCompactEnabled}
+          onRestore={() => { pasteCompaction.restore(textareaRef.current); }}
+          onTurnOff={() => { setPasteCompactEnabled(false); }}
+          onDismiss={dismissPasteNotice}
+        />
+      )}
       <div className="flex items-center gap-2">
         <span className="text-[13px] font-bold text-blue-400">{'>'}</span>
         {/* textarea 는 w-full, 축소(min-w-0)는 wrapper — textarea 가 flex 항목이면 field-sizing 이 폭을 늘려 줄바꿈·세로 확장이 안 된다. */}
@@ -2260,7 +2318,8 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
             key={draftKey}
             ref={textareaRef}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => { trackSlashCaret(e.target); setText(e.target.value); }}
+            onSelect={(e) => trackSlashCaret(e.currentTarget)}
             onKeyDown={handleKeyDown}
             onInput={handleInput}
             onBlur={() => setHint(null)} // 포커스를 잃으면 히스토리 힌트도 내린다
@@ -2421,8 +2480,8 @@ interface StreamStatusBarProps {
   sessionRunning: boolean;
   /** §2.4 — 정말 `executing` 인 명령이 있나(원본 큐 + 세션 필터). 표시용 사본 `commands` 로 세면 영영 스피너가 남는다. */
   hasExecutingCommand: boolean;
-  /** §5.5 #17-50 — 칸이 버블 지도를 보이고 있으면 받는다: 줄을 누르면 대화로 돌아가 그 프롬프트로 간다. */
-  returnToStream?: (cmdId: string) => void;
+  /** §5.5 #17-50 — 칸이 버블 지도를 보이고 있으면 받는다: 줄을 누르면 대화로 돌아가 그 줄이 말하는 입력(③-2 (b) — 덧말이면 덧말 id)으로 간다. */
+  returnToStream?: (inputId: string) => void;
   /** §5.5 #17-50 (C) — 이 줄이 가리키는 명령의 세션. 메인 탭의 지도는 이 세션 하나를 그린다([버블]이 이 줄 안에 있다). */
   onTargetSession?: (sessionId: string | null) => void;
 }
@@ -2726,15 +2785,15 @@ function StreamStatusBar({ commands, scrollRef, streamRef, onJump, events, sessi
     const measure = (): void => {
       const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 40;
       if (atBottom) { setViewedId((p) => (p === null ? p : null)); return; }
-      // Sub 탭 — DOM 의 명령 블록만 훑지 마라(virtuoso 는 밖을 안 그려 긴 턴에선 줄이 안 바뀐다). 렌더러가 맨 위 항목의 소속 명령을 인덱스로 준다.
-      const owned = streamRef.current?.viewedCommandId() ?? null;
+      // Sub 탭 — DOM 의 명령 블록만 훑지 마라(virtuoso 는 밖을 안 그려 긴 턴에선 줄이 안 바뀐다). 렌더러가 맨 위 항목의 소속 입력을 인덱스로 준다.
+      const owned = streamRef.current?.viewedInputId() ?? null;
       if (owned !== null) { setViewedId((p) => (p === owned ? p : owned)); return; }
       // 메인(Agent) 탭 — 스트림 렌더러가 없고 타임라인에 명령 블록도 없다. 종전 DOM 판정을 그대로 둔다.
       const containerTop = container.getBoundingClientRect().top;
       const blocks = Array.from(container.querySelectorAll<HTMLElement>('[data-cmd-id]'));
       let current: string | null = null;
       for (const el of blocks) {
-        // 뷰포트 상단(여백 보정)을 지난 마지막 블록 = 사용자가 보고 있는 커맨드.
+        // 뷰포트 상단(여백 보정)을 지난 마지막 블록 = 사용자가 보고 있는 입력(턴 명령 또는 실린 덧말).
         if (el.getBoundingClientRect().top - containerTop <= VIEWED_TOP_MARGIN) current = el.dataset.cmdId ?? null;
       }
       // 맨 위로 스크롤해 어떤 블록도 상단을 지나지 못했으면 첫 블록을 대상으로.
@@ -2762,19 +2821,23 @@ function StreamStatusBar({ commands, scrollRef, streamRef, onJump, events, sessi
     hasRealExecuting,
   });
 
-  // viewedId(=data-cmd-id, `cmd-${id}`)가 가리키는 커맨드를 우선, 없으면 기본 대상.
-  const target = useMemo(() => {
-    if (viewedId !== null && !pinnedToRunning) {
-      const found = commands.find((c) => `cmd-${c.id}` === viewedId);
-      if (found) return found;
-    }
-    return defaultTarget;
-  }, [viewedId, commands, defaultTarget, pinnedToRunning]);
+  // viewedId(=data-cmd-id, `cmd-${id}`)가 가리키는 입력 말풍선을 우선, 없으면 기본 대상.
+  // §5.5 #17-12 ③-2 (b) — 대상은 턴(상태·사유·세션), 줄이 말하는 글·첨부·이동은 입력이다. 덧말은 바탕 턴의 `followUps` 에만 있어
+  //   `target.text` 를 읽으면 빠진다. 기본 대상이면 그 턴의 마지막 입력.
+  const viewed = useMemo(
+    () => (viewedId !== null && !pinnedToRunning ? resolveViewedInput(commands, viewedId) : null),
+    [viewedId, commands, pinnedToRunning],
+  );
+  const target = viewed?.command ?? defaultTarget;
+  const input = useMemo(
+    () => viewed?.input ?? (defaultTarget ? latestTurnInput(defaultTarget) : null),
+    [viewed, defaultTarget],
+  );
   const targetSessionId = target?.subAgentId ?? null;
   useEffect(() => { onTargetSession?.(targetSessionId); }, [onTargetSession, targetSessionId]);
 
-  // 첨부 썸네일(basename 조회, blob preview 우선 + 서버 파일 라우트 폴백). 훅은 조건부 return 위에서 부른다(target 없으면 빈 배열).
-  const attachmentThumbs = useAttachmentThumbs(target?.attachments);
+  // 첨부 썸네일(basename 조회, blob preview 우선 + 서버 파일 라우트 폴백) — 줄이 말하는 입력의 것. 훅은 조건부 return 위에서 부른다(입력 없으면 빈 배열).
+  const attachmentThumbs = useAttachmentThumbs(input?.attachments);
 
   // §5.5 #17-12 — 마지막 TodoWrite 기준 "지금 무엇을 하는 중" + 완료/전체. 이벤트가 바뀔 때만 재계산.
   const planProgress = useMemo(() => latestPlanProgress(events), [events]);
@@ -2805,17 +2868,19 @@ function StreamStatusBar({ commands, scrollRef, streamRef, onJump, events, sessi
 
   const handleJump = useCallback(() => {
     if (!target) return;
-    // §5.5 #17-50 — 버블 지도를 보고 있으면 대화가 화면에 없다. 대화로 돌아가 그 프롬프트로 간다.
-    if (returnToStream) { returnToStream(target.id); return; }
+    // §5.5 #17-12 ③-2 (b) — 줄이 말하는 입력의 말풍선으로(덧말이면 그 덧말). 처음 프롬프트로 가면 줄의 글과 도착한 자리가 어긋난다.
+    const inputId = input?.id ?? target.id;
+    // §5.5 #17-50 — 버블 지도를 보고 있으면 대화가 화면에 없다. 대화로 돌아가 그 입력으로 간다.
+    if (returnToStream) { returnToStream(inputId); return; }
     // 점프 전 부모 추종 해제(워치독이 점프 위치를 바닥으로 되끌지 않게).
     onJump?.();
     // 가상 리스트는 뷰포트 밖 항목을 렌더하지 않는다 — DOM 조회만으로는 바닥에서 누를 때 타깃 프롬프트가
     //   미렌더라 el===null → 안 올라간다. virtuoso scrollToIndex(렌더 보장)+정밀 스크롤을 한 핸들이 담당.
-    if (streamRef.current) { streamRef.current.scrollToCommand(target.id); return; }
+    if (streamRef.current) { streamRef.current.scrollToCommand(inputId); return; }
     // 폴백 — 핸들이 아직 없으면(드문 타이밍) 렌더된 항목 한정 DOM 스크롤.
     if (!scrollRef.current) return;
     const container = scrollRef.current;
-    const el = container.querySelector<HTMLElement>(`[data-cmd-id="cmd-${target.id}"]`);
+    const el = container.querySelector<HTMLElement>(`[data-cmd-id="cmd-${inputId}"]`);
     if (!el) return;
     const containerRect = container.getBoundingClientRect();
     const targetRect = el.getBoundingClientRect();
@@ -2823,7 +2888,7 @@ function StreamStatusBar({ commands, scrollRef, streamRef, onJump, events, sessi
       top: container.scrollTop + (targetRect.top - containerRect.top) - 16,
       behavior: 'smooth',
     });
-  }, [target, scrollRef, streamRef, onJump, returnToStream]);
+  }, [target, input, scrollRef, streamRef, onJump, returnToStream]);
 
   // §5.5 #17-12 — 보여줄 명령이 없어도 **밀도 토글만 있는 얇은 줄**은 남긴다 — 어느 화면에서든 밀도를 바꿀 수 있어야 한다.
   if (!target) {
@@ -2846,7 +2911,7 @@ function StreamStatusBar({ commands, scrollRef, streamRef, onJump, events, sessi
   //   호박색 이유 낱말. 되살아난 턴은 끝난 턴이 아니므로 읽지 않는다.
   const stopLabelKey = isExecuting ? null : turnStopLabelKey(target.stopReason, target.status);
   // §5.5 #17-12 — 실행 중에는 "내가 친 프롬프트" 대신 **에이전트가 지금 하는 단계**를 보여준다(계획이 있을 때).
-  //   계획이 없으면 종전대로 프롬프트 앞부분 — 어떤 경우에도 빈 줄이 되지 않게.
+  //   계획이 없으면 종전대로 프롬프트 앞부분(덧말이 실렸으면 그 덧말, ③-2 (b)) — 어떤 경우에도 빈 줄이 되지 않게.
   const plan = isExecuting ? planProgress : null;
   // §5.5 #17-12 ③ — 오류면 프롬프트 대신 실패 사유를 말한다. 사유 없는 옛 명령은 결과 → 프롬프트 폴백.
   const errorDesc = isError && target.error ? describeCommandError(target.error) : null;
@@ -2862,7 +2927,7 @@ function StreamStatusBar({ commands, scrollRef, streamRef, onJump, events, sessi
   const waitingOnBackground = isExecuting && bgTaskCount > 0 && !hasRealExecuting;
   const rawSummary = waitingOnBackground
     ? t('ide.activityBar.runningSubagents', { count: bgTaskCount })
-    : plan ? plan.current : (errorLine ?? target.text);
+    : plan ? plan.current : (errorLine ?? input?.text ?? target.text);
   const preview = rawSummary.length > STATUS_SUMMARY_MAX
     ? `${rawSummary.slice(0, STATUS_SUMMARY_MAX)}…`
     : rawSummary;
@@ -3104,6 +3169,8 @@ export const IDEMainArea = memo(function IDEMainArea({
     scrollRef.current = el;
     setScrollEl(el);
   }, []);
+  // §5.5 #17-55 — 메인 탭 타임라인도 같은 가드를 쓴다(Sub 탭은 StreamRenderer 가 건다 — 같은 스크롤러면 하나로 합쳐진다).
+  useEffect(() => (scrollEl ? installScrollCompensationGuard(scrollEl) : undefined), [scrollEl]);
 
   // 본문 텍스트 줌(Ctrl+휠) — 배율은 항목 래퍼의 zoom(스크롤러에 걸면 가상화 측정과 부딪힌다). 비-passive capture wheel 로 preventDefault + stopPropagation.
   const ideTextZoom = useGraphStore((s) => s.ideTextZoom);
@@ -3222,23 +3289,23 @@ export const IDEMainArea = memo(function IDEMainArea({
     window.addEventListener('keydown', onKeyZoom);
     return () => window.removeEventListener('keydown', onKeyZoom);
   }, [setIdeTextZoom, cellFocused]);
-  // 바닥 추종의 SSOT = 스크롤 의도(followRef): 안 건들면 추종 · 올리면 고정 · 내리면 재개. atBottomStateChange 순간값으로 판정하지 마라 —
-  // 본문이 자라 40px 를 넘는 순간 추종이 풀린다(끄는 조건은 아래 markUpIntent). `sessionKey` = 탭 키(메인 '__main__').
   const sessionKey = activeSessionId ?? '__main__';
-  // 추종 의도(SSOT) — 스크롤 핸들러가 갱신. 추종 effect / 자기메시지 점프가 이 값을 본다.
   const followRef = useRef(true);
   // 세션별 "추종 중이었나" — 추종 세션은 복귀 시 (옛 위치가 아니라) **새 바닥**으로 가야 하므로
   //   restoreStateFrom 대신 initialTopMostItemIndex=LAST 를 쓴다. 스크롤 핸들러가 현재 세션 키로 기록.
   const sessionAtBottomRef = useRef<Map<string, boolean>>(new Map());
-  // §5.5 #17-16 ③ — 펼침 클릭 직후의 앵커 유지 구간(ms 시각). 이 동안은 라이브러리가 "바닥"이라고 알려도
-  //   추종을 재무장하지 않는다 — 재무장하면 워치독이 매 프레임 바닥으로 끌어 앵커와 싸운다.
+  // §5.5 #17-16 ③ — 직접 스크롤하거나 다른 곳으로 이동하면 진행 중인 앵커 보정을 놓는다.
   const expandHoldUntilRef = useRef(0);
-  const handleAtBottomChange = useCallback((atBottom: boolean) => {
-    // 라이브러리가 "바닥에 닿았다"고 알릴 때만 추종을 켠다(확실히 바닥). false 는 콘텐츠가 자라며 바닥이
-    //   멀어진 일시 상태일 수 있어 추종을 끄지 않는다 — 끄는 건 사용자 스크롤-업만(아래 scroll 핸들러).
-    if (performance.now() < expandHoldUntilRef.current) return;
-    if (atBottom) { followRef.current = true; sessionAtBottomRef.current.set(sessionKey, true); setShowJumpBottom(false); }
+  const cancelScrollIntentRef = useRef<(() => void) | null>(null);
+  const setFollowing = useCallback((follow: boolean): void => {
+    followRef.current = follow;
+    sessionAtBottomRef.current.set(sessionKey, follow);
   }, [sessionKey]);
+  const releaseFollowForJump = useCallback((): void => {
+    cancelScrollIntentRef.current?.();
+    expandHoldUntilRef.current = 0;
+    setFollowing(false);
+  }, [setFollowing]);
   // 바닥 붙이기는 실제 DOM(scrollHeight-clientHeight)으로만 — virtuoso 모델 좌표(scrollToIndex LAST)는 DOM 과 어긋나면 위로 역주행한다. DOM 쓰기는 idempotent.
   const glueToBottomDom = useCallback((): void => {
     const el = scrollEl;
@@ -3246,6 +3313,13 @@ export const IDEMainArea = memo(function IDEMainArea({
     const target = el.scrollHeight - el.clientHeight;
     if (el.scrollTop < target - 0.5) el.scrollTop = target;
   }, [scrollEl]);
+  const jumpToBottom = useCallback((): void => {
+    cancelScrollIntentRef.current?.();
+    expandHoldUntilRef.current = 0;
+    setFollowing(true);
+    glueToBottomDom();
+    setShowJumpBottom(false);
+  }, [glueToBottomDom, setFollowing]);
   // 세션별 virtuoso 스냅샷(스크롤 중 throttled 저장 → restoreStateFrom). 키는 세션 × 밀도(sessionSnapshotKey) — 밀도가 다른 목록에 쓰면 엉뚱한 곳에 떨어진다.
   const sessionSnapshotsRef = useRef<Map<string, StateSnapshot>>(new Map());
   const densityRef = useRef(density);
@@ -3724,10 +3798,6 @@ export const IDEMainArea = memo(function IDEMainArea({
       const key = sessionSnapshotKey(sessionKey, densityRef.current);
       handle?.getState((snap) => { sessionSnapshotsRef.current.set(key, snap); });
     };
-    // 추종 해제는 최근 700ms 안의 직접 위로-제스처(휠·터치·PageUp·Home 등)로만. scroll 거리로 끄지 마라 — virtuoso 가 버퍼(top:1600)를
-    // 재측정하며 스스로 scroll 을 쏜다. 바닥에 닿으면 늘 재무장.
-    let userUpIntentUntil = 0;
-    const markUpIntent = (): void => { userUpIntentUntil = performance.now() + 700; };
     // §5.5 #17-16 ③ — 펼치는 클릭은 추종을 먼저 끄고 헤더 위치를 400ms 붙든다(안 하면 워치독이 펼친 내용을 밀어낸다). 접기는 그대로, 직접 스크롤하면 놓는다.
     let holdRaf = 0;
     let holdEl: HTMLElement | null = null;
@@ -3741,7 +3811,7 @@ export const IDEMainArea = memo(function IDEMainArea({
     const holdTick = (): void => {
       holdRaf = 0;
       const target = holdEl;
-      if (!target || !target.isConnected || performance.now() > holdUntil) { holdEl = null; return; }
+      if (!target || !target.isConnected || expandHoldUntilRef.current !== holdUntil || performance.now() > holdUntil) { holdEl = null; return; }
       const delta = (target.getBoundingClientRect().top - el.getBoundingClientRect().top) - holdOffset;
       if (Math.abs(delta) > 1) el.scrollTop += delta;
       holdRaf = requestAnimationFrame(holdTick);
@@ -3769,7 +3839,6 @@ export const IDEMainArea = memo(function IDEMainArea({
       anchorRaf = 0;
       const a = anchor;
       if (!a || expandHoldUntilRef.current !== a.until || performance.now() > a.until) { anchor = null; return; }
-      followRef.current = false;
       const found = resolveDensityAnchor(a.entries, (id) => findItemElement(el, id));
       if (found) {
         a.misses = 0;
@@ -3795,10 +3864,10 @@ export const IDEMainArea = memo(function IDEMainArea({
       const entries = pickDensityAnchorEntries(rects, el.clientHeight);
       if (entries.length === 0) return;
       cancelHold();
+      cancelScrollIntentRef.current?.();
       const until = performance.now() + DENSITY_ANCHOR_HOLD_MS;
       anchor = { entries, until, misses: 0, jumped: false };
-      expandHoldUntilRef.current = until; // 이 구간엔 atBottom 통지·scroll 판정으로 추종이 재무장되지 않는다.
-      sessionAtBottomRef.current.set(sessionKey, false);
+      expandHoldUntilRef.current = until;
       if (!anchorRaf) anchorRaf = requestAnimationFrame(anchorTick);
     });
     const onToggleClick = (e: MouseEvent): void => {
@@ -3806,75 +3875,35 @@ export const IDEMainArea = memo(function IDEMainArea({
       if (!(btn instanceof HTMLElement)) return;
       // React onClick 은 루트 컨테이너에서 뒤에 처리되므로, 여기서 읽는 aria-expanded 는 **클릭 이전** 상태다.
       if (btn.getAttribute('aria-expanded') !== 'false') return; // 접는 클릭 — 그대로 둔다.
-      followRef.current = false;
-      sessionAtBottomRef.current.set(sessionKey, false);
+      releaseFollowForJump();
       holdEl = btn;
       holdOffset = btn.getBoundingClientRect().top - el.getBoundingClientRect().top;
       holdUntil = performance.now() + 400;
-      expandHoldUntilRef.current = holdUntil; // 이 구간엔 atBottom 통지로 추종이 재무장되지 않는다.
+      expandHoldUntilRef.current = holdUntil;
       if (!holdRaf) holdRaf = requestAnimationFrame(holdTick);
     };
-    // Ctrl+휠은 본문 텍스트 줌 제스처(아래 ideTextZoom wheel 핸들러)라 스크롤-업 의도로 치지 않는다.
-    const onWheel = (e: WheelEvent): void => {
-      if (!e.ctrlKey && e.deltaY < 0) markUpIntent();
-      if (!e.ctrlKey) cancelHold(); // 사용자가 직접 굴리면 아래 펼침 앵커는 즉시 손을 뗀다.
-    };
-    const onKeyNav = (e: KeyboardEvent): void => {
-      if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'Home') markUpIntent();
-      cancelHold();
-    };
-    // 스크롤바 드래그는 wheel/touch/key 로 안 잡혀, 누른 채 scrollTop 이 줄면 위로-제스처로 친다(안 하면 워치독이 되끈다).
-    let pointerDown = false;
-    let prevScrollTop = el.scrollTop;
-    const onPointerDown = (): void => { pointerDown = true; cancelHold(); };
-    const onPointerUp = (): void => { pointerDown = false; };
-    const onTouchMove = (): void => { markUpIntent(); cancelHold(); };
     const onScroll = (): void => {
-      const goingUp = el.scrollTop < prevScrollTop;
-      prevScrollTop = el.scrollTop;
-      if (pointerDown && goingUp) markUpIntent();
       const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-      // 판정은 순수 함수(decideFollow)로 위임 — virtuoso/레이아웃 없이 Vitest 로 결정론적 검증(followDecision.test).
-      //   §5.5 #17-12 — 자리를 붙드는 구간(펼침·밀도 전환)에는 재무장하지 않는다. 붙드는 동안 생긴 scroll 은
-      //   보정 결과일 뿐 사용자가 바닥으로 내린 것이 아니다 — 재무장하면 워치독이 곧장 바닥으로 끌어간다.
-      followRef.current = performance.now() < expandHoldUntilRef.current
-        ? false
-        : decideFollow({
-          dist,
-          threshold: FOLLOW_BOTTOM_THRESHOLD,
-          prevFollow: followRef.current,
-          userUpIntent: performance.now() < userUpIntentUntil,
-          goingUp,
-        });
-      sessionAtBottomRef.current.set(sessionKey, followRef.current);
       // 바닥에서 충분히 떨어졌을 때만 "맨 아래로" 버튼 노출(자잘한 이탈엔 안 뜨게 240px 임계).
       setShowJumpBottom(dist > 240);
       if (!raf) raf = requestAnimationFrame(save);
     };
+    const stopObserving = observeStreamScrollIntent(el, setFollowing, cancelHold);
+    cancelScrollIntentRef.current = stopObserving.cancelPending;
     el.addEventListener('scroll', onScroll, { passive: true });
-    el.addEventListener('wheel', onWheel, { passive: true });
-    el.addEventListener('touchmove', onTouchMove, { passive: true });
-    el.addEventListener('keydown', onKeyNav);
     el.addEventListener('click', onToggleClick);
-    el.addEventListener('pointerdown', onPointerDown, { passive: true });
-    window.addEventListener('pointerup', onPointerUp, { passive: true });
-    window.addEventListener('pointercancel', onPointerUp, { passive: true });
     return () => {
+      stopObserving();
+      cancelScrollIntentRef.current = null;
       el.removeEventListener('scroll', onScroll);
-      el.removeEventListener('wheel', onWheel);
-      el.removeEventListener('touchmove', onTouchMove);
-      el.removeEventListener('keydown', onKeyNav);
       el.removeEventListener('click', onToggleClick);
-      el.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerUp);
       unsubscribeDensity();
       cancelHold();
       anchor = null;
       if (anchorRaf) cancelAnimationFrame(anchorRaf);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [scrollEl, activeSessionId, sessionKey]);
+  }, [scrollEl, activeSessionId, sessionKey, releaseFollowForJump, setFollowing]);
 
   // 세션 진입 정착 덮개 — 버퍼 항목이 늦게 측정되며 출렁이므로 scrollHeight 가 5프레임 안정(상한 1200ms)될 때까지 가렸다 드러낸다.
   // 바닥이던 세션은 그동안 다시 붙이고, 올려 둔 세션은 복원 위치 그대로. useLayoutEffect(첫 프레임부터 덮는다).
@@ -3883,17 +3912,14 @@ export const IDEMainArea = memo(function IDEMainArea({
     const el = scrollEl;
     if (!el) { setCovering(true); return; }
     setCovering(true);
-    const atBottomOnEntry = sessionAtBottomRef.current.get(sessionKey) ?? true;
-    // 진입 즉시 followRef 를 그 세션의 의도로(layout 단계) — 직전 세션의 true 가 남으면 복원 위치를 무시하고 바닥으로 끈다.
-    followRef.current = atBottomOnEntry;
+    // 첫 프레임부터 이 세션의 의도를 쓰고, 이후 위치 보정은 같은 워치독에 맡긴다.
+    followRef.current = sessionAtBottomRef.current.get(sessionKey) ?? true;
     let raf = 0;
     let stable = 0;
     let lastH = -1;
     const start = performance.now();
     const tick = (): void => {
       raf = 0;
-      // 재고정도 실제 DOM 바닥으로(모델 좌표 scrollToIndex 금지). 첫 위치는 initialTopMostItemIndex=LAST 가 잡는다.
-      if (atBottomOnEntry) glueToBottomDom();
       const h = el.scrollHeight;
       if (h === lastH) stable += 1; else { stable = 0; lastH = h; }
       if (stable >= 5 || performance.now() - start > 1200) { setCovering(false); return; }
@@ -3901,37 +3927,13 @@ export const IDEMainArea = memo(function IDEMainArea({
     };
     raf = requestAnimationFrame(tick);
     return () => { if (raf) cancelAnimationFrame(raf); };
-  }, [scrollEl, sessionKey, activeSessionId, glueToBottomDom]);
+  }, [scrollEl, sessionKey]);
 
-  // 사용자가 방금 엔터로 보낸 자기 프롬프트(명령) 수가 늘면 — 위로 올려둔 상태였어도 무조건 하단으로
-  //   되돌린다(자기가 보낸 메시지는 항상 보이게 하는 채팅 UX). 추종 재개 + Virtuoso 핸들로 마지막 항목까지 스크롤.
-  const userCmdCount = useMemo(
-    () => commands.filter((c) => activeSessionId === null || c.subAgentId === activeSessionId).length,
-    [commands, activeSessionId],
-  );
-  const prevUserCmdCountRef = useRef(userCmdCount);
-  useEffect(() => {
-    const grew = userCmdCount > prevUserCmdCountRef.current;
-    prevUserCmdCountRef.current = userCmdCount;
-    if (grew) {
-      // §5.5 #17-12 — 붙들던 자리(펼침·밀도 전환)는 놓는다. 보낸 말을 보여 주는 것이 먼저다.
-      expandHoldUntilRef.current = 0;
-      // 자기 메시지 전송은 추종을 무조건 재무장한다(위로 올려 둔 상태여도).
-      followRef.current = true;
-      sessionAtBottomRef.current.set(sessionKey, true);
-      // 접착은 워치독 몫이라 여기선 재무장 + 1회 접착. 전송 후 400ms 는 위로-제스처 오탐이 꺼도 되살린다(엔터 직후라 스크롤-업일 수 없다).
-      glueToBottomDom();
-      let raf = 0;
-      const start = performance.now();
-      const rearm = (): void => {
-        followRef.current = true;
-        sessionAtBottomRef.current.set(sessionKey, true);
-        raf = performance.now() - start < 400 ? requestAnimationFrame(rearm) : 0;
-      };
-      rearm();
-      return () => { if (raf) cancelAnimationFrame(raf); };
-    }
-  }, [userCmdCount, activeSessionId, sessionKey, glueToBottomDom]);
+  useEffect(() => observeCommandSubmission((senderId, targetSessionId) => {
+    if (senderId !== agentId) return;
+    if (targetSessionId !== null) sessionAtBottomRef.current.set(targetSessionId, true);
+    if (activeSessionId === null || activeSessionId === targetSessionId) jumpToBottom();
+  }), [agentId, activeSessionId, jumpToBottom]);
 
   // 바닥 추종의 유일한 집행자 = DOM 워치독: followRef 가 켜진 동안 매 프레임 실제 바닥과 0.5px 넘게 어긋나면 붙인다(xterm 방식, 모든 높이 변화 흡수).
   // 모델 좌표를 목표로 삼지 마라(역주행). followRef=false 면 DOM 도 안 읽는다(그 자리 고정, 프레임 비용 0).
@@ -3973,9 +3975,7 @@ export const IDEMainArea = memo(function IDEMainArea({
     //   (nonce 를 아직 처리하지 않았으므로 bubbleOn 이 바뀌어 이 효과가 다시 돌 때 이어서 간다).
     if (bubbleOn) { setBubbleView(bubbleViewKey, false); return; }
     handledBookmarkNonceRef.current = target.nonce;
-    // 점프 동안 워치독이 되끌지 않게 추종을 해제한다(바닥 근처에 닿으면 atBottomStateChange 가 재무장).
-    followRef.current = false;
-    sessionAtBottomRef.current.set(sessionKey, false);
+    releaseFollowForJump();
     const { anchorId, text } = target;
 
     let cancelled = false;
@@ -4051,9 +4051,7 @@ export const IDEMainArea = memo(function IDEMainArea({
     requestAnimationFrame(restoreSearchFocus);
     window.setTimeout(restoreSearchFocus, 340);
     window.setTimeout(restoreSearchFocus, 620);
-    // 검색 이동 동안 워치독이 되끌지 않게 추종을 해제한다(바닥 근처에 닿으면 재무장).
-    followRef.current = false;
-    sessionAtBottomRef.current.set(sessionKey, false);
+    releaseFollowForJump();
     // preserveFocus=true — 찾은 텍스트는 selection 이 아니라 CSS 하이라이트로 칠한다(검색창 caret 보존).
     if (activeSessionId !== null) { streamRef.current?.scrollToBookmark(id, query, true); return; }
     const nodeIdx = mainTimeline.findIndex((n) => n.t === 'item' && n.item.id === id);
@@ -4062,7 +4060,7 @@ export const IDEMainArea = memo(function IDEMainArea({
       const cont = scrollRef.current;
       if (cont) performBookmarkScroll(cont, id, query, true);
     }, nodeIdx >= 0 ? 260 : 40);
-  }, [activeSessionId, mainTimeline, sessionKey, restoreSearchFocus]);
+  }, [activeSessionId, mainTimeline, releaseFollowForJump, restoreSearchFocus]);
 
   // query/열림/탭 변경 시 매칭 재계산 + 첫 매칭으로 이동. 스트리밍 데이터 변경마다 자동 점프하지 않도록
   //   deps 는 최소화(검색 중 본문이 계속 자라도 화면이 튀지 않게).
@@ -4108,20 +4106,6 @@ export const IDEMainArea = memo(function IDEMainArea({
     return () => window.removeEventListener('keydown', onKey);
   }, [showInteractiveTerminal, cellFocused, bubbleOn, bubbleViewKey, setBubbleView]);
 
-  // 위로 점프(상태바 "프롬프트로 이동" 등) 전에 추종을 해제한다(워치독 되끌림 방지).
-  const releaseFollowForJump = useCallback(() => {
-    followRef.current = false;
-    sessionAtBottomRef.current.set(sessionKey, false);
-  }, [sessionKey]);
-
-  // "맨 아래로" 점프 — 추종 재무장 + 즉시 1회 접착(이후는 워치독이 붙든다).
-  const jumpToBottom = useCallback(() => {
-    followRef.current = true;
-    sessionAtBottomRef.current.set(sessionKey, true);
-    glueToBottomDom();
-    setShowJumpBottom(false);
-  }, [sessionKey, glueToBottomDom]);
-
   // ─── §5.5 #17-48 내 입력 레일 — 맨 위 · 이전 · 다음 · 입력 눈금(맨 아래로 위) ───
   //   Sub 탭은 렌더러가 입력 목록을 올려 주고(목록이 실제로 바뀔 때만), 메인 탭은 타임라인의 command 줄이다.
   //   세션 키를 함께 적어 두어, 탭을 바꾼 첫 프레임에 앞 세션의 목록으로 그리지 않게 한다.
@@ -4163,13 +4147,13 @@ export const IDEMainArea = memo(function IDEMainArea({
   }, [activeSessionId, releaseFollowForJump]);
 
   // ─── §5.5 #17-50 버블 지도 → 대화로 돌아가기 ───
-  //   돌아갈 자리: undefined = 없음 · 문자열 = 그 턴의 프롬프트 항목(`cmd-<명령 id>` — 두 탭이 같은 id 를 쓴다).
+  //   돌아갈 자리: undefined = 없음 · 문자열 = 입력 말풍선 항목(`cmd-<명령 id>`, 상태바에서 오면 덧말 `cmd-<덧말 id>` 도 — 두 탭이 같은 id 를 쓴다).
   //   맨 아래(답을 기다리는 질문)는 정착 덮개가 바닥에 붙여 주므로 따로 옮기지 않는다.
   const bubbleReturnRef = useRef<string | undefined>(undefined);
   const jumpToPromptRef = useRef(jumpToPrompt);
   jumpToPromptRef.current = jumpToPrompt;
-  const returnFromBubbles = useCallback((turnId: string | null) => {
-    if (turnId === null) {
+  const returnFromBubbles = useCallback((inputId: string | null) => {
+    if (inputId === null) {
       followRef.current = true;
       sessionAtBottomRef.current.set(sessionKey, true);
       bubbleReturnRef.current = undefined;
@@ -4177,7 +4161,7 @@ export const IDEMainArea = memo(function IDEMainArea({
       // 그 프롬프트로 — 돌아올 때 정착 덮개가 바닥 고정을 돌리지 않게 먼저 추종을 놓는다.
       followRef.current = false;
       sessionAtBottomRef.current.set(sessionKey, false);
-      bubbleReturnRef.current = `cmd-${turnId}`;
+      bubbleReturnRef.current = `cmd-${inputId}`;
     }
     setBubbleView(bubbleViewKey, false);
   }, [sessionKey, setBubbleView, bubbleViewKey]);
@@ -4242,11 +4226,9 @@ export const IDEMainArea = memo(function IDEMainArea({
     jumpToStream: jumpToStreamAnchor,
   });
 
-  // §5.5 — 놓친 카드 pill 클릭: 그 카드 위치로 이동(+중앙 정렬·플래시). 위로 갈 수 있으니 추종을 명시 해제해
-  //   워치독이 바닥으로 되끌지 않게 한다(바닥 근처 도착이면 atBottomStateChange 가 자동 재무장). 검색·북마크 점프와 동형.
+  // §5.5 — 놓친 카드로 이동하는 동안 중앙 정렬·플래시가 하단 추종과 다투지 않게 한다.
   const scrollToCard = useCallback((card: UnseenCardMeta) => {
-    followRef.current = false;
-    sessionAtBottomRef.current.set(sessionKey, false);
+    releaseFollowForJump();
     if (activeSessionId !== null) {
       // Sub 탭 StreamRenderer 는 카드 stream item.id 를 `${kind}-${rawId}` 로 접두어 붙여 관리한다
       //   (mergeCardsIntoItems). scrollToBookmark 는 item.id 기준으로 인덱스를 찾으므로 접두어를 붙여 넘긴다.
@@ -4263,7 +4245,7 @@ export const IDEMainArea = memo(function IDEMainArea({
       const found = findItemElement(el, card.id);
       if (found) { scrollElementIntoCenter(el, found); flashElement(found); }
     }, idx >= 0 ? 260 : 40);
-  }, [activeSessionId, mainTimeline, sessionKey]);
+  }, [activeSessionId, mainTimeline, releaseFollowForJump]);
 
   // §4 — 터미널 모드: 활성 탭을 PTY 로(key=termId, PTY 는 main 이 보존 → reattach). 훅은 전부 위에서 불러 이 조기 return 이 안전하다.
   if (showInteractiveTerminal) {
@@ -4346,6 +4328,26 @@ export const IDEMainArea = memo(function IDEMainArea({
           onSpreadConsumed={clearMemoSpread}
           linkHost={memoLinkHost}
         />
+        {/* §5.5 #17-53 — 대화 위에 그린 획. 항목에 붙어 스크롤을 따라가고, 세션 탭에서만 선다(그림은 세션의 소지품). */}
+        {activeSessionId !== null && (
+          <SessionSketchLayer
+            key={sessionKey}
+            agentId={agentId}
+            sessionId={activeSessionId}
+            containerRef={ideBodyRef}
+            scroller={scrollEl}
+          />
+        )}
+        {/* §5.5 #17-54 — 고른 대화 글자에 색·밑줄·취소선(고른 글자 위 막대 + CSS 하이라이트). 세션 탭에서만. */}
+        {activeSessionId !== null && (
+          <SessionTintLayer
+            key={`tint-${sessionKey}`}
+            agentId={agentId}
+            sessionId={activeSessionId}
+            containerRef={ideBodyRef}
+            scroller={scrollEl}
+          />
+        )}
         {/* 줌 배율 배지 — 바뀐 직후만 떴다 사라진다. 페이드를 위해 늘 마운트(opacity 만), 검색바가 열리면 양보, pointer-events-none. */}
         {!searchOpen && (
           <div
@@ -4457,7 +4459,6 @@ export const IDEMainArea = memo(function IDEMainArea({
               askRequests={askCards}
               onScrollerRef={setScrollNode}
               restoreState={restoreStateFor(sessionKey)}
-              onAtBottomChange={handleAtBottomChange}
               // §5.5 #17-48 — 내 입력 레일의 눈금 목록.
               onPromptOutline={handlePromptOutline}
             />
@@ -4475,8 +4476,6 @@ export const IDEMainArea = memo(function IDEMainArea({
                 style={{ height: '100%' }}
                 scrollerRef={setScrollNode}
                 // 바닥 추종 집행은 DOM 워치독 단독 — followOutput 을 주지 마라(모델 좌표로 역주행한다).
-                atBottomStateChange={handleAtBottomChange}
-                atBottomThreshold={40}
                 // 마지막 줄과 하단 입력부 사이 여백(리스트 일부라 바닥 접착에 포함).
                 components={{ Footer: StreamEndGap }}
                 // 복원 스냅샷이 있으면(위로 올려둔 세션) 그 위치/측정값으로, 없으면(첫 진입/바닥 추종 세션)

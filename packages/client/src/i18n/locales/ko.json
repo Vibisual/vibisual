@@ -566,6 +566,10 @@
           "retryAt": "{{time}}에 자동으로 다시 시도합니다.",
           "tryNow": "지금 다시 시도하려면 아래 \"{{updateNow}}\" 버튼을 누르면 됩니다.",
           "waiting": "앱 관리형 사본이 아직 준비되지 않아 지금은 이 설치본을 사용합니다. 다운로드는 자동으로 진행됩니다."
+        },
+        "compat": {
+          "missingTools": "Claude Code {{version}}에는 Vibisual이 아직 지원하지 않는 내장 도구가 있습니다: {{tools}}. Vibisual이 업데이트되기 전까지 Vibisual에서 시작한 Agent는 이 도구를 사용할 수 없습니다.",
+          "streamDrift": "Vibisual이 아직 표시하지 않는 Claude Code 출력 (앱 시작 이후 감지됨): {{kinds}}."
         }
       },
       "agent": {
@@ -1378,7 +1382,7 @@
         "Monitor": "백그라운드 셸이나 조건이 끝날 때까지 기다립니다.",
         "BashOutput": "백그라운드 셸의 출력을 읽습니다.",
         "KillShell": "백그라운드 셸을 종료합니다.",
-        "TaskOutput": "백그라운드 작업·서브에이전트의 출력을 읽습니다.",
+        "TaskOutput": "Claude Code 2.1.277에서 제거됨 — 백그라운드 출력은 이제 Read로 읽습니다. 이전 설정이 계속 동작하도록 남겨 두었습니다.",
         "TaskStop": "백그라운드 작업·서브에이전트를 중지합니다.",
         "MultiEdit": "한 파일에 여러 편집을 한 번에 적용합니다.",
         "SendMessage": "실행 중인 서브에이전트에게 후속 메시지를 보냅니다.",
@@ -1409,7 +1413,17 @@
         "ListMcpResourcesTool": "연결된 MCP 서버가 제공하는 리소스를 나열합니다.",
         "ReadMcpResourceTool": "연결된 MCP 서버에서 리소스를 하나 읽어옵니다.",
         "WaitForMcpServers": "연결 중인 MCP 서버가 준비될 때까지 대기합니다.",
-        "strippedByEdgeHint": "STRICT 엣지로 위임되는 도구 — 이 에이전트는 런타임에 사용 불가 (엣지 해제 시 복구)"
+        "strippedByEdgeHint": "STRICT 엣지로 위임되는 도구 — 이 에이전트는 런타임에 사용 불가 (엣지 해제 시 복구)",
+        "SubagentHandback": "서브에이전트의 최종 보고서를 작업을 위임한 대화로 되돌려 전달합니다.",
+        "DesignSync": "이 프로젝트의 디자인 시스템을 Claude Design에 동기화합니다 (/design-sync).",
+        "ListSkills": "claude.ai 계정에서 활성화된 스킬 목록을 보여줍니다 (클라우드 및 데스크톱 앱 세션 전용).",
+        "SearchSkills": "claude.ai 스킬을 검색합니다 (클라우드 및 데스크톱 앱 세션 전용).",
+        "SuggestSkills": "추가할 수 있는 claude.ai 스킬 카드를 보여줍니다 (클라우드 및 데스크톱 앱 세션 전용).",
+        "propose_skills": "검토 후 claude.ai에 저장할 새 스킬을 제안합니다 (클라우드 Cowork 세션 전용).",
+        "ListPlugins": "claude.ai 계정에서 활성화된 플러그인 목록을 보여줍니다 (클라우드 및 데스크톱 앱 세션 전용).",
+        "SearchPlugins": "claude.ai 플러그인 카탈로그를 검색합니다 (클라우드 및 데스크톱 앱 세션 전용).",
+        "SuggestPluginInstall": "추가할 수 있는 추천 플러그인 카드를 보여줍니다 (클라우드 및 데스크톱 앱 세션 전용).",
+        "REPL": "Code Mode가 켜져 있는 동안 에이전트가 작성한 JavaScript를 실행합니다."
       },
       "maxTurns": "최대 턴 수",
       "maxBudgetUsd": "비용 상한 ($, 0=무제한)",
@@ -5061,25 +5075,9 @@
   },
   "ide": {
     "skillSharing": {
-      "title": "{{provider}}의 스킬",
-      "hint": "사용자 스킬을 {{provider}}에 공유하고 현재 작성 중인 메시지에 추가하세요.",
-      "loading": "공유할 수 있는 스킬을 불러오는 중…",
-      "empty": "공유할 수 있는 {{provider}} 사용자 스킬이 없습니다.",
-      "noMatch": "‘{{query}}’와 일치하는 공유 스킬이 없습니다.",
-      "refresh": "공유할 수 있는 스킬 새로고침",
       "retry": "다시 시도",
-      "shareAndUse": "공유하고 사용",
-      "use": "사용",
-      "sharing": "공유 중…",
-      "sharedHint": "현재 작성 중인 메시지에 추가했습니다. 준비되면 전송하세요.",
-      "loadFailed": "공유할 수 있는 스킬을 불러오지 못했습니다. {{reason}}",
-      "shareFailed": "이 스킬을 공유하지 못했습니다. {{reason}}",
       "project": "프로젝트",
       "global": "전역",
-      "available": "사용 가능",
-      "shared": "공유됨",
-      "conflict": "이름 충돌",
-      "unsupported": "제공자 전용",
       "conflictHint": "같은 이름의 다른 스킬이 이미 있습니다.",
       "unsupportedHint": "이 스킬은 {{provider}}에서 지원하지 않는 기능을 사용합니다.",
       "invalidResponse": "서버가 유효하지 않은 응답을 반환했습니다.",
@@ -5103,6 +5101,53 @@
     "skillTabs": {
       "label": "스킬 엔진",
       "own": "이 에이전트의 {{provider}} 스킬"
+    },
+    "skills": {
+      "searchPlaceholder": "스킬 검색",
+      "searchClear": "검색 지우기",
+      "noMatch": "‘{{query}}’에 맞는 스킬이 없습니다.",
+      "ownHint": "스킬을 누르면 입력창에 넣습니다. {{other}} 스킬은 옆 탭에서 가져올 수 있습니다.",
+      "group": {
+        "favorites": "즐겨찾기",
+        "project": "이 프로젝트",
+        "global": "전역",
+        "plugin": "플러그인",
+        "user": "내가 넣은 것",
+        "system": "Codex 기본"
+      }
+    },
+    "skillImport": {
+      "tab": "{{provider}}에서 가져오기",
+      "reload": "{{provider}} 스킬 다시 읽기",
+      "intro": "{{source}} 스킬을 {{target}}로 가져와 씁니다. 원본은 그대로 두고 복사합니다.",
+      "loading": "{{provider}} 스킬을 찾는 중…",
+      "loadFailed": "{{provider}} 스킬을 읽지 못했습니다. {{reason}}",
+      "importFailed": "이 스킬을 가져오지 못했습니다. {{reason}}",
+      "rejected": "{{name}} — 가져오지 못했습니다. {{reason}}",
+      "empty": "가져올 {{provider}} 사용자 스킬이 아직 없습니다.",
+      "done": "가져와서 입력창에 넣었습니다: {{token}}",
+      "usedDone": "입력창에 넣었습니다: {{token}}",
+      "groupReady": "가져올 수 있음",
+      "groupImported": "가져온 스킬",
+      "groupBlocked": "가져올 수 없음",
+      "groupEngineOnly": "{{provider}} 전용",
+      "engineOnlyNote": "참고로 보여 드립니다. {{provider}}에서만 쓰는 스킬입니다.",
+      "actionImport": "가져오기",
+      "actionUse": "사용",
+      "actionWhy": "이유",
+      "actionBusy": "가져오는 중…",
+      "rowImport": "{{name}} — {{target}}로 가져와 입력창에 넣기",
+      "rowUse": "{{name}} — 입력창에 넣기",
+      "rowWhy": "{{name}} — 가져올 수 없는 이유 보기",
+      "details": "자세히",
+      "source": "원본: {{path}}",
+      "notes": "확인 {{count}}",
+      "statusConflict": "이름 겹침",
+      "statusUnsupported": "{{provider}} 전용 기능 사용",
+      "scopeSystem": "{{provider}} 기본",
+      "scopePlugin": "플러그인 · {{plugin}}",
+      "onlySystem": "{{provider}}에 기본으로 들어 있고 {{provider}} 전용 도구에 묶여 있어 가져오지 않습니다.",
+      "onlyPlugin": "{{plugin}} 플러그인이 관리하는 스킬이라 가져오지 않습니다."
     },
     "diff": {
       "addComment": "이 줄에 코멘트",
@@ -5323,7 +5368,14 @@
       "more": "{{count}}개 더 있으며 이름으로 좁히면 볼 수 있습니다",
       "count": "{{count}}개 찾음",
       "browse": "폴더 따라 찾기",
-      "browseHint": "사이드바에서 폴더 트리를 열어 거기서 파일을 찾을 수 있습니다"
+      "browseHint": "사이드바에서 폴더 트리를 열어 거기서 파일을 찾을 수 있습니다",
+      "address": {
+        "placeholder": "웹 주소를 입력하고 Enter (example.com, localhost:5173)",
+        "label": "웹 주소",
+        "go": "열기",
+        "invalid": "웹 주소가 아닙니다 — example.com 이나 https://… 처럼 입력해 주세요",
+        "noWebview": "이 창에서는 인터넷 페이지를 안전하게 띄울 수 없습니다. 브라우저에서 열어 주세요."
+      }
     },
     "terminal": {
       "unavailable": "임베디드 터미널은 Vibisual 데스크톱 앱에서만 사용할 수 있습니다.",
@@ -5526,6 +5578,27 @@
       "inputCtxSelectAll": "전체 선택",
       "inputClear": "입력 지우기",
       "inputClearUndoHint": "{{shortcut}}로 되돌리기",
+      "pasteCompact": {
+        "notice": "붙여넣은 글을 줄였습니다 · 약 {{before}} → {{after}} 토큰 (−{{percent}}%)",
+        "restore": "원본으로",
+        "restoreTitle": "줄인 글을 붙여넣은 원문 그대로 바꿉니다",
+        "turnOff": "끄기",
+        "turnOffTitle": "앞으로는 복사한 글을 그대로 붙여넣습니다. 입력칸 우클릭 메뉴에서 다시 켤 수 있습니다.",
+        "statEscapes": "색·터미널 코드 {{count}}",
+        "statOverwrites": "진행 막대 다시 그리기 {{count}}",
+        "statRepeatedLines": "반복 줄 {{count}}",
+        "statBlankLines": "빈 줄 {{count}}",
+        "statTrailing": "줄 끝 공백 {{count}}",
+        "statIndent": "공통 들여쓰기 {{count}}",
+        "statInvisibles": "보이지 않는 문자 {{count}}",
+        "statSpaces": "특수 공백 {{count}}",
+        "statRecomposed": "분해된 글자 합침 {{count}}",
+        "repeatLine": "[위 줄이 {{count}}번 더 반복됨]",
+        "repeatBlock": "[위 {{lines}}줄이 {{count}}번 더 반복됨]",
+        "menuLabel": "붙여넣을 때 자동 압축",
+        "menuNoteOn": "켬: 뜻은 그대로 두고 색 코드·연달은 빈 줄·반복 줄을 걷어 냅니다",
+        "menuNoteOff": "끔: 복사한 글을 그대로 붙여넣습니다"
+      },
       "stopAll": "전체 중지",
       "stopAllTitle": "이 에이전트가 돌리는 것 전부 중지(다른 탭 + 백그라운드 작업)",
       "stopSessionTitle": "이 세션과 여기서 시작된 서브 에이전트를 중지합니다 (다른 세션 탭은 계속 실행됩니다)",
@@ -5934,10 +6007,6 @@
       "files": "파일 ({{count}})",
       "noFileEdits": "파일 편집 없음",
       "skills": "스킬 ({{count}})",
-      "projectSkills": "프로젝트 ({{count}})",
-      "globalSkills": "글로벌 ({{count}})",
-      "pluginSkills": "플러그인 ({{count}})",
-      "favoriteSkills": "즐겨찾기 ({{count}})",
       "favoriteAdd": "즐겨찾기 추가",
       "favoriteRemove": "즐겨찾기 해제",
       "refreshSkills": "스킬 새로고침",
@@ -5949,11 +6018,14 @@
       "deleteSkillYes": "삭제",
       "deleteSkillNo": "취소",
       "copySkillTitle": "다른 프로젝트로 복사",
+      "copySkillImportTitle": "이 프로젝트로 가져오기·다른 곳으로 복사",
       "copySkillHeader": "복사할 곳",
       "copySkillGlobal": "전역 (모든 프로젝트)",
+      "copySkillHere": "이 프로젝트",
       "copySkillNoTargets": "복사할 다른 프로젝트가 없습니다",
       "copySkillAll": "전체",
       "copySkillDo": "복사",
+      "copySkillDoCount": "복사 ({{count}})",
       "copySkillBusy": "복사 중…",
       "copySkillCancel": "취소",
       "copySkillClose": "닫기",
@@ -6071,7 +6143,9 @@
         "viewPage": "페이지",
         "viewSource": "소스",
         "viewPageHint": "이 파일을 그려진 페이지로 봅니다",
-        "viewSourceHint": "HTML 원문을 보고 고칩니다"
+        "viewSourceHint": "HTML 원문을 보고 고칩니다",
+        "agentControlOn": "AI 조작 켜짐 — 에이전트가 이 페이지를 읽고 누를 수 있습니다. 누르면 끕니다.",
+        "agentControlOff": "AI 조작 꺼짐 — 에이전트가 이 페이지를 만지지 못합니다. 누르면 켭니다."
       },
       "ctx": {
         "cut": "잘라내기",
@@ -6276,9 +6350,55 @@
     },
     "review": {
       "title": "검수 요청",
+      "team": {
+        "share": "팀에 공유",
+        "repo": "GitHub 비공개 저장소",
+        "origin": "팀 검수 서비스 주소 (선택)",
+        "badOrigin": "경로가 없는 HTTPS 주소 또는 localhost 주소를 입력하세요.",
+        "diff": "수집한 코드 변경분을 검수본에 포함",
+        "snapshot": "공유할 검수본",
+        "room": "팀 검수실 열기",
+        "copyLink": "검수 링크 복사",
+        "publish": "비공개 저장소에 게시",
+        "wait": "게시 중…",
+        "size": "검수본이 256 KiB를 초과합니다.",
+        "partial": "확인 가능한 근거만 담았습니다. 워크트리 판본 전체를 확인할 수 없어 팀 승인이 제한됩니다.",
+        "gh": "GitHub CLI를 설치하고 gh auth login으로 로그인하세요.",
+        "private": "비공개 GitHub 저장소를 선택하세요.",
+        "access": "저장소 이름, GitHub CLI 로그인과 쓰기 권한을 확인하세요.",
+        "conflict": "기존 검수 브랜치가 이 검수본과 일치하지 않습니다.",
+        "failed": "게시하지 못했습니다. 권한을 확인하고 다시 시도하세요.",
+        "bookmark": "게시했습니다. 카드에 링크를 저장하지 못했으니 여기서 복사하세요."
+      },
+      "prSummary": {
+        "copy": "PR 요약 복사",
+        "purpose": "변경 목적",
+        "files": "주요 변경 파일",
+        "tests": "확인된 테스트 결과",
+        "unverifiedItems": "미검증 항목",
+        "unverified": "미검증",
+        "notRecorded": "카드에 기록되지 않음",
+        "passed": "통과",
+        "failed": "실패"
+      },
       "instructionTitle": "받은 지시",
       "changesTitle": "고친 내용",
-      "checkpointsTitle": "검수 포인트"
+      "checkpointsTitle": "검수 포인트",
+      "evidence": {
+        "reportedFiles": "Agent가 신고한 변경 파일",
+        "gitFiles": "Git에서 확인한 변경 파일",
+        "noFileList": "기록된 파일 목록이 없습니다.",
+        "recordedChecks": "실행 기록에 남은 검사",
+        "noRecords": "미검증 · 실행 기록 없음",
+        "unverified": "미검증",
+        "shell": "셸 실행 기록",
+        "app": "앱 검증 기록",
+        "unverifiedItems": "검증하지 못한 항목",
+        "reportOnly": "Agent 신고만 있음 · 미검증",
+        "noneReported": "Agent가 신고한 항목이 없습니다.",
+        "agentNote": "Agent 설명",
+        "reportedChanges": "Agent가 신고한 변경 내용"
+      }
     },
     "reviewLane": {
       "unknownBranch": "(브랜치 미확인)",
@@ -6303,6 +6423,7 @@
       "reasonHint": "사유가 다음 명령이 됩니다.",
       "rejectPromptHeader": "이 변경은 검수에서 반려됐어. 아래 사유대로 고치고, 무엇을 바꿨는지 알려줘.",
       "decisionFailed": "결정을 기록하지 못했습니다: {{error}}",
+      "mergeFailedAfterApprove": "승인은 기록했지만 합치지 못했습니다: {{error}}",
       "historyTitle": "결정 이력 ({{count}})",
       "changeType": {
         "added": "추가",
@@ -6739,7 +6860,8 @@
         "codexHooks": "코덱스 훅",
         "codexSystemPrompt": "코덱스 시스템 프롬프트",
         "codexRuntimeMcp": "추가로 감지된 코덱스 MCP",
-        "codexRuntimePlugins": "추가로 감지된 코덱스 플러그인"
+        "codexRuntimePlugins": "추가로 감지된 코덱스 플러그인",
+        "previewControl": "웹 페이지 판 조작"
       },
       "hint": {
         "tools": "도구 목록은 Agent 설정에서 고릅니다",
@@ -6981,6 +7103,11 @@
             "what": "위 스위치가 제어하는 명시적 설정 항목 밖에서 감지된 코덱스 플러그인입니다.",
             "more": "코덱스 플러그인 목록에서 확인한 항목입니다. 설정의 플러그인 스위치로는 제어하지 않습니다.",
             "off": "이 항목에서는 끌 수 없습니다. 해당 플러그인을 추가한 코덱스 연동 기능이나 설정에서 관리해 주세요."
+          },
+          "previewControl": {
+            "what": "IDE 웹 페이지 판에 띄운 페이지를 에이전트가 읽고 누르는 방법입니다.",
+            "more": "웹 페이지 판에서 AI 조작을 켜기 전에는 아무것도 실리지 않습니다. 켜면 사용법이 대화당 한 번 턴 메시지로 실리고, 이후 턴에는 AI 조작을 켠 판 목록 한 줄만 붙습니다.",
+            "off": "AI 조작을 켜 두어도 에이전트가 판을 쓸 수 있다는 것을 모르게 되어 코드만 보고 일합니다."
           }
         },
         "cat": {
@@ -7437,15 +7564,7 @@
         "readOnly": "읽기 전용입니다. 추가하거나 제거하려면 Codex CLI를 사용하세요. Vibisual은 Codex 설정을 직접 수정하지 않습니다."
       },
       "skills": {
-        "title": "스킬",
-        "empty": "아직 코덱스에서 쓸 수 있는 스킬이 없습니다. 스킬은 SKILL.md 를 담은 폴더입니다.",
-        "searchPlaceholder": "스킬 검색",
-        "noMatch": "\"{{query}}\" 에 해당하는 스킬이 없습니다.",
-        "favorites": "즐겨찾기 {{count}}",
-        "groupUser": "내가 넣은 것 {{count}}",
-        "groupSystem": "코덱스 기본 {{count}}",
-        "groupPlugin": "플러그인 {{count}}",
-        "hint": "스킬을 클릭하면 현재 작성 중인 메시지에 추가됩니다. 호환되는 Claude 사용자 스킬은 Claude 탭에서 공유할 수 있습니다."
+        "empty": "아직 코덱스에서 쓸 수 있는 스킬이 없습니다. 스킬은 SKILL.md 를 담은 폴더입니다."
       },
       "plugins": {
         "title": "플러그인",
@@ -8145,6 +8264,30 @@
         "skipped": "건너뜀",
         "actionFailed": "실행하지 못했습니다: {{reason}}"
       }
+    },
+    "sketch": {
+      "button": "대화 위에 그리기",
+      "buttonActive": "그리는 중 — 누르면 끝냅니다",
+      "needSession": "세션 탭을 열면 그 대화 위에 그릴 수 있습니다",
+      "needConversation": "대화 보기로 돌아가면 그릴 수 있습니다",
+      "toolbar": "그리기 도구",
+      "eraser": "지우개 — 획을 통째로 지웁니다",
+      "colorSwatch": "색 {{hex}}",
+      "hide": "그림 숨기기",
+      "show": "그림 보이기",
+      "clear": "이 세션의 그림 모두 지우기",
+      "done": "그리기 끝내기 ({{shortcut}})",
+      "doneLabel": "완료",
+      "limit": "이 세션의 그림이 가득 찼습니다. 일부를 지우면 더 그릴 수 있습니다.",
+      "saveFailed": "그림을 저장하지 못했습니다. 다음에 고칠 때 다시 보냅니다."
+    },
+    "tint": {
+      "bar": "글자 꾸미기",
+      "applyHint": "마지막 색 적용 ({{shortcut}})",
+      "underline": "밑줄",
+      "clear": "서식 지우기",
+      "limit": "이 세션에 칠한 곳이 너무 많습니다. 일부 서식을 먼저 지워 주세요.",
+      "saveFailed": "서식을 저장하지 못했습니다. 다음에 고칠 때 다시 보냅니다."
     }
   },
   "bubbleMap": {
@@ -8668,6 +8811,13 @@
       "progressRunning": "실행 중 {{done}}/{{total}}",
       "progressIdle": "완료 {{done}}/{{total}}",
       "taskLabel": "과제 (모든 변형에 같은 문장)",
+      "criteriaLabel": "수용 검사 명령 (한 줄에 하나씩)",
+      "criteriaLimit": "검사 명령은 최대 {{max}}개까지, 명령 하나는 {{length}}자까지 입력할 수 있습니다.",
+      "noCriteria": "이 실행에는 수용 기준이 지정되지 않았습니다.",
+      "acceptance": {
+        "passed": "충족",
+        "failed": "미충족"
+      },
       "taskLocked": "실행 중에는 과제를 바꿀 수 없습니다",
       "taskPlaceholder": "무엇을 시킬지 한 벌만 적습니다. 변형끼리 다른 것은 설정뿐이어야 비교가 성립합니다.",
       "noVariants": "변형이 없습니다. 아래에서 설정 조합을 더하세요.",
@@ -8675,8 +8825,8 @@
       "inherit": "(기준 설정 그대로)",
       "maxTurns": "최대 턴",
       "rulesAppend": "이 변형에만 붙일 덧말(선택)",
-      "promote": "기본값으로 승격",
-      "promoteHint": "성공한 변형만 승격할 수 있습니다",
+      "promote": "이 실행의 설정을 기본값으로 승격",
+      "promoteHint": "정상 종료하고 수용 기준을 충족한 변형만 승격할 수 있습니다.",
       "promotedBadge": "기본값",
       "runOne": "실행",
       "rerun": "다시 실행",
@@ -8686,7 +8836,7 @@
         "model": "모델",
         "effort": "추론 강도",
         "permission": "권한",
-        "status": "상태",
+        "status": "실행 상태",
         "duration": "소요",
         "files": "파일",
         "lines": "±줄",
@@ -8697,7 +8847,7 @@
       "status": {
         "pending": "대기",
         "running": "도는 중",
-        "success": "성공",
+        "success": "정상 종료",
         "failed": "실패",
         "stopped": "중단"
       },
@@ -9799,6 +9949,26 @@
       "cell": "{{row}}행 {{col}}열",
       "apply": "메모에 적용",
       "gridHint": "Enter를 누르면 아래 행으로 가고, 마지막 행에서는 행을 추가합니다. 적용하면 메모의 이 표가 바뀝니다."
+    },
+    "tint": {
+      "text": "글자 색",
+      "bg": "배경 색",
+      "apply": "마지막 색 적용",
+      "open": "색 더 보기",
+      "default": "기본",
+      "textLabel": "글자: {{name}}",
+      "bgLabel": "배경: {{name}}",
+      "name": {
+        "gray": "회색",
+        "brown": "갈색",
+        "orange": "주황",
+        "yellow": "노랑",
+        "green": "초록",
+        "blue": "파랑",
+        "purple": "보라",
+        "pink": "분홍",
+        "red": "빨강"
+      }
     }
   }
 }

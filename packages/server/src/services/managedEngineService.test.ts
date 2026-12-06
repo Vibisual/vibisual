@@ -486,3 +486,75 @@ describe('Version 탭 최신 칸 — 자동 업데이트가 안 돌아도 최신
     expect(svc.status('codex')).toMatchObject({ latest: '0.164.0', lastError: null });
   });
 });
+
+describe('도구 목록 점검(⑭) — 판마다 재고, 교체는 막지 않는다', () => {
+  const INVENTORY = ['Read', 'Task', 'BrandNewTool'];
+
+  it('플래그 점검을 통과한 뒤 바꾸기 전에 재고, Version 탭에 우리 목록에 없는 것만 보인다', async () => {
+    const probeTools = vi.fn(async () => [...INVENTORY]);
+    deps = makeDeps({ probeTools }) as typeof deps;
+    const lines: string[] = [];
+    const svc = new ManagedEngineService(deps);
+    const r = await svc.ensureLatest('claude', { manual: true, report: (l) => lines.push(l) });
+    expect(r.outcome).toBe('installed');
+    expect(probeTools).toHaveBeenCalledTimes(1);
+    const [bin, opts] = probeTools.mock.calls[0] as unknown as [string, { isolatedHome: string; scratchDir: string }];
+    expect(bin.startsWith(managedStagingDir('claude', home))).toBe(true);
+    expect(opts.isolatedHome.startsWith(tmp)).toBe(true);
+    expect(vi.mocked(deps.runProbes).mock.invocationCallOrder[0]).toBeLessThan(probeTools.mock.invocationCallOrder[0]!);
+    expect(lines.some((l) => l.includes('Listing the built-in tools'))).toBe(true);
+    // 기록은 판 폴더와 함께 옮겨진다 — 앱이 고쳐지면 다시 재지 않아도 대조가 걷힌다.
+    const meta = JSON.parse(fs.readFileSync(path.join(managedVersionsDir('claude', home), '2.1.310', MANAGED_ENGINE_META_NAME), 'utf8')) as Record<string, unknown>;
+    expect(meta['toolInventory']).toEqual({ tools: INVENTORY, probedAt: 1_000_000 });
+    expect(svc.status('claude').toolCheck).toEqual({ version: '2.1.310', probedAt: 1_000_000, missingTools: ['BrandNewTool'] });
+    expect(fs.readdirSync(tmp)).toEqual([]);
+  });
+
+  it('못 재면(null · 예외) 기록 없이 그대로 바꾼다', async () => {
+    for (const probeTools of [vi.fn(async () => null), vi.fn(async () => { throw new Error('spawn failed'); })]) {
+      fs.rmSync(home, { recursive: true, force: true });
+      fs.mkdirSync(home, { recursive: true });
+      deps = makeDeps({ probeTools }) as typeof deps;
+      const svc = new ManagedEngineService(deps);
+      const r = await svc.ensureLatest('claude', { manual: true });
+      expect(r.outcome).toBe('installed');
+      expect(svc.status('claude').toolCheck).toBeUndefined();
+      expect(fs.readdirSync(tmp)).toEqual([]);
+    }
+  });
+
+  it('플래그 점검에서 떨어진 판은 재지 않는다', async () => {
+    const probeTools = vi.fn(async () => [...INVENTORY]);
+    deps = makeDeps({ probeTools, runProbes: vi.fn(async () => ({ failures: [{ label: '--x', reason: 'unknown option' }] })) }) as typeof deps;
+    const r = await new ManagedEngineService(deps).ensureLatest('claude', { manual: true });
+    expect(r.outcome).toBe('probe-failed');
+    expect(probeTools).not.toHaveBeenCalled();
+  });
+
+  it('이 기능 전에 깔린 판은 최신 확인 때 뒤에서 한 번만 재고, 끝나면 상태를 다시 알린다', async () => {
+    await new ManagedEngineService(deps).ensureLatest('claude', { manual: true });
+    const probeTools = vi.fn(async () => [...INVENTORY]);
+    deps = makeDeps({ probeTools }) as typeof deps;
+    const svc = new ManagedEngineService(deps);
+    const changed = vi.fn();
+    svc.onChange(changed);
+    const r = await svc.ensureLatest('claude', { manual: false });
+    expect(r.outcome).toBe('up-to-date');
+    await vi.waitFor(() => expect(svc.status('claude').toolCheck?.missingTools).toEqual(['BrandNewTool']));
+    expect(changed).toHaveBeenCalledWith('claude');
+    const [bin] = probeTools.mock.calls[0] as unknown as [string];
+    expect(bin).toBe(r.binPath);
+    await svc.ensureLatest('claude', { manual: false });
+    expect(probeTools).toHaveBeenCalledTimes(1);
+  });
+
+  it('코덱스는 재지 않는다', async () => {
+    const probeTools = vi.fn(async () => [...INVENTORY]);
+    deps = makeDeps({ probeTools }) as typeof deps;
+    const svc = new ManagedEngineService(deps);
+    const r = await svc.ensureLatest('codex', { manual: true });
+    expect(r.outcome).toBe('installed');
+    expect(probeTools).not.toHaveBeenCalled();
+    expect(svc.status('codex').toolCheck).toBeUndefined();
+  });
+});

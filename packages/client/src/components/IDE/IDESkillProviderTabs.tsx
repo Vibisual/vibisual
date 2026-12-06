@@ -8,6 +8,7 @@ import type { SkillSharingEntry } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { EngineIcon } from '../Engine/engineIcons.js';
 import { useIDEPaneKey, useIDEPaneValue } from './idePane.js';
+import { usableImportCount } from './skillImportList.js';
 
 export type SkillProvider = SkillSharingEntry['sourceProvider'];
 
@@ -30,13 +31,16 @@ export function resolveSkillProviderTab(
   return picks?.[agentId] ?? own;
 }
 
-/** 공유 목록의 탭 개수. 읽는 중이거나 못 읽었으면 모른다 — "0개"라고 적으면 거짓이 된다. */
+/**
+ * 가져오기 탭의 개수 — 지금 쓸 수 있는 것(가져올 수 있음 + 가져온 것)만 센다(§5.5 #17-4 ⑥).
+ * 읽는 중이거나 못 읽었으면 모른다 — "0개"라고 적으면 거짓이 된다.
+ */
 export function skillSharingCount(state: {
   loading: boolean;
   error: { action: 'load' | 'share' } | null;
-  skills: readonly unknown[];
+  skills: readonly Pick<SkillSharingEntry, 'status'>[];
 }): number | null {
-  return state.loading || state.error?.action === 'load' ? null : state.skills.length;
+  return state.loading || state.error?.action === 'load' ? null : usableImportCount(state.skills);
 }
 
 /** 고른 탭은 창 슬롯에 적는다 — 칸은 서랍·사이드바 접기·칸 전환마다 내려가 로컬이면 ② 가 깨진다. */
@@ -82,6 +86,7 @@ export function IDESkillProviderTabs({
         const selected = provider === active;
         const label = SKILL_PROVIDER_LABELS[provider];
         const count = counts[provider];
+        const importing = provider !== own;
         return (
           <button
             key={provider}
@@ -91,15 +96,24 @@ export function IDESkillProviderTabs({
             aria-selected={selected}
             tabIndex={selected ? 0 : -1}
             onClick={() => { onChange(provider); }}
-            title={provider === own
-              ? t('ide.skillTabs.own', { provider: label })
-              : t('ide.skillSharing.title', { provider: label })}
+            title={importing
+              ? t('ide.skillImport.tab', { provider: label })
+              : t('ide.skillTabs.own', { provider: label })}
             className={`app-nodrag flex min-w-0 flex-1 items-center justify-center gap-1 rounded px-1.5 py-1 text-[12px] transition-colors ${selected ? 'bg-sky-500/20 text-sky-300' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'}`}
           >
             <EngineIcon kind={provider} className="h-3.5 w-3.5 flex-shrink-0" />
             <span className="truncate font-medium">{label}</span>
             {count !== null && (
               <span className={`flex-shrink-0 tabular-nums ${selected ? 'text-sky-300/70' : 'text-gray-500'}`}>{count}</span>
+            )}
+            {/* 상대 엔진 탭은 "가져오는 곳"이다 — 글자 대신 받기 글리프로 말한다(탭 폭이 좁다). */}
+            {importing && (
+              <svg
+                viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+                className="h-3 w-3 flex-shrink-0 opacity-70" aria-hidden
+              >
+                <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+              </svg>
             )}
           </button>
         );

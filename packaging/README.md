@@ -46,11 +46,8 @@ node .github/scripts/build-packaging-manifests.mjs v0.1.23
   0 이면 실제 바이트 수로 채워야 한다(생성기가 릴리스에서 읽어 채우지만, `--sums` 로
   로컬에서 지으면 알 수 없어 0 으로 남는다).
 
-## 미서명 배포에서 각 채널이 겪는 일
-
-아직 코드 서명 인증서가 없다. 채널마다 증상이 다르므로 적어 둔다 — 서명이 붙으면 셋 다 사라진다.
+## 설치 시 보안 확인
 
 - **winget** — 설치는 된다. Windows SmartScreen 이 "알 수 없는 게시자" 경고를 띄운다.
-- **Homebrew cask** — 받은 파일에 격리 속성이 붙어 Gatekeeper 가 첫 실행을 막는다.
-  `--no-quarantine` 로 넘길 수 있지만 그건 사용자가 고를 일이고 캐스크가 끌 수 있는 것이 아니다.
+- **Homebrew cask** — macOS는 첫 실행 때 다운로드한 앱을 Gatekeeper로 검사합니다. 설치한 버전과 아키텍처의 Developer ID 서명, 앱에 부착된 공증 티켓, 러너의 Gatekeeper 판정은 [Release 워크플로 실행 요약](https://github.com/Vibisual/vibisual/actions/workflows/release.yml)에서 확인할 수 있습니다.
 - **Flathub** — 서명과 무관하다. Flatpak 은 자체 샌드박스와 서명 체계를 쓴다.

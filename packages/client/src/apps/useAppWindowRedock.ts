@@ -2,7 +2,14 @@ import { useEffect } from 'react';
 import { openAppWindow, useAppWindowsStore } from './appWindows.js';
 import { outsideAppWindowsFrom } from './appWindowFocus.js';
 import { getInternalApp } from './registry.js';
+import { fitGeomInside, resolveFloatingWindowConfig, type FloatingWindowGeom } from '../hooks/floatingWindowGeom.js';
 import type { AppWindowListWire, PackagedAppApi } from '../transport/install-packaged-transport.js';
+
+/** §5.13 (S-12) main 이 준 자리는 밖 창의 자리 그대로다 — 앱 안에 서는 창은 전체가 헤더 아래 화면 안에 든다. */
+function landingGeometry(geometry: FloatingWindowGeom | undefined): FloatingWindowGeom | undefined {
+  if (!geometry || typeof window === 'undefined') return geometry;
+  return fitGeomInside(geometry, { w: window.innerWidth, h: window.innerHeight }, resolveFloatingWindowConfig());
+}
 
 export function receiveAppWindow(api: PackagedAppApi, payload: Parameters<Parameters<NonNullable<PackagedAppApi['onRedock']>>[0]>[0]): boolean {
   const app = getInternalApp(payload.appId);
@@ -12,7 +19,7 @@ export function receiveAppWindow(api: PackagedAppApi, payload: Parameters<Parame
   const opened = openAppWindow({
     appId: app.id, projectId, ref: payload.params[app.refKey], file: payload.params['file'],
     draftKey: payload.params['draftKey'],
-    title: payload.params['_windowTitle'], geometry: payload.geometry,
+    title: payload.params['_windowTitle'], geometry: landingGeometry(payload.geometry),
   }, { redock: true });
   if (opened) void api.ackRedock(payload.requestId).catch(() => undefined);
   return opened;

@@ -2,6 +2,7 @@ import { session, type WebContents } from 'electron';
 import { WEB_PAGE_PARTITION } from '@vibisual/shared';
 import { openExternalWithNotice } from './externalOpen';
 import { guardWebPageAttach, type WebPageGuardDeps } from './webPageView';
+import { registerPreviewBackgroundExecution } from './previewBackgroundExecution';
 
 /**
  * §5.23 「더블클릭」 — 인터넷 페이지용 격리 세션(`WEB_PAGE_PARTITION`)은 권한을 전부 거절한다(마이크·카메라·위치·알림·클립보드 읽기·장치·바깥 프로그램).
@@ -29,4 +30,5 @@ const WEB_PAGE_GUARD_DEPS: WebPageGuardDeps = {
  */
 export function allowWebPageViews(contents: WebContents): void {
   guardWebPageAttach(contents, WEB_PAGE_GUARD_DEPS);
+  registerPreviewBackgroundExecution(contents);
 }

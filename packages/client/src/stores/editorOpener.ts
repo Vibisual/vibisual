@@ -1,6 +1,7 @@
 import { IDE_EDITOR_MAX_TABS, isEditorPaneFileKind } from '@vibisual/shared';
 import type { EditorPaneFileKind } from '@vibisual/shared';
 import type { IDEEditorFile } from './graphStore.js';
+import { normalizeWebAddress, webAddressLabel } from '../utils/webAddress.js';
 
 // §5.5 #17-27 ⑱ — 빈 탭(판이 먼저, 파일은 그다음). 파일 탭과 같은 목록(`editorFiles`)이라 ③ 상한·⑯ 접기·[고정]·`paneOpen` 을 그대로 탄다.
 // 키(`relPath`)는 실제 상대 경로가 될 수 없는 모양이지만, 갈래는 언제나 `opener` 칸으로 판정한다 — 키에 뜻을 실으면 파싱하는 곳이 생긴다.
@@ -18,15 +19,33 @@ export function editorOpenerTab(kind: EditorPaneFileKind): IDEEditorFile {
   return { relPath: editorOpenerKey(kind), absPath: '', name: '', opener: kind };
 }
 
+/** ⑱ (j) — 웹 탭 키의 머리. 실제 상대 경로는 이것으로 시작할 수 없다. */
+const WEB_KEY_PREFIX = '//web/';
+
+/** ⑱ (j) — 주소로 연 웹 탭. 갈래는 웹 페이지라 빈 탭과 같은 예외 처리(디스크 안 읽음·손잡이 줄 없음)를 탄다. */
+export function editorWebTab(url: string): IDEEditorFile {
+  return { relPath: `${WEB_KEY_PREFIX}${url}`, absPath: '', name: webAddressLabel(url), opener: 'html', webUrl: url };
+}
+
+/** 웹 탭인가 — `webUrl` 칸으로만 판정한다. */
+export function isEditorWebTab(file: IDEEditorFile | null | undefined): boolean {
+  return !!file && typeof file.webUrl === 'string' && file.webUrl.length > 0;
+}
+
 /** 빈 탭인가 — 판정은 언제나 `opener` 칸이다(키를 읽지 않는다). */
 export function isEditorOpenerTab(file: IDEEditorFile | null | undefined): boolean {
   return !!file && file.opener !== undefined;
 }
 
 /** 창 사이를 건너온 탭을 다시 세운다(§5.5 #17-6). 빈 탭 키 모양인데 갈래가 없거나 틀리면 `null` — 키로 파일을 읽으러 가면 "읽기 오류"만 남는다. */
-export function coerceEditorOpenerTab(file: IDEEditorFile, rawOpener: unknown): IDEEditorFile | null {
+export function coerceEditorOpenerTab(file: IDEEditorFile, rawOpener: unknown, rawWebUrl?: unknown): IDEEditorFile | null {
+  // ⑱ (j) — 웹 탭은 주소째 건너온다. http(s) 가 아닌 주소면 버린다(키만 남으면 읽기 오류가 된다).
+  if (typeof rawWebUrl === 'string' && rawWebUrl) {
+    const url = normalizeWebAddress(rawWebUrl);
+    return url ? editorWebTab(url) : null;
+  }
   if (isEditorPaneFileKind(rawOpener)) return editorOpenerTab(rawOpener);
-  return file.relPath.startsWith(OPENER_KEY_PREFIX) ? null : file;
+  return file.relPath.startsWith(OPENER_KEY_PREFIX) || file.relPath.startsWith(WEB_KEY_PREFIX) ? null : file;
 }
 
 /** 탭 목록과 활성 탭 — 스토어의 `editorFiles` · `activeEditorPath` 짝. */
@@ -67,9 +86,13 @@ export function fillEditorOpener(
 ): EditorTabsState | null {
   const idx = files.findIndex((f) => f.relPath === openerKey && isEditorOpenerTab(f));
   if (idx < 0) return null;
-  const opened = files.some((f) => !isEditorOpenerTab(f) && f.relPath === file.relPath);
+  // 같은 키의 탭이 이미 있으면(같은 파일 · 같은 주소의 웹 탭) 빈 탭을 걷고 그 탭으로.
+  const opened = files.some((f, i) => i !== idx && f.relPath === file.relPath);
   if (opened) return { files: files.filter((_, i) => i !== idx), activePath: file.relPath };
   const next = [...files];
-  next[idx] = { relPath: file.relPath, absPath: file.absPath, name: file.name };
+  // ⑱ (j) — 웹 탭(또는 웹 탭에서 새 주소로)은 주소째 넣는다. 파일은 종전대로 경로 세 칸만.
+  next[idx] = isEditorWebTab(file) && file.webUrl
+    ? editorWebTab(file.webUrl)
+    : { relPath: file.relPath, absPath: file.absPath, name: file.name };
   return { files: next, activePath: file.relPath };
 }

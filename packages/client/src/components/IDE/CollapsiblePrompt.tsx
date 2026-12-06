@@ -17,6 +17,7 @@ import type { SpeechRunPos } from './streamDensity.js';
 import { streamToggleProps } from './streamToggle.js';
 import { isFollowUpDeliveryLocked, type FollowUpDeliveryDisplay } from './followUpDelivery.js';
 import { FollowUpDeliveryNotice } from './FollowUpDeliveryNotice.js';
+import { PROMPT_HEAD_ROW, PROMPT_HEAD_TEXT } from './promptHeadRow.js';
 
 /** 접이식(여러 줄/긴 입력)으로 다룰지 — 짧은 한 줄이면 정적 말풍선. */
 export function isLongUserPrompt(prompt: string): boolean {
@@ -308,7 +309,7 @@ export function CollapsiblePrompt({ prompt, command, submittedAt }: {
       <div ref={bubbleRef} className={`relative overflow-hidden rounded-2xl rounded-tr-sm border shadow-sm ${tone.bubble}`}>
         {liveFollowUp ? (
           <div>
-            <div className="flex flex-wrap items-center gap-2 py-2 pl-2.5 pr-[4.5rem]">{identity}</div>
+            <div className={`${PROMPT_HEAD_ROW} py-2 pl-2.5 pr-[4.5rem]`}>{identity}</div>
             <div className={`ide-prompt-text scrollbar-thin max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 pb-3 text-[13px] leading-relaxed ${tone.body}`}>{prompt}</div>
           </div>
         ) : collapsible ? (
@@ -318,19 +319,19 @@ export function CollapsiblePrompt({ prompt, command, submittedAt }: {
             onClick={() => setOpen((v) => !v)}
             {...streamToggleProps(open)}
             title={open ? t('ide.streamRenderer.clickToCollapse') : t('ide.streamRenderer.clickToExpand')}
-            className={`group/hdr flex w-full items-center gap-2 py-2 pl-2.5 pr-[4.5rem] text-left transition-colors ${tone.hover}`}
+            className={`group/hdr ${PROMPT_HEAD_ROW} w-full py-2 pl-2.5 pr-[4.5rem] text-left transition-colors ${tone.hover}`}
           >
             {identity}
-            <span className={`ide-prompt-text min-w-0 flex-1 truncate text-[13px] ${tone.body}`}>{firstLine}</span>
+            <span className={`ide-prompt-text ${PROMPT_HEAD_TEXT} truncate text-[13px] ${tone.body}`}>{firstLine}</span>
             <svg className={`h-3 w-3 flex-shrink-0 transition-transform ${tone.chevron} ${open ? 'rotate-90' : ''}`} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M8 5v14l11-7z" />
             </svg>
           </button>
         ) : (
           /* 짧은 한 줄 — 접을 게 없으니 셰브론 없는 정적 말풍선, 본문 그대로 표시. */
-          <div className="flex w-full items-center gap-2 py-2 pl-2.5 pr-10">
+          <div className={`${PROMPT_HEAD_ROW} w-full py-2 pl-2.5 pr-10`}>
             {identity}
-            <span className={`ide-prompt-text min-w-0 flex-1 whitespace-pre-wrap break-words text-[13px] ${tone.body}`}>{prompt}</span>
+            <span className={`ide-prompt-text ${PROMPT_HEAD_TEXT} whitespace-pre-wrap break-words text-[13px] ${tone.body}`}>{prompt}</span>
           </div>
         )}
 

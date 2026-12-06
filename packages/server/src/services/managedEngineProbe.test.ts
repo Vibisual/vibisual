@@ -1,16 +1,27 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { AVAILABLE_PERMISSION_MODES, CLAUDE_MANAGED_SPAWN_ENV, resolveCodexPermission, toCliPermissionMode } from '@vibisual/shared';
+import {
+  AVAILABLE_PERMISSION_MODES,
+  CLAUDE_MANAGED_SPAWN_ENV,
+  CLAUDE_TOOL_PROBE_ENV,
+  resolveCodexPermission,
+  toCliPermissionMode,
+} from '@vibisual/shared';
 import {
   CLAUDE_PROBE_EXEMPT_FLAGS,
+  CLAUDE_TOOL_PROBE_ARGS,
   claudeFlagProbeCases,
   claudeSubcommandProbeCases,
   codexProbeCases,
   evaluateProbeCases,
+  probeClaudeToolInventory,
   probeEnvFor,
   probeRejected,
+  readInitTools,
+  toolProbeEnvFor,
   type ProbeExecResult,
 } from './managedEngineProbe.js';
 
@@ -213,4 +224,181 @@ describe('점검 환경 — 빈 설정 홈 · 갱신 끄기', () => {
   it('코덱스는 CODEX_HOME 을 빈 홈으로', () => {
     expect(probeEnvFor('codex', '/tmp/iso', {})).toEqual({ CODEX_HOME: '/tmp/iso' });
   });
+});
+
+describe('도구 목록 점검 — init 줄 읽기', () => {
+  it('system/init 줄이면 도구 이름만 돌려준다', () => {
+    const line = JSON.stringify({ type: 'system', subtype: 'init', tools: ['Read', 'Task', '', 7, 'mcp__x__y'] });
+    expect(readInitTools(`${line}\r`)).toEqual(['Read', 'Task', 'mcp__x__y']);
+  });
+
+  it('다른 system 줄 · JSON 이 아닌 줄 · 도구 칸이 없는 init 은 null', () => {
+    expect(readInitTools(JSON.stringify({ type: 'system', subtype: 'hook_started' }))).toBeNull();
+    expect(readInitTools(JSON.stringify({ type: 'system', subtype: 'init' }))).toBeNull();
+    expect(readInitTools('Error: not logged in')).toBeNull();
+    expect(readInitTools('{"type":"system","subtype":"init","tools":[')).toBeNull();
+  });
+
+  it('점검 인자는 기본 도구 묶음을 한 턴만 요청한다', () => {
+    const at = (flag: string): string | undefined => CLAUDE_TOOL_PROBE_ARGS[CLAUDE_TOOL_PROBE_ARGS.indexOf(flag) + 1];
+    expect(at('--tools')).toBe('default');
+    expect(at('--output-format')).toBe('stream-json');
+    expect(at('--max-turns')).toBe('1');
+    expect(CLAUDE_TOOL_PROBE_ARGS).toContain('--verbose');
+  });
+});
+
+describe('도구 목록 점검 env — 실제 계정에 닿지 않는다(멀티플랫폼 축 ②)', () => {
+  const BASE: NodeJS.ProcessEnv = {
+    PATH: '/bin',
+    ANTHROPIC_API_KEY: 'real-key',
+    ANTHROPIC_BASE_URL: 'https://api.example.invalid',
+    ANTHROPIC_AUTH_TOKEN: 'real-token',
+    CLAUDE_CODE_OAUTH_TOKEN: 'real-oauth',
+    CLAUDE_CODE_USE_BEDROCK: '1',
+    CLAUDE_CODE_USE_VERTEX: '1',
+  };
+
+  for (const platform of ['linux', 'darwin', 'win32'] as const) {
+    it(`${platform} — 인증 변수 · 클라우드 공급자 스위치를 걷고, 무효 키 · 닫힌 포트 · 빈 홈을 얹는다`, () => {
+      const env = toolProbeEnvFor('/tmp/iso', BASE, platform);
+      expect(env).toMatchObject({ PATH: '/bin', CLAUDE_CONFIG_DIR: '/tmp/iso', ...CLAUDE_MANAGED_SPAWN_ENV, ...CLAUDE_TOOL_PROBE_ENV });
+      for (const gone of ['ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX']) {
+        expect(env[gone], gone).toBeUndefined();
+      }
+    });
+  }
+
+  it('win32 은 변수 이름 대소문자를 가리지 않으므로 다른 철자도 걷고, 키는 한 이름만 남긴다', () => {
+    const env = toolProbeEnvFor('C:\\iso', { Path: 'C:\\bin', Anthropic_Api_Key: 'real', claude_code_oauth_token: 'real', Claude_Code_Use_Foundry: '1' }, 'win32');
+    const keys = Object.keys(env).map((k) => k.toUpperCase());
+    expect(keys.filter((k) => k === 'ANTHROPIC_API_KEY')).toHaveLength(1);
+    expect(env['ANTHROPIC_API_KEY']).toBe(CLAUDE_TOOL_PROBE_ENV['ANTHROPIC_API_KEY']);
+    expect(keys).not.toContain('CLAUDE_CODE_OAUTH_TOKEN');
+    expect(keys).not.toContain('CLAUDE_CODE_USE_FOUNDRY');
+    expect(env['Path']).toBe('C:\\bin');
+  });
+
+  it('POSIX 는 대소문자를 가리므로 다른 철자의 변수는 다른 변수다(건드리지 않는다)', () => {
+    const env = toolProbeEnvFor('/tmp/iso', { claude_code_use_bedrock: 'x' }, 'linux');
+    expect(env['claude_code_use_bedrock']).toBe('x');
+  });
+});
+
+/** 가짜 CLI — 받은 인자 · env 를 작업 폴더에 남기고, 모드대로 init 을 내거나 멈춘다. 2초 뒤에도 살아 있으면 작업 폴더 밖에 표식을 쓴다. */
+const FAKE_CLAUDE = `
+const fs = require('fs');
+fs.writeFileSync('args.json', JSON.stringify(process.argv.slice(2)));
+fs.writeFileSync('env.json', JSON.stringify({
+  key: process.env.ANTHROPIC_API_KEY ?? null,
+  url: process.env.ANTHROPIC_BASE_URL ?? null,
+  home: process.env.CLAUDE_CONFIG_DIR ?? null,
+  oauth: process.env.CLAUDE_CODE_OAUTH_TOKEN ?? null,
+}));
+const mode = process.env.FAKE_CLAUDE_MODE;
+if (mode === 'init') {
+  process.stdout.write(JSON.stringify({ type: 'system', subtype: 'hook_started' }) + '\\n');
+  process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', tools: ['Read', 'Task', 'BrandNewTool'] }) + '\\n');
+}
+if (mode === 'exit') {
+  process.stdout.write('Error: something else\\n');
+  process.exit(0);
+}
+setTimeout(() => { fs.writeFileSync(process.env.FAKE_CLAUDE_MARKER, 'x'); process.exit(0); }, 2000);
+`;
+
+/** Windows 는 npm 심 모양의 .cmd(셸 없이 node 를 직접 띄우는 경로), 그 밖은 exec 하는 sh 스크립트. */
+function plantFakeClaude(dir: string): string {
+  fs.writeFileSync(path.join(dir, 'fake-claude.cjs'), FAKE_CLAUDE);
+  if (process.platform === 'win32') {
+    const bin = path.join(dir, 'claude.cmd');
+    fs.writeFileSync(bin, `@"${process.execPath}" "%~dp0\\fake-claude.cjs" %*\r\n`);
+    return bin;
+  }
+  const bin = path.join(dir, 'claude');
+  fs.writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/fake-claude.cjs" "$@"\n`);
+  fs.chmodSync(bin, 0o755);
+  return bin;
+}
+
+describe('도구 목록 점검 실행 — 이 OS 에서 실제로 띄운다', () => {
+  const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+  function setup(): { root: string; bin: string; isolatedHome: string; scratchDir: string; marker: string } {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vibisual-tool-probe-'));
+    const isolatedHome = path.join(root, 'home');
+    const scratchDir = path.join(root, 'scratch');
+    fs.mkdirSync(isolatedHome);
+    fs.mkdirSync(scratchDir);
+    return { root, bin: plantFakeClaude(root), isolatedHome, scratchDir, marker: path.join(root, 'survived.txt') };
+  }
+
+  it('init 줄을 받으면 그 도구 목록을 돌려주고, 프로세스가 닫힌 뒤에 돌려준다(작업 폴더를 바로 지울 수 있다)', async () => {
+    const s = setup();
+    try {
+      const tools = await probeClaudeToolInventory(s.bin, {
+        isolatedHome: s.isolatedHome,
+        scratchDir: s.scratchDir,
+        timeoutMs: 15_000,
+        baseEnv: { ...process.env, FAKE_CLAUDE_MODE: 'init', FAKE_CLAUDE_MARKER: s.marker, CLAUDE_CODE_OAUTH_TOKEN: 'real-oauth' },
+      });
+      expect(tools).toEqual(['Read', 'Task', 'BrandNewTool']);
+      expect(JSON.parse(fs.readFileSync(path.join(s.scratchDir, 'args.json'), 'utf8'))).toEqual([...CLAUDE_TOOL_PROBE_ARGS]);
+      expect(JSON.parse(fs.readFileSync(path.join(s.scratchDir, 'env.json'), 'utf8'))).toEqual({
+        key: CLAUDE_TOOL_PROBE_ENV['ANTHROPIC_API_KEY'],
+        url: CLAUDE_TOOL_PROBE_ENV['ANTHROPIC_BASE_URL'],
+        home: s.isolatedHome,
+        oauth: null,
+      });
+      // Windows 는 아직 살아 있는 프로세스가 작업 폴더를 쥐고 있으면 EBUSY 로 지워지지 않는다.
+      expect(() => fs.rmSync(s.scratchDir, { recursive: true })).not.toThrow();
+      await wait(3_500);
+      expect(fs.existsSync(s.marker)).toBe(false);
+    } finally {
+      fs.rmSync(s.root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it('init 없이 끝나면 null — 판 교체를 막지 않는다', async () => {
+    const s = setup();
+    try {
+      const tools = await probeClaudeToolInventory(s.bin, {
+        isolatedHome: s.isolatedHome,
+        scratchDir: s.scratchDir,
+        timeoutMs: 15_000,
+        baseEnv: { ...process.env, FAKE_CLAUDE_MODE: 'exit' },
+      });
+      expect(tools).toBeNull();
+    } finally {
+      fs.rmSync(s.root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it('시간 상한에 걸리면 null 이고, 남은 프로세스는 끊는다', async () => {
+    const s = setup();
+    try {
+      const tools = await probeClaudeToolInventory(s.bin, {
+        isolatedHome: s.isolatedHome,
+        scratchDir: s.scratchDir,
+        timeoutMs: 500,
+        baseEnv: { ...process.env, FAKE_CLAUDE_MODE: 'hang', FAKE_CLAUDE_MARKER: s.marker },
+      });
+      expect(tools).toBeNull();
+      expect(() => fs.rmSync(s.scratchDir, { recursive: true })).not.toThrow();
+      await wait(3_000);
+      expect(fs.existsSync(s.marker)).toBe(false);
+    } finally {
+      fs.rmSync(s.root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it('실행본이 없으면 null', async () => {
+    const s = setup();
+    try {
+      const missing = path.join(s.root, process.platform === 'win32' ? 'nope.exe' : 'nope');
+      await expect(probeClaudeToolInventory(missing, { isolatedHome: s.isolatedHome, scratchDir: s.scratchDir, timeoutMs: 15_000 })).resolves.toBeNull();
+    } finally {
+      fs.rmSync(s.root, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

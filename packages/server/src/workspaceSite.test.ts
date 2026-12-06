@@ -11,6 +11,7 @@ import {
   rewriteWorkspaceSiteHtml,
   workspaceSiteBase,
   workspaceSiteMime,
+  workspaceSiteReporterScript,
   workspaceSiteRewriteKind,
   workspaceSiteUrl,
 } from '@vibisual/shared';
@@ -293,6 +294,57 @@ describe('injectWorkspaceSiteAgents — 부모와 말하는 두 조각', () => {
   it('<head> 가 없으면 <html> 뒤, 그것도 없으면 맨 앞', () => {
     expect(injectWorkspaceSiteAgents('<html><body>x</body></html>').indexOf('<script>')).toBe('<html>'.length);
     expect(injectWorkspaceSiteAgents('<p>x</p>').indexOf('<script>')).toBe(0);
+  });
+
+  it('위치 신고 조각은 문서를 다 읽은 뒤 바탕(칠한 색·다크 여부)을 함께 싣는다', () => {
+    interface FakePage {
+      readyState: string;
+      rootBg: string;
+      bodyBg: string;
+      scheme: string;
+      meta: string | null;
+      prefersDark: boolean;
+    }
+    const run = (page: FakePage): Array<Record<string, unknown>> => {
+      const sent: Array<Record<string, unknown>> = [];
+      const root = { tag: 'html' };
+      const body = { tag: 'body' };
+      const document = {
+        readyState: page.readyState,
+        documentElement: root,
+        body,
+        querySelector: () => (page.meta === null ? null : { content: page.meta }),
+      };
+      const getComputedStyle = (el: unknown) => ({
+        backgroundColor: el === root ? page.rootBg : page.bodyBg,
+        colorScheme: el === root ? page.scheme : 'normal',
+      });
+      const matchMedia = () => ({ matches: page.prefersDark, addEventListener: () => undefined });
+      const parent = { postMessage: (m: Record<string, unknown>) => sent.push(m) };
+      const body$ = workspaceSiteReporterScript().replace(/^<script>/, '').replace(/<\/script>$/, '');
+      new Function('document', 'getComputedStyle', 'matchMedia', 'parent', 'addEventListener', 'location', body$)(
+        document, getComputedStyle, matchMedia, parent, () => undefined, { href: 'vibproxy://proxy/x.html' },
+      );
+      return sent;
+    };
+    const base: FakePage = {
+      readyState: 'complete', rootBg: 'rgba(0, 0, 0, 0)', bodyBg: 'rgba(0, 0, 0, 0)',
+      scheme: 'normal', meta: null, prefersDark: true,
+    };
+
+    // `<head>` 맨 앞(읽는 중) — 위치만. 바탕은 아직 모른다.
+    const loading = run({ ...base, readyState: 'loading' })[0];
+    expect(loading?.['url']).toBe('vibproxy://proxy/x.html');
+    expect(loading && 'bg' in loading).toBe(false);
+    // 라이선스 페이지 꼴 — 바탕을 안 칠하고 meta 로 light dark, 앱은 다크 선호.
+    expect(run({ ...base, meta: 'light dark' })[0]).toMatchObject({ bg: '', dark: true });
+    expect(run({ ...base, meta: 'light dark', prefersDark: false })[0]).toMatchObject({ dark: false });
+    expect(run({ ...base, meta: 'only light' })[0]).toMatchObject({ dark: false });
+    expect(run({ ...base, scheme: 'dark' })[0]).toMatchObject({ dark: true });
+    expect(run(base)[0]).toMatchObject({ bg: '', dark: false });
+    // 칠한 색 — html 이 투명이면 body 것이 캔버스로 번진다(CSS 규칙 그대로).
+    expect(run({ ...base, bodyBg: 'rgb(30, 30, 30)' })[0]).toMatchObject({ bg: 'rgb(30, 30, 30)' });
+    expect(run({ ...base, rootBg: 'rgb(1, 2, 3)', bodyBg: 'rgb(30, 30, 30)' })[0]).toMatchObject({ bg: 'rgb(1, 2, 3)' });
   });
 
   it('스크롤바 톤은 세 갈래 어디서나 **맨 뒤**에 붙는다 (페이지 스타일보다 늦게 서야 기본값을 덮는다)', () => {

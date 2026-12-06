@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url';
 import { isPathWithin, pathKey } from '@vibisual/shared';
 import { findCommandExecutable, normalizeCommandExecutable, type CommandExecutableContext } from './commandAppExecutable';
 import { COMMAND_APP_ICON_LIMITS as LIMITS } from './commandAppIconConfig';
@@ -25,18 +24,7 @@ interface PendingIcon {
   active: boolean;
 }
 
-interface IconSender {
-  sender: { isDestroyed(): boolean; mainFrame: { url: string } };
-  senderFrame: { url: string } | null;
-}
-
-/** Only our top-level packaged renderer document may use this local-filesystem IPC. */
-export function isCommandAppIconRenderer(event: IconSender, rendererFile: string, platform: NodeJS.Platform): boolean {
-  try {
-    if (event.sender.isDestroyed() || !event.senderFrame || event.senderFrame !== event.sender.mainFrame) return false;
-    return pathKey(fileURLToPath(event.senderFrame.url, { windows: platform === 'win32' }), platform) === pathKey(rendererFile, platform);
-  } catch { return false; }
-}
+export { isPackagedRenderer as isCommandAppIconRenderer } from './packagedRenderer';
 
 /** Process-local, bounded, on-demand cache. No timers scan the filesystem and nothing is persisted. */
 export function createCommandAppIconResolver(deps: IconDependencies): {

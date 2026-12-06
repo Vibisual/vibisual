@@ -4,10 +4,11 @@ import { linkedImageEvents } from './streamLinkedImages.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import type { ProjectInfo, SubAgent, SubAgentStatus, QueuedCommand, CommandError, AgentConfig, AgentEngineKind, SubAgentStreamEvent, StreamEventType, AgentViewJobState, RunningSubagentTask, FinishedSubagentTask, StreamTaskInfo, StreamTaskStatus, CmdTerminalSignal, CmdTerminalState, CmdPaneNode, CmdCliKind, SessionMemo } from '@vibisual/shared';
+import type { ProjectInfo, SubAgent, SubAgentStatus, QueuedCommand, CommandError, AgentConfig, AgentEngineKind, SubAgentStreamEvent, StreamEventType, AgentViewJobState, RunningSubagentTask, FinishedSubagentTask, StreamTaskInfo, StreamTaskStatus, CmdTerminalSignal, CmdTerminalState, CmdPaneNode, CmdCliKind, SessionMemo, SessionSketchStroke, SessionTextTint, StreamDriftEntry } from '@vibisual/shared';
 import { appStateGetTokenSaver } from './appState.js';
 import { ensureCmdCardRulesDocs } from './cmdCardRulesDoc.js';
-import { CMD_PANE_SEPARATOR, CMD_BLOCK_REASON_MAX, collectCmdPaneIds, resolveCmdCliKind, DEFAULT_AGENT_CONFIG, isOpusModel, supportsFastMode, isForwardSubagentTextEnabled, resolveAliasToLatest, listNativeModelAliases, buildCmdCardProtocolRules, isNeverRenderedStreamEvent, formatSystemChip, normalizeBashTimeoutMs, TASK_CHIP_START_SUBTYPE, TASK_CHIP_END_SUBTYPE, parseSystemSubtype, parseSystemTaskInfo, capMapSize, capSetSize, SESSION_KEYED_MAP_MAX, resolveLocalToolGate, shouldAskForTool, isToolDisallowed, readTurnStopSignal, resolveTurnStopReason, normalizeModelStopReason, type TurnStopSignal, type ModelStopReason, readCompactionSignal, toCliPermissionMode, buildAgentsFlagJson, normalizePluginDirs, isHookStreamSubtype, HOOK_STREAM_SUBTYPES, BG_TASK_PROBE_CONCURRENCY, BG_TASK_PROBE_MAX_PER_HOUR, BG_TASK_PROBE_BACKOFF_FACTOR, BG_TASK_PROBE_BACKOFF_MAX, DEFAULT_BG_TASK_PROBE_SETTINGS, type BackgroundTaskProbeResult, type BackgroundTaskProbeSettings, SESSION_PROBE_CONCURRENCY, SESSION_PROBE_MAX_PER_HOUR, SESSION_PROBE_BACKOFF_FACTOR, SESSION_PROBE_BACKOFF_MAX, DEFAULT_SESSION_PROBE_SETTINGS, type SessionLivenessProbeResult, type SessionLivenessProbeSettings, detectUsageLimitStop, detectUsageLimitInText, engineForProvider, USAGE_LIMIT_PROMOTABLE_ERROR_CODES, buildTokenSaverEnv, STREAM_HISTORY_PAGE_EVENTS, STREAM_HISTORY_PAGE_MAX, TURN_STREAM_STALL_MS, CODEX_MANAGED_TUI_ARGS } from '@vibisual/shared';
+import { CMD_PANE_SEPARATOR, CMD_BLOCK_REASON_MAX, collectCmdPaneIds, resolveCmdCliKind, DEFAULT_AGENT_CONFIG, isOpusModel, supportsFastMode, isForwardSubagentTextEnabled, resolveAliasToLatest, listNativeModelAliases, buildCmdCardProtocolRules, isNeverRenderedStreamEvent, formatSystemChip, normalizeBashTimeoutMs, TASK_CHIP_START_SUBTYPE, TASK_CHIP_END_SUBTYPE, parseSystemSubtype, parseSystemTaskInfo, capMapSize, capSetSize, SESSION_KEYED_MAP_MAX, resolveLocalToolGate, shouldAskForTool, isToolDisallowed, readTurnStopSignal, resolveTurnStopReason, normalizeModelStopReason, type TurnStopSignal, type ModelStopReason, readCompactionSignal, toCliPermissionMode, buildAgentsFlagJson, normalizePluginDirs, isHookStreamSubtype, HOOK_STREAM_SUBTYPES, BG_TASK_PROBE_CONCURRENCY, BG_TASK_PROBE_MAX_PER_HOUR, BG_TASK_PROBE_BACKOFF_FACTOR, BG_TASK_PROBE_BACKOFF_MAX, DEFAULT_BG_TASK_PROBE_SETTINGS, type BackgroundTaskProbeResult, type BackgroundTaskProbeSettings, SESSION_PROBE_CONCURRENCY, SESSION_PROBE_MAX_PER_HOUR, SESSION_PROBE_BACKOFF_FACTOR, SESSION_PROBE_BACKOFF_MAX, DEFAULT_SESSION_PROBE_SETTINGS, type SessionLivenessProbeResult, type SessionLivenessProbeSettings, detectUsageLimitStop, detectUsageLimitInText, engineForProvider, USAGE_LIMIT_PROMOTABLE_ERROR_CODES, buildTokenSaverEnv, STREAM_HISTORY_PAGE_EVENTS, STREAM_HISTORY_PAGE_MAX, TURN_STREAM_STALL_MS, CODEX_MANAGED_TUI_ARGS, STREAM_DRIFT_IGNORED_LINE_TYPES, STREAM_DRIFT_IGNORED_BLOCK_TYPES } from '@vibisual/shared';
+import { streamDriftService } from './streamDriftService.js';
 import {
   createTurnSealState, noteTaskChip, mayTurnResume, noteTurnResumed, noteTurnSealed, hasLiveAgentTasks, countLiveShells,
   listDisplayableLiveTasks, hasLiveTasks, turnIdOfLiveTask, takeOrphanLiveTasks, LIVE_TASK_ORPHAN_GRACE_MS,
@@ -57,6 +58,7 @@ import {
 import { localPlanRel } from './localAssistRuntime.js';
 import { planFirstInstruction } from '@vibisual/shared';
 import { isPendingQueuedCommand } from '@vibisual/shared';
+import { lastRealTurnModel, realModelName } from '@vibisual/shared';
 import { isCodexTurnRunning, runCodexTurn, stopCodexTurn, noteCodexTurnActivity } from './codexRunner.js';
 import { ClaudeLiveFollowUpChannel, type ClaudeLiveFollowUpInput } from './claudeLiveFollowUp.js';
 import { CODEX_PROGRESS_WAIT_MAX, isCodexAgentWait, type CodexProgressNotice } from './codexProgress.js';
@@ -68,6 +70,7 @@ import { formatUndeliveredDispatchJobs } from './taskEdgeDispatchJobs.js';
 import { permissionBroker } from './permissionBroker.js';
 // §5.3 #12-3 — 자물쇠 카드에 싣는 몫(훅 경로와 같은 상한).
 import { PATH_LOCK_CARD_HITS_MAX } from '@vibisual/shared';
+import { sanitizeSessionSketches, sanitizeSessionTints } from '@vibisual/shared';
 import type { PathLockHit } from '@vibisual/shared';
 import { permissionSessionGrants } from './permissionSessionGrants.js';
 import { rescueSubagentResult } from './subagentResultRescue.js';
@@ -150,6 +153,20 @@ const DEFAULT_SUB_LABEL_RE = /^Sub #\d+$/;
 const AUTO_TITLE_MAX = 60;
 
 /** §5.5 #17-5 — 첫 프롬프트로 탭 제목을 정한다(LLM 호출 없이). 첫 비지 않은 줄의 장식·따옴표를 벗겨 ~60자. 빈 문자열이면 호출부가 기본 라벨(Sub #N)을 둔다. */
+/** §5.5 #17-53·#17-54 — 복원한 세션의 그림·글자 칠을 정화한다(손상된 옛 파일이 그대로 화면 좌표가 되지 않게). 비면 필드를 걷는다. */
+function cleanRestoredMarks(item: SubAgent): void {
+  if (item.sketches !== undefined) {
+    const clean = sanitizeSessionSketches(item.sketches);
+    if (clean.length > 0) item.sketches = clean;
+    else delete item.sketches;
+  }
+  if (item.tints !== undefined) {
+    const clean = sanitizeSessionTints(item.tints);
+    if (clean.length > 0) item.tints = clean;
+    else delete item.tints;
+  }
+}
+
 function deriveTabTitle(text: string): string {
   const firstLine = text
     .split('\n')
@@ -636,6 +653,11 @@ const MAX_STREAM_BUFFER_BULK = 500;
  */
 const STREAM_WRITE_DIR_RETRY_MS = 5_000;
 
+/** §4 (CLI 사양 추종) (8) — 실시간 stream-json 경로가 `parseStreamLine` 에 넘기는 기록기. */
+function noteStreamDrift(kind: StreamDriftEntry['kind'], name: string, sample: Record<string, unknown>): void {
+  streamDriftService.note(kind, name, sample);
+}
+
 /** 이벤트 ID 생성 (나노초 수준 충돌 방지용 랜덤 suffix) */
 function makeEventId(): string {
   return `se-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -713,12 +735,19 @@ function readHookChipInfo(obj: Record<string, unknown>): StreamTaskInfo | null {
   };
 }
 
-/** stream-json 한 줄 → 이벤트 배열(메시지 하나에 thinking·text·tool_use 가 함께 온다). Agent View JSONL tail(§5.7 #23-2)도 쓴다 — 모르는 type 은 []. */
+/**
+ * stream-json 한 줄 → 이벤트 배열(메시지 하나에 thinking·text·tool_use 가 함께 온다). Agent View JSONL tail(§5.7 #23-2)도 쓴다 — 모르는 type 은 [].
+ * `onUnknown` — §4 (CLI 사양 추종) (8): 처리하지 못해 버리는 줄·블록 종류를 알린다. 실시간 stream-json 경로만 넘긴다(대화록 JSONL 은 원래 다른 줄이 많다).
+ */
 export function parseStreamLine(
   obj: Record<string, unknown>,
   subAgentId: string,
   parentAgentId: string,
-  opts: { partialMessages?: boolean; hookEvents?: boolean } = {},
+  opts: {
+    partialMessages?: boolean;
+    hookEvents?: boolean;
+    onUnknown?: (kind: StreamDriftEntry['kind'], name: string, sample: Record<string, unknown>) => void;
+  } = {},
 ): SubAgentStreamEvent[] {
   const type = obj['type'] as string | undefined;
   if (!type) return [];
@@ -759,6 +788,8 @@ export function parseStreamLine(
         const summary = summarizeToolInput(name, input);
         const toolUseId = typeof b['id'] === 'string' ? (b['id'] as string) : undefined;
         events.push({ ...makeBase(), ...nest, eventType: 'tool_use', content: summary, toolName: name, toolUseId });
+      } else if (typeof bt === 'string' && bt !== 'text' && bt !== 'thinking' && !STREAM_DRIFT_IGNORED_BLOCK_TYPES.includes(bt)) {
+        opts.onUnknown?.('block', bt, b);
       }
     }
     return events;
@@ -877,6 +908,7 @@ export function parseStreamLine(
     return [];
   }
 
+  if (!STREAM_DRIFT_IGNORED_LINE_TYPES.includes(type)) opts.onUnknown?.('line', type, obj);
   return [];
 }
 
@@ -1447,7 +1479,7 @@ export class SubAgentManager {
   }
 
   /** A missing bridge is a failed setup, never a model-only verification success. */
-  private rejectVerificationSetup(sub: SubAgent, cmd: QueuedCommand, detail: string): void {
+  private rejectBeforeSpawn(sub: SubAgent, cmd: QueuedCommand, detail: string): void {
     cmd.status = 'error';
     cmd.result = detail;
     // 표시 축이다 — 백단 셸이 남았다고 실패한 설정을 "도는 중"으로 세탁하지 않는다(⑰).
@@ -1821,6 +1853,7 @@ export class SubAgentManager {
         const item = { ...s, status: (s.status === 'active' ? 'idle' : s.status) as SubAgent['status'] };
         delete item.compactingSince;
         delete item.waitingForAgentsSince;
+        cleanRestoredMarks(item);
         return item;
       });
       this.registry.set(agentId, restored);
@@ -1843,6 +1876,7 @@ export class SubAgentManager {
           const item = { ...s, status: 'idle' as const };
           delete item.compactingSince;
           delete item.waitingForAgentsSince;
+          cleanRestoredMarks(item);
           return item;
         }));
       }
@@ -2023,6 +2057,10 @@ export class SubAgentManager {
   /** 전체 서브에이전트 flat 목록 (세션 ID 역조회용) */
   getAllSubsFlat(): SubAgent[] {
     return [...this.index.values()];
+  }
+
+  getCurrentTurnId(subAgentId: string): string | undefined {
+    return this.currentTurnId.get(subAgentId);
   }
 
   getSub(subAgentId: string): SubAgent | undefined {
@@ -3261,6 +3299,7 @@ export class SubAgentManager {
         // §5.5 #17-24 ⑥ — 압축 중 표식도 런타임 표식이다. 부팅 직후엔 접는 자식이 없다(남기면 영영 "압축 중").
         delete item.compactingSince;
         delete item.waitingForAgentsSince;
+        cleanRestoredMarks(item);
         return item;
       });
       this.registry.set(agentId, items);
@@ -3286,6 +3325,7 @@ export class SubAgentManager {
           const item = { ...s, status: 'idle' as const };
           delete item.compactingSince;
           delete item.waitingForAgentsSince;
+          cleanRestoredMarks(item);
           return item;
         }));
       }
@@ -3977,6 +4017,32 @@ export class SubAgentManager {
     return this.index.get(subAgentId)?.memos ?? [];
   }
 
+  /** §5.5 #17-53 — 탭의 그림을 **통째로** 바꾼다(메모와 같은 전량 교체 규약). 그림은 `sub` 안에 살아 세션과 함께 사라진다. */
+  setSessionSketches(subAgentId: string, strokes: SessionSketchStroke[]): boolean {
+    const sub = this.index.get(subAgentId);
+    if (!sub) return false;
+    const before = JSON.stringify(sub.sketches ?? []);
+    if (strokes.length > 0) sub.sketches = strokes;
+    else delete sub.sketches;
+    return JSON.stringify(sub.sketches ?? []) !== before;
+  }
+
+  /** 소유 에이전트가 최종 삭제될 때 그림·글자 칠도 함께 걷는다(`clearAgentMemos` 와 같은 때). */
+  clearAgentSketches(parentAgentId: string): void {
+    for (const sub of this.registry.get(parentAgentId) ?? []) { delete sub.sketches; delete sub.tints; }
+    for (const sub of this.archive.get(parentAgentId) ?? []) { delete sub.sketches; delete sub.tints; }
+  }
+
+  /** §5.5 #17-54 — 탭의 글자 칠을 **통째로** 바꾼다(그림·메모와 같은 전량 교체 규약). */
+  setSessionTints(subAgentId: string, tints: SessionTextTint[]): boolean {
+    const sub = this.index.get(subAgentId);
+    if (!sub) return false;
+    const before = JSON.stringify(sub.tints ?? []);
+    if (tints.length > 0) sub.tints = tints;
+    else delete sub.tints;
+    return JSON.stringify(sub.tints ?? []) !== before;
+  }
+
   /** 소유 에이전트가 최종 삭제될 때 열린 메모와 닫은 기록 모두 정리한다. 탭 닫기·휴지통 이동에는 호출하지 않는다. */
   clearAgentMemos(parentAgentId: string): void {
     for (const sub of this.registry.get(parentAgentId) ?? []) delete sub.memos;
@@ -4596,7 +4662,12 @@ export class SubAgentManager {
     // §5.19 — All Model(로컬 LLM) 갈림. **이 한 곳**이 이 기능이 기존 실행 경로에 내는 유일한 자국이다.
     //   `provider` 가 없으면 아래 claude 스폰 경로가 지금까지와 한 줄도 다르지 않게 흐른다.
     if (opts?.verificationConfig && !verificationToolsAvailable(opts.verificationConfig)) {
-      this.rejectVerificationSetup(sub, cmd, 'Verification tools unavailable: Node.js or verification-tools.mjs missing');
+      this.rejectBeforeSpawn(sub, cmd, 'Verification tools unavailable: Node.js or verification-tools.mjs missing');
+      return;
+    }
+    // 없는 cwd 로 띄우면 spawn 이 ENOENT(-4058)로 죽고 "다음 턴에 재시도"만 남아 매 턴 똑같이 실패한다. 이유를 말하고 멈춘다.
+    if (!fs.existsSync(parentCwd)) {
+      this.rejectBeforeSpawn(sub, cmd, `Working folder not found: ${parentCwd} (deleted or moved). Open this agent in an existing project folder.`);
       return;
     }
     if (agentConfig?.provider) {
@@ -4652,7 +4723,7 @@ export class SubAgentManager {
     try {
       configArgs = agentConfig || opts?.verificationConfig ? buildConfigArgs(agentConfig ?? DEFAULT_AGENT_CONFIG, configCtx) : [];
     } catch (error) {
-      this.rejectVerificationSetup(sub, cmd, error instanceof Error ? error.message : String(error));
+      this.rejectBeforeSpawn(sub, cmd, error instanceof Error ? error.message : String(error));
       return;
     }
     for (const extra of opts?.extraArgs ?? []) {
@@ -4796,8 +4867,7 @@ export class SubAgentManager {
             sub.totalOutputTokens = totalOut;
             cmd.inputTokens = Math.max(0, totalIn - prevInput);
             cmd.outputTokens = Math.max(0, totalOut - prevOutput);
-            const lastTurn = tokenData.turns[tokenData.turns.length - 1];
-            if (lastTurn?.model) sub.modelName = lastTurn.model;
+            sub.modelName = lastRealTurnModel(tokenData.turns) ?? realModelName(sub.modelName);
             logger.info(`SubAgent ${sub.id} agent-view tokens: in=${totalIn} out=${totalOut} delta_in=${cmd.inputTokens} delta_out=${cmd.outputTokens}`);
           }
         } catch (err) {
@@ -4937,7 +5007,7 @@ export class SubAgentManager {
         this.persistentSpawnVerificationKey.get(sub.id), verificationMcpKeyOf(configArgs), this.hasLiveBackgroundWork(sub),
       );
       if (verificationDecision === 'blocked') {
-        this.rejectVerificationSetup(sub, cmd, 'Verification tools cannot reconnect while this session has live background work. Finish that work or run verification in another session.');
+        this.rejectBeforeSpawn(sub, cmd, 'Verification tools cannot reconnect while this session has live background work. Finish that work or run verification in another session.');
         return;
       }
       if (verificationDecision === 'respawn') {
@@ -5192,7 +5262,7 @@ export class SubAgentManager {
             // §5.5 #17-24 ⑥ — 압축 시작(`status:"compacting"`)·끝을 세 스트림 경로에서 같은 판정으로.
             this.noteCompactionLine(sub!, obj);
             // §4 — legacy `--print` 스폰은 `--include-partial-messages` 라 토큰 델타가 온다(`partialMessages: true`). 한 줄이 여러 블록일 수 있다.
-            const streamEvts = parseStreamLine(obj, sub!.id, sub!.parentAgentId, { partialMessages: true, hookEvents: this.streamHookEventsOn.get(sub!.id) === true });
+            const streamEvts = parseStreamLine(obj, sub!.id, sub!.parentAgentId, { partialMessages: true, hookEvents: this.streamHookEventsOn.get(sub!.id) === true, onUnknown: noteStreamDrift });
             for (const evt of streamEvts) this.emitStreamEvent(evt);
           } catch { /* 불완전 JSON — 다음 라인에서 처리 */ }
         }
@@ -5416,7 +5486,7 @@ export class SubAgentManager {
     this.noteCompactionLine(sub, obj);
 
     // 스트림 이벤트 — 클라 중계.
-    const streamEvts = parseStreamLine(obj, sub.id, sub.parentAgentId, { hookEvents: this.streamHookEventsOn.get(sub.id) === true });
+    const streamEvts = parseStreamLine(obj, sub.id, sub.parentAgentId, { hookEvents: this.streamHookEventsOn.get(sub.id) === true, onUnknown: noteStreamDrift });
     for (const evt of streamEvts) this.emitStreamEvent(evt);
 
     if (!deliveriesSettled && obj['type'] === 'result') {
@@ -6221,8 +6291,8 @@ ${finalText}` : ''}` : finalText;
           sub.totalOutputTokens = totalOut;
           cmd.inputTokens = Math.max(0, totalIn - prevInput);
           cmd.outputTokens = Math.max(0, totalOut - prevOutput);
-          const lastTurn = tokenData.turns[tokenData.turns.length - 1];
-          if (lastTurn?.model) sub.modelName = lastTurn.model;
+          // `<synthetic>`(한도로 끊긴 턴)은 모델이 아니다 — 마지막 실제 모델 턴을 쓰고, 없으면 저장된 옛 자리표시도 비운다.
+          sub.modelName = lastRealTurnModel(tokenData.turns) ?? realModelName(sub.modelName);
           logger.info(`SubAgent ${sub.id} tokens: in=${totalIn}, out=${totalOut}, delta_in=${cmd.inputTokens}, delta_out=${cmd.outputTokens}`);
         }
       } catch (err) {

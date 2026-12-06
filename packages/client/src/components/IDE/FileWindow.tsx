@@ -17,6 +17,8 @@ import { IDEBodyLayoutContext, type IDEBodyLayoutValue } from './ideBodyLayoutCo
 import { IDEEditorPane } from './IDEEditorPane.js';
 import { ImageLightboxHost } from './IDEMainArea.js';
 import { IDEPaneProvider } from './idePane.js';
+import { IDEWindowFocusEnabledContext } from './splitCellContext.js';
+import { useRetainedPreviewPanes } from './retainedPreviewPanes.js';
 import { PANE_KIND_TEXT, PaneKindGlyph } from './paneKinds.js';
 
 /**
@@ -57,6 +59,7 @@ export const FileWindow = memo(function FileWindow({ win, visible }: { win: File
   const { t } = useTranslation();
   const projectImmersive = useProjectImmersionStore(selectShellImmersive);
   const shown = visible && !projectImmersive;
+  const retainPreview = useRetainedPreviewPanes().has(win.id);
   const tabCount = useGraphStore((s) => s.ideOverlays[win.id]?.editorFiles.length ?? 0);
   const head = useFileWindowHead(win.id);
 
@@ -115,8 +118,8 @@ export const FileWindow = memo(function FileWindow({ win, visible }: { win: File
       style={{
         ...fw.style,
         // 다른 프로젝트 탭에서는 숨는다 — 내리지 않고 숨겨야 고치던 초안·보던 자리가 남는다.
-        display: visible ? undefined : 'none',
-        visibility: projectImmersive ? 'hidden' : undefined,
+        display: !visible && !retainPreview ? 'none' : undefined,
+        visibility: shown ? undefined : 'hidden',
         zIndex: z,
       }}
       onMouseDownCapture={bringToFront}
@@ -178,7 +181,9 @@ export const FileWindow = memo(function FileWindow({ win, visible }: { win: File
       <div className="relative min-h-0 flex-1">
         <IDEPaneProvider paneKey={win.id} index={0}>
           <IDEBodyLayoutContext.Provider value={FILE_WINDOW_BODY}>
-            <IDEEditorPane />
+            <IDEWindowFocusEnabledContext.Provider value={shown}>
+              <IDEEditorPane />
+            </IDEWindowFocusEnabledContext.Provider>
             {/* §5.5 #17-25 — 그림 탭의 [편집]이 여는 주석 팝업. 붙일 입력창이 없어 덮어쓰기·내려받기만 선다. */}
             <ImageLightboxHost agentId="" activeSessionId={null} canAttach={false} zIndex={z + 1} />
           </IDEBodyLayoutContext.Provider>

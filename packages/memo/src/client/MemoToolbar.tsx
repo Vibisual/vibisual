@@ -4,6 +4,7 @@ import { IconBold, IconCheck, IconCopy, IconDuplicate, IconHeading, IconHistory,
 import { INSERT_IDS, insertStamp, insertTable, runInsert } from './insertMenu.js';
 import { MemoInsertMenu, MemoPopover, MemoTablePicker } from './MemoInsertMenu.js';
 import { MemoTableBar } from './MemoTableBar.js';
+import { MemoTintButton } from './MemoTintPicker.js';
 import { titled } from './shortcutTitle.js';
 import type { TableOp } from './tableEditing.js';
 import { MemoIconButton, type MemoText } from './ui.js';
@@ -31,6 +32,7 @@ export function MemoToolbar({ tr, host, saved, trash, locked, busy, pinned, aiEx
         <MemoIconButton label={titled(tr, host, tr('format.bold'), 'Ctrl+B')} onClick={() => edit.wrap('**')}><IconBold /></MemoIconButton>
         <MemoIconButton label={titled(tr, host, tr('format.italic'), 'Ctrl+I')} onClick={() => edit.wrap('*')}><IconItalic /></MemoIconButton>
         <MemoIconButton label={titled(tr, host, tr('format.strike'), 'Ctrl+Shift+X')} onClick={() => edit.wrap('~~')}><IconStrike /></MemoIconButton>
+        <MemoTintButton tr={tr} host={host} apply={edit.tint} />
         <MemoIconButton label={tr('format.heading')} onClick={() => edit.prefix('## ')}><IconHeading /></MemoIconButton>
         <span aria-hidden="true" className={SEP} />
         <MemoIconButton label={tr('format.bullet')} onClick={() => edit.prefix('- ')}><IconList /></MemoIconButton>

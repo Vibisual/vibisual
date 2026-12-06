@@ -9,7 +9,15 @@ import { listCoworkConfigHomes } from './claudeConfigHomes.js';
 const MARKER = '_vibisualManaged';
 
 /**
- * §3.6 — 등록 대상 33종(정본: 설치본 `claude-code-settings.schema.json` 의 `hooks`, 2.1.251).
+ * §3.6 — 공개 훅 표에 있지만 일부러 등록하지 않는 이벤트와 그 이유. 대조(`scripts/claude-compat.mjs`)가 이것을 "빠뜨림"이 아니라 "보류"로 센다.
+ * 우리가 쓰는 `~/.claude/settings.json` 은 이 PC 의 모든 판 CLI 가 읽으므로, 판 하한이 있는 이벤트는 옛 판 세션을 망가뜨린다.
+ */
+export const DEFERRED_HOOK_EVENTS: Readonly<Record<string, string>> = {
+  PreSkillShellCommand: '2.1.331 and older open a dialog at start when a settings file names it (public changelog)',
+};
+
+/**
+ * §3.6 — 등록 대상 33종(정본: 공개 훅 표, 2.1.334 대조 — `DEFERRED_HOOK_EVENTS` 1종 제외).
  * ⚠ 분기에 안 걸리면 `markActive` 라 종료류를 등록만 하면 세션이 영영 active — 서버 분기(`/api/hook-event`)와 함께 본다.
  */
 export const HOOK_EVENTS = [

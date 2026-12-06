@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { NodeProps } from '@xyflow/react';
-import { BUBBLE_STYLES } from '@vibisual/shared';
+import { BUBBLE_STYLES, canPromoteLabResult } from '@vibisual/shared';
 import type { LabRunStatus, LabVariant } from '@vibisual/shared';
 
 import { useGraphStore } from '../../stores/graphStore.js';
@@ -91,19 +91,17 @@ export const LabNode = memo(function LabNode({
     const total = data.variants.length;
     let finished = 0;
     let running = 0;
-    let success = 0;
     let best: LabVariant | undefined;
     for (const v of data.variants) {
       const r = v.result;
       if (!r) continue;
       if (r.status === 'running') running += 1;
-      else finished += 1;
-      if (r.status !== 'success') continue;
-      success += 1;
+      else if (r.status !== 'pending') finished += 1;
+      if (!canPromoteLabResult(r)) continue;
       if (r.costUsd === undefined) continue;
       if (best?.result?.costUsd === undefined || r.costUsd < best.result.costUsd) best = v;
     }
-    return { total, finished, running, success, best };
+    return { total, finished, running, best };
   }, [data.variants]);
 
   // 선택·더블클릭은 에이전트(IDE) 버블과 같은 상태기계 한 벌을 쓴다 — 더블클릭으로 랩을 열 때

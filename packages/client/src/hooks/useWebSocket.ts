@@ -15,6 +15,8 @@ import { structuralShare } from '../stores/structuralShare.js';
 import { useDebugSessions } from '../stores/debugSessions.js';
 import { useHookFires } from '../stores/hookFires.js';
 import { iframeLogEvents } from '../bubble-map/api/iframeLogEvents.js';
+import { handlePreviewControlRequest } from '../components/IDE/previewControlClient.js';
+import type { PreviewControlRequest } from '@vibisual/shared';
 import { serverLogEvents } from '../bubble-map/api/serverLogEvents.js';
 import { setDiagnosticsSender } from '../utils/diagnostics.js';
 import { registerTerminalWsSender, dispatchTerminalFrame } from '../transport/mobileTerminalBridge.js';
@@ -509,6 +511,14 @@ export function useWebSocket(
             const p = parsed.payload as AskUserQuestionRequest;
             if (p && typeof p.requestId === 'string') {
               store.addPendingAskQuestion(p);
+            }
+            break;
+          }
+          // §5.5 #17-27 ⑮ (i) — 에이전트의 웹 페이지 판 조작. 이 창(clientId)이 아니면 핸들러가 버린다.
+          case 'preview_control_request': {
+            const p = parsed.payload as PreviewControlRequest;
+            if (p && typeof p.requestId === 'string' && typeof p.clientId === 'string') {
+              void handlePreviewControlRequest(p);
             }
             break;
           }

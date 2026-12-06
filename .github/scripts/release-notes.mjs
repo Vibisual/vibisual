@@ -200,7 +200,7 @@ export function renderNotes({ version, assets, changelog }) {
   }
   if (installers.has('mac-arm64') || installers.has('mac-x64')) {
     first.push(
-      '- **macOS** — unsigned too, and Gatekeeper blocks it outright. Move `Vibisual.app` into `/Applications`, then run this once:\n\n  ```bash\n  xattr -cr /Applications/Vibisual.app\n  ```',
+      `- **macOS** — Open the DMG for your processor, drag Vibisual into Applications, and open it there. For the app’s Developer ID signature, notarization ticket and Gatekeeper assessment, see the summary for your processor and tag \`v${version}\` in the [Release workflow runs](https://github.com/${OWNER}/${REPO}/actions/workflows/release.yml).`,
     );
   }
   const deb = installers.get('linux-deb');

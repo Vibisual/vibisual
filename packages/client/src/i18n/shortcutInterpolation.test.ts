@@ -30,6 +30,8 @@ const SHORTCUT_STRINGS: ReadonlyArray<{ key: string; vars: readonly string[]; ev
   { key: 'panel.contiBoard.zoomReset', vars: ['shortcut'], everyLocale: true },
   { key: 'panel.guide.navigation.copyD', vars: ['copy', 'paste'], everyLocale: true },
   { key: 'ide.imageAnnotate.hintDraw', vars: ['shortcut'], everyLocale: true },
+  { key: 'ide.sketch.done', vars: ['shortcut'], everyLocale: true },
+  { key: 'ide.tint.applyHint', vars: ['shortcut'], everyLocale: true },
   { key: 'ide.imageAnnotate.undo', vars: ['shortcut'], everyLocale: true },
   { key: 'ide.imageAnnotate.redo', vars: ['shortcut'], everyLocale: true },
   { key: 'ide.imageAnnotate.copy', vars: ['shortcut'], everyLocale: true },

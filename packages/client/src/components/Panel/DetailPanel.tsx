@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BubbleData, BashEntry, ServerEntry, AgentEvent, FileEdit, SubAgent, SessionTokenData, TurnTokenUsage, AgentConfig } from '@vibisual/shared';
-import { BUBBLE_COLORS, BUBBLE_STYLES, PANEL_DEFAULT_WIDTH, PANEL_MIN_WIDTH, PANEL_MAX_WIDTH, MAX_FILE_EDITS, MAX_COMMAND_APP_HISTORY, TOKEN_SUBAGENT_FETCH_CONCURRENCY, LOCAL_TOOL_NAMES } from '@vibisual/shared';
+import { BUBBLE_COLORS, BUBBLE_STYLES, PANEL_DEFAULT_WIDTH, PANEL_MIN_WIDTH, PANEL_MAX_WIDTH, MAX_FILE_EDITS, MAX_COMMAND_APP_HISTORY, TOKEN_SUBAGENT_FETCH_CONCURRENCY, LOCAL_TOOL_NAMES, realModelName } from '@vibisual/shared';
 import { mapWithConcurrency } from '../../utils/tokenFanout.js';
 import { useGraphStore, selectIDEOverlay } from '../../stores/graphStore.js';
 import { useIDEDockLayout } from '../IDE/useIDEDockLayout.js';
@@ -970,7 +970,7 @@ export function DetailPanel({
                     </span>
                   ) : (
                     <span className="min-w-0 truncate text-xs font-medium text-gray-300">
-                      {agentConfig?.model ?? (node.modelName ? node.modelName.replace('claude-', '').replace(/-\d+$/, '') : 'sonnet')}
+                      {agentConfig?.model ?? (realModelName(node.modelName)?.replace('claude-', '').replace(/-\d+$/, '') ?? 'sonnet')}
                     </span>
                   )}
                 </div>

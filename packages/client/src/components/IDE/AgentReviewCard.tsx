@@ -4,9 +4,10 @@ import type { AgentReview } from '@vibisual/shared';
 import { FeedbackButtons } from './FeedbackButtons.js';
 import { CardSection, CardDetails, CardHoverControls, CardLiveBadge, CompactCardLine, compactSummary, useCompactCards } from './AgentCardParts.js';
 import { useStreamToggle } from './streamToggle.js';
-import { useGraphStore } from '../../stores/graphStore.js';
+import { FailedCheckList, latestFailedChecks, ReviewEvidenceBody, useReviewLane } from './ReviewEvidenceSection.js';
 import { ReviewLaneSection } from './ReviewLaneSection.js';
 import { CardPathText } from './CardPathText.js';
+import { ReviewPrCopyButton } from './ReviewPrCopyButton.js';
 
 interface AgentReviewCardProps {
   review: AgentReview;
@@ -67,27 +68,24 @@ export function VerifyIcon(): React.JSX.Element {
  */
 export const AgentReviewCard = memo(function AgentReviewCard({ review, live }: AgentReviewCardProps): React.JSX.Element {
   const { t } = useTranslation();
-  // §5.16 — 서버가 격리 변경분을 붙잡아 만든 카드면 `reviewRequestId` 로 그 레코드를 찾아 레인 구획을
-  //   함께 그린다. 에이전트가 스스로 보낸 종전 검수 카드에는 이 값이 없어 종전 그대로 렌더된다.
-  const laneReview = useGraphStore((st) =>
-    review.reviewRequestId === undefined
-      ? undefined
-      : st.reviewRequests.find((r) => r.id === review.reviewRequestId),
-  );
+  const lane = useReviewLane(review);
+  const failedChecks = latestFailedChecks(review);
   const hasCheckpoints = review.checkpoints.length > 0;
-  // §5.5 #17-12 — 행동 구획(검수 포인트)만 기본 노출, 맥락(받은 지시·고친 내용)은 [자세히] 안으로.
-  const detailCount = review.changes.length + (review.instruction ? 1 : 0);
+  // §5.5 #17-12 — 행동 구획(검수 포인트·레인 결정·마지막 실행 실패)만 기본 노출.
+  //   맥락(받은 지시·고친 내용)과 근거(§5.16)·PR 복사는 [자세히] 안으로 — +1 이 그 근거 묶음.
+  const detailCount = review.changes.length + (review.instruction ? 1 : 0) + 1;
 
-  // §5.5 #17-21 ④ — 간결에서는 행동 구획(검수 포인트)만. 확인할 것이 없으면 카드 전체가 한 줄로 접힌다.
+  // §5.5 #17-21 ④ — 간결에서는 행동 구획만. 확인할 것이 없으면 카드 전체가 한 줄로 접힌다.
+  //   한 줄 요약에서 note 는 뺀다 — 검증 안 된 자기 신고("다 통과")일 수 있다.
   const compact = useCompactCards();
   const [expanded, toggleExpanded] = useStreamToggle(`card-${review.id}`, false);
-  if (compact && !hasCheckpoints && laneReview === undefined && !expanded) {
+  if (compact && !hasCheckpoints && !lane && failedChecks.length === 0 && !expanded) {
     return (
       <CompactCardLine
         icon={<ReviewIcon />}
         label={t('ide.review.title')}
         labelClass="text-violet-300"
-        summary={compactSummary([review.note, review.instruction, review.changes[0]])}
+        summary={compactSummary([review.purpose, review.changes[0], review.instruction])}
         onExpand={toggleExpanded}
         live={live}
       />
@@ -109,7 +107,10 @@ export const AgentReviewCard = memo(function AgentReviewCard({ review, live }: A
       <div className="px-3 py-2">
         {/* §5.5 #17-21 ④ — 간결에서는 본문 note 를 접는다(사용자가 직접 펼쳤으면 그대로). */}
         {(!compact || expanded) && review.note && (
-          <p className="mb-2 text-[13px] leading-relaxed text-gray-300"><CardPathText text={review.note} /></p>
+          <div className="mb-2">
+            {!review.reviewRequestId && <h4 className="text-[12px] font-semibold text-gray-400">{t('ide.review.evidence.agentNote')}</h4>}
+            <p className="text-[13px] leading-relaxed text-gray-300"><CardPathText text={review.note} /></p>
+          </div>
         )}
 
         {/* 검수 포인트 — violet 강조 패널 (행동 구획: 항상 노출) */}
@@ -126,9 +127,11 @@ export const AgentReviewCard = memo(function AgentReviewCard({ review, live }: A
         )}
 
         {/* §5.16 / §7.15 — 리뷰·승인 레인 구획(브랜치·파일 목록·diff·결정) */}
-        {laneReview !== undefined && <ReviewLaneSection review={laneReview} />}
+        {lane && <ReviewLaneSection review={lane} />}
 
-        {/* 맥락 구획 — 기본 접힘(받은 지시·고친 내용) */}
+        <FailedCheckList checks={failedChecks} />
+
+        {/* 맥락 구획 — 기본 접힘(받은 지시·고친 내용·근거·PR 요약) */}
         <CardDetails count={detailCount}>
           {review.instruction && (
             <CardSection
@@ -141,13 +144,17 @@ export const AgentReviewCard = memo(function AgentReviewCard({ review, live }: A
             />
           )}
           <CardSection
-            title={t('ide.review.changesTitle')}
+            title={t(review.reviewRequestId ? 'ide.review.changesTitle' : 'ide.review.evidence.reportedChanges')}
             icon={<ChangeIcon />}
             items={review.changes}
             titleClass="text-violet-300/80"
             textClass="text-gray-400"
             glyphClass="text-violet-400/50"
           />
+          <ReviewEvidenceBody review={review} hasLane={lane !== undefined} />
+          <div className="mb-1 flex flex-wrap items-center gap-1">
+            <ReviewPrCopyButton review={review} />
+          </div>
         </CardDetails>
 
         {/* §4 — 좋아요/싫어요(규칙 되먹임 재료). §5.5 #17-12 호버 때만. */}

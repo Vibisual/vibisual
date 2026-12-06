@@ -25,3 +25,12 @@ it('keeps a memo-owned image token round-trippable in the context-free renderer'
   expect(actual).toContain('>[plan] &amp; photo.png</span>');
   expect(actual).not.toContain('<img');
 });
+
+describe('memo link addresses', () => {
+  it('keeps local file paths pasted from the IDE so re-reading the block does not blank them', () => {
+    const html = renderToStaticMarkup(createElement(MemoMarkdown, { text: '[mover](C:/Game/Mover.cpp#L10) [f](file:///tmp/a) [x](javascript:alert(1))' }));
+    expect(html).toContain('data-href="C:/Game/Mover.cpp#L10"');
+    expect(html).toContain('data-href="file:///tmp/a"');
+    expect(html).not.toContain('javascript:');
+  });
+});

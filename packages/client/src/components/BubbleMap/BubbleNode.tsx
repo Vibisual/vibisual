@@ -3,7 +3,7 @@ import { memo, useMemo, useCallback, useState, useRef, useEffect } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { useTranslation } from 'react-i18next';
 import type { BubbleData, BubbleStyleConfig } from '@vibisual/shared';
-import { APP_WORK, clipNameList, BUBBLE_STYLES, HOOK_AGENT_STYLE, BUBBLE_TEXT_WIDTH_RATIO, BUBBLE_TEXT_REF_SIZE, GIT_STATUS_CONFIG, LINK_FOCUS, agentModelLabelOf, resolveCmdCliKind } from '@vibisual/shared';
+import { APP_WORK, clipNameList, BUBBLE_STYLES, HOOK_AGENT_STYLE, BUBBLE_TEXT_WIDTH_RATIO, BUBBLE_TEXT_REF_SIZE, GIT_STATUS_CONFIG, LINK_FOCUS, agentModelLabelOf, realModelName, resolveCmdCliKind } from '@vibisual/shared';
 import { externalPlaceHint, formatHeatCount, heatColor, heatRatio, heatValueOf, isHeatBubbleType } from '@vibisual/shared';
 import { calcBubbleSize } from '../../utils/sizeCalc.js';
 import { useHeatScale } from '../../hooks/useHeatScale.js';
@@ -595,9 +595,10 @@ export const BubbleNode = memo(function BubbleNode({
   // override 가 "있으면" 그 sub 기준으로만 일관되게 표기한다.
   // 부분 폴백(모델명만 override, 컨텍스트는 data.* 폴백)을 허용하면 라벨은 #16 인데 게이지는
   // 서버 default(최근 sub)가 그대로 남아 불일치가 발생한다 — 요구사항 위반.
-  const effectiveModelName = effectiveSubOverride
+  // `<synthetic>`(한도로 끊긴 턴)은 모델이 아니다 — 비우면 아래 설정 모델 줄로 떨어진다.
+  const effectiveModelName = realModelName(effectiveSubOverride
     ? effectiveSubOverride.modelName
-    : data.modelName;
+    : data.modelName);
   /** §5.19 (G) — 하단 모델 한 줄. 로컬 버블은 지금 문 모델 이름, 아직 안 골랐으면 `All Model` 만(긴 안내는 버블을 누르면 뜨는 설치 창 몫). */
   const localModelLabel = localModelLabelOf(localProvider, t('ide.overlay.localLabel', { defaultValue: 'All Model' }));
   const codexModelLabel = codexModelLabelOf(codexProvider, t('ide.overlay.codexLabel', { defaultValue: 'Codex' }));

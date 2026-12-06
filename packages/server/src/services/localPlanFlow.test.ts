@@ -167,6 +167,7 @@ describe('Bash 결과 — 판정 줄은 맨 앞, 긴 출력은 앞·뒤', () => 
   it('실패한 명령의 종료 코드가 결과 첫 줄이다', async () => {
     const outcome = await runLocalTool('Bash', { command: 'echo hello && exit 3' }, root);
     expect(outcome.isError).toBe(true);
+    expect(outcome.exitCode).toBe(3);
     expect(outcome.content.split('\n')[0]).toBe('[exit code 3]');
     expect(outcome.content).toContain('hello');
   });

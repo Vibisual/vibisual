@@ -50,6 +50,11 @@ jobs:
       - name: Release notes classifier selftest
         run: node .github/scripts/release-notes.mjs --selftest
 
+      - name: Test macOS trust checks
+        if: runner.os != 'Windows'
+        shell: bash
+        run: bash .github/scripts/test-macos-trust.sh
+
       - name: Install Rust compute target
         run: rustup toolchain install 1.99.1 --profile minimal --target wasm32-unknown-unknown
 

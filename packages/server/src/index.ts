@@ -23,11 +23,12 @@ import { engineForProvider, isLockedLiveFollowUpRecord, isPendingQueuedCommand, 
 import { NO_PROJECT_FOLDER_ERROR } from '@vibisual/shared';
 // §4 (CMD 터미널 업그레이드) — pane 트리 정합 + 임베디드 PTY 제어(⑤⑥).
 import { registerCanvasMemoRoutes } from './services/canvasMemoRoutes.js';
-import { sanitizeCmdPaneTree, CMD_CLI_KINDS, sanitizeSessionMemos, repairMemoGroups } from '@vibisual/shared';
+import { sanitizeCmdPaneTree, CMD_CLI_KINDS, sanitizeSessionMemos, repairMemoGroups, sanitizeSessionSketches, sanitizeSessionTints } from '@vibisual/shared';
 import type { CmdTerminalSignal, CmdCliKind, AgentDefinition } from '@vibisual/shared';
 import { readCmdTerminal, sendCmdTerminal, waitCmdTerminal, getCmdTerminalController } from './services/cmdTerminalController.js';
 // §7.10 — 워크트리 삭제 직전 회수(그 안에서 돌던 프로세스·에이전트).
 import { reapWorktree, selectWorktreeAgents, EMPTY_REAP, type WorktreeReapResult } from './services/worktreeReaper.js';
+import { worktreeRootOf } from './services/worktreeLocation.js';
 
 /**
  * §4 — loopback 으로 들어온 termId 가 우리가 발급하는 모양인지 검사한다(형식 밖 값을 PTY 맵 키로 쓰지 않는다).
@@ -58,8 +59,10 @@ import { scanStorageUsage, runStorageCleanup, listTrash, restoreFromTrash } from
 import { findMcpPreset, normalizeAgentProvider, normalizeAgentMemoryScope, normalizeSubagentDepth, normalizeBashTimeoutMs, normalizePluginDirs, AVAILABLE_SETTING_SOURCES, AVAILABLE_AUTOCOMPACT_VALUES } from '@vibisual/shared';
 // §5.5 #17-20 ⑫ — 디버그 포트 기본값(비어 있는 자리 찾기의 출발점)
 import { DEBUG_PORT_BASE } from '@vibisual/shared';
-import { REVIEW_FILES_MAX, REVIEW_DIFF_MAX_BYTES } from '@vibisual/shared';
+import { REVIEW_FILES_MAX, REVIEW_DIFF_MAX_BYTES, isTeamReviewLocation } from '@vibisual/shared';
 import { createReviewDecisionHandler } from './services/reviewDecisionRoute.js';
+import { mergeReviewChecks, reportedReviewFields, reviewShellChecks } from './services/reviewEvidence.js';
+import { reviewAppChecks } from './services/reviewAppChecks.js';
 // §5.5 #17-11 — 세션 반복 실행(루프).
 import type { SessionLoop, SessionLoopMode, SessionLoopContextMode, SessionGoalStatus, SessionGoalProgressSource, SessionGoalStepStatus } from '@vibisual/shared';
 import { approvePlan, checklistFileDone, onRelayEnded, resetPlan, type LocalPlanHooks, type RelayLoopRequest } from './services/localPlanService.js';
@@ -131,6 +134,8 @@ import { normalizePathLockTarget, PATH_LOCK_MAX_PER_PROJECT } from '@vibisual/sh
 import type { PathLockHit, PathLockTarget } from '@vibisual/shared';
 import type { AuditDecisionSource, AuditBoundaryConfig } from '@vibisual/shared';
 import { askUserQuestionBroker } from './services/askUserQuestionBroker.js';
+import { PreviewControlBroker } from './services/previewControlBroker.js';
+import { PREVIEW_CONTROL_PATH, PREVIEW_CONTROL_PRESENCE_PATH, PREVIEW_CONTROL_REPLY_PATH, normalizePreviewControlInput, normalizePreviewPresence, describePreviewTargets, buildPreviewControlRule, buildPreviewPresenceTurnLine, type PreviewControlReply } from '@vibisual/shared';
 import { AutoAgentRuntime } from './services/autoAgentRuntime.js';
 import { BUBBLE_COLORS, READ_TOOLS, shouldAskForTool, applyIngressPermissionGuard, LOOPBACK_INGRESS_HEADER, LOOPBACK_INGRESS_VALUE, redactSecrets, CUSTOM_AGENT_MAX_PER_PROJECT, COMMAND_QUEUE_MAX_PER_SESSION, WS_BATCH_INTERVAL, WS_BATCH_INTERVAL_MAX, WS_BATCH_BACKOFF_FACTOR, CHECKPOINT_BATCH_INTERVAL, CHECKPOINT_BATCH_INTERVAL_MAX, CHECKPOINT_QUIET_SWEEP_MS, PROJECT_IDLE_UNLOAD_MS, PROJECT_IDLE_UNLOAD_SWEEP_MS, PROJECT_IDLE_UNLOAD_PRESSURE_MS } from '@vibisual/shared';
 import { broadcast } from './broadcastBus.js';
@@ -280,7 +285,8 @@ import { SPEC_BUBBLE_DEFAULT_HEIGHT, SPEC_BUBBLE_DEFAULT_WIDTH, SPEC_ITEM_TEXT_M
 import { planSpecTasks, specChainLinks, withSpecRules } from './services/specTaskPlan.js';
 import { LAB_BUBBLE_DEFAULT_HEIGHT, LAB_BUBBLE_DEFAULT_WIDTH, LAB_CARD_GAP_Y, LAB_CARD_OFFSET_X, LAB_VARIANT_LABEL_MAX, LAB_WORKTREE_PREFIX, WORKTREE_REAP_SETTLE_MS, buildLabVariantRules, estimateLabCostUsd, getModelPricing, DEFAULT_AGENT_CONFIG, SHELF_BUBBLE_DEFAULT_WIDTH, SHELF_BUBBLE_DEFAULT_HEIGHT, SHELF_CARD_OFFSET_X, SHELF_LABEL_MAX, SHELF_RUN_OUTPUT_MAX_CHARS, SHELF_RUN_TIMEOUT_MS, normalizeShelfIcon, normalizeShelfColor, normalizeShelfImport } from '@vibisual/shared';
 import type { LabVariantConfig } from '@vibisual/shared';
-import { labResultStatus, mergeLabVariantConfig, sumLabTokens } from './services/labVariant.js';
+import { buildLabTaskPrompt, parseLabAcceptanceCriteria } from '@vibisual/shared';
+import { captureLabCompletion, labPromotionConfig, mergeLabVariantConfig } from './services/labVariant.js';
 import { PLAY_ALIVE_SWEEP_MS, PLAY_BUBBLE_DEFAULT_HEIGHT, PLAY_BUBBLE_DEFAULT_WIDTH, PLAY_PREVIEW_DEFAULT_HEIGHT, PLAY_PREVIEW_DEFAULT_WIDTH, PLAY_PREVIEW_GAP, buildPlayRecipeAskPrompt } from '@vibisual/shared';
 import { detectPlayRecipes } from './services/playRecipeDetector.js';
 import { isPlayAlive, startPlay, stopAllPlays, stopPlay } from './services/playRunner.js';
@@ -370,6 +376,7 @@ import { API_CREDIT_CONTINUE_PROMPT, API_CREDIT_CONSOLE_MIN_INTERVAL_MS, API_CRE
 import type { UsageProbeFailure, UsageProbeSnapshot } from './services/claudeUsageProbe.js';
 import { getMemoryDiagnostics, startMemoryMonitor, pressureLevelOf, sampleMemory } from './services/memoryMonitor.js';
 import { claudeAuthService } from './services/claudeAuthService.js';
+import { AccountReconnectWatch, authIdentity } from './services/accountReconnect.js';
 import { claudeSetupService } from './services/claudeSetupService.js';
 import { codexAuthService } from './services/codexAuthService.js';
 import { codexSetupService, getCodexInstallsInfo } from './services/codexSetupService.js';
@@ -410,7 +417,7 @@ import { listLoadedModels, verifyModelOutput } from './services/localRunner.js';
 import { getLocalSampling } from './services/localSamplingService.js';
 import { getClaudeVersionInfo, getClaudeInstallsInfo, installLatestClaude, getInflightInstall, invalidateLatestCache, autoUpdateClaudeIfEnabled, onClaudeInstallSettled } from './services/claudeVersionService.js';
 import { agentTracker, setSnapshotScheduler as setAgentTrackerSnapshotScheduler } from './services/agentTracker.js';
-import { discoverSessions, findPidBySession, isProcessAlive, readContextInfo, readSessionTokenData, setLivenessProbeListener } from './services/sessionDiscovery.js';
+import { carrySessionJsonl, discoverSessions, findPidBySession, isProcessAlive, readContextInfo, readSessionTokenData, setLivenessProbeListener } from './services/sessionDiscovery.js';
 import { SessionLifecycleManager } from './services/sessionLifecycle.js';
 import { subAgentManager, recordCmdTermSession } from './services/subAgentManager.js';
 // §4 엔진 다리 — 우리가 띄운 세션에 실린 Claude Code 모드의 신고(턴·생존·사용량).
@@ -520,6 +527,8 @@ export {
   type ContainmentEvent,
   type ProcessGuardOwner,
 } from './services/processGuard.js';
+/** §5.5 #17-27 ⑮ (i) — 웹 페이지 판 조작 중계(판 신고 + 요청/응답). 메모리만 — 영속화 ❌. */
+const previewControlBroker = new PreviewControlBroker(broadcast);
 /** desktop main 이 직접 띄우는 네이티브 대화상자·OS 알림의 언어. main 에서는 i18next 를 못 쓰므로 언어만 읽어 `main/strings.ts` 표에서 문구를 고른다. */
 export function getUiLocale(): UiLocale {
   return graphManager.getUiLocale();
@@ -611,6 +620,7 @@ export { findManagedBin, isManagedEngineBin } from './services/managedEngineLayo
 // §4 (앱 전용 엔진) ④ — CMD 코덱스가 사용자가 Version 탭에서 보조로 고른 실행본을 먼저 띄울 때 쓴다.
 export { codexBinOverride } from './services/codexCli.js';
 export { knownBinDirs } from './services/binLocator.js';
+export { publishTeamReview } from './services/teamReviewPublisher.js';
 
 // §4 (CMD 터미널 업그레이드 ⑥) — 임베디드 PTY 제어 주입 지점. desktop main 이 terminalManager 를
 // 이 인터페이스로 감싸 넣으면 loopback REST(`/api/cmd/*`)가 터미널을 읽고 prefill 할 수 있다.
@@ -830,6 +840,10 @@ export async function runServer(): Promise<RunServerHandle> {
   mountAppBodyParsers(app);
   app.use('/api/session-memos', sessionMemoBodyParser);
   app.use('/api/canvas-memos', sessionMemoBodyParser);
+  // §5.5 #17-53 — 그림 전량(점 상한 20,000개 ≈ 300KB)이 전역 기본 100KB 를 넘는다.
+  app.use('/api/session-sketches', express.json({ limit: '2mb' }));
+  // §5.5 #17-54 — 글자 칠 전량(칸 상한 1,000 × 머리·꼬리 글)도 전역 기본 100KB 를 넘을 수 있다.
+  app.use('/api/session-tints', express.json({ limit: '2mb' }));
   // §3.7 「훅 입구의 본문 상한」 — 훅 본문은 CLI 가 도구 내용을 통째로 싣는다. 전역 파서의 기본 100KB 가 큰 파일을
   //   고친 신고를 413 으로 버렸다(3주 2,100건). 문이 받은 크기를 그대로 받도록 전역 파서보다 **앞에** 건다.
   mountHookIngressBodyParser(app);
@@ -1865,9 +1879,16 @@ export async function runServer(): Promise<RunServerHandle> {
    * §4 — 앱 안 Claude 로그인. 상태 판정·로그아웃은 CLI(`claude auth …`)에 위임하고, 로그인은 브라우저 왕복이 필요해 임베디드 PTY(desktop terminalManager)에서 돈다 — 이 REST 는 성패 확인 창구다.
    * 값은 `GraphSnapshot.claudeAuth` 로도 흐른다.
    */
+  // §4 API 크레딧 ⑧ — 계정을 다시 연결하면 옛 계정의 저장 키를 비운다.
+  const claudeReconnect = new AccountReconnectWatch(() => { apiCreditService.clearKeysForAccountChange(); });
+  const observeClaudeAuth = (status: ClaudeAuthStatus): void => {
+    claudeReconnect.observe(status, authIdentity([status.authMethod, status.email, status.orgId]));
+  };
+
   async function refreshClaudeAuth(): Promise<ClaudeAuthStatus> {
     const before = graphManager.getClaudeAuth();
     const status = await claudeAuthService.refresh();
+    observeClaudeAuth(status);
     graphManager.setClaudeAuth(status);
     // 값이 그대로면 브로드캐스트하지 않는다(폴링이 스냅샷을 흔들지 않게 — 사용량과 같은 규약).
     const changed =
@@ -1900,6 +1921,7 @@ export async function runServer(): Promise<RunServerHandle> {
   app.post('/api/auth/logout', (_req, res) => {
     void claudeAuthService.logout()
       .then((result) => {
+        observeClaudeAuth(result.status);
         graphManager.setClaudeAuth(result.status);
         broadcastSnapshot();
         res.json(result);
@@ -2082,9 +2104,15 @@ export async function runServer(): Promise<RunServerHandle> {
     }).catch(() => {});
   }
 
+  const codexReconnect = new AccountReconnectWatch(() => { openaiCreditService.clearKeysForAccountChange(); });
+  const observeCodexAuth = (status: import('@vibisual/shared').CodexAuthStatus): void => {
+    codexReconnect.observe(status, authIdentity([status.authMethod, status.account]));
+  };
+
   async function refreshCodexAuth(forceModels = false): Promise<import('@vibisual/shared').CodexAuthStatus> {
     const before = graphManager.getCodexAuth();
     const status = await codexAuthService.refresh();
+    observeCodexAuth(status);
     graphManager.setCodexAuth(status);
     // 값이 그대로면 브로드캐스트하지 않는다(폴링이 스냅샷을 흔들지 않게 — 클로드와 같은 규약).
     const changed =
@@ -2147,6 +2175,7 @@ export async function runServer(): Promise<RunServerHandle> {
   app.post('/api/codex-auth/logout', (_req, res) => {
     void codexAuthService.logout()
       .then((result) => {
+        observeCodexAuth(result.status);
         graphManager.setCodexAuth(result.status);
         if (result.ok) refreshCodexCatalogAfterAuth();
         broadcastSnapshot();
@@ -2214,14 +2243,17 @@ export async function runServer(): Promise<RunServerHandle> {
   /**
    * §5.25 (M) — 코덱스가 들고 있는 것들(MCP·스킬·플러그인·훅·`AGENTS.md`). **읽기만** 한다.
    *
-   * `agentId` 를 주면 그 버블의 프로젝트 폴더에서 `AGENTS.md` 를 찾는다 — 다섯 갈래 중
-   * 그것만 프로젝트마다 다르기 때문이다(나머지 넷은 기기 단위).
+   * 스킬과 `AGENTS.md`는 선택한 에이전트의 프로젝트를 기준으로 읽는다.
    */
   app.get('/api/codex-inventory', async (req, res) => {
     try {
       const cwd = codexInventoryCwd(req.query['agentId']);
+      if (req.query['section'] === 'skills') {
+        res.json(await codexInventoryService.getSkills(cwd));
+        return;
+      }
       const inventory = codexInventoryService.getFor(cwd)
-        ?? await codexInventoryService.refresh(cwd, codexHookContext?.handlerPath ?? null);
+        ?? await codexInventoryService.refresh(cwd, codexHookContext?.handlerPath ?? null, false);
       graphManager.setCodexInventory(inventory);
       res.json(inventory);
     } catch {
@@ -2232,6 +2264,10 @@ export async function runServer(): Promise<RunServerHandle> {
   app.post('/api/codex-inventory/refresh', async (req, res) => {
     try {
       const cwd = codexInventoryCwd(req.query['agentId']);
+      if (req.query['section'] === 'skills') {
+        res.json(await codexInventoryService.getSkills(cwd, true));
+        return;
+      }
       const inventory = await codexInventoryService.refresh(cwd, codexHookContext?.handlerPath ?? null);
       // 모델 목록과 같은 이유로 스냅샷에도 실어 준다 — 이 목록을 보는 자리가 IDE 말고도 있다.
       graphManager.setCodexInventory(inventory);
@@ -2778,6 +2814,13 @@ export async function runServer(): Promise<RunServerHandle> {
     archive.push(...visible);
     const cap = appStateGetRetention().completedCommandMaxPerSession;
     if (cap > 0 && archive.length > cap) archive.splice(0, archive.length - cap);
+    // 직접 봉합된 중단 명령도 이곳으로 온다.
+    const ownerAgentId = graphManager.findAgentIdBySession(sessionId);
+    if (ownerAgentId) {
+      void maybeFinishLabVariant(ownerAgentId, visible).catch((err) => {
+        logger.error(`[agent-lab] maybeFinishLabVariant failed agent=${ownerAgentId}`, err);
+      });
+    }
   }
 
   /** sessionId → 최근 pop된 명령 메타 (buildAgentEvents에서 source 매칭용) */
@@ -3096,6 +3139,8 @@ export async function runServer(): Promise<RunServerHandle> {
     recoveryMarker?: { projectName: string; id: string };
     /** §5.26 (G) `fresh` — 이 탭에 부활 브리핑 표식이 있다. 같은 이유로 여기서 지우지 않고 보낸 뒤 `clearFreshBrief()`. */
     freshBriefSubAgentId?: string;
+    /** §5.5 #17-27 ⑮ (i) — 웹 페이지 판 조작의 두 절반(규칙 = 대화에 한 번 · 켠 판 한 줄 = 매 턴). 둘 다 턴 메시지, 표는 합쳐 한 줄로 잰다. */
+    previewControlParts: { rule: string; presence: string };
   } {
     const { agent, cwd, agentConfig, subAgentId } = input;
     const parts: MeasuredPart[] = [];
@@ -3123,6 +3168,17 @@ export async function runServer(): Promise<RunServerHandle> {
         ? buildAgentSelfCompactRule(agent.id, subAgentId, agentRuleShell('claude', HOST_PLATFORM))
         : '',
     });
+    // §5.5 #17-27 ⑮ (i) ⑥ — 웹 페이지 판 조작. 토큰 env 를 받는 우리 Claude 세션에만(훅·Codex ❌), 그리고 사용자가 [AI 조작] 을 켠 판이
+    //   있을 때만 — 없으면 0바이트. 규칙은 시스템 프롬프트가 아니라 턴 메시지로 간다(켜고 끌 때마다 시스템 프롬프트가 바뀌면 캐시 접두가 깨진다).
+    //   대화에 이미 실었는지는 호출부가 `previewRuleSent` 로 정한다(여기는 부작용 없음).
+    const previewTargets = rulesInSystem && subAgentId
+      ? previewControlBroker.targets(projectRoot, HOST_PLATFORM).filter((t) => t.allowed)
+      : [];
+    const previewControlParts = {
+      rule: previewTargets.length > 0 && subAgentId ? buildPreviewControlRule(agent.id, subAgentId, agentRuleShell('claude', HOST_PLATFORM)) : '',
+      presence: buildPreviewPresenceTurnLine(previewTargets),
+    };
+    parts.push({ id: CONTEXT_SOURCE_IDS.previewControl, text: previewControlParts.rule + previewControlParts.presence });
     // §5.26 (E) 3단계 — 압축 뒤 **딱 한 턴만** 실리는 복원 브리핑. 평소에는 빈 줄(0자)이다.
     //   마커는 Claude 세션 id 로 서 있으므로 우리 탭 id 가 아니라 그 세션 id 로 되짚는다.
     let recoveryBlock = '';
@@ -3275,7 +3331,7 @@ export async function runServer(): Promise<RunServerHandle> {
     }
 
     return {
-      parts, projectRoot, goalParts, specSystemRules, rulesInSystem, autoGoalParts,
+      parts, projectRoot, goalParts, specSystemRules, rulesInSystem, autoGoalParts, previewControlParts,
       ...(recoveryMarker ? { recoveryMarker } : {}),
       ...(freshBriefSubAgentId ? { freshBriefSubAgentId } : {}),
     };
@@ -3298,6 +3354,8 @@ export async function runServer(): Promise<RunServerHandle> {
   const turnsSinceCompact = new Map<string, number>();
   /** §5.10 — sub 별 "마지막으로 실어 보낸 절차 목록"의 지문. 같은 목록은 대화에 한 번만 둔다(압축·비우기 뒤에는 다시 싣는다). */
   const autoGoalSentLists = new AutoGoalSentLists();
+  /** §5.5 #17-27 ⑮ (i) ⑥ — 판 조작 규칙을 그 대화에 이미 실었는가(같은 지문 장치 · 압축·비우기에서 함께 잊는다). */
+  const previewRuleSent = new AutoGoalSentLists();
 
   /** (N) 지금 턴을 처리 중인 세션 수. 사람이 치는 CMD(PTY) 세션은 세지 않는다 — 세면 터미널 하나 열어 둔 것만으로 에이전트가 굶는다(§2.4 `cmdDrivenSubs` 제외와 같은 판단). */
   function countRunningTurns(): number {
@@ -3652,8 +3710,21 @@ export async function runServer(): Promise<RunServerHandle> {
     const agent = graphManager.getAgentBySession(sessionId);
     if (!agent) return;
 
-    const cwd = graphManager.getAgentCwd(sessionId);
-    if (!cwd) return;
+    const recordedCwd = graphManager.getAgentCwd(sessionId);
+    if (!recordedCwd) return;
+    // 워크트리를 합치고 지우면 그 안의 세션 cwd 가 사라진다 — 부모 저장소로 옮기고 대화 기록도 따라 복사한다(--resume 은 cwd 기준).
+    //   옮길 곳이 없으면 그대로 두고 `execute` 가 이유를 적어 실패시킨다.
+    const relocatedCwd = graphManager.relocateMissingAgentCwd(recordedCwd);
+    if (relocatedCwd) {
+      for (const sub of subAgentManager.getAllSubs(agent.id)) {
+        if (!sub.sessionId) continue;
+        try { carrySessionJsonl(recordedCwd, relocatedCwd, sub.sessionId); } catch (err) {
+          logger.warn(`carrySessionJsonl failed for ${sub.sessionId}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      scheduleCheckpoint();
+    }
+    const cwd = relocatedCwd ?? recordedCwd;
 
     const agentConfig = graphManager.getAgentConfig(agent.id);
 
@@ -3769,6 +3840,15 @@ export async function runServer(): Promise<RunServerHandle> {
       const compactSelfTurn = assembled.rulesInSystem ? '' : compactSelfRule;
       const autoGoalOn = !!take(CONTEXT_SOURCE_IDS.autoGoalSkills);
       const autoGoalTurn = autoGoalOn && assembled.autoGoalParts.turn ? `\n\n${assembled.autoGoalParts.turn}` : '';
+      // §5.5 #17-27 ⑮ (i) ⑥ — 주입원 창에서 그 줄을 끄면 규칙과 판 줄이 함께 빠진다. 규칙은 대화에 한 번 — 이어지는 턴은 판 한 줄만.
+      //   첫 스폰 컨텍스트(새 대화)에는 늘 싣는다.
+      const previewControlOn = !!take(CONTEXT_SOURCE_IDS.previewControl);
+      const previewRule = previewControlOn ? assembled.previewControlParts.rule : '';
+      if (next.subAgentId && dropsConversationHistory(next.text ?? '')) previewRuleSent.forget(next.subAgentId);
+      const previewRuleRepeat = !!next.subAgentId && !!previewRule && previewRuleSent.isRepeat(next.subAgentId, previewRule, next.id);
+      const previewPresence = previewControlOn ? assembled.previewControlParts.presence : '';
+      const previewPresenceTurn = previewRule + previewPresence;
+      const previewPresenceLive = (previewRuleRepeat ? '' : previewRule) + previewPresence;
       const systemRulesBlock = (assembled.rulesInSystem ? compactSelfRule : '') + (autoGoalOn ? assembled.autoGoalParts.system : '');
       const appendSystemPrompt = intentBlock + goalProtocolBlock + specRulesBlock + systemRulesBlock;
       // §5.3 #10-4 — 오케스트라 지휘 턴이면 **이 턴만** 설정을 덮어쓰고 편성 규칙을 시스템 프롬프트 뒤에 붙인다.
@@ -3813,13 +3893,13 @@ export async function runServer(): Promise<RunServerHandle> {
       const listSubId = assembled.rulesInSystem ? next.subAgentId : null;
       if (next.subAgentId && dropsConversationHistory(next.text ?? '')) autoGoalSentLists.forget(next.subAgentId);
       const autoGoalRepeat = !!listSubId && !!autoGoalTurn && autoGoalSentLists.isRepeat(listSubId, assembled.autoGoalParts.listKey, next.id);
-      const dispatchContext = contextSummary + cardsRules + goalBlock + recoveryBlock + statusGrantBlock + undeliveredBlock + compactSelfTurn + autoGoalTurn;
+      const dispatchContext = contextSummary + cardsRules + goalBlock + recoveryBlock + statusGrantBlock + undeliveredBlock + previewPresenceTurn + compactSelfTurn + autoGoalTurn;
 
       // live preamble 은 resume 경로에서도 매 턴 앞에 붙는다 — 엣지가 생기거나 바뀌면 세션 재시작 없이 바로 알도록 edgesBlock 을 여기 싣는다.
       // 커스텀 에이전트면 customParent=true → execute 가 --bg 를 우회한다.
       // §5.11 — 집행 블록도 여기 싣는다: `contextSummary` 는 첫 스폰에만 쓰여 안 넣으면 이어지는 턴엔 한 글자도 안 실린다.
       //   첫 스폰 경로는 preamble 을 쓰지 않아 중복되지 않는다(`execute` 가 sessionId 유무로 갈라 쓴다).
-      const livePreamble = edgesBlock + pluginBlock + goalBlock + recoveryBlock + statusGrantBlock + undeliveredBlock + compactSelfTurn + (autoGoalRepeat ? '' : autoGoalTurn);
+      const livePreamble = edgesBlock + pluginBlock + goalBlock + recoveryBlock + statusGrantBlock + undeliveredBlock + previewPresenceLive + compactSelfTurn + (autoGoalRepeat ? '' : autoGoalTurn);
       // §5.5 #17-28 — `control: 'spawn'` 으로 끈 줄(CLAUDE.md·자동 기억·스킬 등)은 CLI 인자·환경변수로
       //   나간다. 헤드리스는 매 턴 새 프로세스라 다음 프롬프트부터 그대로 먹는다.
       const codexTurn = turnConfig?.provider?.kind === 'codex-cli';
@@ -3906,6 +3986,10 @@ export async function runServer(): Promise<RunServerHandle> {
       //   슬래시 턴은 원문만 나가 앞말이 실리지 않았으므로 적지 않는다.
       if (listSubId && autoGoalTurn && !autoGoalRepeat && !isSlashCommandText(next.text ?? '')) {
         autoGoalSentLists.commit(listSubId, assembled.autoGoalParts.listKey, next.id);
+      }
+      // §5.5 #17-27 ⑮ (i) ⑥ — 판 조작 규칙도 실어 보낸 뒤에 적는다(같은 이유).
+      if (next.subAgentId && previewRule && !isSlashCommandText(next.text ?? '')) {
+        previewRuleSent.commit(next.subAgentId, previewRule, next.id);
       }
       // §5.3 #9-1 (O) — **실어 보낸 뒤에** 시계를 돌린다. 조립 중에 찍으면 게이트에 막혀 못 나간
       //   명령까지 시차를 소비해, 다음 차례가 이유 없이 한 칸 더 기다린다.
@@ -4525,7 +4609,7 @@ export async function runServer(): Promise<RunServerHandle> {
       recipeLabel: target.kind === 'browser' ? target.url : target.sourceName,
       ...(demo ? { demoId: demo.id, demoLabel: demo.label, procedure: structuredClone(demo.steps), requiredSteps: demo.steps.length } : {}),
       status: 'running', verdict: 'unknown', attempts: [], toolEvents: [], evidence: [],
-      pendingCommandId: cmdId, startedAt: timestamp,
+      commandId: cmdId, pendingCommandId: cmdId, startedAt: timestamp,
     };
     // Reserve the session before awaiting the OS; simultaneous starts cannot open two targets.
     const previous = graphManager.getVerificationRuns(subAgentId);
@@ -5382,6 +5466,12 @@ export async function runServer(): Promise<RunServerHandle> {
       res.status(409).json({ error: 'live delivery cannot be changed before acknowledgement is known' });
       return;
     }
+    const owner = idx >= 0 ? graphManager.findAgentIdBySession(sessionId) : undefined;
+    const labCommand = !!owner && graphManager.findLabVariantByAgent(owner)?.variant.result?.commandId === commandId;
+    if (labCommand && queue[idx]?.status === 'executing') {
+      res.status(409).json({ error: 'stop the executing lab task before removing it' });
+      return;
+    }
     const [removed] = idx >= 0 ? queue.splice(idx, 1) : [];
     // §5.3 #10-4 — 지운 명령이 지휘 명령이면 그 런을 닫는다(신고 없이 끝났다 = `unreported`, 이미 신고했으면
     //   끝난 시각만). 도는 중에 지웠으면 그 턴의 덮어쓴 설정도 함께 내린다 — 완료 정산이 이 명령을 못 본다.
@@ -5408,6 +5498,9 @@ export async function runServer(): Promise<RunServerHandle> {
     // §5.3 #10-2 — 안 나간 위임 명령을 지우면 그 작업은 취소로 끝난다(장부·동기 대기·엣지가 함께 내려간다).
     if (removed?.status === 'queued') {
       settleDispatchCommand(removed, { outcome: { status: 'cancelled', errorMessage: 'removed from queue before start' }, updateEdge: true, neverStarted: true });
+      if (labCommand) {
+        archiveCompletedCommands(sessionId, [sealStoppedHeir({ ...removed }, undefined)]);
+      }
     }
     if (removed) graphManager.invalidateCommandSnapshot(sessionId);
     res.json({ ok: true });
@@ -6676,17 +6769,30 @@ export async function runServer(): Promise<RunServerHandle> {
     return null;
   }
 
-  /** nodeId → worktree 버블 정보 조회 (topFolders 순회) */
+  /**
+   * nodeId → worktree 버블의 부모 저장소·워크트리 뿌리. 부모는 등록된 워크트리 프로젝트의 `parentProjectPath` 로 찾는다 —
+   * 경로 모양(`.claude/worktrees/<이름>`)만 보면 그 밖의 git 워크트리는 승인·삭제·Sync 가 전부 "not found" 가 된다.
+   */
   function resolveWorktreeNode(nodeId: string): { parentAbs: string; wtAbs: string; wtNormalized: string } | null {
     const snap = graphManager.getSnapshot();
     const found = snap.topFolders.find((n) => n.id === nodeId && n.bubbleType === 'worktree');
     if (!found) return null;
     const wtNormalized = found.path;
-    const wtAbs = (found.absolutePath ?? wtNormalized).replace(/\//g, path.sep);
-    const m = wtNormalized.match(/^(.+?)\/\.claude\/worktrees\/[^/]+$/);
-    if (!m) return null;
-    const parentNorm = m[1]!;
-    const parentAbs = parentNorm.replace(/\//g, path.sep);
+    const toNative = (p: string): string => p.replace(/\//g, path.sep);
+    let parentAbs: string | null = null;
+    let wtAbs = toNative(found.absolutePath ?? wtNormalized);
+    const projectName = snap.worktreeProjects?.[nodeId];
+    const info = projectName ? graphManager.getProjectByName(projectName) : undefined;
+    const root = info ? worktreeRootOf(info, HOST_PLATFORM) : null;
+    if (info?.parentProjectPath && root) {
+      parentAbs = toNative(info.parentProjectPath);
+      wtAbs = toNative(root);
+    } else {
+      const m = wtNormalized.match(/^(.+?)\/\.claude\/worktrees\/[^/]+$/);
+      if (m) parentAbs = toNative(m[1]!);
+    }
+    // 삭제 경로가 이 값을 지운다 — 부모 저장소를 워크트리로 돌려주는 일은 어떤 경우에도 없어야 한다.
+    if (!parentAbs || samePath(parentAbs, wtAbs)) return null;
     return { parentAbs, wtAbs, wtNormalized };
   }
 
@@ -7017,6 +7123,10 @@ export async function runServer(): Promise<RunServerHandle> {
     const info = resolveWorktreeNode(nodeId);
     if (!info) return { ok: false, httpStatus: 404, step: 'resolve', error: 'worktree node not found' };
     const branch = await getWorktreeBranch(info.parentAbs, info.wtAbs);
+    if (!branch && !fs.existsSync(info.wtAbs)) {
+      // 이미 합치고 지운 워크트리 — 합칠 것이 남아 있지 않다는 것을 카드가 그대로 말하게 한다.
+      return { ok: false, httpStatus: 409, step: 'resolve', error: 'worktree-folder-missing' };
+    }
     if (!branch) {
       return {
         ok: false,
@@ -7088,6 +7198,8 @@ export async function runServer(): Promise<RunServerHandle> {
 
   /** §5.16 — 워크트리 변경분(`merge-base` 기준 커밋분 + 미커밋분). 읽기 전용 — add/stash ❌. */
   interface WorktreeChangeSet {
+    sourceCommit?: string;
+    captureComplete: boolean;
     files: ReviewFileChange[];
     diff: string;
     filesTruncated: boolean;
@@ -7171,19 +7283,23 @@ export async function runServer(): Promise<RunServerHandle> {
   ): Promise<WorktreeChangeSet> {
     const byPath = new Map<string, ReviewFileChange>();
     const diffParts: string[] = [];
+    const head = await runGit(wtAbs, ['rev-parse', '--verify', 'HEAD']);
+    const sourceCommit = head.code === 0 && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(head.stdout.trim()) ? head.stdout.trim() : undefined;
+    let capturedRange = false;
 
     // 1) 커밋분 — merge-base..HEAD
     if (branch) {
-      const base = await runGit(parentAbs, ['merge-base', 'HEAD', branch]);
+      const base = await runGit(parentAbs, ['merge-base', 'HEAD', sourceCommit ?? branch]);
       const baseSha = base.code === 0 ? base.stdout.trim() : '';
       if (baseSha !== '') {
-        const range = `${baseSha}..HEAD`;
+        const range = `${baseSha}..${sourceCommit ?? 'HEAD'}`;
         const [numstat, nameStatus, body] = await Promise.all([
           runGit(wtAbs, ['diff', '--numstat', range]),
           runGit(wtAbs, ['diff', '--name-status', range]),
           runGit(wtAbs, ['diff', range]),
         ]);
         const counts = parseNumstat(numstat.stdout);
+        capturedRange = numstat.code === 0 && nameStatus.code === 0 && body.code === 0;
         for (const [filePath, changeType] of parseNameStatus(nameStatus.stdout)) {
           const c = counts.get(filePath);
           byPath.set(filePath, {
@@ -7199,9 +7315,9 @@ export async function runServer(): Promise<RunServerHandle> {
 
     // 2) 미커밋분 — 목록은 status(추적 안 된 파일 포함), 증감은 diff HEAD.
     const [status, unNumstat, unBody] = await Promise.all([
-      runGit(wtAbs, ['status', '--porcelain']),
-      runGit(wtAbs, ['diff', '--numstat', 'HEAD']),
-      runGit(wtAbs, ['diff', 'HEAD']),
+      runGit(wtAbs, ['status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none']),
+      runGit(wtAbs, ['diff', '--numstat', sourceCommit ?? 'HEAD']),
+      runGit(wtAbs, ['diff', sourceCommit ?? 'HEAD']),
     ]);
     if (status.code === 0) {
       const counts = parseNumstat(unNumstat.stdout);
@@ -7222,6 +7338,12 @@ export async function runServer(): Promise<RunServerHandle> {
     const files = all.slice(0, REVIEW_FILES_MAX);
     const joined = diffParts.join('\n');
     return {
+      sourceCommit,
+      captureComplete: Boolean(sourceCommit) && capturedRange && status.code === 0 && unNumstat.code === 0
+        && unBody.code === 0 && !/^\?\? /m.test(status.stdout) && !/^-\t-\t/m.test(unNumstat.stdout)
+        && !/^\+Subproject commit [0-9a-f]+-dirty$/m.test(unBody.stdout)
+        && (unBody.stdout.trim() === '' || files.some((file) => file.uncommitted))
+        && all.length === files.length && joined.length <= REVIEW_DIFF_MAX_BYTES,
       files,
       diff: joined.slice(0, REVIEW_DIFF_MAX_BYTES),
       filesTruncated: all.length > files.length,
@@ -7229,11 +7351,20 @@ export async function runServer(): Promise<RunServerHandle> {
     };
   }
 
+  function captureReviewEvidence(agentId: string, subAgentId?: string, turnId?: string, reported?: string[], previous?: AgentReview['evidence']): NonNullable<AgentReview['evidence']> {
+    if (!turnId || !subAgentId) return { checks: [] };
+    const shell = reviewShellChecks(graphManager.getAgentShellHistory(agentId), subAgentId, turnId, reported);
+    const app = reviewAppChecks(graphManager.getVerificationRuns(subAgentId), turnId);
+    return { checks: mergeReviewChecks(previous?.checks ?? [], [...shell, ...app]) };
+  }
+
   /**
    * §5.16 — 턴이 끝났을 때 넷 다 맞을 때만 리뷰를 만든다: 커스텀 에이전트 · 워크트리 프로젝트 · 실제 변경분 · 미결정 리뷰 없음.
    * 아니면 조용히 넘긴다(턴마다 카드가 쌓이면 소음이다).
    */
-  async function maybeCreateReviewRequest(agentId: string, subAgentId?: string): Promise<void> {
+  async function maybeCreateReviewRequest(agentId: string, command: QueuedCommand): Promise<void> {
+    const turnId = command.id;
+    const subAgentId = command.subAgentId ?? undefined;
     const snap = graphManager.getSnapshot();
     const agent = snap.agents.find((a) => a.id === agentId);
     if (!agent || agent.customCreated !== true || agent.trashed === true) return;  // (a)
@@ -7242,6 +7373,9 @@ export async function runServer(): Promise<RunServerHandle> {
     const info = graphManager.getProjectByName(projectName);
     if (!info?.parentProjectPath) return;                                          // (b)
     if (graphManager.findOpenReviewRequestByAgent(agentId)) return;                 // (d)
+    const prior = snap.agentReviews?.[agentId]?.slice().reverse().find((card) => card.subAgentId === subAgentId && card.turnId === turnId && !card.reviewRequestId);
+    const fields = reportedReviewFields(prior ?? {});
+    const evidence = captureReviewEvidence(agentId, subAgentId, turnId, fields.reportedChecks, prior?.evidence);
 
     const wtAbs = info.path.replace(/\//g, path.sep);
     const parentAbs = info.parentProjectPath.replace(/\//g, path.sep);
@@ -7263,6 +7397,8 @@ export async function runServer(): Promise<RunServerHandle> {
       worktreePath: info.path,
       ...(branch ? { branch } : {}),
       ...(baseBranch !== '' ? { baseBranch } : {}),
+      sourceCommit: changes.sourceCommit,
+      captureComplete: changes.captureComplete,
       files: changes.files,
       filesTruncated: changes.filesTruncated,
       diff: changes.diff,
@@ -7282,6 +7418,9 @@ export async function runServer(): Promise<RunServerHandle> {
       changes: shown,
       checkpoints: [],
       reviewRequestId: created.id,
+      turnId,
+      ...fields,
+      evidence,
       createdAt: Date.now(),
     };
     graphManager.addAgentReview(card);
@@ -7292,7 +7431,7 @@ export async function runServer(): Promise<RunServerHandle> {
   }
 
 
-  function enqueueAgentCommand(agentId: string, text: string, idTag: string, subAgentId?: string): boolean {
+  function enqueueAgentCommand(agentId: string, text: string, idTag: string, subAgentId?: string, commandId?: string): boolean {
     const agent = graphManager.getSnapshot().agents.find((a) => a.id === agentId);
     if (!agent) return false;
     const sessionId = agent.path;
@@ -7301,7 +7440,7 @@ export async function runServer(): Promise<RunServerHandle> {
     // A review belongs to its original conversation. A removed/foreign session is never replaced by the primary tab.
     if (!sub || sub.parentAgentId !== agentId) return false;
     const cmd: QueuedCommand = {
-      id: `cmd-${Date.now().toString(36)}-${idTag}${Math.random().toString(36).slice(2, 5)}`,
+      id: commandId ?? `cmd-${Date.now().toString(36)}-${idTag}${Math.random().toString(36).slice(2, 5)}`,
       text,
       timestamp: Date.now(),
       subAgentId: sub.id,
@@ -7627,6 +7766,7 @@ export async function runServer(): Promise<RunServerHandle> {
     if (queueBeforeStop && sessionId) {
       // §5.3 #9-1 (P)(b) — 조용한 압축이 도는 동안 실행 중으로 보이던 명령은 버리지 않고 봉합한다.
       const heirs = silentPreCompactHeirs(queueBeforeStop);
+      const labCommandId = graphManager.findLabVariantByAgent(agentId)?.variant.result?.commandId;
       const remaining: QueuedCommand[] = [];
       const sealed: QueuedCommand[] = [];
       for (const c of queueBeforeStop) {
@@ -7636,6 +7776,7 @@ export async function runServer(): Promise<RunServerHandle> {
           // §5.3 #10-2 — 안 나간 위임 명령도 끝이 있어야 한다(없으면 장부는 영영 queued, 동기 대기는 안 풀린다).
           settleDispatchCommand(c, { outcome: { status: 'cancelled', errorMessage: 'stopped by user before start' }, updateEdge: true, neverStarted: true });
           if (heirs.has(c)) sealed.push(sealStoppedHeir(c, heirs.get(c)));
+          else if (c.id === labCommandId) sealed.push(sealStoppedHeir(c, undefined));
           continue;
         }
         remaining.push(c);
@@ -7714,6 +7855,7 @@ export async function runServer(): Promise<RunServerHandle> {
       // §5.3 #9-1 (P)(b) — 조용한 압축이 도는 동안 실행 중으로 보이던 명령은 버리지 않고 봉합한다
       //   (stop-session 과 같은 규칙 — 두 [중지]가 다르게 끝나면 탭에 따라 명령이 남고 사라진다).
       const heirs = silentPreCompactHeirs(queueBeforeStop);
+      const labCommandId = graphManager.findLabVariantByAgent(agentId)?.variant.result?.commandId;
       const remaining: QueuedCommand[] = [];
       const sealed: QueuedCommand[] = [];
       for (const c of queueBeforeStop) {
@@ -7722,6 +7864,7 @@ export async function runServer(): Promise<RunServerHandle> {
           // §5.3 #10-2 — 안 나간 위임 명령도 끝이 있어야 한다(없으면 장부는 영영 queued, 동기 대기는 안 풀린다).
           settleDispatchCommand(c, { outcome: { status: 'cancelled', errorMessage: 'stopped by user before start' }, updateEdge: true, neverStarted: true });
           if (heirs.has(c)) sealed.push(sealStoppedHeir(c, heirs.get(c)));
+          else if (c.id === labCommandId) sealed.push(sealStoppedHeir(c, undefined));
           continue;
         }
         remaining.push(c);
@@ -10364,6 +10507,72 @@ export async function runServer(): Promise<RunServerHandle> {
   });
 
   /**
+   * §5.5 #17-27 ⑮ (i) — POST /api/preview-control — 우리가 띄운 에이전트가 IDE 웹 페이지 판을 읽고 누르는 창구(loopback + 토큰, §10 의 외부 노출 아님).
+   * 판은 화면에만 있으므로 신고로 고른 창 하나에 밀고 답을 기다린다. 답은 평문(에이전트가 다시 풀지 않게).
+   */
+  app.post(PREVIEW_CONTROL_PATH, subAgentBodyOwnerGuard((id) => subAgentManager.getSub(id)), async (req, res) => {
+    const reply = (status: number, text: string): void => {
+      res.status(status).type('text/plain; charset=utf-8').send(text);
+    };
+    try {
+      const body = (req.body ?? {}) as { subAgentId?: unknown };
+      const subAgentId = typeof body.subAgentId === 'string' ? body.subAgentId.trim() : '';
+      const sub = subAgentId ? subAgentManager.getSub(subAgentId) : undefined;
+      if (!sub) { reply(404, 'unknown subAgentId — use the agentId/subAgentId from your rules'); return; }
+      const input = normalizePreviewControlInput(req.body);
+      if (!input.ok) { reply(400, input.message); return; }
+      const root = graphManager.getProjectPathForAgent(sub.parentAgentId);
+      if (!root) { reply(404, 'this agent has no project folder'); return; }
+      const targets = previewControlBroker.targets(root, HOST_PLATFORM);
+      if (input.action === 'status') {
+        reply(200, targets.length ? `open web page panes:\n${describePreviewTargets(targets)}` : 'no web page pane is open for this project');
+        return;
+      }
+      // 켠 판 중 가장 최근 것 — 꺼진 판은 고르지 않는다(사용자가 켜기 전에는 AI 몫이 아니다).
+      const target = targets.find((t) => t.allowed);
+      if (targets.length === 0) { reply(409, 'no web page pane is open for this project — ask the user to open the HTML file in the IDE "Web page" pane'); return; }
+      if (!target) { reply(403, 'AI control is OFF on every open pane (user switch) — do not retry; tell the user'); return; }
+      const out = await previewControlBroker.request({
+        clientId: target.clientId,
+        previewId: target.previewId,
+        action: input.action,
+        args: input.args,
+        agentId: sub.parentAgentId,
+      });
+      logger.info(`[preview-control] ${input.action} sub=${subAgentId} page=${target.page} ok=${String(out.ok)}${out.error ? ` error=${out.error}` : ''}`);
+      if (out.ok) { reply(200, out.text); return; }
+      const status = out.error === 'timeout' ? 504 : out.error === 'disabled' ? 403 : out.error === 'no-preview' ? 409 : 400;
+      reply(status, `${out.error ?? 'error'}: ${out.text}`);
+    } catch (err) {
+      logger.error(`POST ${PREVIEW_CONTROL_PATH} failed`, err);
+      reply(500, 'internal error');
+    }
+  });
+
+  /** §5.5 #17-27 ⑮ (i) — 화면의 판 신고. loopback 유입(에이전트)은 거절한다 — 에이전트가 판을 지어내지 못하게. */
+  app.post(PREVIEW_CONTROL_PRESENCE_PATH, (req, res) => {
+    if (req.get(LOOPBACK_INGRESS_HEADER) === LOOPBACK_INGRESS_VALUE) { res.status(403).json({ ok: false }); return; }
+    const body = (req.body ?? {}) as { clientId?: unknown; previews?: unknown };
+    if (typeof body.clientId !== 'string' || !body.clientId || body.clientId.length > 80) { res.status(400).json({ ok: false }); return; }
+    previewControlBroker.setPresence(body.clientId, normalizePreviewPresence(body.previews));
+    res.json({ ok: true });
+  });
+
+  /** §5.5 #17-27 ⑮ (i) — 화면의 조작 결과. 신고와 같은 이유로 loopback 유입은 거절한다. */
+  app.post(PREVIEW_CONTROL_REPLY_PATH, (req, res) => {
+    if (req.get(LOOPBACK_INGRESS_HEADER) === LOOPBACK_INGRESS_VALUE) { res.status(403).json({ ok: false }); return; }
+    const b = (req.body ?? {}) as Partial<PreviewControlReply>;
+    if (typeof b.requestId !== 'string' || typeof b.ok !== 'boolean') { res.status(400).json({ ok: false }); return; }
+    const accepted = previewControlBroker.resolve({
+      requestId: b.requestId,
+      ok: b.ok,
+      text: typeof b.text === 'string' ? b.text.slice(0, 200_000) : '',
+      ...(typeof b.error === 'string' ? { error: b.error } : {}),
+    });
+    res.json({ ok: accepted });
+  });
+
+  /**
    * §4 — POST /api/agent-report — 커스텀/스폰 에이전트가 작업 완료 때 did/userActions 를 구조화 신고(loopback curl, 토큰 인증).
    * 서버가 id/createdAt 을 찍어 ProjectGraph 에 적재·broadcast → IDE 가 색 구분 카드로 그린다. 표시 전용. Hook 에이전트는 신고 지시문이 없어 부르지 않는다.
    */
@@ -10473,6 +10682,18 @@ export async function runServer(): Promise<RunServerHandle> {
     }
   });
 
+  app.put('/api/team-review-link/:agentId/:cardId', (req, res) => {
+    const location: unknown = req.body;
+    if (!isTeamReviewLocation(location)) { res.sendStatus(400); return; }
+    const { repository, pullNumber, commit, roomOrigin } = location;
+    if (!graphManager.rememberTeamReview(String(req.params.agentId), String(req.params.cardId), { repository, pullNumber, commit, roomOrigin })) {
+      res.sendStatus(404); return;
+    }
+    broadcastSnapshot();
+    saveCheckpoint();
+    res.sendStatus(204);
+  });
+
   /**
    * §4 — POST /api/agent-review — 커스텀/스폰 에이전트가 맡은 작업을 끝낸 뒤 changes/checkpoints 검수 요청 신고(loopback curl, 토큰 인증). IDE 가 보라색 검수 카드로 그린다.
    * userActions("직접 해")와 성격이 다르다 — 이쪽은 AI 가 끝낸 결과의 검수다. agent-report/agent-questions 와 같은 골격.
@@ -10493,6 +10714,9 @@ export async function runServer(): Promise<RunServerHandle> {
         res.status(400).json({ ok: false, error: 'empty review (changes required)' });
         return;
       }
+      const fields = reportedReviewFields(body);
+      const subId = typeof body.subAgentId === 'string' && body.subAgentId ? body.subAgentId : undefined;
+      const turnId = subId && subAgentManager.getSub(subId)?.parentAgentId === body.agentId ? subAgentManager.getCurrentTurnId(subId) : undefined;
       const review: AgentReview = {
         id: randomUUID(),
         agentId: body.agentId,
@@ -10500,6 +10724,9 @@ export async function runServer(): Promise<RunServerHandle> {
         ...(typeof body.instruction === 'string' && body.instruction.trim() ? { instruction: body.instruction.trim() } : {}),
         changes,
         checkpoints,
+        ...fields,
+        ...(turnId ? { turnId } : {}),
+        evidence: captureReviewEvidence(body.agentId, subId, turnId, fields.reportedChecks),
         ...(typeof body.note === 'string' && body.note.trim() ? { note: body.note.trim() } : {}),
         createdAt: Date.now(),
       };
@@ -10676,6 +10903,65 @@ export async function runServer(): Promise<RunServerHandle> {
       res.json({ ok: true, changed, memos });
     } catch (err) {
       logger.error('PUT /api/session-memos failed', err);
+      res.status(500).json({ ok: false, error: 'internal error' });
+    }
+  });
+
+  /**
+   * §5.5 #17-53 — PUT /api/session-sketches — 그 세션 탭의 그림 목록 전량을 저장한다(부분 갱신 ❌ — 메모와 같은 규약).
+   * 그림은 세션의 소지품이라 `subAgentId` 가 반드시 있어야 한다. 정화본(`sanitizeSessionSketches`)을 돌려준다 — 화면은 그 값과 같아질 때 낙관 표시를 놓는다.
+   */
+  app.put('/api/session-sketches', (req, res) => {
+    try {
+      const body = (req.body ?? {}) as { agentId?: unknown; subAgentId?: unknown; strokes?: unknown };
+      const agentId = typeof body.agentId === 'string' ? body.agentId.trim() : '';
+      const subAgentId = typeof body.subAgentId === 'string' ? body.subAgentId.trim() : '';
+      if (!agentId || !subAgentId) {
+        res.status(400).json({ ok: false, error: 'agentId and subAgentId required' });
+        return;
+      }
+      if (subAgentManager.getSub(subAgentId)?.parentAgentId !== agentId) {
+        res.status(404).json({ ok: false, error: 'session not found' });
+        return;
+      }
+      const strokes = sanitizeSessionSketches(body.strokes);
+      const changed = subAgentManager.setSessionSketches(subAgentId, strokes);
+      if (changed) {
+        broadcastSnapshot();
+        saveCheckpoint();
+      }
+      res.json({ ok: true, changed, strokes });
+    } catch (err) {
+      logger.error('PUT /api/session-sketches failed', err);
+      res.status(500).json({ ok: false, error: 'internal error' });
+    }
+  });
+
+  /**
+   * §5.5 #17-54 — PUT /api/session-tints — 그 세션 탭의 글자 칠 목록 전량을 저장한다(그림과 같은 규약). 정화본을 돌려준다.
+   */
+  app.put('/api/session-tints', (req, res) => {
+    try {
+      const body = (req.body ?? {}) as { agentId?: unknown; subAgentId?: unknown; tints?: unknown };
+      const agentId = typeof body.agentId === 'string' ? body.agentId.trim() : '';
+      const subAgentId = typeof body.subAgentId === 'string' ? body.subAgentId.trim() : '';
+      if (!agentId || !subAgentId) {
+        res.status(400).json({ ok: false, error: 'agentId and subAgentId required' });
+        return;
+      }
+      if (subAgentManager.getSub(subAgentId)?.parentAgentId !== agentId) {
+        res.status(404).json({ ok: false, error: 'session not found' });
+        return;
+      }
+      const tints = sanitizeSessionTints(body.tints);
+      const changed = subAgentManager.setSessionTints(subAgentId, tints);
+      if (changed) {
+        broadcastSnapshot();
+        saveCheckpoint();
+      }
+      res.json({ ok: true, changed, tints });
+    } catch (err) {
+      logger.error('PUT /api/session-tints failed', err);
       res.status(500).json({ ok: false, error: 'internal error' });
     }
   });
@@ -16464,14 +16750,18 @@ export async function runServer(): Promise<RunServerHandle> {
     const hit = graphManager.findLabVariantByAgent(agentId);
     if (!hit) return;
     const { run, variant } = hit;
-    // 이미 마감된 변형은 건드리지 않는다 — 그 뒤에 사람이 그 카드에 직접 시킨 일까지 표에 섞이면
-    // 그 줄은 더 이상 "같은 과제를 한 번 돌린 결과"가 아니게 된다.
-    if (variant.result?.status !== 'running') return;
-
-    // 이 회차의 마지막 명령 = 우리가 발사한 과제의 결말.
-    const last = [...done].reverse()[0];
-    if (!last) return;
-    const status = labResultStatus(last);
+    const completion = captureLabCompletion(variant.result, done, (cmd, criteria) => {
+      const cards = graphManager.getSnapshot().agentReviews?.[agentId] ?? [];
+      const priorChecks = cards.filter((card) => card.turnId === cmd.id && card.subAgentId === cmd.subAgentId)
+        .flatMap((card) => card.evidence?.checks ?? []);
+      return captureReviewEvidence(agentId, cmd.subAgentId ?? undefined, cmd.id, criteria, { checks: priorChecks }).checks;
+    });
+    if (!completion) return;
+    const { command, status, acceptance } = completion;
+    const finishedAt = Date.now();
+    const { inputTokens, outputTokens } = command;
+    const sub = command.subAgentId ? subAgentManager.getSub(command.subAgentId) : undefined;
+    const model = sub?.modelName ?? variant.result?.testedConfig?.model ?? graphManager.getAgentConfig(agentId)?.model;
 
     // 변경분 — 그 변형의 워크트리에서 부모 대비 실제로 달라진 것(§5.16 과 같은 셈법).
     let filesChanged: number | undefined;
@@ -16493,11 +16783,6 @@ export async function runServer(): Promise<RunServerHandle> {
       logger.warn(`[agent-lab] change collection failed agent=${agentId}`, err);
     }
 
-    // 토큰 — 그 명령의 증분(서브에이전트가 완료 시 적어 둔 값). 없으면 비워 둔다.
-    const { inputTokens, outputTokens } = sumLabTokens(done);
-
-    const sub = subAgentManager.getPrimarySub(agentId);
-    const model = sub?.modelName ?? variant.config.model ?? graphManager.getAgentConfig(agentId)?.model;
     const pricing = model ? getModelPricing(model) : undefined;
     const costUsd = estimateLabCostUsd({
       ...(inputTokens !== undefined ? { inputTokens } : {}),
@@ -16505,11 +16790,11 @@ export async function runServer(): Promise<RunServerHandle> {
       ...(pricing ? { pricing: { input: pricing.input, output: pricing.output } } : {}),
     });
 
-    const summary = typeof last.result === 'string' && last.result.trim() ? last.result.trim() : undefined;
+    const summary = command.result?.trim();
 
-    graphManager.finishLabVariant(run.id, variant.id, {
+    const updated = graphManager.finishLabVariant(run.id, variant.id, {
       status,
-      finishedAt: Date.now(),
+      acceptance, commandId: command.id, finishedAt,
       ...(filesChanged !== undefined ? { filesChanged } : {}),
       ...(additions !== undefined ? { additions } : {}),
       ...(deletions !== undefined ? { deletions } : {}),
@@ -16520,6 +16805,7 @@ export async function runServer(): Promise<RunServerHandle> {
       ...(summary ? { summary } : {}),
       ...(status !== 'success' && summary ? { error: summary } : {}),
     });
+    if (!updated) return;
     broadcastSnapshot();
     saveCheckpoint();
     logger.info(`[agent-lab] variant finished run=${run.id} variant=${variant.label} status=${status} files=${filesChanged ?? '-'} cost=${costUsd ?? '-'}`);
@@ -16530,8 +16816,13 @@ export async function runServer(): Promise<RunServerHandle> {
     try {
       const body = (req.body ?? {}) as {
         projectName?: unknown; x?: unknown; y?: unknown; width?: unknown; height?: unknown;
-        title?: unknown; task?: unknown; baseAgentId?: unknown;
+        title?: unknown; task?: unknown; acceptanceCriteria?: unknown; baseAgentId?: unknown;
       };
+      const acceptanceCriteria = body.acceptanceCriteria === undefined ? undefined : parseLabAcceptanceCriteria(body.acceptanceCriteria);
+      if (acceptanceCriteria === null) {
+        res.status(400).json({ ok: false, error: 'invalid acceptanceCriteria' });
+        return;
+      }
       const projectName = typeof body.projectName === 'string' && body.projectName
         ? body.projectName
         : graphManager.getPrimaryProject()?.name;
@@ -16547,6 +16838,7 @@ export async function runServer(): Promise<RunServerHandle> {
         height: typeof body.height === 'number' ? body.height : LAB_BUBBLE_DEFAULT_HEIGHT,
         ...(typeof body.title === 'string' ? { title: body.title } : {}),
         ...(typeof body.task === 'string' ? { task: body.task } : {}),
+        ...(acceptanceCriteria ? { acceptanceCriteria } : {}),
         ...(typeof body.baseAgentId === 'string' ? { baseAgentId: body.baseAgentId } : {}),
       });
       if (!run) {
@@ -16566,7 +16858,13 @@ export async function runServer(): Promise<RunServerHandle> {
   app.patch('/api/lab-runs/:id', (req, res) => {
     try {
       const id = req.params['id']!;
-      const updated = graphManager.updateLabRun(id, (req.body ?? {}) as Record<string, never>);
+      const body = (req.body ?? {}) as Record<string, never>;
+      const acceptanceCriteria = body.acceptanceCriteria === undefined ? undefined : parseLabAcceptanceCriteria(body.acceptanceCriteria);
+      if (acceptanceCriteria === null) {
+        res.status(400).json({ ok: false, error: 'invalid acceptanceCriteria' });
+        return;
+      }
+      const updated = graphManager.updateLabRun(id, { ...body, ...(acceptanceCriteria ? { acceptanceCriteria } : {}) });
       if (!updated) {
         res.status(404).json({ ok: false, error: 'lab run not found' });
         return;
@@ -16674,9 +16972,11 @@ export async function runServer(): Promise<RunServerHandle> {
           ? new Set(body.variantIds.filter((v): v is string => typeof v === 'string'))
           : null;
         // 이미 도는 변형은 다시 쏘지 않는다 — 같은 워크트리에 두 벌이 겹치면 표가 무의미해진다.
-        const targets = run.variants.filter(
-          (v) => (wanted ? wanted.has(v.id) : true) && v.result?.status !== 'running',
-        );
+        const targets = run.variants.flatMap((variant) => {
+          if (wanted && !wanted.has(variant.id)) return [];
+          const commandId = `cmd-lab-${randomUUID()}`;
+          return graphManager.prepareLabVariant(id, variant.id, commandId) ? [{ variant, commandId }] : [];
+        });
         if (targets.length === 0) {
           res.status(400).json({ ok: false, error: 'no runnable variants' });
           return;
@@ -16687,62 +16987,63 @@ export async function runServer(): Promise<RunServerHandle> {
         const started: { variantId: string; agentId: string; worktree: string }[] = [];
         const failed: { variantId: string; error: string }[] = [];
 
-        for (const [index, variant] of targets.entries()) {
-          const suffix = `${run.id.slice(-6)}-${index + 1}`;
-          const wt = await createWorktreeUnder({
-            project: run.projectName,
-            name: `${LAB_WORKTREE_PREFIX}-${suffix}`,
-          });
-          if (!wt.ok) {
-            graphManager.finishLabVariant(run.id, variant.id, {
-              status: 'failed',
-              finishedAt: Date.now(),
-              error: wt.error,
+        broadcastSnapshot();
+        saveCheckpoint();
+        const prompt = buildLabTaskPrompt(task, run.acceptanceCriteria ?? []);
+        for (const [index, { variant, commandId }] of targets.entries()) {
+          try {
+            const testedConfig = variant.result?.testedConfig;
+            if (!testedConfig) throw new Error('Lab variant preparation is missing');
+            const suffix = `${run.id.slice(-6)}-${index + 1}`;
+            const wt = await createWorktreeUnder({
+              project: run.projectName,
+              name: `${LAB_WORKTREE_PREFIX}-${suffix}`,
             });
-            failed.push({ variantId: variant.id, error: wt.error });
-            continue;
-          }
-          const wtProjectName = path.basename(wt.path);
-          const label = `${run.title.trim() || 'Lab'} · ${variant.label}`.slice(0, LAB_VARIANT_LABEL_MAX + 20);
-          const agent = graphManager.createCustomAgent(
-            label,
-            { x: run.x + run.width + LAB_CARD_OFFSET_X, y: run.y + index * LAB_CARD_GAP_Y },
-            wtProjectName,
-          );
-          // 방금 만든 워크트리가 인스턴스로 안 잡히면 카드를 만들 자리가 없다 — 바로 위 워크트리
-          // 실패와 **같은 모양으로** 신고한다(조용히 건너뛰면 변형 하나가 이유 없이 빠진다).
-          if (!agent) {
-            graphManager.finishLabVariant(run.id, variant.id, {
-              status: 'failed',
-              finishedAt: Date.now(),
-              error: NO_PROJECT_FOLDER_ERROR,
+            if (!wt.ok) {
+              throw new Error(wt.error);
+            }
+            const wtProjectName = path.basename(wt.path);
+            const label = `${run.title.trim() || 'Lab'} · ${variant.label}`.slice(0, LAB_VARIANT_LABEL_MAX + 20);
+            const agent = graphManager.createCustomAgent(
+              label,
+              { x: run.x + run.width + LAB_CARD_OFFSET_X, y: run.y + index * LAB_CARD_GAP_Y },
+              wtProjectName,
+            );
+            // 방금 만든 워크트리가 인스턴스로 안 잡히면 카드를 만들 자리가 없다 — 바로 위 워크트리
+            // 실패와 **같은 모양으로** 신고한다(조용히 건너뛰면 변형 하나가 이유 없이 빠진다).
+            if (!agent) {
+              throw new Error(NO_PROJECT_FOLDER_ERROR);
+            }
+
+            // 설정 — 기준 config 전량 스프레드 위에 변형 축만. 부분 페이로드 저장 ❌(실측된 함정).
+            const current = graphManager.getAgentConfig(agent.id);
+            const base: AgentConfig = { ...(current ?? DEFAULT_AGENT_CONFIG), ...(baseCfg ?? {}) };
+            const rules = buildLabVariantRules({
+              labTitle: run.title.trim() || run.id,
+              variantLabel: variant.label,
+              variantIndex: index,
+              variantTotal: targets.length,
+              ...(testedConfig.rulesAppend ? { rulesAppend: testedConfig.rulesAppend } : {}),
             });
-            failed.push({ variantId: variant.id, error: NO_PROJECT_FOLDER_ERROR });
-            continue;
+            graphManager.setAgentConfig(agent.id, mergeLabVariantConfig(base, { config: testedConfig }, rules));
+
+            const attached = graphManager.attachLabVariantRun(run.id, variant.id, {
+              commandId,
+              agentId: agent.id,
+              sessionId: agent.path,
+              worktreeProjectName: wtProjectName,
+              worktreePath: wt.path,
+              branch: wt.branch,
+              startedAt: Date.now(),
+            });
+            if (!attached) throw new Error('Lab variant is no longer pending');
+            if (!enqueueAgentCommand(agent.id, prompt, 'lab', undefined, commandId)) throw new Error('Could not queue the lab task');
+            started.push({ variantId: variant.id, agentId: agent.id, worktree: wtProjectName });
+          } catch (err) {
+            const error = err instanceof Error ? err.message : String(err);
+            graphManager.finishLabVariant(run.id, variant.id, { status: 'failed', commandId, error });
+            failed.push({ variantId: variant.id, error });
           }
-
-          // 설정 — 기준 config 전량 스프레드 위에 변형 축만. 부분 페이로드 저장 ❌(실측된 함정).
-          const current = graphManager.getAgentConfig(agent.id);
-          const base: AgentConfig = { ...(current ?? DEFAULT_AGENT_CONFIG), ...(baseCfg ?? {}) };
-          const rules = buildLabVariantRules({
-            labTitle: run.title.trim() || run.id,
-            variantLabel: variant.label,
-            variantIndex: index,
-            variantTotal: targets.length,
-            ...(variant.config.rulesAppend ? { rulesAppend: variant.config.rulesAppend } : {}),
-          });
-          graphManager.setAgentConfig(agent.id, mergeLabVariantConfig(base, variant, rules));
-
-          graphManager.attachLabVariantRun(run.id, variant.id, {
-            agentId: agent.id,
-            sessionId: agent.path,
-            worktreeProjectName: wtProjectName,
-            worktreePath: wt.path,
-            branch: wt.branch,
-            startedAt: Date.now(),
-          });
-          enqueueAgentCommand(agent.id, task, 'lab');
-          started.push({ variantId: variant.id, agentId: agent.id, worktree: wtProjectName });
         }
 
         broadcastSnapshot();
@@ -16787,7 +17088,12 @@ export async function runServer(): Promise<RunServerHandle> {
         res.status(404).json({ ok: false, error: 'target agent config not found' });
         return;
       }
-      graphManager.setAgentConfig(targetAgentId, mergeLabVariantConfig(current, variant));
+      const config = labPromotionConfig(current, variant.result);
+      if (!config) {
+        res.status(409).json({ ok: false, error: 'variant has not passed its acceptance checks' });
+        return;
+      }
+      graphManager.setAgentConfig(targetAgentId, config);
       const updated = graphManager.markLabPromoted(id, vid);
       broadcastSnapshot();
       saveCheckpoint();
@@ -18660,6 +18966,7 @@ export async function runServer(): Promise<RunServerHandle> {
     const subs = subAgentManager.getAllSubs(parentAgentId);
     // §5.10 — 접히는 세션은 앞서 실은 절차 목록을 요약에 잃는다. 턴 도중 CLI 가 스스로 접는 압축은 이 표식(스트림·`PreCompact`)으로만 안다.
     for (const s of subs) if (s.compactingSince !== undefined) autoGoalSentLists.forget(s.id);
+    for (const s of subs) if (s.compactingSince !== undefined) previewRuleSent.forget(s.id);
     const fingerprint = subs
       // §5.5 #17-24 ⑥ — 압축 중 표식도 화면을 민다(상태는 그대로 active 라 빠지면 라이브 1줄이 모른다).
       .map((s) => `${s.id}:${s.status}:${s.compactingSince ?? ''}`)
@@ -19057,7 +19364,7 @@ export async function runServer(): Promise<RunServerHandle> {
       // Task Edge dispatch 매칭: edgeId 가 실린 명령이면 엣지 상태를 갱신하고 대기 중 dispatch promise 를 푼다.
       // critique 엣지(watcher 응답)·auto-rework 엣지(작업자 재작업)는 따로 모은다. 강제 중단(`[Stopped by user]`)은 critique 대상이 아니다.
       const completedCritiqueEdges: { edge: TaskEdge; result: string | undefined; orchestraRunId?: string }[] = [];
-      let sawNonCritiqueResponse = false;
+      let reviewCommand: QueuedCommand | undefined;
       let sawReworkCompletion = false;
       const isUserStopped = (cmd: QueuedCommand): boolean =>
         typeof cmd.result === 'string' && cmd.result.startsWith('[Stopped by user]');
@@ -19066,7 +19373,7 @@ export async function runServer(): Promise<RunServerHandle> {
         if (!cmd.edgeId) {
           // 직접 사용자 명령 완료 — 비-critique-응답으로 분류 → watcher 발사 후보
           // 단, 사용자가 강제 중단한 케이스는 watcher 발사 대상에서 제외.
-          if (!userStopped) sawNonCritiqueResponse = true;
+          if (!userStopped) reviewCommand = cmd;
           continue;
         }
         const edgeStatus: 'completed' | 'error' = cmd.status === 'completed' ? 'completed' : 'error';
@@ -19088,12 +19395,12 @@ export async function runServer(): Promise<RunServerHandle> {
           // 작업자가 auto-rework 명령 완료 — 다음 사이클 watcher 재발사 대상. count 리셋 ❌(연속).
           // 사용자가 rework 중간에 중단했으면 watcher 재발사 안 함.
           if (!userStopped) {
-            sawNonCritiqueResponse = true;
+            reviewCommand = cmd;
             if (edgeStatus === 'completed') sawReworkCompletion = true;
           }
         } else {
           // 그 외 일반 엣지(command/artifact/request) 완료 — 새 cycle watcher 발사 대상.
-          if (!userStopped) sawNonCritiqueResponse = true;
+          if (!userStopped) reviewCommand = cmd;
         }
       }
 
@@ -19190,19 +19497,10 @@ export async function runServer(): Promise<RunServerHandle> {
       // 루프가 꺼진 지금 불러야 "마지막 회차 끝 = 완료"가 아래 broadcastSnapshot 과 같은 스냅샷에 실린다(늦으면 루프 종료음과 완료음이 두 번 울린다).
       if (ownerAgentId) graphManager.recomputeCustomAgentStatus(ownerAgentId);
       // §5.16 — 격리(워크트리)에서 일한 커스텀 에이전트가 턴을 끝내면 변경분으로 리뷰 카드를 만든다(판정 넷은 `maybeCreateReviewRequest`).
-      // 여기서는 사용자 명령 완료(비-critique) 회차만 넘긴다 — watcher 응답·중단된 턴으로는 만들지 않는다(`sawNonCritiqueResponse`).
-      if (ownerAgentId && sawNonCritiqueResponse) {
-        const lastSub = [...done].reverse().find((c) => typeof c.subAgentId === "string" && c.subAgentId)?.subAgentId;
-        void maybeCreateReviewRequest(ownerAgentId, lastSub ?? undefined).catch((err) => {
+      // 여기서는 사용자 명령 완료(비-critique) 회차만 넘긴다 — watcher 응답·중단된 턴으로는 만들지 않는다.
+      if (ownerAgentId && reviewCommand) {
+        void maybeCreateReviewRequest(ownerAgentId, reviewCommand).catch((err) => {
           logger.error(`[review-lane] maybeCreateReviewRequest failed agent=${ownerAgentId}`, err);
-        });
-      }
-
-      // §5.18 — 에이전트 랩: 그 턴을 끝낸 에이전트가 랩 변형이면 결과(변경분·토큰·소요·비용)를
-      //   그 줄에 적는다. 리뷰 레인과 **같은 자리·같은 수집 함수**를 쓴다(새 수집기 ❌).
-      if (ownerAgentId && done.length > 0) {
-        void maybeFinishLabVariant(ownerAgentId, done).catch((err) => {
-          logger.error(`[agent-lab] maybeFinishLabVariant failed agent=${ownerAgentId}`, err);
         });
       }
 
@@ -19224,7 +19522,7 @@ export async function runServer(): Promise<RunServerHandle> {
           logger.error(`[critique] handleCritiqueCompletion failed edge=${edge.id}`, err);
         }
       }
-      if (sawNonCritiqueResponse) {
+      if (reviewCommand) {
         const workerAgentId = graphManager.findAgentIdBySession(sessionId);
         if (workerAgentId) {
           const incoming = graphManager.getIncomingCritiqueEdges(workerAgentId);

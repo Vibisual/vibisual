@@ -10,6 +10,8 @@ import { blockLead, readBlock, remapOffset, sameBlock, stableBlock, stripLead, t
 import { tableEnter, tableMove } from './tableEditing.js';
 import { continueList, indentLines, moveLines, toggleTask, wrapSelection, type TextEdit } from './textEditing.js';
 import type { MemoText } from './ui.js';
+import { isMemoTint, paintTint, tintClass, type MemoTint, type Tint, type TintPaint } from '../tints.js';
+import { lastTint } from './tintMemory.js';
 
 /** 도구 줄·단축키가 입력 칸처럼 다루는 창구. 값과 선택은 Markdown 원문 기준이다. */
 export interface RichField {
@@ -18,6 +20,8 @@ export interface RichField {
   apply: (edit: TextEdit) => void;
   /** 굵게·기울임·취소선을 브라우저 서식 명령으로 건다(커서만 있으면 이어 칠 글자에 걸린다). 못 걸면 false. */
   format: (marker: string) => boolean;
+  /** 고른 글자에 색을 칠한다(M12 (F)). 커서만 있으면 이어 칠 글자에 건다. 못 걸면 false. */
+  tint: (paint: TintPaint) => boolean;
   pointAt: (x: number, y: number) => number | null;
   place: (at: BodyCaret & { clickY?: number | undefined }) => void;
 }
@@ -129,6 +133,37 @@ export function MemoRichBlock({ tr, editor, locked, locale, Markdown, source, bl
       try { done = typeof doc.execCommand === 'function' && doc.execCommand(command); } catch { done = false; }
       if (done) sync();
       return done;
+    },
+    tint: paint => {
+      const root = rootRef.current;
+      if (!root || locked || atomic || kind === 'code' || !built.current) return false;
+      let points = selectionPoints(root);
+      if (!points) {
+        const now = readBlock(root, source); const from = now.locate(caret.start); const to = now.locate(caret.end);
+        points = from && to ? [from, to] : null;
+      }
+      if (!points) return false;
+      const [from, to] = points;
+      if (from.node === to.node && from.offset === to.offset) {
+        // 이어 칠 글자: 폭 없는 글자 하나를 든 색 칸을 커서 자리에 세운다. 원문에는 글자를 치는 순간에 적힌다(굵게와 같다 — (H-1)).
+        const holder = (from.node.nodeType === 1 ? from.node as Element : from.node.parentElement)?.closest('[data-color], [data-bg]');
+        const current: Tint = { color: isMemoTint(holder?.getAttribute('data-color')) ? holder!.getAttribute('data-color') as MemoTint : null, bg: isMemoTint(holder?.getAttribute('data-bg')) ? holder!.getAttribute('data-bg') as MemoTint : null };
+        const next = paintTint(current, paint);
+        if (!next.color && !next.bg) return true;
+        const doc = root.ownerDocument; const span = doc.createElement('span'); const text = doc.createTextNode('​');
+        if (next.color) span.setAttribute('data-color', next.color);
+        if (next.bg) span.setAttribute('data-bg', next.bg);
+        span.className = tintClass(next); span.appendChild(text);
+        const range = doc.createRange();
+        try { range.setStart(from.node, from.offset); range.insertNode(span); } catch { return false; }
+        root.focus({ preventScroll: true }); setSelection(root, { node: text, offset: 1 }, null);
+        return true;
+      }
+      const out = readBlock(root, source, [], { from, to, tint: paint });
+      if (out.value === source) return true;
+      const start = out.offsetOf(from) ?? caret.start; const end = out.offsetOf(to) ?? caret.end;
+      apply({ value: out.value, start: Math.min(start, end), end: Math.max(start, end) });
+      return true;
     },
     place: at => {
       const root = rootRef.current;
@@ -283,6 +318,7 @@ export function MemoRichBlock({ tr, editor, locked, locale, Markdown, source, bl
     else if (only && event.code === 'KeyB') { stop(); if (!field.format('**')) apply(wrapSelection(now.value, now.start, now.end, '**')); return; }
     else if (only && event.code === 'KeyI') { stop(); if (!field.format('*')) apply(wrapSelection(now.value, now.start, now.end, '*')); return; }
     else if (mod && !event.altKey && event.shiftKey && event.code === 'KeyX') { stop(); if (!field.format('~~')) apply(wrapSelection(now.value, now.start, now.end, '~~')); return; }
+    else if (mod && !event.altKey && event.shiftKey && event.code === 'KeyH') { stop(); field.tint(lastTint()); return; }
     if (!next) return;
     event.preventDefault(); apply(next);
   };

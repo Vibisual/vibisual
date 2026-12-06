@@ -74,6 +74,24 @@ describe('receiving an app window back in the workspace', () => {
     expect(useAppWindowsStore.getState().windows[0]!.id).toBe(firstId);
   });
 
+  // §5.13 (S-12) — main 은 밖 창의 자리를 그대로 준다. 다른 모니터·본체 왼쪽 위에서 돌아온 창도 전체가 헤더 아래 화면 안에 선다
+  //   (그대로 두면 최소 가시량만 남은 채 왼쪽 벽에 박히고, 타이틀바는 헤더 밑에 깔린다).
+  it.each([
+    { from: 'a monitor to the left, above the app', geometry: { x: -1600, y: -40, w: 920, h: 640 }, landed: { x: 0, y: 36, w: 920, h: 640 } },
+    { from: 'half past the left wall, in the header band', geometry: { x: -450, y: 4, w: 920, h: 640 }, landed: { x: 0, y: 36, w: 920, h: 640 } },
+    { from: 'a monitor to the right, below the app', geometry: { x: 2400, y: 900, w: 920, h: 640 }, landed: { x: 360, y: 160, w: 920, h: 640 } },
+    { from: 'a place already inside the app', geometry: { x: 120, y: 90, w: 920, h: 640 }, landed: { x: 120, y: 90, w: 920, h: 640 } },
+  ])('lands a window returning from $from fully inside, below the app header', ({ geometry, landed }) => {
+    vi.stubGlobal('window', { innerWidth: 1280, innerHeight: 800 });
+    const app = INTERNAL_APPS[0]!;
+    try {
+      expect(receiveAppWindow(appApi(), {
+        requestId: 'landing', appId: app.id, geometry, params: { projectId: 'C:/project', [app.refKey]: 'doc-1' },
+      })).toBe(true);
+      expect(useAppWindowsStore.getState().windows[0]!.geometry).toEqual(landed);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('keeps the restored window if acknowledgement fails', async () => {
     const api = appApi({ ackRedock: vi.fn(async () => { throw new Error('Receiver disconnected'); }) });
     expect(receiveAppWindow(api, { requestId: 'ack-failed', appId: INTERNAL_APPS[0]!.id, params: { projectId: 'C:/project' } })).toBe(true);

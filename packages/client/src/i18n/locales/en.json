@@ -566,6 +566,10 @@
           "retryAt": "Retrying automatically at {{time}}.",
           "tryNow": "Use \"{{updateNow}}\" below to try again now.",
           "waiting": "The app-managed copy isn't ready yet, so this installation is used for now. It is downloaded automatically."
+        },
+        "compat": {
+          "missingTools": "Claude Code {{version}} has built-in tools Vibisual doesn’t offer yet: {{tools}}. Agents started from Vibisual can’t use them until Vibisual is updated.",
+          "streamDrift": "Claude Code output that Vibisual doesn’t show yet (seen since the app started): {{kinds}}."
         }
       },
       "agent": {
@@ -1378,7 +1382,7 @@
         "Monitor": "Wait for a background shell or a condition to finish.",
         "BashOutput": "Read the output of a background shell.",
         "KillShell": "Stop a background shell.",
-        "TaskOutput": "Read the output of a background task or subagent.",
+        "TaskOutput": "Removed in Claude Code 2.1.277 — background output is now read with Read. Kept so older setups keep working.",
         "TaskStop": "Stop a background task or subagent.",
         "MultiEdit": "Apply several edits to one file at once.",
         "SendMessage": "Send a follow-up message to a running subagent.",
@@ -1409,7 +1413,17 @@
         "ListMcpResourcesTool": "List resources exposed by connected MCP servers.",
         "ReadMcpResourceTool": "Read one resource from a connected MCP server.",
         "WaitForMcpServers": "Wait until connecting MCP servers are ready.",
-        "strippedByEdgeHint": "Delegated through a STRICT edge — this agent cannot use it at runtime (restored when the edge is removed)"
+        "strippedByEdgeHint": "Delegated through a STRICT edge — this agent cannot use it at runtime (restored when the edge is removed)",
+        "SubagentHandback": "Hand a subagent’s final report back to the conversation that delegated the work.",
+        "DesignSync": "Sync this project’s design system to Claude Design (/design-sync).",
+        "ListSkills": "List the skills enabled for your claude.ai account (cloud and desktop app sessions only).",
+        "SearchSkills": "Search claude.ai skills (cloud and desktop app sessions only).",
+        "SuggestSkills": "Show a card of claude.ai skills you can add (cloud and desktop app sessions only).",
+        "propose_skills": "Propose new skills for you to review and save to claude.ai (cloud Cowork sessions only).",
+        "ListPlugins": "List the plugins enabled for your claude.ai account (cloud and desktop app sessions only).",
+        "SearchPlugins": "Search your claude.ai plugin catalog (cloud and desktop app sessions only).",
+        "SuggestPluginInstall": "Show a card of suggested plugins you can add (cloud and desktop app sessions only).",
+        "REPL": "Run the JavaScript the agent writes while Code Mode is on."
       },
       "maxTurns": "Max Turns",
       "maxBudgetUsd": "Budget ($, 0=∞)",
@@ -5061,25 +5075,9 @@
   },
   "ide": {
     "skillSharing": {
-      "title": "Skills from {{provider}}",
-      "hint": "Share a user skill with {{provider}} and add it to the current draft.",
-      "loading": "Loading shareable skills…",
-      "empty": "No user skills from {{provider}} are available.",
-      "noMatch": "No shared skills match “{{query}}”.",
-      "refresh": "Refresh shareable skills",
       "retry": "Retry",
-      "shareAndUse": "Share and use",
-      "use": "Use",
-      "sharing": "Sharing…",
-      "sharedHint": "Added to the current draft. Send it when you are ready.",
-      "loadFailed": "Could not load shareable skills. {{reason}}",
-      "shareFailed": "Could not share this skill. {{reason}}",
       "project": "Project",
       "global": "Global",
-      "available": "Available",
-      "shared": "Shared",
-      "conflict": "Name conflict",
-      "unsupported": "Provider-specific",
       "conflictHint": "A different skill with this name already exists.",
       "unsupportedHint": "This skill uses features that are not supported by {{provider}}.",
       "invalidResponse": "The server returned an invalid response.",
@@ -5103,6 +5101,53 @@
     "skillTabs": {
       "label": "Skill engines",
       "own": "{{provider}} skills for this agent"
+    },
+    "skills": {
+      "searchPlaceholder": "Search skills",
+      "searchClear": "Clear search",
+      "noMatch": "No skills match “{{query}}”.",
+      "ownHint": "Click a skill to add it to your draft. {{other}} skills can be imported from the next tab.",
+      "group": {
+        "favorites": "Favorites",
+        "project": "This project",
+        "global": "Global",
+        "plugin": "Plugins",
+        "user": "Added by you",
+        "system": "Codex built-in"
+      }
+    },
+    "skillImport": {
+      "tab": "Import from {{provider}}",
+      "reload": "Reload {{provider}} skills",
+      "intro": "Bring {{source}} skills into {{target}} and use them here. The original stays as it is — a copy is made.",
+      "loading": "Looking for {{provider}} skills…",
+      "loadFailed": "Could not read the {{provider}} skills. {{reason}}",
+      "importFailed": "Could not import this skill. {{reason}}",
+      "rejected": "{{name}} wasn't imported. {{reason}}",
+      "empty": "You have no {{provider}} skills to import yet.",
+      "done": "Imported and added to your draft: {{token}}",
+      "usedDone": "Added to your draft: {{token}}",
+      "groupReady": "Ready to import",
+      "groupImported": "Already imported",
+      "groupBlocked": "Can't import",
+      "groupEngineOnly": "{{provider}} only",
+      "engineOnlyNote": "Shown for reference — these skills stay in {{provider}}.",
+      "actionImport": "Import",
+      "actionUse": "Use",
+      "actionWhy": "Why",
+      "actionBusy": "Importing…",
+      "rowImport": "Import {{name}} into {{target}} and add it to your draft",
+      "rowUse": "Add {{name}} to your draft",
+      "rowWhy": "Show why {{name}} can't be imported",
+      "details": "Details",
+      "source": "Source: {{path}}",
+      "notes": "{{count}} to check",
+      "statusConflict": "Name taken",
+      "statusUnsupported": "Uses {{provider}}-only features",
+      "scopeSystem": "{{provider}} built-in",
+      "scopePlugin": "Plugin · {{plugin}}",
+      "onlySystem": "Built into {{provider}} and tied to its own tools, so it isn't imported.",
+      "onlyPlugin": "Managed by the {{plugin}} plugin, so it isn't imported."
     },
     "diff": {
       "addComment": "Comment on this line",
@@ -5323,7 +5368,14 @@
       "more": "{{count}} more — narrow by name to see them",
       "count": "{{count}} found",
       "browse": "Browse folders",
-      "browseHint": "Open the folder tree in the sidebar to find it there"
+      "browseHint": "Open the folder tree in the sidebar to find it there",
+      "address": {
+        "placeholder": "Type a web address (example.com, localhost:5173) and press Enter",
+        "label": "Web address",
+        "go": "Open",
+        "invalid": "Not a web address — use something like example.com or https://…",
+        "noWebview": "This window cannot show internet pages safely. Open it in your browser instead."
+      }
     },
     "terminal": {
       "unavailable": "The embedded terminal is available only in the Vibisual desktop app.",
@@ -5526,6 +5578,27 @@
       "inputCtxSelectAll": "Select all",
       "inputClear": "Clear input",
       "inputClearUndoHint": "Undo with {{shortcut}}",
+      "pasteCompact": {
+        "notice": "Pasted text compacted · ~{{before}} → {{after}} tokens (−{{percent}}%)",
+        "restore": "Restore original",
+        "restoreTitle": "Replace the compacted text with exactly what you pasted",
+        "turnOff": "Turn off",
+        "turnOffTitle": "Paste text exactly as copied from now on. You can turn this back on from the input's right-click menu.",
+        "statEscapes": "Color/terminal codes {{count}}",
+        "statOverwrites": "Progress redraws {{count}}",
+        "statRepeatedLines": "Repeated lines {{count}}",
+        "statBlankLines": "Blank lines {{count}}",
+        "statTrailing": "Trailing spaces {{count}}",
+        "statIndent": "Shared indentation {{count}}",
+        "statInvisibles": "Invisible characters {{count}}",
+        "statSpaces": "Special spaces {{count}}",
+        "statRecomposed": "Decomposed letters joined {{count}}",
+        "repeatLine": "[the line above repeats {{count}} more times]",
+        "repeatBlock": "[the {{lines}} lines above repeat {{count}} more times]",
+        "menuLabel": "Compact long pastes",
+        "menuNoteOn": "On: removes color codes, blank-line runs and repeated lines without changing the meaning",
+        "menuNoteOff": "Off: pasted text goes in exactly as copied"
+      },
       "stopAll": "Stop all",
       "stopAllTitle": "Stop everything this agent is running (other tabs + background tasks)",
       "stopSessionTitle": "Stop this session and the subagents it started (other session tabs keep running)",
@@ -5934,10 +6007,6 @@
       "files": "Files ({{count}})",
       "noFileEdits": "No file edits yet",
       "skills": "Skills ({{count}})",
-      "projectSkills": "Project ({{count}})",
-      "globalSkills": "Global ({{count}})",
-      "pluginSkills": "Plugins ({{count}})",
-      "favoriteSkills": "Favorites ({{count}})",
       "favoriteAdd": "Add to favorites",
       "favoriteRemove": "Remove from favorites",
       "refreshSkills": "Refresh skills",
@@ -5949,11 +6018,14 @@
       "deleteSkillYes": "Delete",
       "deleteSkillNo": "Cancel",
       "copySkillTitle": "Copy to another project",
+      "copySkillImportTitle": "Bring into this project or copy elsewhere",
       "copySkillHeader": "Copy to",
       "copySkillGlobal": "Global (all projects)",
+      "copySkillHere": "This project",
       "copySkillNoTargets": "No other projects to copy to",
       "copySkillAll": "All",
       "copySkillDo": "Copy",
+      "copySkillDoCount": "Copy ({{count}})",
       "copySkillBusy": "Copying…",
       "copySkillCancel": "Cancel",
       "copySkillClose": "Close",
@@ -6071,7 +6143,9 @@
         "viewPage": "Page",
         "viewSource": "Source",
         "viewPageHint": "Show this file as a rendered page",
-        "viewSourceHint": "Show the HTML source and edit it"
+        "viewSourceHint": "Show the HTML source and edit it",
+        "agentControlOn": "AI control on — your agent can read and click this page. Click to turn it off.",
+        "agentControlOff": "AI control off — your agent cannot touch this page. Click to turn it on."
       },
       "ctx": {
         "cut": "Cut",
@@ -6276,9 +6350,55 @@
     },
     "review": {
       "title": "Review request",
+      "team": {
+        "share": "Share with team",
+        "repo": "Private GitHub repository",
+        "origin": "Team review service URL (optional)",
+        "badOrigin": "Enter an HTTPS origin without a path, or a localhost URL.",
+        "diff": "Include the captured code diff in this snapshot",
+        "snapshot": "Review snapshot",
+        "room": "Open team room",
+        "copyLink": "Copy review link",
+        "publish": "Publish to private repository",
+        "wait": "Publishing…",
+        "size": "This snapshot exceeds the 256 KiB limit.",
+        "partial": "Evidence only. The complete worktree revision could not be verified. Team approval is unavailable.",
+        "gh": "Install GitHub CLI and sign in with gh auth login.",
+        "private": "Choose a private GitHub repository.",
+        "access": "Check the repository name, GitHub CLI login and write access.",
+        "conflict": "The existing review branch does not match this snapshot.",
+        "failed": "Could not publish the review. Check access and try again.",
+        "bookmark": "Published. Copy the link here because it could not be saved on this card."
+      },
+      "prSummary": {
+        "copy": "Copy PR summary",
+        "purpose": "Purpose of the change",
+        "files": "Key changed files",
+        "tests": "Verified test results",
+        "unverifiedItems": "Unverified items",
+        "unverified": "Unverified",
+        "notRecorded": "Not recorded on this card",
+        "passed": "Passed",
+        "failed": "Failed"
+      },
       "instructionTitle": "Instruction given",
       "changesTitle": "What was changed",
-      "checkpointsTitle": "Please verify"
+      "checkpointsTitle": "Please verify",
+      "evidence": {
+        "reportedFiles": "Changed files reported by the agent",
+        "gitFiles": "Changed files from Git",
+        "noFileList": "No file list was recorded.",
+        "recordedChecks": "Checks in the execution record",
+        "noRecords": "Unverified · No execution record",
+        "unverified": "Unverified",
+        "shell": "Shell execution record",
+        "app": "App verification record",
+        "unverifiedItems": "Unverified items",
+        "reportOnly": "Agent report only · Unverified",
+        "noneReported": "None reported by the agent.",
+        "agentNote": "Agent note",
+        "reportedChanges": "Changes reported by the agent"
+      }
     },
     "reviewLane": {
       "unknownBranch": "(branch unknown)",
@@ -6303,6 +6423,7 @@
       "reasonHint": "The reason becomes the next prompt.",
       "rejectPromptHeader": "This change was rejected in review. Fix it per the reason below and report back.",
       "decisionFailed": "Could not record the decision: {{error}}",
+      "mergeFailedAfterApprove": "Approval recorded, but the merge did not go through: {{error}}",
       "historyTitle": "Decision history ({{count}})",
       "changeType": {
         "added": "Added",
@@ -6739,7 +6860,8 @@
         "codexHooks": "Codex hooks",
         "codexSystemPrompt": "Codex system prompt",
         "codexRuntimeMcp": "Other detected Codex MCP servers",
-        "codexRuntimePlugins": "Other detected Codex plugins"
+        "codexRuntimePlugins": "Other detected Codex plugins",
+        "previewControl": "Web page pane control"
       },
       "hint": {
         "tools": "Pick the tool list in Agent Settings",
@@ -6981,6 +7103,11 @@
             "what": "Codex plugins detected outside the explicit configuration entries controlled above.",
             "more": "Reported by Codex’s plugin inventory. These entries are not covered by the configured-plugin switch.",
             "off": "This row cannot switch these plugins off. Manage them through the Codex integration or settings that added them."
+          },
+          "previewControl": {
+            "what": "How the agent reads and clicks the page open in the IDE Web page pane.",
+            "more": "Nothing is sent until you turn on AI control on a Web page pane. Then the usage goes once per conversation in a turn message, and later turns get only a one-line list of panes with AI control on.",
+            "off": "The agent no longer knows it can use the pane, even when AI control is on, and works from the code alone."
           }
         },
         "cat": {
@@ -7437,15 +7564,7 @@
         "readOnly": "Read-only. Add or remove these with the Codex CLI - Vibisual never edits your Codex config."
       },
       "skills": {
-        "title": "Skills",
-        "empty": "No skills available in Codex yet. A skill is a folder that holds a SKILL.md.",
-        "searchPlaceholder": "Search skills",
-        "noMatch": "No skill matches \"{{query}}\".",
-        "favorites": "Favorites {{count}}",
-        "groupUser": "Yours {{count}}",
-        "groupSystem": "Built-in {{count}}",
-        "groupPlugin": "From plugins {{count}}",
-        "hint": "Click a skill to add it to the current draft. Compatible user skills from Claude can be shared from the Claude tab."
+        "empty": "No skills available in Codex yet. A skill is a folder that holds a SKILL.md."
       },
       "plugins": {
         "title": "Plugins",
@@ -8145,6 +8264,30 @@
         "skipped": "skipped",
         "actionFailed": "Could not do that: {{reason}}"
       }
+    },
+    "sketch": {
+      "button": "Draw on the conversation",
+      "buttonActive": "Drawing — click to finish",
+      "needSession": "Open a session tab to draw on its conversation",
+      "needConversation": "Switch back to the conversation view to draw",
+      "toolbar": "Drawing tools",
+      "eraser": "Eraser — removes whole strokes",
+      "colorSwatch": "Color {{hex}}",
+      "hide": "Hide drawings",
+      "show": "Show drawings",
+      "clear": "Clear all drawings in this session",
+      "done": "Finish drawing ({{shortcut}})",
+      "doneLabel": "Done",
+      "limit": "This session's drawing is full. Erase some strokes to draw more.",
+      "saveFailed": "Could not save the drawing. It will be sent again with your next change."
+    },
+    "tint": {
+      "bar": "Text formatting",
+      "applyHint": "Apply last color ({{shortcut}})",
+      "underline": "Underline",
+      "clear": "Clear formatting",
+      "limit": "This session has too many formatted spans. Clear some formatting first.",
+      "saveFailed": "Could not save the formatting. It will be sent again with your next change."
     }
   },
   "bubbleMap": {
@@ -8668,6 +8811,13 @@
       "progressRunning": "Running {{done}}/{{total}}",
       "progressIdle": "Done {{done}}/{{total}}",
       "taskLabel": "Task (identical for every variant)",
+      "criteriaLabel": "Acceptance checks (one command per line)",
+      "criteriaLimit": "Enter up to {{max}} commands, with up to {{length}} characters per command.",
+      "noCriteria": "No criteria were specified for this run.",
+      "acceptance": {
+        "passed": "Met",
+        "failed": "Not met"
+      },
       "taskLocked": "The task is locked while variants are running",
       "taskPlaceholder": "Write the job once. Only the settings should differ between variants — otherwise the comparison means nothing.",
       "noVariants": "No variants yet. Add setting combinations below.",
@@ -8675,8 +8825,8 @@
       "inherit": "(inherit base settings)",
       "maxTurns": "Max turns",
       "rulesAppend": "Extra instruction for this variant (optional)",
-      "promote": "Promote to default",
-      "promoteHint": "Only successful variants can be promoted",
+      "promote": "Promote this run’s settings to default",
+      "promoteHint": "The run must finish normally and meet its acceptance criteria.",
       "promotedBadge": "Default",
       "runOne": "Run",
       "rerun": "Run again",
@@ -8686,7 +8836,7 @@
         "model": "Model",
         "effort": "Effort",
         "permission": "Permission",
-        "status": "Status",
+        "status": "Run status",
         "duration": "Time",
         "files": "Files",
         "lines": "± lines",
@@ -8697,7 +8847,7 @@
       "status": {
         "pending": "Idle",
         "running": "Running",
-        "success": "Success",
+        "success": "Exited normally",
         "failed": "Failed",
         "stopped": "Stopped"
       },
@@ -9799,6 +9949,26 @@
       "cell": "Row {{row}}, column {{col}}",
       "apply": "Apply to note",
       "gridHint": "Enter moves down a row and adds one at the end. Applying replaces this table in the note."
+    },
+    "tint": {
+      "text": "Text color",
+      "bg": "Background color",
+      "apply": "Apply last color",
+      "open": "More colors",
+      "default": "Default",
+      "textLabel": "Text: {{name}}",
+      "bgLabel": "Background: {{name}}",
+      "name": {
+        "gray": "Gray",
+        "brown": "Brown",
+        "orange": "Orange",
+        "yellow": "Yellow",
+        "green": "Green",
+        "blue": "Blue",
+        "purple": "Purple",
+        "pink": "Pink",
+        "red": "Red"
+      }
     }
   }
 }

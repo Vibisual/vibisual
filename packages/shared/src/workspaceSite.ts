@@ -10,6 +10,7 @@ import {
   workspaceFileExt,
 } from './constants.js';
 import { previewScrollbarInjection } from './previewScrollbar.js';
+import { workspaceSiteControlScript } from './previewControl.js';
 
 /** 경로형 창구의 접두어. 서버 라우트·클라 URL 조립·main 의 `protocol.handle` 허용 목록이 함께 본다. */
 export const WORKSPACE_SITE_PATH = '/api/workspace-site';
@@ -156,20 +157,36 @@ export function workspaceSiteRewriteKind(filePath: string): 'html' | 'css' | nul
 export const WORKSPACE_SITE_REPORT_MESSAGE = '__vibisualSitePage';
 
 /**
- * 주입되는 조각. **위치를 알리는 것 말고는 아무것도 하지 않는다** — 페이지의 스타일·전역·
+ * 주입되는 조각. **위치와 바탕색을 알리는 것 말고는 아무것도 하지 않는다**(읽기만) — 페이지의 스타일·전역·
  * 네트워크를 건드리면 사용자가 자기 페이지를 검증하는 자리를 우리가 오염시키는 셈이 된다.
+ * 바탕(`bg` 칠한 색 · `dark` 다크 Canvas)은 판 경계를 끌 때 페이지가 새 폭을 늦게 그려 드러나는 틈을 같은 색으로 덮는 데 쓴다.
+ * `<head>` 맨 앞에서는 body·meta 가 아직 없으므로 문서를 다 읽은 뒤에만 싣는다(안 실리면 부모는 직전 값을 둔다).
  */
 export function workspaceSiteReporterScript(): string {
   return [
     '<script>',
     '(function(){',
-    '  function r(){try{parent.postMessage({',
+    "  function o(s){return !!s&&s!=='transparent'&&!/^rgba\\(.*,\\s*0\\)$/.test(s)}",
+    '  function bg(){try{',
+    '    var s=getComputedStyle(document.documentElement).backgroundColor;if(o(s))return s;',
+    '    if(document.body){s=getComputedStyle(document.body).backgroundColor;if(o(s))return s}',
+    "  }catch(e){}return ''}",
+    '  function dk(){try{',
+    "    var c=getComputedStyle(document.documentElement).colorScheme||'',m;",
+    "    if(c===''||c==='normal'){m=document.querySelector('meta[name=\"color-scheme\"]');c=m?m.content:''}",
+    '    if(!/\\bdark\\b/.test(c))return false;',
+    "    return !/\\blight\\b/.test(c)||matchMedia('(prefers-color-scheme: dark)').matches",
+    '  }catch(e){return false}}',
+    '  function r(){try{var m={',
     `    ${WORKSPACE_SITE_REPORT_MESSAGE}:true,url:location.href`,
-    "  },'*')}catch(e){}}",
+    "  };if(document.readyState!=='loading'){m.bg=bg();m.dark=dk()}parent.postMessage(m,'*')}catch(e){}}",
     '  r();',
+    "  addEventListener('DOMContentLoaded',r);",
+    "  addEventListener('load',r);",
     "  addEventListener('pageshow',r);",
     "  addEventListener('hashchange',r);",
     "  addEventListener('popstate',r);",
+    "  try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',r)}catch(e){}",
     '})();',
     '</script>',
   ].join('');
@@ -180,7 +197,8 @@ export function workspaceSiteReporterScript(): string {
  * 스크롤바 톤(`previewScrollbarInjection`)만 맨 뒤 — 페이지 스타일시트보다 늦어야 기본 스크롤바를 앱 톤으로 덮는다(자기 스크롤바를 꾸민 페이지는 특정도로 이긴다).
  */
 export function injectWorkspaceSiteAgents(html: string): string {
-  const script = workspaceSiteReporterScript() + workspaceSiteInspectorScript();
+  // 조작 조각(⑮ (i))은 맨 앞 — 페이지 스크립트보다 먼저 서야 그 뒤의 콘솔·오류를 받아 둔다.
+  const script = workspaceSiteControlScript() + workspaceSiteReporterScript() + workspaceSiteInspectorScript();
   const tail = previewScrollbarInjection();
   const head = /<head\b[^>]*>/i.exec(html);
   if (head) {

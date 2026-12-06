@@ -36,6 +36,12 @@ describe('rich block: DOM to Markdown', () => {
     expect(read(h('div', h('p', h('b', '굵게'), h('i', { style: 'font-weight: bold;' }, '둘 다'))), 'x')).toBe('**굵게*둘 다***');
     expect(read(h('div', h('p', h('b', '굵게', h('span', { style: 'font-weight: normal;' }, ' 보통')))), 'x')).toBe('**굵게** 보통');
   });
+  it('keeps a text indent (ideographic space) at the line start', () => {
+    const I = String.fromCharCode(0x3000).repeat(2);
+    expect(read(h('div', h('p', `${I}글`)), `${I}글`)).toBe(`${I}글`);
+    expect(read(h('div', h('h2', `${I}제목`)), `## ${I}제목`)).toBe(`## ${I}제목`);
+    expect(read(h('div', h('p', ' 글')), 'x')).toBe('글');
+  });
   it('does not write the space after a line marker twice', () => {
     expect(read(h('div', h('ul', h('li', ' 항목'))), '-')).toBe('- 항목');
     expect(read(h('div', h('ul', h('li', `${NBSP}항목`))), '- ')).toBe('- 항목');
@@ -134,5 +140,44 @@ describe('rich block: helpers', () => {
     expect(remapOffset('**가****나**', '**가나**', 5)).toBe(3);
     expect(remapOffset('가나', '가나', 1)).toBe(1);
     expect(remapOffset('a**b**', 'a**b** c', 6)).toBe(6);
+  });
+});
+
+describe('rich block: text and background colors', () => {
+  it('reads color spans back to the tag form and keeps bold markers inside the span', () => {
+    expect(read(h('div', h('p', '앞 ', h('span', { 'data-color': 'red' }, '빨강'), ' 뒤')), 'x')).toBe('앞 <span data-color="red">빨강</span> 뒤');
+    expect(read(h('div', h('p', h('span', { 'data-color': 'blue', 'data-bg': 'yellow' }, h('strong', '둘')))), 'x')).toBe('<span data-color="blue" data-bg="yellow">**둘**</span>');
+    expect(read(h('div', h('p', h('strong', '굵', h('span', { 'data-bg': 'green' }, '게')))), 'x')).toBe('**굵**<span data-bg="green">**게**</span>');
+    expect(read(h('div', h('p', h('span', { 'data-color': 'nope' }, '그대로'))), 'x')).toBe('그대로');
+  });
+  it('paints only the chosen range, replaces and clears colors and never paints code', () => {
+    const text = t('가나다라');
+    const root = h('div', h('p', text));
+    const paint = (from: number, to: number, tint: { color?: 'red' | 'blue' | null; bg?: 'yellow' | null }): string =>
+      readBlock(dom(root), 'x', [], { from: { node: dom(text), offset: from }, to: { node: dom(text), offset: to }, tint }).value;
+    expect(paint(1, 3, { color: 'red' })).toBe('가<span data-color="red">나다</span>라');
+    expect(paint(0, 4, { bg: 'yellow' })).toBe('<span data-bg="yellow">가나다라</span>');
+    const colored = t('빨강글');
+    const tinted = h('div', h('p', h('span', { 'data-color': 'red' }, colored)));
+    const repaint = (tint: { color?: 'blue' | null }): string => readBlock(dom(tinted), 'x', [], { from: { node: dom(colored), offset: 0 }, to: { node: dom(colored), offset: 2 }, tint }).value;
+    expect(repaint({ color: 'blue' })).toBe('<span data-color="blue">빨강</span><span data-color="red">글</span>');
+    expect(repaint({ color: null })).toBe('빨강<span data-color="red">글</span>');
+    const code = t('a`b');
+    const withCode = h('div', h('p', '앞', h('code', code)));
+    expect(readBlock(dom(withCode), 'x', [], { from: { node: dom(withCode.childNodes[0]!.childNodes[0]!), offset: 0 }, to: { node: dom(code), offset: 3 }, tint: { color: 'red' } }).value)
+      .toBe('<span data-color="red">앞</span>``a`b``');
+  });
+  it('paints the whole chosen range on a later line of the block', () => {
+    const second = t('나다라');
+    const list = h('div', h('ul', h('li', '가'), h('li', second)));
+    const out = readBlock(dom(list), '- 가\n- 나다라', [], { from: { node: dom(second), offset: 0 }, to: { node: dom(second), offset: 3 }, tint: { color: 'red' } });
+    expect(out.value.endsWith('\n<span data-color="red">나다라</span>')).toBe(true);
+    expect(out.value.slice(out.offsetOf({ node: dom(second), offset: 0 })!, out.offsetOf({ node: dom(second), offset: 3 })!)).toBe('<span data-color="red">나다라</span>');
+  });
+  it('maps the painted range to new source offsets', () => {
+    const text = t('가나다');
+    const root = h('div', h('p', text));
+    const out = readBlock(dom(root), 'x', [], { from: { node: dom(text), offset: 1 }, to: { node: dom(text), offset: 2 }, tint: { color: 'red' } });
+    expect(out.value.slice(out.offsetOf({ node: dom(text), offset: 1 })!, out.offsetOf({ node: dom(text), offset: 2 })!)).toBe('<span data-color="red">나</span>');
   });
 });

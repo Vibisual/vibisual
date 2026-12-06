@@ -6,7 +6,9 @@ import {
   canGoBack,
   canGoForward,
   htmlPreviewAddress,
+  HTML_PREVIEW_DARK_CANVAS,
   pushHtmlPreviewHistory,
+  readHtmlPreviewBackdrop,
   readHtmlPreviewReport,
   stepHtmlPreviewHistory,
   withCacheToken,
@@ -44,6 +46,37 @@ describe('readHtmlPreviewReport — 우리 창구의 페이지가 보낸 신고�
     expect(readHtmlPreviewReport('ping')).toBeNull();
     expect(readHtmlPreviewReport({ [WORKSPACE_SITE_REPORT_MESSAGE]: true })).toBeNull();
     expect(readHtmlPreviewReport({ [WORKSPACE_SITE_REPORT_MESSAGE]: true, url: '' })).toBeNull();
+  });
+});
+
+describe('readHtmlPreviewBackdrop — 판 경계를 끌 때 드러나는 틈을 페이지 바탕색으로', () => {
+  const report = (extra: Record<string, unknown>): Record<string, unknown> =>
+    ({ [WORKSPACE_SITE_REPORT_MESSAGE]: true, url: PAGE, ...extra });
+
+  it('페이지가 칠한 불투명 색이 먼저다', () => {
+    expect(readHtmlPreviewBackdrop(report({ bg: 'rgb(30, 30, 30)', dark: true }))).toBe('rgb(30, 30, 30)');
+    expect(readHtmlPreviewBackdrop(report({ bg: 'rgb(255, 255, 255)', dark: false }))).toBe('rgb(255, 255, 255)');
+  });
+
+  it('칠한 색이 없는 다크 페이지는 Chromium 다크 Canvas — 흰 띠가 서지 않는다', () => {
+    expect(readHtmlPreviewBackdrop(report({ bg: '', dark: true }))).toBe(HTML_PREVIEW_DARK_CANVAS);
+  });
+
+  it('칠한 색도 다크도 아니면 null(흰 종이 그대로)', () => {
+    expect(readHtmlPreviewBackdrop(report({ bg: '', dark: false }))).toBeNull();
+  });
+
+  it('반투명·다른 꼴·CSS 를 끼운 값은 받지 않는다(iframe 안 스크립트가 아무 값이나 넣지 못하게)', () => {
+    expect(readHtmlPreviewBackdrop(report({ bg: 'rgba(0, 0, 0, 0.5)', dark: false }))).toBeNull();
+    expect(readHtmlPreviewBackdrop(report({ bg: 'red', dark: false }))).toBeNull();
+    expect(readHtmlPreviewBackdrop(report({ bg: 'rgb(1, 2, 3); position: fixed', dark: false }))).toBeNull();
+    expect(readHtmlPreviewBackdrop(report({ bg: 'url(https://evil.example/x)', dark: true }))).toBe(HTML_PREVIEW_DARK_CANVAS);
+  });
+
+  it('바탕이 안 실린 신고(문서 읽는 중)·남의 메시지는 undefined — 직전 바탕을 둔다', () => {
+    expect(readHtmlPreviewBackdrop(report({}))).toBeUndefined();
+    expect(readHtmlPreviewBackdrop({ bg: 'rgb(30, 30, 30)', dark: true })).toBeUndefined();
+    expect(readHtmlPreviewBackdrop({ [WORKSPACE_SITE_REPORT_MESSAGE]: true, url: 'https://evil.example/x', bg: 'rgb(30, 30, 30)' })).toBeUndefined();
   });
 });
 

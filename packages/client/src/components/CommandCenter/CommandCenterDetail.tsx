@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { IME_ENTER_OWNER, isComposingKeyEvent } from '../../utils/inputComposition.js';
 import { useEnterSubmit } from '../../hooks/useEnterSubmit.js';
 import { useGraphStore } from '../../stores/graphStore.js';
+import { ReviewEvidenceSection } from '../IDE/ReviewEvidenceSection.js';
+import { ReviewPrCopyButton } from '../IDE/ReviewPrCopyButton.js';
 import { contextLevel, elapsedParts, type CommandCenterItem } from './commandCenterModel.js';
 
 // SCENARIO.md §5.12 (H) — 상세 패널: 세션이 왜 이 레인에 있는지의 원문(`item.detail`, 스냅샷 파생). **스트림은 그리지 않는다**(§5.12 (G), 메인 창 IDE 몫).
@@ -169,11 +171,14 @@ export const CommandCenterDetail = forwardRef<CommandCenterDetailHandle, Command
 
           {detail.review && (
             <Section title={t('commandCenter.detail.review')} tone="violet">
+              <ReviewPrCopyButton review={detail.review} projectId={projectId} />
               {detail.review.instruction && (
                 <p className="mb-1.5 text-[12px] italic text-gray-400">{detail.review.instruction}</p>
               )}
-              <Bullets label={t('commandCenter.detail.changes')} items={detail.review.changes} />
+              {detail.review.note && <Bullets label={t(detail.review.reviewRequestId ? 'commandCenter.detail.review' : 'ide.review.evidence.agentNote')} items={[detail.review.note]} />}
+              <Bullets label={t(detail.review.reviewRequestId ? 'commandCenter.detail.changes' : 'ide.review.evidence.reportedChanges')} items={detail.review.changes} />
               <Bullets label={t('commandCenter.detail.checkpoints')} items={detail.review.checkpoints} />
+              <ReviewEvidenceSection review={detail.review} readOnly />
             </Section>
           )}
 

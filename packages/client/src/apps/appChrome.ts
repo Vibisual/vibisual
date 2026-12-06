@@ -54,6 +54,19 @@ export function useAppChromeHost(): AppChromeHost {
   return { chrome, title, claimed: claims > 0, slotRef: setSlot };
 }
 
+/**
+ * §5.13 (S-12) 머리줄 자리를 쓰지 않는 앱이 자기 화면 안 머리줄을 창 손잡이로 내놓는 표지. 이 표지 안을 누르면 창 틀이 타이틀바와 같은
+ * 손짓(끌어 옮기기·밖으로 빼기·되돌리기·두 번 눌러 최대화)을 시작하고, 단추·입력은 손잡이의 끌기 판정이 그대로 비켜 준다.
+ */
+export const APP_WINDOW_DRAG_SELECTOR = '[data-window-drag]';
+
+/** 누른 곳이 앱이 내놓은 창 손잡이 안인가. */
+export function isAppWindowDragHandle(target: unknown): boolean {
+  const el = target as { closest?: unknown } | null | undefined;
+  if (!el || typeof el.closest !== 'function') return false;
+  return !!(el.closest as (selector: string) => unknown).call(el, APP_WINDOW_DRAG_SELECTOR);
+}
+
 /** 창 틀이 머리줄 자리에서 받는 손짓 — 타이틀바의 손잡이와 같은 것을 넘긴다. */
 export interface AppChromeSlotGestures {
   /** 누름 — 끌어 옮기기(와 밖으로 빼기)의 시작. */

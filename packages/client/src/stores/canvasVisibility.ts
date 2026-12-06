@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 
-// §4 가시성 LOD — 캔버스가 다른 UI 에 덮여 있는가(비영속). IDE 오버레이는 BubbleMap 자식이라 다 덮여도 React Flow·물리 rAF 가 돈다
-// (물리 절전은 `document.hidden` 만 본다). 덮개가 여럿이라 각 덮개가 키로 신고하고, 하나라도 있으면 covered=true.
+// §4 — IDE 등 캔버스를 가린 창은 각자 키로 등록한다. 하나라도 덮으면 React Flow·물리 rAF를 쉰다.
 
 interface CanvasVisibilityState {
   /** 등록된 덮개 키 집합 — 하나라도 있으면 캔버스가 안 보인다. */

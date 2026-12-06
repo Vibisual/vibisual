@@ -16,6 +16,7 @@ import { logger } from '../logger.js';
 import { broadcast } from '../broadcastBus.js';
 import { userDefaultsService } from './userDefaultsService.js';
 import { managedEngineService } from './managedEngineService.js';
+import { streamDriftService } from './streamDriftService.js';
 import { isManagedEngineBin } from './managedEngineLayout.js';
 import {
   claudeSpawnEnv,
@@ -313,6 +314,7 @@ export async function getClaudeInstallsInfo(forceRefresh = false): Promise<Claud
     return a.binPath.localeCompare(b.binPath);
   });
 
+  const streamDrift = streamDriftService.snapshot();
   return {
     installs: probed,
     overridePath: override,
@@ -321,6 +323,8 @@ export async function getClaudeInstallsInfo(forceRefresh = false): Promise<Claud
     registryError: latestEntry.error,
     // §4 (앱 전용 엔진) — Version 탭 "앱 전용" 칸(지금 판 · 앞 판 · 공식 배포처 최신 · 실패 사유).
     managed: managedEngineService.status('claude'),
+    // §4 (CLI 사양 추종) (8) — 이번 실행에서 처리하지 못해 버린 줄 종류.
+    ...(streamDrift.length > 0 ? { streamDrift } : {}),
     runtime: {
       node: process.versions.node,
       electron: process.versions.electron,

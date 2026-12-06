@@ -162,14 +162,10 @@ case "$OS" in
     install_macos_bundle "${MOUNT}/Vibisual.app" "/Applications/Vibisual.app"
 
     say ""
-    say "Installed to /Applications/Vibisual.app"
-    say ""
-    say "One more step — these builds are not code-signed yet, so Gatekeeper will"
-    say "refuse the first launch until you clear the quarantine flag:"
-    say ""
-    say "    xattr -cr /Applications/Vibisual.app"
-    say ""
-    say "Run it once and the app opens normally from then on."
+    say "Open Vibisual from /Applications."
+    say "If macOS warns you, check the signing, notarization and Gatekeeper results"
+    say "for ${TAG} (${ARCH}) in the Release workflow run summary:"
+    say "https://github.com/${REPO}/actions/workflows/release.yml"
     ;;
 
   Linux)

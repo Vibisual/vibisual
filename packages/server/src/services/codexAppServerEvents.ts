@@ -37,7 +37,7 @@ function legacyItem(item: RecordValue): RecordValue | undefined {
   switch (item.type) {
     case 'agentMessage': return { ...item, type: 'agent_message' };
     case 'reasoning': return { ...item, text: strings(item.summary).join('\n') || strings(item.content).join('\n') };
-    case 'commandExecution': return { ...item, type: 'command_execution', status, exit_code: item.exitCode, aggregated_output: item.aggregatedOutput };
+    case 'commandExecution': return { ...item, type: 'command_execution', exit_code: item.exitCode, aggregated_output: item.aggregatedOutput };
     case 'fileChange': return { ...item, type: 'file_change', status };
     case 'mcpToolCall': return { ...item, type: 'mcp_tool_call', status, result: item.result ?? undefined };
     case 'webSearch': return { ...item, type: 'web_search' };

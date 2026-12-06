@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { pairTerminalCards } from './IDETerminalCardRail.js';
-import type { TerminalCard } from './terminalCardSniffer.js';
+import { VIBISUAL_CARD_SENTINEL } from '@vibisual/shared';
+import { TerminalCardSniffer, type TerminalCard } from './terminalCardSniffer.js';
 
 /**
  * §5.5 #17-12 — 인터랙티브 터미널(CMD) 카드 레일도 "한 턴에 카드는 한 장" 규칙을 따라야 한다.
@@ -46,4 +47,36 @@ describe('pairTerminalCards', () => {
   it('빈 목록은 빈 목록', () => {
     expect(pairTerminalCards([])).toEqual([]);
   });
+});
+
+it('keeps reported review details on terminal replay and ignores marker-supplied evidence', () => {
+  const cards: TerminalCard[] = [];
+  const sniffer = new TerminalCardSniffer({ onCard: card => cards.push(card), onReset: () => { cards.length = 0; } });
+  const claims = {
+    purpose: 'Describe the empty state',
+    changedFiles: ['src/List.tsx'], reportedChecks: ['pnpm test'], unverified: ['device unavailable'],
+  };
+  const marker = VIBISUAL_CARD_SENTINEL + JSON.stringify({
+    kind: 'review', changes: ['updated list'], checkpoints: [], ...claims,
+    evidence: { checks: [{ command: 'pnpm test', status: 'passed', source: 'shell' }] },
+  }) + '\n';
+  const legacy = VIBISUAL_CARD_SENTINEL + JSON.stringify({ kind: 'review', changes: ['tests passed'] }) + '\n';
+  for (const prefix of ['', '\x1b[2J\x1b[3J\x1b[H']) {
+    sniffer.feed(prefix + marker + legacy);
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toMatchObject({ kind: 'review', ...claims });
+    expect(cards[1]).toMatchObject({ kind: 'review', changes: ['tests passed'] });
+    expect(cards[1]).not.toHaveProperty('purpose');
+    for (const card of cards) expect(card).not.toHaveProperty('evidence');
+  }
+});
+
+it('omits malformed public purposes without dropping the card', () => {
+  const cards: TerminalCard[] = [];
+  const sniffer = new TerminalCardSniffer({ onCard: card => cards.push(card) });
+  for (const purpose of [null, {}, '   ', 'a'.repeat(401), 'first\nsecond']) {
+    sniffer.feed(VIBISUAL_CARD_SENTINEL + JSON.stringify({ kind: 'review', purpose, changes: ['Fix'] }) + '\n');
+  }
+  expect(cards).toHaveLength(5);
+  for (const card of cards) expect(card).not.toHaveProperty('purpose');
 });

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Vibisual</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="bar-inner">
+      <div class="wordmark">
+        <svg width="29" height="29" viewBox="0 0 30 30" aria-hidden="true" fill="none">
+          <rect width="30" height="30" rx="8" fill="currentColor"/>
+          <path d="m7 9 8 13 8-13" stroke="white" stroke-width="2.6" stroke-linejoin="round"/>
+          <circle cx="15" cy="13" r="2.2" fill="white"/>
+        </svg>
+        Vibisual
+      </div>
+      <span class="division" aria-hidden="true">/</span>
+      <span class="workspace-name" data-msg="room"></span>
+      <div id="account" class="account" hidden>
+        <span id="viewer"></span>
+        <button id="signout" class="text-button" data-msg="signout"></button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section id="gate" class="gate" aria-labelledby="gate-heading">
+      <h1 id="gate-heading" tabindex="-1" data-msg="loading"></h1>
+      <p id="gate-message" role="status"></p>
+      <a id="signin" class="action" data-msg="signin" hidden></a>
+      <button id="retry" class="action" data-msg="retry" hidden></button>
+    </section>
+    <div id="room" hidden>
+      <div class="review-heading">
+        <div id="repository" class="repo"></div>
+        <h1 data-msg="snapshot"></h1>
+        <div class="revision"><a id="pull" rel="noreferrer"></a><span aria-hidden="true">/</span><code id="sha"></code></div>
+      </div>
+      <div class="columns">
+        <section class="paper" aria-label="Review" id="evidence"></section>
+        <aside>
+          <section class="side-section">
+            <div class="side-heading"><h2 data-msg="participants"></h2><span id="count" class="count"></span></div>
+            <ul id="people" class="people"></ul>
+          </section>
+          <section class="side-section">
+            <h2 data-msg="decisions"></h2>
+            <ol id="decisions" class="decisions"></ol>
+            <button id="approve" class="action" data-msg="approve" hidden></button>
+            <p id="notice" class="notice" role="status"></p>
+          </section>
+          <a id="manage" class="manage" target="_blank" rel="noreferrer" data-msg="manage" hidden></a>
+        </aside>
+      </div>
+    </div>
+  </main>
+  <div id="pointers" aria-hidden="true"></div>
+</body>
+</html>

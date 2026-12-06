@@ -6,6 +6,8 @@ import type { TurnStopReason } from './turnStopReason.js';
 import type { BubbleSkin, BubbleEdgeStyle } from './bubbleAppearance.js';
 import type { CommandAppTarget } from './commandApps.js';
 import type { ApiCreditPersisted, ApiCreditRoute, ApiCreditState } from './apiCredit.js';
+import type { SessionSketchStroke } from './sessionSketch.js';
+import type { SessionTextTint } from './sessionTint.js';
 /** UI 표시 언어 — 서버 ProjectCheckpoint에 저장, 클라이언트는 서버 SSOT를 따름 */
 export type UiLocale =
   | 'ko'
@@ -31,6 +33,8 @@ export interface HookEventPayload {
   /** 도구 사용 이벤트(PreToolUse/PostToolUse)에만 존재 */
   tool_input?: Record<string, unknown>;
   tool_response?: Record<string, unknown>;
+  /** Claude's structured interruption flag on PostToolUseFailure. */
+  is_interrupt?: boolean;
   tool_use_id?: string;
   cwd?: string;
   /** Notification 이벤트의 메시지 */
@@ -758,6 +762,10 @@ export interface ReviewRequest {
   branch?: string;
   /** 합쳐질 부모 브랜치명. */
   baseBranch?: string;
+  /** Source HEAD used when collecting this review's changes. */
+  sourceCommit?: string;
+  /** True only when the collector captured every changed file's diff. */
+  captureComplete?: boolean;
   /** 변경 파일 목록(`REVIEW_FILES_MAX` 까지). */
   files: ReviewFileChange[];
   /** 파일 목록이 상한에서 잘렸으면 true. */
@@ -794,10 +802,23 @@ export interface LabVariantConfig {
 /** 변형 한 벌의 실행 결과 상태. 판정은 서버만 한다(§3.1). */
 export type LabResultStatus = 'pending' | 'running' | 'success' | 'failed' | 'stopped';
 
+export interface LabAcceptance {
+  status: 'passed' | 'failed' | 'unverified';
+  /** 이 회차를 시작할 때 지정된 검사 명령. */
+  criteria: string[];
+  checks: ReviewCheckRecord[];
+  missingCriteria?: string[];
+}
+
 /** §5.18 — 변형 실행 결과. **못 읽은 값은 비워 둔다**(화면 `—`) — 0 이면 "공짜"·"안 고쳤다"는 거짓이 되고 그 위의 승격이 무의미해진다. */
 export interface LabResult {
-  /** 현재 상태. */
+  /** 명령 실행 상태. success는 정상 종료를 뜻한다. */
   status: LabResultStatus;
+  commandId?: string;
+  /** 승격할 설정은 이 회차를 발사할 때 고정한다. */
+  testedConfig?: LabVariantConfig;
+  /** 검사 근거를 수집하기 전의 기록에는 없다. */
+  acceptance?: LabAcceptance;
   /** 과제가 실제로 발사된 시각. */
   startedAt?: number;
   /** 그 턴이 끝난 시각. */
@@ -864,6 +885,8 @@ export interface LabRun {
   title: string;
   /** 모든 변형에 **똑같이** 나가는 과제 프롬프트. 변형끼리 다른 것은 설정뿐이어야 비교가 성립한다. */
   task: string;
+  /** 모든 변형에 공통인 수용 검사 명령. */
+  acceptanceCriteria?: string[];
   /** 설정 조합 목록 = 표의 줄들. */
   variants: LabVariant[];
   /** 파생 상태. */
@@ -1930,6 +1953,12 @@ export interface BashEntry {
   timestamp: number;
   /** Unknown legacy outcomes are not evidence of a successful procedure. */
   status?: 'running' | 'success' | 'error';
+  /** Shell tool ownership at invocation. Old entries have no turn attribution. */
+  subAgentId?: string;
+  turnId?: string;
+  exitCode?: number;
+  interrupted?: boolean;
+  declined?: boolean;
   cwd?: string;
   startedAt?: number;
   endedAt?: number;
@@ -2214,6 +2243,10 @@ export interface SubAgent {
   agentViewSessionId?: string;
   /** §5.5 #17-36 — 열린 메모와 닫은 기록. 체크포인트에 실리고 아카이브해도 남는다 — 소유자가 최종 제거될 때 함께 지운다. */
   memos?: SessionMemo[];
+  /** §5.5 #17-53 — 대화 위에 그린 획. 메모와 같이 세션과 함께 저장·아카이브되고, 소유자가 최종 제거될 때 함께 지운다. */
+  sketches?: SessionSketchStroke[];
+  /** §5.5 #17-54 — 고른 대화 글자에 건 색·밑줄·취소선. 그림과 같이 세션과 함께 저장·아카이브되고 소유자 최종 제거 때 지운다. */
+  tints?: SessionTextTint[];
   /** §2.4 — "실행중…" 진위 판정. 영속 ❌ — 재시작하면 그 세션은 돌지 않으니 옛 판정은 거짓이 된다. */
   probe?: SessionLivenessProbeResult;
   /** 지금 그 판정을 물어보는 중인가 — 화면에 "확인 중"을 곧바로 세우기 위한 런타임 플래그. */
@@ -2948,6 +2981,8 @@ export interface VerificationRun {
   demoId?: string;
   /** 그 시연의 이름 한 줄(시연이 나중에 지워져도 "무엇을 실어 보냈는지"는 이 줄로 남는다). */
   demoLabel?: string;
+  /** Stable owner of the execution evidence after pendingCommandId is cleared. */
+  commandId?: string;
   /** 이 검증이 큐에 넣은 명령 ID — 완료 대조용(루프의 같은 이름 필드와 같은 규약). */
   pendingCommandId?: string;
   /** 큐에 넣은 시각. */
@@ -3263,6 +3298,8 @@ export type WSMessageType =
   // §5.3 #12-2 — AskUserQuestion IDE 인라인 카드
   | 'ask_user_question'
   | 'ask_user_question_resolved'
+  // §5.5 #17-27 ⑮ (i) — 에이전트의 웹 페이지 판 조작 요청. payload = PreviewControlRequest(그 clientId 창만 일한다)
+  | 'preview_control_request'
   // §5.3 #10-2 — Auto Agent 진행/완료(요약은 graph_snapshot.autoAgentSummaries)
   | 'auto_agent_progress'
   // §4 — 모델 레지스트리 갱신(시드 + /v1/models). payload = ModelRegistry
@@ -3532,6 +3569,23 @@ export interface ManagedEngineStatus {
   deferred?: 'not-in-use';
   /** 받기가 오류로 끝나 다시 해 볼 시각(ms) — 예약이 있을 때만(`MANAGED_ENGINE_RETRY_BACKOFF_MS`). */
   nextRetryAt?: number;
+  /**
+   * §4 (앱 전용 엔진) ⑭ — 지금 판의 도구 목록 점검 결과(Claude · 잰 적이 있을 때만). `missingTools` 는 그 판이 기본으로 켜는데
+   * 우리 목록에 없어 Vibisual 에이전트에게는 없는 도구 — 상태를 만들 때마다 지금 앱의 목록과 다시 대조한다.
+   */
+  toolCheck?: { version: string; probedAt: number; missingTools: string[] };
+}
+
+/**
+ * §4 (CLI 사양 추종) (8) — stream-json 에서 처리하지 못해 버린 줄 종류 하나(이번 실행 동안의 관측 · 영속 ❌).
+ * `kind` = 최상위 `type`(`line`) 또는 assistant 메시지 안의 블록 `type`(`block`).
+ */
+export interface StreamDriftEntry {
+  kind: 'line' | 'block';
+  name: string;
+  count: number;
+  firstSeenAt: number;
+  lastSeenAt: number;
 }
 
 /** §4 (앱 전용 엔진) ④ — 코덱스 실행본 출처: `managed` = 앱 전용 사본(기본) · `standalone` = 공식 독립 설치(install.ps1/sh) · `path` = PATH(npm 전역 등). */
@@ -3679,6 +3733,8 @@ export interface ClaudeInstallsInfo {
   registryError?: string;
   /** §4 (앱 전용 엔진) — Claude Code 앱 전용 사본의 상태(Version 탭 "앱 전용" 칸). */
   managed?: ManagedEngineStatus;
+  /** §4 (CLI 사양 추종) (8) — 이번 실행에서 처리하지 못해 버린 stream-json 줄 종류(있을 때만). */
+  streamDrift?: StreamDriftEntry[];
   /** 런타임 환경 — About 섹션 표준 요소. 전부 `process.*` 에서 동적. */
   runtime: {
     /** process.versions.node */
@@ -4213,6 +4269,16 @@ export interface AgentQuestions {
   createdAt: number;
 }
 
+/** Snapshot of one server-observed check at the time the review was created. */
+export interface ReviewCheckRecord {
+  command: string;
+  status: 'passed' | 'failed' | 'interrupted' | 'unverified';
+  source: 'shell' | 'app';
+  recordId: string;
+  at: number;
+  exitCode?: number;
+}
+
 /** §4 — 에이전트 검수 요청(커스텀/스폰 전용, `POST /api/agent-review`, 토큰 인증). 할 일(`userActions`)이 아니라 마친 작업의 결과가 맞는지 확인을 청하는 카드. `agentId` 가 1차 필터 키. */
 export interface AgentReview {
   /** 신고 고유 ID (서버가 발급). */
@@ -4227,8 +4293,20 @@ export interface AgentReview {
   changes: string[];
   /** 사용자가 확인할 검수 포인트·방법 (0~N). "이렇게 눌러보면 됩니다" 류 검증 안내. */
   checkpoints: string[];
+  /** Publication-ready description of the change, independent of the original instruction. */
+  purpose?: string;
+  /** Agent-supplied paths, command names and remaining gaps. */
+  changedFiles?: string[];
+  reportedChecks?: string[];
+  unverified?: string[];
+  /** Server-assigned command owning this card, when the turn can be identified. */
+  turnId?: string;
+  /** Assigned by the server. Legacy cards and terminal markers have no execution snapshot. */
+  evidence?: { checks: ReviewCheckRecord[] };
   /** §5.16 — 리뷰·승인 레인 레코드(`ReviewRequest.id`). 서버가 격리 변경분을 붙잡아 만든 카드에만 있고, 있으면 파일 목록·diff·승인/반려/보류를 함께 그린다. */
   reviewRequestId?: string;
+  /** The most recently shared snapshot. Only GitHub holds the team decision. */
+  teamReview?: import('./teamReview.js').TeamReviewLocation;
   /** 자유 메모 / 전체 맥락 한 줄 (선택). */
   note?: string;
   /** 신고 시각 (서버 stamp, Date.now()). */
@@ -5556,6 +5634,8 @@ export interface ProjectInfo {
   name: string;
   /** 프로젝트 루트 절대 경로 = **projectId**. 원본 케이스 유지, forward slash. 식별·영속의 단일 키. */
   path: string;
+  /** Git worktree root, which may be an ancestor of the opened project folder. */
+  repositoryRoot?: string;
   /** worktree인 경우 부모 프로젝트의 cwd(원본 케이스). TabBar 필터링 식별자. */
   parentProjectPath?: string;
   /** worktree 디렉토리 basename (예: "romantic-burnell") */
@@ -8284,9 +8364,13 @@ export interface CodexInventory {
   agentsDocs: CodexAgentsDocEntry[];
   /** 읽은 시각. 한 갈래를 못 읽어도 나머지는 채운다(전부 아니면 무 ❌). */
   checkedAt: number;
+  /** Skill discovery can finish before the other inventory probes. */
+  skillsCheckedAt?: number;
   /** 갈래별 실패 사유(사람 읽기용). 성공한 갈래는 여기 없다. */
   errors?: Partial<Record<'mcp' | 'skills' | 'plugins' | 'hooks' | 'agents', string>>;
 }
+
+export type CodexSkillsInventory = Pick<CodexInventory, 'skills' | 'checkedAt' | 'errors'>;
 
 /**
  * §5.25 (I) — 코덱스 훅 설치 상태.

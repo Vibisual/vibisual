@@ -2097,12 +2097,22 @@ export class ProjectGraphManager {
     return true;
   }
 
+  getAgentShellHistory(agentId: string): readonly import('@vibisual/shared').BashEntry[] {
+    const graph = this.findInstanceByAgentId(agentId);
+    const session = graph?.findSessionByAgentId(agentId);
+    return graph && session ? graph.getSessionShellHistory(session) : [];
+  }
+
   /** §4 — 검수 요청 카드 적재(addAgentReport 와 동형 라우팅). */
   addAgentReview(review: import('@vibisual/shared').AgentReview): boolean {
     const inst = this.findInstanceByAgentId(review.agentId) ?? this.primaryInstance();
     if (!inst) return false;
     inst.addAgentReview(review);
     return true;
+  }
+
+  rememberTeamReview(agentId: string, cardId: string, location: import('@vibisual/shared').TeamReviewLocation): boolean {
+    return this.findInstanceByAgentId(agentId)?.rememberTeamReview(agentId, cardId, location) ?? false;
   }
 
   /** §4 — 번호 목록 정렬 카드 적재(addAgentReport 와 동형 라우팅). */
@@ -4606,6 +4616,8 @@ export class ProjectGraphManager {
     worktreePath: string;
     branch?: string;
     baseBranch?: string;
+    sourceCommit?: string;
+    captureComplete?: boolean;
     files: ReviewFileChange[];
     filesTruncated?: boolean;
     diff: string;
@@ -4640,6 +4652,7 @@ export class ProjectGraphManager {
     height: number;
     title?: string;
     task?: string;
+    acceptanceCriteria?: string[];
     baseAgentId?: string;
     variants?: { label?: string; config?: LabVariantConfig }[];
   }): LabRun | null {
@@ -4650,7 +4663,7 @@ export class ProjectGraphManager {
 
   updateLabRun(
     id: string,
-    updates: Partial<Pick<LabRun, 'x' | 'y' | 'width' | 'height' | 'title' | 'task' | 'baseAgentId' | 'preservePinned'>>,
+    updates: Partial<Pick<LabRun, 'x' | 'y' | 'width' | 'height' | 'title' | 'task' | 'acceptanceCriteria' | 'baseAgentId' | 'preservePinned'>>,
   ): LabRun | null {
     for (const inst of this.instances.values()) {
       if (inst.getLabRun(id)) return inst.updateLabRun(id, updates);
@@ -4679,10 +4692,18 @@ export class ProjectGraphManager {
     return null;
   }
 
+  prepareLabVariant(id: string, variantId: string, commandId: string): boolean {
+    for (const inst of this.instances.values()) {
+      if (inst.getLabRun(id)) return inst.prepareLabVariant(id, variantId, commandId);
+    }
+    return false;
+  }
+
   attachLabVariantRun(
     id: string,
     variantId: string,
     info: {
+      commandId?: string;
       agentId: string;
       sessionId: string;
       worktreeProjectName?: string;
@@ -5385,6 +5406,15 @@ export class ProjectGraphManager {
     for (const inst of this.instances.values()) {
       const p = inst.getAgentProjectPath(agentId);
       if (p) return p;
+    }
+    return null;
+  }
+
+  /** 사라진 작업 폴더를 쓰던 세션들을 옮길 자리로 바꾼다(`worktreeLocation.relocateMissingCwd`). 옮겼으면 새 cwd. */
+  relocateMissingAgentCwd(cwd: string): string | null {
+    for (const inst of this.instances.values()) {
+      const moved = inst.relocateMissingAgentCwd(cwd);
+      if (moved) return moved;
     }
     return null;
   }

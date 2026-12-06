@@ -566,6 +566,10 @@
           "retryAt": "将在 {{time}} 自动重试。",
           "tryNow": "如需立即重试，请点击下方的“{{updateNow}}”。",
           "waiting": "应用托管副本尚未就绪，因此暂时使用此安装。下载会自动进行。"
+        },
+        "compat": {
+          "missingTools": "Claude Code {{version}} 含有 Vibisual 尚未提供的内置工具:{{tools}}。在 Vibisual 更新之前,从 Vibisual 启动的 Agent 无法使用这些工具。",
+          "streamDrift": "Vibisual 尚未显示的 Claude Code 输出(自应用启动以来出现):{{kinds}}。"
         }
       },
       "agent": {
@@ -1378,7 +1382,7 @@
         "Monitor": "等待后台 Shell 或某个条件结束。",
         "BashOutput": "读取后台 Shell 的输出。",
         "KillShell": "停止后台 Shell。",
-        "TaskOutput": "读取后台任务或子代理的输出。",
+        "TaskOutput": "已在 Claude Code 2.1.277 中移除,后台输出现通过 Read 读取。保留此项以便旧配置继续可用。",
         "TaskStop": "停止后台任务或子代理。",
         "MultiEdit": "一次对同一文件应用多处编辑。",
         "SendMessage": "向运行中的子代理发送后续消息。",
@@ -1409,7 +1413,17 @@
         "ListMcpResourcesTool": "列出已连接 MCP 服务器暴露的资源。",
         "ReadMcpResourceTool": "从已连接的 MCP 服务器读取一个资源。",
         "WaitForMcpServers": "等待正在连接的 MCP 服务器就绪。",
-        "strippedByEdgeHint": "通过 STRICT 边委派——该 Agent 在运行时无法使用此工具（移除该边后将恢复）"
+        "strippedByEdgeHint": "通过 STRICT 边委派——该 Agent 在运行时无法使用此工具（移除该边后将恢复）",
+        "SubagentHandback": "将子智能体的最终报告交还给委派该工作的对话。",
+        "DesignSync": "将此项目的设计系统同步到 Claude Design(/design-sync)。",
+        "ListSkills": "列出你的 claude.ai 账号已启用的技能(仅限云端和桌面应用会话)。",
+        "SearchSkills": "搜索 claude.ai 技能(仅限云端和桌面应用会话)。",
+        "SuggestSkills": "显示可添加的 claude.ai 技能卡片(仅限云端和桌面应用会话)。",
+        "propose_skills": "提议新技能,供你审阅并保存到 claude.ai(仅限云端 Cowork 会话)。",
+        "ListPlugins": "列出你的 claude.ai 账号已启用的插件(仅限云端和桌面应用会话)。",
+        "SearchPlugins": "搜索你的 claude.ai 插件目录(仅限云端和桌面应用会话)。",
+        "SuggestPluginInstall": "显示可添加的推荐插件卡片(仅限云端和桌面应用会话)。",
+        "REPL": "在 Code Mode 开启时运行智能体编写的 JavaScript。"
       },
       "maxTurns": "最大轮次",
       "maxBudgetUsd": "预算（$，0=∞）",
@@ -5061,25 +5075,9 @@
   },
   "ide": {
     "skillSharing": {
-      "title": "来自 {{provider}} 的技能",
-      "hint": "将用户技能共享给 {{provider}}，并添加到当前草稿中。",
-      "loading": "正在加载可共享的技能…",
-      "empty": "没有可共享的 {{provider}} 用户技能。",
-      "noMatch": "没有与“{{query}}”匹配的共享技能。",
-      "refresh": "刷新可共享的技能",
       "retry": "重试",
-      "shareAndUse": "共享并使用",
-      "use": "使用",
-      "sharing": "正在共享…",
-      "sharedHint": "已添加到当前草稿中。准备好后即可发送。",
-      "loadFailed": "无法加载可共享的技能。{{reason}}",
-      "shareFailed": "无法共享此技能。{{reason}}",
       "project": "项目",
       "global": "全局",
-      "available": "可用",
-      "shared": "已共享",
-      "conflict": "名称冲突",
-      "unsupported": "提供方专用",
       "conflictHint": "已存在同名的其他技能。",
       "unsupportedHint": "此技能使用了 {{provider}} 不支持的功能。",
       "invalidResponse": "服务器返回了无效响应。",
@@ -5103,6 +5101,53 @@
     "skillTabs": {
       "label": "技能引擎",
       "own": "此代理的 {{provider}} 技能"
+    },
+    "skills": {
+      "searchPlaceholder": "搜索技能",
+      "searchClear": "清除搜索",
+      "noMatch": "没有与“{{query}}”匹配的技能。",
+      "ownHint": "点击技能即可添加到草稿中。{{other}} 的技能可在下一个标签页中导入。",
+      "group": {
+        "favorites": "收藏",
+        "project": "此项目",
+        "global": "全局",
+        "plugin": "插件",
+        "user": "自己添加",
+        "system": "Codex 内置"
+      }
+    },
+    "skillImport": {
+      "tab": "从 {{provider}} 导入",
+      "reload": "重新读取 {{provider}} 技能",
+      "intro": "将 {{source}} 的技能导入 {{target}} 后在此使用。原技能保持不变，导入的是副本。",
+      "loading": "正在查找 {{provider}} 技能…",
+      "loadFailed": "无法读取 {{provider}} 技能。{{reason}}",
+      "importFailed": "无法导入此技能。{{reason}}",
+      "rejected": "未导入 {{name}}。{{reason}}",
+      "empty": "还没有可导入的 {{provider}} 用户技能。",
+      "done": "已导入并添加到草稿：{{token}}",
+      "usedDone": "已添加到草稿：{{token}}",
+      "groupReady": "可导入",
+      "groupImported": "已导入",
+      "groupBlocked": "无法导入",
+      "groupEngineOnly": "仅限 {{provider}}",
+      "engineOnlyNote": "仅供参考——这些技能留在 {{provider}} 中使用。",
+      "actionImport": "导入",
+      "actionUse": "使用",
+      "actionWhy": "原因",
+      "actionBusy": "正在导入…",
+      "rowImport": "将 {{name}} 导入 {{target}} 并添加到草稿",
+      "rowUse": "将 {{name}} 添加到草稿",
+      "rowWhy": "查看 {{name}} 无法导入的原因",
+      "details": "详情",
+      "source": "来源：{{path}}",
+      "notes": "待确认 {{count}}",
+      "statusConflict": "名称已被占用",
+      "statusUnsupported": "使用了 {{provider}} 专属功能",
+      "scopeSystem": "{{provider}} 内置",
+      "scopePlugin": "插件 · {{plugin}}",
+      "onlySystem": "这是 {{provider}} 内置技能，依赖其专属工具，因此不导入。",
+      "onlyPlugin": "由 {{plugin}} 插件管理，因此不导入。"
     },
     "diff": {
       "addComment": "在此行添加评论",
@@ -5323,7 +5368,14 @@
       "more": "还有 {{count}} 个——按名称缩小范围即可查看",
       "count": "找到 {{count}} 个",
       "browse": "浏览文件夹",
-      "browseHint": "在侧边栏中打开文件夹树，到那里查找"
+      "browseHint": "在侧边栏中打开文件夹树，到那里查找",
+      "address": {
+        "placeholder": "输入网址并按 Enter（example.com、localhost:5173）",
+        "label": "网址",
+        "go": "打开",
+        "invalid": "不是网址 — 请输入 example.com 或 https://… 这样的地址",
+        "noWebview": "此窗口无法安全显示互联网页面。请在浏览器中打开。"
+      }
     },
     "terminal": {
       "unavailable": "内嵌终端仅在 Vibisual 桌面应用中可用。",
@@ -5526,6 +5578,27 @@
       "inputCtxSelectAll": "全选",
       "inputClear": "清空输入",
       "inputClearUndoHint": "按 {{shortcut}} 撤销",
+      "pasteCompact": {
+        "notice": "已压缩粘贴的文本 · 约 {{before}} → {{after}} 个 token (−{{percent}}%)",
+        "restore": "恢复原文",
+        "restoreTitle": "将压缩后的文本换回你粘贴的原文",
+        "turnOff": "关闭",
+        "turnOffTitle": "今后将按复制的原样粘贴文本。可在输入框的右键菜单中重新开启。",
+        "statEscapes": "颜色/终端代码 {{count}}",
+        "statOverwrites": "进度条重绘 {{count}}",
+        "statRepeatedLines": "重复行 {{count}}",
+        "statBlankLines": "空行 {{count}}",
+        "statTrailing": "行尾空格 {{count}}",
+        "statIndent": "公共缩进 {{count}}",
+        "statInvisibles": "不可见字符 {{count}}",
+        "statSpaces": "特殊空格 {{count}}",
+        "statRecomposed": "合并的分解字符 {{count}}",
+        "repeatLine": "[上一行又重复了 {{count}} 次]",
+        "repeatBlock": "[上面 {{lines}} 行又重复了 {{count}} 次]",
+        "menuLabel": "自动压缩长文本粘贴",
+        "menuNoteOn": "开：在不改变含义的前提下去除颜色代码、连续空行和重复行",
+        "menuNoteOff": "关：按复制的原样粘贴文本"
+      },
       "stopAll": "全部停止",
       "stopAllTitle": "停止此 Agent 正在运行的所有内容（其他标签页 + 后台任务）",
       "stopSessionTitle": "停止此 Session 及其启动的子 Agent（其他 Session 标签页继续运行）",
@@ -5934,10 +6007,6 @@
       "files": "文件（{{count}}）",
       "noFileEdits": "暂无文件编辑",
       "skills": "技能（{{count}}）",
-      "projectSkills": "项目（{{count}}）",
-      "globalSkills": "全局（{{count}}）",
-      "pluginSkills": "插件（{{count}}）",
-      "favoriteSkills": "收藏（{{count}}）",
       "favoriteAdd": "添加到收藏",
       "favoriteRemove": "从收藏中移除",
       "refreshSkills": "刷新技能",
@@ -5949,11 +6018,14 @@
       "deleteSkillYes": "删除",
       "deleteSkillNo": "取消",
       "copySkillTitle": "复制到其他项目",
+      "copySkillImportTitle": "导入此项目或复制到其他位置",
       "copySkillHeader": "复制到",
       "copySkillGlobal": "全局（所有项目）",
+      "copySkillHere": "此项目",
       "copySkillNoTargets": "没有可复制的其他项目",
       "copySkillAll": "全选",
       "copySkillDo": "复制",
+      "copySkillDoCount": "复制（{{count}}）",
       "copySkillBusy": "复制中…",
       "copySkillCancel": "取消",
       "copySkillClose": "关闭",
@@ -6071,7 +6143,9 @@
         "viewPage": "页面",
         "viewSource": "源码",
         "viewPageHint": "将此文件显示为渲染后的页面",
-        "viewSourceHint": "显示 HTML 源码并进行编辑"
+        "viewSourceHint": "显示 HTML 源码并进行编辑",
+        "agentControlOn": "AI 操作已开启 — 代理可以读取并点击此页面。点击关闭。",
+        "agentControlOff": "AI 操作已关闭 — 代理无法触碰此页面。点击开启。"
       },
       "ctx": {
         "cut": "剪切",
@@ -6276,9 +6350,55 @@
     },
     "review": {
       "title": "评审请求",
+      "team": {
+        "share": "与团队分享",
+        "repo": "GitHub 私有仓库",
+        "origin": "团队评审服务地址（可选）",
+        "badOrigin": "请输入不含路径的 HTTPS 源地址或 localhost 地址。",
+        "diff": "包含已记录的代码差异",
+        "snapshot": "评审快照",
+        "room": "打开团队评审室",
+        "copyLink": "复制评审链接",
+        "publish": "发布到私有仓库",
+        "wait": "正在发布…",
+        "size": "快照超过了 256 KiB 的限制。",
+        "partial": "仅展示现有证据。无法验证完整的工作树版本，因此无法进行团队批准。",
+        "gh": "请安装 GitHub CLI 并使用 gh auth login 登录。",
+        "private": "请选择 GitHub 私有仓库。",
+        "access": "请检查仓库名称、GitHub CLI 登录状态和写入权限。",
+        "conflict": "现有评审分支与此快照不符。",
+        "failed": "发布失败。请检查权限后重试。",
+        "bookmark": "已发布。未能将链接保存到卡片，请在此复制。"
+      },
+      "prSummary": {
+        "copy": "复制 PR 摘要",
+        "purpose": "变更目的",
+        "files": "主要变更文件",
+        "tests": "已验证的测试结果",
+        "unverifiedItems": "未验证项",
+        "unverified": "未验证",
+        "notRecorded": "此卡片未记录",
+        "passed": "通过",
+        "failed": "失败"
+      },
       "instructionTitle": "已下达的指令",
       "changesTitle": "变更内容",
-      "checkpointsTitle": "请核实"
+      "checkpointsTitle": "请核实",
+      "evidence": {
+        "reportedFiles": "Agent报告的变更文件",
+        "gitFiles": "Git 记录的变更文件",
+        "noFileList": "没有文件列表记录。",
+        "recordedChecks": "执行记录中的检查",
+        "noRecords": "未验证 · 无执行记录",
+        "unverified": "未验证",
+        "shell": "Shell 执行记录",
+        "app": "应用验证记录",
+        "unverifiedItems": "未验证的项目",
+        "reportOnly": "仅有Agent报告 · 未验证",
+        "noneReported": "Agent未报告任何项目。",
+        "agentNote": "Agent说明",
+        "reportedChanges": "Agent报告的变更"
+      }
     },
     "reviewLane": {
       "unknownBranch": "（分支未知）",
@@ -6303,6 +6423,7 @@
       "reasonHint": "该理由将成为下一条指令。",
       "rejectPromptHeader": "这次改动在评审中被驳回了。请按下面的理由修改，然后告诉我你做了哪些改动。",
       "decisionFailed": "无法记录该决定：{{error}}",
+      "mergeFailedAfterApprove": "已记录批准，但未能合并：{{error}}",
       "historyTitle": "决定记录（{{count}}）",
       "changeType": {
         "added": "新增",
@@ -6739,7 +6860,8 @@
         "codexHooks": "Codex 钩子",
         "codexSystemPrompt": "Codex 系统提示词",
         "codexRuntimeMcp": "其他检测到的 Codex MCP 服务器",
-        "codexRuntimePlugins": "其他检测到的 Codex 插件"
+        "codexRuntimePlugins": "其他检测到的 Codex 插件",
+        "previewControl": "网页窗格操作"
       },
       "hint": {
         "tools": "在 Agent 设置中选择工具列表",
@@ -6981,6 +7103,11 @@
             "what": "在上方显式配置项之外检测到的 Codex 插件。",
             "more": "由 Codex 的插件清单报告。这些项不受「已配置插件」开关的控制。",
             "off": "此行无法关闭这些插件。请通过添加它们的 Codex 集成或设置进行管理。"
+          },
+          "previewControl": {
+            "what": "代理读取并点击 IDE 网页窗格中所开页面的方式。",
+            "more": "在网页窗格中开启 AI 操作之前不会发送任何内容。开启后，用法会在每段对话中以轮次消息发送一次，之后的轮次只附加一行已开启 AI 操作的窗格列表。",
+            "off": "即使开启了 AI 操作，代理也不知道可以使用该窗格，只根据代码工作。"
           }
         },
         "cat": {
@@ -7437,15 +7564,7 @@
         "readOnly": "只读。请使用 Codex CLI 添加或移除——Vibisual 不会修改你的 Codex 配置。"
       },
       "skills": {
-        "title": "技能",
-        "empty": "Codex 中还没有可用的技能。技能是包含 SKILL.md 的文件夹。",
-        "searchPlaceholder": "搜索技能",
-        "noMatch": "没有与“{{query}}”匹配的技能。",
-        "favorites": "收藏 {{count}}",
-        "groupUser": "自己添加 {{count}}",
-        "groupSystem": "Codex 内置 {{count}}",
-        "groupPlugin": "来自插件 {{count}}",
-        "hint": "点击技能可将其添加到当前草稿中。可在 Claude 标签页中共享兼容的 Claude 用户技能。"
+        "empty": "Codex 中还没有可用的技能。技能是包含 SKILL.md 的文件夹。"
       },
       "plugins": {
         "title": "插件",
@@ -8145,6 +8264,30 @@
         "skipped": "已跳过",
         "actionFailed": "无法执行：{{reason}}"
       }
+    },
+    "sketch": {
+      "button": "在对话上绘图",
+      "buttonActive": "正在绘图 — 点击结束",
+      "needSession": "打开会话标签页即可在其对话上绘图",
+      "needConversation": "切回对话视图即可绘图",
+      "toolbar": "绘图工具",
+      "eraser": "橡皮擦 — 整笔擦除",
+      "colorSwatch": "颜色 {{hex}}",
+      "hide": "隐藏绘图",
+      "show": "显示绘图",
+      "clear": "清除此会话的所有绘图",
+      "done": "结束绘图 ({{shortcut}})",
+      "doneLabel": "完成",
+      "limit": "此会话的绘图已满。擦除部分笔画后可继续绘制。",
+      "saveFailed": "无法保存绘图。下次修改时会重新发送。"
+    },
+    "tint": {
+      "bar": "文字格式",
+      "applyHint": "应用上次的颜色 ({{shortcut}})",
+      "underline": "下划线",
+      "clear": "清除格式",
+      "limit": "此会话中的格式标记过多。请先清除部分格式。",
+      "saveFailed": "无法保存格式。下次修改时会重新发送。"
     }
   },
   "bubbleMap": {
@@ -8668,6 +8811,13 @@
       "progressRunning": "运行中 {{done}}/{{total}}",
       "progressIdle": "已完成 {{done}}/{{total}}",
       "taskLabel": "任务（所有变体使用同一段文字）",
+      "criteriaLabel": "验收检查（每行一条命令）",
+      "criteriaLimit": "最多可输入 {{max}} 条命令，每条最多 {{length}} 个字符。",
+      "noCriteria": "本次运行未指定验收条件。",
+      "acceptance": {
+        "passed": "已满足",
+        "failed": "未满足"
+      },
       "taskLocked": "运行期间无法修改任务",
       "taskPlaceholder": "只写一次要做什么。变体之间只应有设置不同，比较才有意义。",
       "noVariants": "还没有变体。在下方添加设置组合。",
@@ -8675,8 +8825,8 @@
       "inherit": "（沿用基准设置）",
       "maxTurns": "最大轮次",
       "rulesAppend": "仅此变体的附加说明（可选）",
-      "promote": "提升为默认值",
-      "promoteHint": "只有成功的变体才能提升",
+      "promote": "将本次运行的设置设为默认值",
+      "promoteHint": "运行正常结束并满足验收条件后才能设为默认。",
       "promotedBadge": "默认",
       "runOne": "运行",
       "rerun": "重新运行",
@@ -8686,7 +8836,7 @@
         "model": "模型",
         "effort": "强度",
         "permission": "权限",
-        "status": "状态",
+        "status": "运行状态",
         "duration": "耗时",
         "files": "文件",
         "lines": "±行",
@@ -8697,7 +8847,7 @@
       "status": {
         "pending": "待运行",
         "running": "运行中",
-        "success": "成功",
+        "success": "正常结束",
         "failed": "失败",
         "stopped": "已中断"
       },
@@ -9799,6 +9949,26 @@
       "cell": "第 {{row}} 行，第 {{col}} 列",
       "apply": "应用到笔记",
       "gridHint": "按 Enter 移到下一行，在最后一行会添加新行。应用后将替换笔记中的这个表格。"
+    },
+    "tint": {
+      "text": "文字颜色",
+      "bg": "背景颜色",
+      "apply": "应用上次的颜色",
+      "open": "更多颜色",
+      "default": "默认",
+      "textLabel": "文字：{{name}}",
+      "bgLabel": "背景：{{name}}",
+      "name": {
+        "gray": "灰色",
+        "brown": "棕色",
+        "orange": "橙色",
+        "yellow": "黄色",
+        "green": "绿色",
+        "blue": "蓝色",
+        "purple": "紫色",
+        "pink": "粉色",
+        "red": "红色"
+      }
     }
   }
 }

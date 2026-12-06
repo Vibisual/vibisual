@@ -235,11 +235,14 @@ export function defaultFloatSize(vp: Viewport, cfg: FloatingWindowConfig): Size 
   };
 }
 
-/** 위치만 클램프 — 창이 화면 밖으로 완전히 나가지 않게 최소 가시량을 남긴다. */
+/**
+ * 위치만 클램프 — 창이 화면 밖으로 완전히 나가지 않게 최소 가시량을 남긴다.
+ * 위로는 앱 헤더 아래가 하한이다 — 헤더는 앱 안 창보다 위 층(`Z_LAYER.HEADER`)이고 OS 끌기 영역이라, 그 밑에 깔린 타이틀바는 잡을 수 없다(IDE `clampFloatGeom` 과 같은 규칙).
+ */
 export function clampPosition(x: number, y: number, size: Size, vp: Viewport, cfg: FloatingWindowConfig): { x: number; y: number } {
   return {
     x: Math.min(Math.max(x, -size.w + cfg.keepVisible.x), vp.w - cfg.keepVisible.x),
-    y: Math.min(Math.max(y, 0), vp.h - cfg.keepVisible.y),
+    y: Math.min(Math.max(y, cfg.headerH), Math.max(cfg.headerH, vp.h - cfg.keepVisible.y)),
   };
 }
 
@@ -259,6 +262,20 @@ export function clampGeom(geom: FloatingWindowGeom, vp: Viewport, cfg: FloatingW
   const h = Math.max(Math.min(geom.h, Math.max(cfg.minSize.h, vp.h - cfg.headerH - cfg.viewportMargin)), 1);
   const pos = clampPosition(geom.x, geom.y, { w, h }, vp, cfg);
   return { ...pos, w, h };
+}
+
+/**
+ * §5.13 (S-12) 밖에서 들어온 창의 자리 — 창 전체가 헤더 아래 화면 안에 들게 민다(크기는 `clampGeom` 상한, 화면보다 크면 왼쪽 위에 붙는다).
+ * 밖 창의 자리를 그대로 옮겨 오면 다른 모니터·본체 바깥이었던 창은 `clampPosition` 의 최소 가시량(80px)만 남은 채 벽에 박힌다.
+ */
+export function fitGeomInside(geom: FloatingWindowGeom, vp: Viewport, cfg: FloatingWindowConfig): FloatingWindowGeom {
+  const { w, h } = clampGeom(geom, vp, cfg);
+  return {
+    x: Math.min(Math.max(geom.x, 0), Math.max(0, vp.w - w)),
+    y: Math.min(Math.max(geom.y, cfg.headerH), Math.max(cfg.headerH, vp.h - h)),
+    w,
+    h,
+  };
 }
 
 /** 최초 위치 — 화면 가운데 + 계단식 오프셋(여러 창이 정확히 겹치지 않게). */

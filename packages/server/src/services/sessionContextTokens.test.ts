@@ -116,6 +116,26 @@ describe('readContextInfo — 세션별 누적 토큰이 명령 종료 경로와
     expect(readContextInfo(cwd, b)?.cumulativeOutputTokens).toBe(551_820);
   });
 
+  it('한도로 끊긴 마지막 `<synthetic>` 줄은 모델·문맥이 아니다 — 직전 실제 모델과 문맥이 남는다', () => {
+    const sid = 'ctxtok-f000-0000-0000-000000000006';
+    write(sid, [
+      assistantLine('claude-opus-5', 157_000, 30),
+      assistantLine('<synthetic>', 0, 0),
+    ].join('\n') + '\n');
+
+    const info = readContextInfo(cwd, sid);
+    expect(info?.modelName).toBe('claude-opus-5');
+    expect(info?.contextUsed).toBe(157_000);
+    const turns = readSessionTokenData(cwd, sid)?.turns ?? [];
+    expect(turns.map((t) => t.model)).toEqual(['claude-opus-5', undefined]);
+  });
+
+  it('`<synthetic>` 줄만 있는 세션은 모델을 모른다(null) — 칸은 설정 모델로 떨어진다', () => {
+    const sid = 'ctxtok-g000-0000-0000-000000000007';
+    write(sid, assistantLine('<synthetic>', 0, 0) + '\n');
+    expect(readContextInfo(cwd, sid)).toBeNull();
+  });
+
   it('한 턴도 안 돈 세션은 null — 상태바는 0 으로 그리고 버블 합계를 빌려오지 않는다', () => {
     const sid = 'ctxtok-e000-0000-0000-000000000005';
     write(sid, userLine('아직 답이 없다') + '\n');

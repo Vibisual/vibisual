@@ -7,7 +7,7 @@ import {
   TOKEN_BYTES_RATIO, TOKEN_FIXED_CATEGORIES,
   ByteBudgetCache, approximateStringBytes,
   SESSION_CACHE_BYTE_BUDGET, SESSION_CACHE_MAX_ENTRIES,
-  entrypointFromConfigHome, isInteractiveEntrypoint, parseSessionEntrypoint,
+  entrypointFromConfigHome, isInteractiveEntrypoint, parseSessionEntrypoint, realModelName,
 } from '@vibisual/shared';
 // §5.7 #24 — 설정 홈은 하나가 아니다(호스트 + Cowork 세션별). 목록의 정본은 이 모듈.
 import { listClaudeConfigHomes, listCoworkConfigHomes } from './claudeConfigHomes.js';
@@ -705,6 +705,19 @@ export function getSessionJsonlPath(cwd: string, sessionId: string): string {
   );
 }
 
+/**
+ * 세션의 cwd 를 옮길 때 대화 기록을 새 cwd 자리로 **복사**한다 — `claude --resume` 은 cwd 슬러그 폴더에서 찾는다.
+ * 원본은 그대로 둔다(되돌릴 수 있게). 이미 있거나 원본이 없으면 아무것도 안 한다.
+ */
+export function carrySessionJsonl(fromCwd: string, toCwd: string, sessionId: string): boolean {
+  const src = path.join(PROJECTS_DIR, cwdToSlug(fromCwd), `${sessionId}.jsonl`);
+  const dst = path.join(PROJECTS_DIR, cwdToSlug(toCwd), `${sessionId}.jsonl`);
+  if (src === dst || !fs.existsSync(src) || fs.existsSync(dst)) return false;
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  fs.copyFileSync(src, dst);
+  return true;
+}
+
 /** JSONL 엔트리에서 텍스트 블록 추출 */
 function extractText(entry: Record<string, unknown>): string | null {
   const msg = entry['message'] as Record<string, unknown> | undefined;
@@ -1212,8 +1225,8 @@ function feedContextLine(state: ContextScanState, line: string): void {
     state.cumIn += inputTokens + cacheRead + cacheCreation;
     state.cumOut += outputTokens;
 
-    // 마지막 컨텍스트 (덮어쓰기 — 마지막 턴이 최종값)
-    const model = typeof msg['model'] === 'string' ? msg['model'] : null;
+    // 마지막 컨텍스트 (덮어쓰기 — 마지막 턴이 최종값). `<synthetic>` 합성 줄(한도·빈 턴, 토큰 0)은 모델도 문맥도 아니라 직전 값을 둔다.
+    const model = realModelName(msg['model']);
     if (model) {
       state.lastModel = model;
       state.lastContextUsed = inputTokens + cacheRead + cacheCreation;
@@ -1553,7 +1566,7 @@ function feedTokenLine(state: TokenScanState, line: string): void {
     cacheReadTokens,
     cacheCreateTokens,
     totalContext: inputTokens + cacheReadTokens + cacheCreateTokens,
-    model: typeof msg['model'] === 'string' ? msg['model'] : undefined,
+    model: realModelName(msg['model']),
     tools,
   });
 }

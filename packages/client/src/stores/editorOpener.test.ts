@@ -5,7 +5,9 @@ import {
   coerceEditorOpenerTab,
   editorOpenerKey,
   editorOpenerTab,
+  editorWebTab,
   fillEditorOpener,
+  isEditorWebTab,
   isEditorOpenerTab,
   openEditorOpener,
 } from './editorOpener.js';
@@ -114,5 +116,38 @@ describe('coerceEditorOpenerTab — 창 사이 짐', () => {
   it('파일 탭은 그대로', () => {
     const f = file('src/a.ts');
     expect(coerceEditorOpenerTab(f, undefined)).toBe(f);
+  });
+});
+
+describe('웹 탭 — ⑱ (j) 주소로 연 탭', () => {
+  it('빈 탭이 같은 자리에서 웹 탭이 되고, 라벨은 호스트다', () => {
+    const files = [file('a.ts'), editorOpenerTab('html'), file('b.ts')];
+    const r = fillEditorOpener(files, editorOpenerKey('html'), editorWebTab('https://example.com/docs'));
+    expect(r?.files.map((f) => f.relPath)).toEqual(['a.ts', '//web/https://example.com/docs', 'b.ts']);
+    const web = r?.files[1];
+    expect(isEditorWebTab(web)).toBe(true);
+    expect(web?.name).toBe('example.com');
+    expect(isEditorOpenerTab(web)).toBe(true);
+  });
+
+  it('웹 탭에서 새 주소를 치면 그 자리에서 그 주소의 탭이 된다', () => {
+    const first = editorWebTab('https://example.com/');
+    const r = fillEditorOpener([first], first.relPath, editorWebTab('http://localhost:5173/'));
+    expect(r?.files).toHaveLength(1);
+    expect(r?.files[0]?.webUrl).toBe('http://localhost:5173/');
+    expect(r?.activePath).toBe('//web/http://localhost:5173/');
+  });
+
+  it('같은 주소의 탭이 이미 있으면 빈 탭을 걷고 그 탭으로', () => {
+    const web = editorWebTab('https://example.com/');
+    const r = fillEditorOpener([web, editorOpenerTab('html')], editorOpenerKey('html'), editorWebTab('https://example.com/'));
+    expect(r?.files).toEqual([web]);
+  });
+
+  it('창 사이 짐 — 주소째 건너오고, http(s) 가 아니면 버린다', () => {
+    const got = coerceEditorOpenerTab({ relPath: '//web/x', absPath: '', name: '' }, 'html', 'https://example.com/');
+    expect(got?.webUrl).toBe('https://example.com/');
+    expect(coerceEditorOpenerTab({ relPath: '//web/x', absPath: '', name: '' }, 'html', 'javascript:alert(1)')).toBeNull();
+    expect(coerceEditorOpenerTab({ relPath: '//web/x', absPath: '', name: '' }, undefined)).toBeNull();
   });
 });

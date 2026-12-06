@@ -70,7 +70,7 @@ function coerceEditorFiles(raw: unknown): IDEEditorFile[] {
       name: f.name,
       // `dirty` 는 **지고 오지 않는다** — 저장하지 않은 편집은 그 창의 편집기 안에 있던 것이라,
       //   새 창에서 점만 찍어 두면 "고친 적 없는데 고쳤다"고 말하는 셈이 된다.
-    }, f.opener);
+    }, f.opener, f.webUrl);
     if (tab) out.push(tab);
   }
   return out;

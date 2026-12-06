@@ -8,7 +8,7 @@ import { useFloatingWindowFullScreenLock } from '../hooks/useIsMobile.js';
 import { setCanvasCover } from '../stores/canvasVisibility.js';
 import { selectShellImmersive, useProjectImmersionStore } from '../stores/projectImmersion.js';
 import { AppShellHost } from './AppShellHost.js';
-import { AppChromeContext, useAppChromeHost, useAppChromeSlotGestures } from './appChrome.js';
+import { AppChromeContext, isAppWindowDragHandle, useAppChromeHost, useAppChromeSlotGestures } from './appChrome.js';
 import { AppWindowShownContext } from './appWindowVisibility.js';
 import { appShellParams, getInternalApp } from './registry.js';
 import { canPopOutAppWindow, useAppWindowsStore, type AppWindow as AppWindowEntry } from './appWindows.js';
@@ -177,6 +177,7 @@ export const AppWindow = memo(function AppWindow({ win, visible = true }: { win:
       {/* 타이틀바 — 캡처 창과 같은 그래파이트 유리면. 드래그 이동 + 더블클릭 최대화 + 밖으로 끌어내기. */}
       <div
         {...fw.titleBarProps}
+        data-app-window-titlebar=""
         className={`flex h-10 flex-shrink-0 select-none items-center gap-2 border-b border-white/10 bg-vb-sunken/90 px-3 text-slate-200 backdrop-blur-[10px]${lockFullScreen ? '' : ' cursor-grab active:cursor-grabbing'}`}
         title={canPopOut ? t('panel.apps.window.dragHint', { defaultValue: '앱 밖으로 끌어내면 별도 창이 됩니다.' }) : undefined}
       >
@@ -253,7 +254,14 @@ export const AppWindow = memo(function AppWindow({ win, visible = true }: { win:
 
       {/* 본문 — 앱 화면은 레지스트리의 늦은 로더가 그린다(안 열면 그 청크는 내려오지 않는다). */}
       {transferFailed && <p role="alert" className="shrink-0 bg-rose-950 px-3 py-1 text-xs text-rose-100">{t('panel.apps.window.transferFailed')}</p>}
-      <div className="relative min-h-0 flex-1" aria-busy={transferring} {...(transferring ? { inert: '' } : {})}>
+      <div
+        className="relative min-h-0 flex-1"
+        aria-busy={transferring}
+        {...(transferring ? { inert: '' } : {})}
+        // §5.13 (S-12) 앱 화면 안의 머리줄(`data-window-drag`)도 타이틀바와 같은 손잡이 — 타이틀바가 가려져도 창을 잡을 곳이 남는다.
+        onMouseDown={(e) => { if (isAppWindowDragHandle(e.target)) fw.titleBarProps.onMouseDown(e); }}
+        onDoubleClick={(e) => { if (isAppWindowDragHandle(e.target)) fw.titleBarProps.onDoubleClick(e); }}
+      >
         {/* §5.13 (X) 39-8 — 숨은(다른 탭) 앱 안 창이라는 것을 앱 화면에 알린다 — 앱은 그동안 폴링·무대·미리 굽기를 쉰다. */}
         <AppWindowShownContext.Provider value={shown}>
           <AppChromeContext.Provider value={chromeHost.chrome}>{shellView}</AppChromeContext.Provider>

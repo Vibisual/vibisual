@@ -2419,6 +2419,30 @@ export function normalizeModelId(id: string): string {
   return base.startsWith('gpt-') ? base.replace(/-\d{4}-\d{2}-\d{2}$/, '') : base;
 }
 
+/**
+ * §4 (상태바 모델 칸 ①) — `<synthetic>` 같은 `<…>` 꼴은 모델이 아니라 CLI 가 한도·빈 턴에 적는 합성 줄의 자리표시다.
+ * 실측 모델로 채택하면 상태바 모델 칸에 `<synthetic>` 이 뜬다. 빈 문자열도 모델 없음으로 본다.
+ */
+export function isPlaceholderModelId(model: string | null | undefined): boolean {
+  if (typeof model !== 'string') return true;
+  const trimmed = model.trim();
+  return trimmed.length === 0 || (trimmed.startsWith('<') && trimmed.endsWith('>'));
+}
+
+/** 실측으로 쓸 수 있는 모델 이름 또는 `undefined` — 자리표시(`isPlaceholderModelId`)는 버린다. */
+export function realModelName(model: unknown): string | undefined {
+  return typeof model === 'string' && !isPlaceholderModelId(model) ? model : undefined;
+}
+
+/** 턴 목록에서 뒤에서부터 첫 실제 모델 — 한도로 끊긴 마지막 턴이 직전 모델을 지우지 않게 한다. */
+export function lastRealTurnModel(turns: readonly { model?: string }[]): string | undefined {
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const model = realModelName(turns[i]?.model);
+    if (model) return model;
+  }
+  return undefined;
+}
+
 /** §4 — 단가 출처(화면 "추정" 표식이 쓴다). `registry`/`seed` = 아는 값, `family`/`default` = 폴백 환산(자릿수가 틀릴 수 있다). */
 export type ModelPricingSource = 'registry' | 'seed' | 'family' | 'default';
 
@@ -2674,23 +2698,55 @@ export function listModelFamilies(registry?: ModelRegistry | null): string[] {
   return [...known, ...extra];
 }
 
-/** §4 — 공식 도구 표(`code.claude.com/docs/en/tools-reference`, 2.1.278) 46종 대조본. `AVAILABLE_AGENT_TOOLS` 에서 빠진 도구는 어느 검사에도 안 걸려 회귀로 고정한다. */
+/**
+ * §4 — 공식 도구 표(`code.claude.com/docs/en/tools-reference`, 2.1.334) 53종 대조본(표의 "Removed" 행은 `LEGACY_AGENT_TOOLS`).
+ * `AVAILABLE_AGENT_TOOLS` 에서 빠진 도구는 어느 검사에도 안 걸려 회귀로 고정한다. 대조 절차는 `scripts/claude-compat.mjs`.
+ */
 export const CLI_BUILTIN_TOOLS: readonly string[] = [
   'Agent', 'Artifact', 'AskUserQuestion', 'Bash', 'CronCreate', 'CronDelete', 'CronList',
   'Edit', 'EndConversation', 'EnterPlanMode', 'EnterWorktree', 'ExitPlanMode', 'ExitWorktree',
-  'Glob', 'Grep', 'ListAgents', 'ListMcpResourcesTool', 'LSP', 'Monitor', 'NotebookEdit',
-  'PowerShell', 'PushNotification', 'Read', 'ReadMcpResourceTool', 'RemoteTrigger',
-  'ReportFindings', 'ScheduleWakeup', 'SendFeedback', 'SendMessage', 'SendUserFile',
-  'ShareOnboardingGuide', 'Skill', 'SubagentHandback', 'TaskCreate', 'TaskGet',
-  'TaskList', 'TaskOutput', 'TaskStop', 'TaskUpdate', 'TodoWrite', 'ToolSearch',
+  'Glob', 'Grep', 'ListAgents', 'ListMcpResourcesTool', 'ListPlugins', 'ListSkills', 'LSP',
+  'Monitor', 'NotebookEdit', 'PowerShell', 'propose_skills', 'PushNotification', 'Read',
+  'ReadMcpResourceTool', 'RemoteTrigger', 'REPL', 'ReportFindings', 'ScheduleWakeup',
+  'SearchPlugins', 'SearchSkills', 'SendFeedback', 'SendMessage', 'SendUserFile',
+  'ShareOnboardingGuide', 'Skill', 'SubagentHandback', 'SuggestPluginInstall', 'SuggestSkills',
+  'TaskCreate', 'TaskGet', 'TaskList', 'TaskStop', 'TaskUpdate', 'TodoWrite', 'ToolSearch',
   'WaitForMcpServers', 'WebFetch', 'WebSearch', 'Workflow', 'Write',
 ];
 
 /**
- * §4 — 공식 표에서 사라졌지만 계속 보내는 이름(`Bash`·`Monitor`·`Task*`·`Edit` 으로 갈렸다). CLI 가 모르는 이름을 거부하지 않아(실측) 남겨도 잃는 게 없고,
+ * §4 — 공식 표에는 없지만 설치본 `init`(`--tools default`)이 기본으로 켜는 도구. 빠뜨리면 그 기능이 우리 에이전트에만 없다.
+ * `DesignSync` = `/design-sync` 의 몸체(2.1.334 실측 · 공개 변경 기록).
+ */
+export const CLI_UNDOCUMENTED_TOOLS: readonly string[] = ['DesignSync'];
+
+/** §4 — `init` 이 보고하는 이름 → 우리가 `--tools` 로 보내는 이름. `--tools Agent` 로 켜도 `init` 은 옛 이름 `Task` 로 적는다(2.1.334 실측). */
+export const CLI_TOOL_WIRE_ALIASES: Readonly<Record<string, string>> = { Task: 'Agent' };
+
+/**
+ * §4 — 공식 표에서 사라졌지만 계속 보내는 이름(`Bash`·`Monitor`·`Task*`·`Edit`·`Read` 로 갈렸다). CLI 가 모르는 이름을 거부하지 않아(실측) 남겨도 잃는 게 없고,
  * 살아 있는 별칭이면 지울 때 능력을 뺏는다. 제거가 확인되면 이 배열만 비운다.
  */
-export const LEGACY_AGENT_TOOLS: readonly string[] = ['BashOutput', 'KillShell', 'MultiEdit'];
+export const LEGACY_AGENT_TOOLS: readonly string[] = ['BashOutput', 'KillShell', 'MultiEdit', 'TaskOutput'];
+
+/**
+ * §4 — 대조를 마친 마지막 판. `scripts/claude-compat.mjs` 가 공개 변경 기록에서 이 판 이후 항목만 추린다 — 대조를 마치면 올린다.
+ */
+export const CLAUDE_COMPAT_BASELINE_VERSION = '2.1.334';
+
+/**
+ * §4 — `init` 도구 목록 중 우리 목록에 없는 이름(별칭을 거친 뒤). 빈 배열이면 어긋남 없음.
+ * 거꾸로(우리에만 있는 이름)는 보지 않는다 — 플랜·플랫폼·모드에 따라 안 켜지는 도구가 많아 "사라짐"으로 읽을 수 없다.
+ */
+export function toolsMissingFromCatalog(observed: readonly string[], catalog: readonly string[] = AVAILABLE_AGENT_TOOLS): string[] {
+  const known = new Set(catalog);
+  const out: string[] = [];
+  for (const name of observed) {
+    const ours = CLI_TOOL_WIRE_ALIASES[name] ?? name;
+    if (!known.has(ours) && !out.includes(ours)) out.push(ours);
+  }
+  return out;
+}
 
 /** §4 규약 (3) — 선택 가능한 내장 도구. `--tools` 를 늘 명시하므로 여기 없는 도구는 에이전트에게 없다(능력의 상한). ⚠ 새 도구를 넣으면 `AGENT_TOOLS_BACKFILL_GEN` 을 올린다. */
 export const AVAILABLE_AGENT_TOOLS: readonly string[] = [
@@ -2706,7 +2762,7 @@ export const AVAILABLE_AGENT_TOOLS: readonly string[] = [
   'LSP',
   // ── 위임·오케스트레이션 ──
   // `SubagentHandback` 을 빼면 위임받은 자식이 부모 대화에 결과를 건넬 길이 없다.
-  'Agent', 'Workflow', 'ListAgents', 'SendMessage', 'SubagentHandback', 'TaskOutput', 'TaskStop',
+  'Agent', 'Workflow', 'ListAgents', 'SendMessage', 'SubagentHandback', 'TaskStop',
   // ── 작업(Task) 장부 ──
   //   `TaskCreated`/`TaskCompleted` 훅이 발화하는 바로 그 도구들이다(§3.6). 이게 없으면 훅을
   //   등록해도 영영 한 건도 오지 않는다 — 목표 창(§5.5 #17-17)과 한 쌍으로 다룬다.
@@ -2721,9 +2777,14 @@ export const AVAILABLE_AGENT_TOOLS: readonly string[] = [
   // ── 예약 실행 ──
   'ScheduleWakeup', 'CronCreate', 'CronList', 'CronDelete',
   // ── 웹·산출물 ──
-  'WebSearch', 'WebFetch', 'Artifact',
-  // ── 스킬 ──
-  'Skill',
+  'WebSearch', 'WebFetch', 'Artifact', 'DesignSync',
+  // ── 스킬·플러그인 ──
+  //   `List*`·`Search*`·`Suggest*`·`propose_skills` 는 클라우드·데스크톱 앱 세션에서만 켜진다 — 여기서 빼면 그런 세션에서도 없다.
+  'Skill', 'ListSkills', 'SearchSkills', 'SuggestSkills', 'propose_skills',
+  'ListPlugins', 'SearchPlugins', 'SuggestPluginInstall',
+  // ── 코드 실행 ──
+  //   Code Mode 를 켰을 때만 켜진다. 빼 두면 Code Mode 세션의 도구 호출 길이 막힌다.
+  'REPL',
   // ── 배경 관찰 ──
   'Monitor',
   // ── MCP ──
@@ -2739,19 +2800,37 @@ export const AVAILABLE_AGENT_TOOLS: readonly string[] = [
 export const BACKFILL_AGENT_TOOLS: readonly string[] = [...AVAILABLE_AGENT_TOOLS];
 
 /**
- * §4 — 백필 세대: 이보다 낮은 설정에만 한 번 돈다(없으면 매 복원마다 해제한 도구를 되살린다). ⚠ 새 도구를 넣으면 1 올려라 — 안 올리면 기존 에이전트는 새 도구를 못 갖는다.
- * 세대: 1 `TodoWrite` · 2 공식 표 45종 · 3 `SubagentHandback`.
+ * §4 — 백필 세대: 이보다 낮은 설정에만 한 번 돈다(없으면 매 복원마다 해제한 도구를 되살린다). ⚠ 새 도구를 넣으면 `AGENT_TOOLS_GEN_ADDITIONS` 에 적고 1 올려라.
+ * 세대: 1 `TodoWrite` · 2 공식 표 45종 · 3 `SubagentHandback` · 4 2.1.334 대조(공식 표 8종 + `DesignSync`).
  */
-export const AGENT_TOOLS_BACKFILL_GEN = 3;
+export const AGENT_TOOLS_BACKFILL_GEN = 4;
+
+/** §4 — 세대 차분 백필이 시작되는 세대. 이 도장 이상인 설정은 그 뒤 세대의 새 도구만 받는다(전체를 채우면 좁혀 둔 에이전트에 끈 도구가 되살아난다). */
+const AGENT_TOOLS_DELTA_FROM_GEN = 3;
+
+/** §4 — 세대마다 새로 생긴 도구(세대 4 부터). 키의 최댓값은 `AGENT_TOOLS_BACKFILL_GEN` 과 같아야 한다(시험이 본다). */
+export const AGENT_TOOLS_GEN_ADDITIONS: Readonly<Record<number, readonly string[]>> = {
+  4: [
+    'DesignSync', 'ListSkills', 'SearchSkills', 'SuggestSkills', 'propose_skills',
+    'ListPlugins', 'SearchPlugins', 'SuggestPluginInstall', 'REPL',
+  ],
+};
 
 /**
  * §4 — 세대 도장 전 한 번만 새 도구를 채운다. 대상 셋(오버라이드·옛 저장분·전역 프리셋 `UserDefaults.agentConfig`) — 프리셋을 빼면 새 에이전트 전부의 상한이 되고 회복되지 않는다.
- * `tools` 가 없으면 그대로 — "고르지 않았다"이지 "비워 뒀다"가 아니다.
+ * `tools` 가 없으면 그대로 — "고르지 않았다"이지 "비워 뒀다"가 아니다. 세대 3 이상이면 그 뒤 세대의 차분만, 그 밖(옛 설정)은 전체를 채운다.
  */
 export function backfillAgentTools<T extends Partial<AgentConfig>>(config: T): T {
   if (!Array.isArray(config.tools)) return config;
-  if ((config.toolsBackfillGen ?? 0) >= AGENT_TOOLS_BACKFILL_GEN) return config;
-  const missing = BACKFILL_AGENT_TOOLS.filter((t) => !config.tools!.includes(t));
+  const gen = config.toolsBackfillGen ?? 0;
+  if (gen >= AGENT_TOOLS_BACKFILL_GEN) return config;
+  let pool: readonly string[] = BACKFILL_AGENT_TOOLS;
+  if (gen >= AGENT_TOOLS_DELTA_FROM_GEN) {
+    const added: string[] = [];
+    for (let g = gen + 1; g <= AGENT_TOOLS_BACKFILL_GEN; g += 1) added.push(...(AGENT_TOOLS_GEN_ADDITIONS[g] ?? []));
+    pool = added;
+  }
+  const missing = pool.filter((t, i) => !config.tools!.includes(t) && pool.indexOf(t) === i);
   // 채울 게 없어도 도장은 찍는다 — 안 그러면 다음 복원에서 또 판정하러 들어온다.
   return { ...config, tools: [...config.tools, ...missing], toolsBackfillGen: AGENT_TOOLS_BACKFILL_GEN };
 }
@@ -2785,6 +2864,25 @@ export const MANAGED_ENGINE_LATEST_DISPLAY_TTL_MS = 5 * 60 * 1000;
 export const MANAGED_ENGINE_PROBE_TIMEOUT_MS = 20_000;
 /** 동시에 띄우는 점검 수 — 판 하나에 수십 번 띄우므로 한꺼번에 띄우지 않는다. */
 export const MANAGED_ENGINE_PROBE_CONCURRENCY = 4;
+/** §4 (앱 전용 엔진) ⑭ — 도구 목록 점검이 `init` 줄을 기다리는 상한(2.1.334 실측 수 초). */
+export const MANAGED_ENGINE_TOOL_PROBE_TIMEOUT_MS = 30_000;
+/**
+ * §4 (앱 전용 엔진) ⑭ — 도구 목록 점검에 얹는 env. 무효 키 + 닫힌 로컬 포트라 모델 요청이 PC 밖으로 못 나간다(과금 0).
+ * 키가 있어야 `init` 이 로그인 세션과 같은 도구를 보고한다(없으면 `PowerShell`·`PushNotification` 이 빠졌다 — 실측).
+ */
+export const CLAUDE_TOOL_PROBE_ENV: Readonly<Record<string, string>> = {
+  ANTHROPIC_API_KEY: 'vibisual-tool-inventory-probe-invalid', // privacy-ok — 일부러 무효인 자리표시 값(비밀 아님)
+  ANTHROPIC_BASE_URL: 'http://127.0.0.1:9',
+};
+/** §4 (CLI 사양 추종) (8) — 모르는 stream-json 줄 종류를 세는 칸 수 상한(넘으면 새 종류는 세지 않는다 — 형식이 통째로 바뀐 판에서 메모리가 늘지 않게). */
+export const STREAM_DRIFT_MAX_KINDS = 50;
+/** (8) 세지 않는 최상위 줄 — 우리가 보낸 제어 요청(`interrupt`)의 응답이라 버리는 것이 정상이다. */
+export const STREAM_DRIFT_IGNORED_LINE_TYPES: readonly string[] = ['control_response'];
+/** (8) 세지 않는 assistant 블록 — 암호화된 사고라 보여 줄 것이 없다. */
+export const STREAM_DRIFT_IGNORED_BLOCK_TYPES: readonly string[] = ['redacted_thinking'];
+/** 도구 목록 점검에서 걷는 인증 변수. 공급자 스위치(`CLAUDE_CODE_USE_*` — Bedrock·Vertex·Foundry 등)는 앞부분으로 걷는다. */
+export const CLAUDE_TOOL_PROBE_STRIP_ENV: readonly string[] = ['ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'];
+export const CLAUDE_TOOL_PROBE_STRIP_ENV_PREFIX = 'CLAUDE_CODE_USE_';
 /** 받기 전에 남아 있어야 하는 디스크 — 받을 크기의 이 배수(받은 파일 + 풀거나 옮기는 몫). */
 export const MANAGED_ENGINE_DISK_HEADROOM_RATIO = 2;
 /** 배포처 조회(포인터 · manifest · 릴리스 API)의 상한. 받기 자체에는 걸지 않는다(수백 MB). */
@@ -4446,6 +4544,8 @@ export const CONTEXT_SOURCE_IDS = {
    * `AgentConfig.agentCanCompact` 를 켠 에이전트에게만 실리므로, 끄면 이 줄의 바이트도 0 이다.
    */
   compactSelf: 'vibisual.compact-self',
+  /** §5.5 #17-27 ⑮ (i) — IDE 웹 페이지 판 조작 사용법(시스템 프롬프트) + 열린 판이 있는 턴의 한 줄. 우리가 띄운 Claude 세션에만. */
+  previewControl: 'vibisual.preview-control',
   /** §5.5 #17-28 ⑧(a) — 카드 5종이 공유하는 규칙 한 벌. 카드가 하나라도 켜져 있을 때만 실린다. */
   cardCommon: 'vibisual.card.common',
   cardReport: 'vibisual.card.report',
@@ -5866,6 +5966,8 @@ export const CARD_RULES_DOCUMENT = `# Vibisual 규약 — 그 결론들이 왜 �
 ## 검수 카드의 \`checkpoints\` 는 무엇인가
 사용자가 결과가 맞는지 **어떻게 확인하면 되는지**다(예: "그 버튼을 다시 눌러 정상 동작 확인").
 \`changes\` 는 무슨 동작을 어떻게 고쳤는지. 조사 보고·질문 답변처럼 확인할 것이 없는 보고에는 보내지 않는다.
+변경한 파일은 \`changedFiles\`, 이번 턴에 실행한 검사의 명령 원문은 \`reportedChecks\`, 검증하지 못한 항목과 이유는 \`unverified\`에 담는다.
+에이전트가 쓴 설명은 신고 내용으로 표시된다. 서버가 이번 턴에 관측한 실행 기록으로 검사 결과를 표시하며, 기록이 없으면 미검증이다.
 
 ## 왜 도구를 쓰기 전에 의도를 먼저 말하는가
 실행 초반에 "무엇을 하려는지"가 화면에 없으면, 사용자는 잘못된 방향으로 가는 것을 보고도 **멈추게 할 수가
@@ -5980,6 +6082,8 @@ export function buildAgentQuestionRules(_args: {
 - \`items[{question, header?, prompts[]}]\` — 질문은 짧게, 배경은 \`note\`. \`prompts\` 는 사용자가 골라 보낼 답을 1인칭으로 **질문마다 2~4개 — 비우지 마라**. 선택형은 실제 대안을 모두 포함하라(A/B 질문에 A만 금지). 의도를 물어도 그럴듯한 답을 초안으로, 비밀값은 지어내지 말고 주는 방법을 답으로.`;
 }
 
+const REVIEW_VERIFICATION_FIELDS = '- `purpose?` 변경 목적을 PR에 공개할 짧은 문장으로 작성 · `changedFiles[]` 변경한 주요 파일의 저장소 상대경로 · `unverified[]` 검증하지 못한 항목과 이유. 이 세 필드에는 대화 원문·환경변수 값·명령 출력을 넣지 않는다.\n- `reportedChecks[]` 이번 턴에 실제 실행한 검사 명령 원문(인수 포함). 비밀값이 들어간 명령은 생략한다. 실행 결과는 서버가 기록으로 확인하며, 기록이 없으면 미검증이다.';
+
 /** §4 · §5.5 #17-28 ⑧(f) — "검수 요청" 결론(이유는 `CARD_RULES_DOCUMENT`). */
 export function buildAgentReviewRules(_args: {
   serverBase: string;
@@ -5994,7 +6098,8 @@ export function buildAgentReviewRules(_args: {
 
 ## \`POST ${base}/api/agent-review\` — 검수 카드
 **지시받은 수정·기능 변경을 끝내 사용자가 결과를 확인해야 할 때만.** 단순 완료·일상 대화·질문 답변·조사 보고에는 보내지 마라. (직접 손댈 일이 있으면 검수 대신 작업 신고 — 고친 내용은 \`did\` 에.)
-- \`instruction?\` 받은 지시 한 줄 · \`changes[]\` 무슨 동작을 어떻게 고쳤나 — **이게 비면 보내지 마라** · \`checkpoints[]\` 사용자가 확인할 방법.`;
+- \`instruction?\` 받은 지시 한 줄 · \`changes[]\` 무슨 동작을 어떻게 고쳤나 — **이게 비면 보내지 마라** · \`checkpoints[]\` 사용자가 확인할 방법.
+${REVIEW_VERIFICATION_FIELDS}`;
 }
 
 /**
@@ -6027,6 +6132,13 @@ export const AGENT_QUESTIONS_MAX_PER_AGENT = 50;
 
 /** agentId 당 보관하는 검수 요청 카드 최대 개수 (ring buffer 캡, 초과 시 오래된 것부터 제거). */
 export const AGENT_REVIEWS_MAX_PER_AGENT = 50;
+
+const REVIEW_PURPOSE_MAX_CHARS = 400;
+
+export function normalizeReviewPurpose(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > REVIEW_PURPOSE_MAX_CHARS || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)) return undefined;
+  return value.trim() || undefined;
+}
 
 // ─── §5.5 #17-12 IDE 스트림 표시 밀도 (표시 계층 전용 설정) ───
 
@@ -7196,9 +7308,11 @@ echo '${S}{"kind":"questions","items":[{"question":"여기서 배포는 테스�
 \`\`\``,
     review: `3) 검수 요청 — 사용자가 **지시한 작업(버그 수정·기능 변경 등)을 완료**해, 결과 검수가 필요한 보고에서만.
 \`\`\`bash
-echo '${S}{"kind":"review","instruction":"받은 지시 한 줄","changes":["무슨 동작을 이렇게 고쳤다 1"],"checkpoints":["사용자가 확인할 검수 포인트 1"]}'
+echo '${S}{"kind":"review","purpose":"빈 목록의 상태를 쉽게 구분하도록 안내한다.","changes":["빈 목록에 안내 문구를 표시"],"checkpoints":["항목을 모두 지우고 안내 문구 확인"],"changedFiles":["src/List.tsx"],"reportedChecks":["pnpm test"],"unverified":["모바일 실기기 표시 — 기기 미연결"]}'
 \`\`\`
-- \`changes\` 가 비면 보내지 마라.`,
+- \`changes\` 가 비면 보내지 마라.
+${REVIEW_VERIFICATION_FIELDS}
+- stdout 마커에는 서버 실행 기록이 연결되지 않아 신고한 검사도 미검증으로 표시된다.`,
     list: `4) 번호 목록 — 답변에 **여러 항목의 번호/순서 목록**(나열·체크리스트·단계 목록)을 담을 때만. 번호는 IDE 가 매기니 항목 텍스트만.
 \`\`\`bash
 echo '${S}{"kind":"list","title":"플레이어에게 표시할 것","items":["크로스헤어","인벤토리 바","현장 위험도"]}'

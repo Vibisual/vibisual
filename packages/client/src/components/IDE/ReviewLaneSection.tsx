@@ -16,6 +16,8 @@ const FILES_COLLAPSED = 6;
 
 interface ReviewLaneSectionProps {
   review: ReviewRequest;
+  readOnly?: boolean;
+  children?: React.ReactNode;
 }
 
 /** 갈래(브랜치) — 합치는 방향을 한 줄로. */
@@ -115,11 +117,11 @@ function formatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-export const ReviewLaneSection = memo(function ReviewLaneSection({ review }: ReviewLaneSectionProps): React.JSX.Element {
-  return <ReviewLaneBody key={review.id} review={review} />;
+export const ReviewLaneSection = memo(function ReviewLaneSection(props: ReviewLaneSectionProps): React.JSX.Element {
+  return <ReviewLaneBody key={props.review.id} {...props} />;
 });
 
-function ReviewLaneBody({ review }: ReviewLaneSectionProps): React.JSX.Element {
+function ReviewLaneBody({ review, readOnly, children }: ReviewLaneSectionProps): React.JSX.Element {
   const { t } = useTranslation();
   const [showAllFiles, setShowAllFiles] = useState(false);
   const [diffOpen, setDiffOpen] = useState(false);
@@ -128,6 +130,8 @@ function ReviewLaneBody({ review }: ReviewLaneSectionProps): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  // 승인은 적재됐고 합치기만 실패한 경우(서버가 `step` 을 싣는다) — "기록 못 함"으로 보이면 사용자가 다시 누르게 된다.
+  const [mergeOnlyFailed, setMergeOnlyFailed] = useState(false);
 
   const diffLines = useMemo(() => (review.diff === '' ? [] : review.diff.split(/\r?\n/)), [review.diff]);
   const totals = useMemo(() => {
@@ -139,13 +143,14 @@ function ReviewLaneBody({ review }: ReviewLaneSectionProps): React.JSX.Element {
   const shownFiles = showAllFiles ? review.files : review.files.slice(0, FILES_COLLAPSED);
   const lastDecision = review.decisions.length > 0 ? review.decisions[review.decisions.length - 1] : undefined;
   // 보류는 다시 결정할 수 있고, 승인 실패는 서버가 상태를 pending 으로 되돌려 다시 누를 수 있다.
-  const canDecide = review.status === 'pending' || review.status === 'held';
+  const canDecide = !readOnly && (review.status === 'pending' || review.status === 'held');
 
   const send = useCallback(async (kind: 'approve' | 'reject' | 'hold', rejectReason?: string): Promise<void> => {
     if (inFlight.current || !canDecide) return;
     inFlight.current = true;
     setBusy(true);
     setError(null);
+    setMergeOnlyFailed(false);
     try {
       const payload: { kind: string; reason?: string; reworkPrompt?: string } = { kind };
       if (kind === 'reject' && rejectReason !== undefined) {
@@ -166,8 +171,9 @@ function ReviewLaneBody({ review }: ReviewLaneSectionProps): React.JSX.Element {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; conflicts?: string[] };
+      const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; step?: string; conflicts?: string[] };
       if (!res.ok || body.ok !== true) {
+        setMergeOnlyFailed(kind === 'approve' && typeof body.step === 'string');
         setError(body.error ?? `HTTP ${res.status}`);
         return;
       }
@@ -201,7 +207,8 @@ function ReviewLaneBody({ review }: ReviewLaneSectionProps): React.JSX.Element {
       </div>
 
       {/* ② 변경 파일 목록 */}
-      <ul className="mt-1.5 space-y-0.5">
+      <h4 className="mt-1.5 text-[12px] font-semibold text-gray-300">{t('ide.review.evidence.gitFiles')}</h4>
+      <ul className="mt-0.5 space-y-0.5">
         {shownFiles.map((f) => (
           <li key={f.path} className="flex items-center gap-1.5 text-[12px]">
             <ChangeTypeBadge file={f} />
@@ -258,6 +265,8 @@ function ReviewLaneBody({ review }: ReviewLaneSectionProps): React.JSX.Element {
           )}
         </div>
       )}
+
+      {children}
 
       {/* ④ 결정 줄 */}
       {canDecide ? (
@@ -360,7 +369,7 @@ function ReviewLaneBody({ review }: ReviewLaneSectionProps): React.JSX.Element {
       )}
 
       {error !== null && (
-        <p className="mt-1.5 text-[12px] text-rose-300">{t('ide.reviewLane.decisionFailed', { error })}</p>
+        <p className="mt-1.5 text-[12px] text-rose-300">{t(mergeOnlyFailed ? 'ide.reviewLane.mergeFailedAfterApprove' : 'ide.reviewLane.decisionFailed', { error })}</p>
       )}
     </div>
   );

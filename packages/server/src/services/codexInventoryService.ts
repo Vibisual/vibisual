@@ -5,6 +5,7 @@ import type {
   CodexAgentsDocEntry,
   CodexHookEntry,
   CodexInventory,
+  CodexSkillsInventory,
   CodexMcpServerEntry,
   CodexPluginEntry,
   CodexSkillEntry,
@@ -13,6 +14,7 @@ import type {
 } from '@vibisual/shared';
 import { codexHome, runCodexCli } from './codexCli.js';
 import { isOurCodexHookCommand } from './codexHookInstaller.js';
+import { pathKey } from './pathKey.js';
 import { logger } from '../logger.js';
 import { sharingPaths, skillRoots } from './skillSharingPaths.js';
 
@@ -45,6 +47,7 @@ const CODEX_PLUGIN_SCAN_DEPTH = 3;
 const CODEX_PROMPT_INPUT_TIMEOUT_MS = 45_000;
 /** CLI 한 번 호출에 주는 시간. 목록 조회라 짧게 — 넘으면 그 갈래만 비고 나머지는 뜬다. */
 const CODEX_INVENTORY_TIMEOUT_MS = 15_000;
+const SKILL_CACHE_MAX_AGE_MS = 30_000;
 
 /**
  * `codex mcp list --json` 출력 → 목록.
@@ -445,22 +448,78 @@ export function parseCodexHookEntries(raw: string, handlerPath: string | null): 
 
 class CodexInventoryService {
   private cached: CodexInventory | null = null;
-  /** 이 캐시를 읽은 폴더. 다섯 갈래 중 `agentsDocs` 만 프로젝트마다 다르다(`<cwd>/AGENTS.md`) — 기억하지 않으면 탭을 옮긴 뒤 옆 프로젝트의 `AGENTS.md` 를 보여 준다. */
   private cachedCwd: string | null = null;
-  /** 아직 한 번도 안 읽었는지(`null` 프로젝트로 읽은 것과 구별). */
-  private everRead = false;
+  private lastSkills: { key: string | null; value: CodexSkillsInventory } | null = null;
+  private readonly pendingSkills = new Map<string | null, Promise<CodexSkillsInventory>>();
+  private lastSkillReadAt = 0;
 
-  /** A user imported a skill; subsequent reads must discover the new files. */
   invalidate(): void {
     this.cached = null;
-    this.cachedCwd = null;
-    this.everRead = false;
+    this.lastSkills = null;
+    this.pendingSkills.clear();
   }
 
-  /** 이 폴더 기준으로 읽어 둔 것. 다른 폴더로 읽은 캐시는 돌려주지 않는다(null) — 호출자가 `refresh` 한다. */
   getFor(projectCwd: string | null): CodexInventory | null {
-    if (!this.everRead || this.cachedCwd !== projectCwd) return null;
-    return this.cached;
+    return this.cachedCwd === projectCwd ? this.cached : null;
+  }
+
+  getCachedSkills(projectCwd: string | null): CodexSkillsInventory | null {
+    const key = projectCwd && pathKey(projectCwd);
+    return this.lastSkills?.key === key ? this.lastSkills.value : null;
+  }
+
+  getSkills(projectCwd: string | null, force = false): Promise<CodexSkillsInventory> {
+    const key = projectCwd && pathKey(projectCwd);
+    if (!force) {
+      const pending = this.pendingSkills.get(key);
+      if (pending) return pending;
+      const cached = this.getCachedSkills(projectCwd);
+      if (cached && Date.now() - cached.checkedAt < SKILL_CACHE_MAX_AGE_MS) return Promise.resolve(cached);
+    }
+
+    // Order results by when discovery began, even when two reads start in the same millisecond.
+    this.lastSkillReadAt = Math.max(Date.now(), this.lastSkillReadAt + 1);
+    const read = this.discoverSkills(projectCwd, this.lastSkillReadAt).then(value => {
+      if (this.pendingSkills.get(key) === read) {
+        this.lastSkills = value.errors?.skills ? null : { key, value };
+        if (this.cached && this.cachedCwd === projectCwd) {
+          const errors = { ...this.cached.errors };
+          delete errors.skills;
+          this.cached = {
+            ...this.cached, skills: value.skills, skillsCheckedAt: value.checkedAt, errors: { ...errors, ...value.errors },
+          };
+        }
+      }
+      return value;
+    }).finally(() => {
+      if (this.pendingSkills.get(key) === read) this.pendingSkills.delete(key);
+    });
+    this.pendingSkills.set(key, read);
+    return read;
+  }
+
+  private async discoverSkills(projectCwd: string | null, checkedAt: number): Promise<CodexSkillsInventory> {
+    const home = codexHome();
+    const userRoots = skillRoots(sharingPaths({ codexHome: home }), 'codex', projectCwd).map((root) => root.dir);
+    const promptInput = await runCodexCli(
+      ['debug', 'prompt-input'], CODEX_PROMPT_INPUT_TIMEOUT_MS, projectCwd ? { cwd: projectCwd } : {},
+    );
+    let skills: CodexSkillEntry[] = [];
+    if (!promptInput.failure && promptInput.code === 0) {
+      skills = parseCodexPromptInputSkills(promptInput.out, home, process.platform, userRoots);
+    }
+    if (skills.length === 0) {
+      const homeSkillsDir = path.join(home, CODEX_SKILLS_DIRNAME);
+      skills = [
+        ...userRoots.flatMap((root) => readCodexSkillsIn(root, 'user')),
+        ...readCodexSkillsIn(path.join(homeSkillsDir, CODEX_SYSTEM_SKILLS_DIRNAME), 'system'),
+        ...readCodexPluginSkillsIn(path.join(home, ...CODEX_PLUGIN_CACHE_SEGMENTS)),
+      ].sort((a, b) => a.name.localeCompare(b.name));
+    }
+    if (skills.length === 0 && (promptInput.failure || promptInput.code !== 0)) {
+      return { skills, checkedAt, errors: { skills: promptInput.failure ?? `exit ${String(promptInput.code)}` } };
+    }
+    return { skills, checkedAt };
   }
 
   /** 폴더와 무관한 최신 캐시(스냅샷 주입용). 없으면 null. */
@@ -472,23 +531,16 @@ class CodexInventoryService {
    * 다섯 갈래를 다시 읽는다. 한 갈래가 실패해도 throw 하지 않는다 — 그 갈래만 비고 사유가 `errors` 에 남는다.
    * `projectCwd` 는 `AGENTS.md` 를 찾을 프로젝트 폴더(없으면 홈 것만). `handlerPath` 는 우리 훅 판정용 서명 — 없으면 모든 훅이 남의 것으로 읽힌다(안전한 쪽).
    */
-  async refresh(projectCwd: string | null, handlerPath: string | null): Promise<CodexInventory> {
+  async refresh(projectCwd: string | null, handlerPath: string | null, forceSkills = true): Promise<CodexInventory> {
     const home = codexHome();
-    const userRoots = skillRoots(sharingPaths({ codexHome: home }), 'codex', projectCwd).map((root) => root.dir);
-    const errors: NonNullable<CodexInventory['errors']> = {};
-
-    // 세 CLI 호출은 서로를 기다릴 이유가 없다 — 각각 조회 한 번이고 실패도 따로 난다.
-    //   `debug prompt-input` 은 세션 문맥을 조립하므로 목록 조회보다 시간을 넉넉히 준다.
-    //   §5.25 (M-1) — 스킬 목록은 이 호출이 정본이고, 실패하면 아래에서 폴더 스캔으로 떨어진다.
-    const [mcp, plugin, promptInput] = await Promise.all([
+    const [mcp, plugin, discovered] = await Promise.all([
       runCodexCli(['mcp', 'list', '--json'], CODEX_INVENTORY_TIMEOUT_MS),
       runCodexCli(['plugin', 'list', '--json'], CODEX_INVENTORY_TIMEOUT_MS),
-      runCodexCli(
-        ['debug', 'prompt-input'],
-        CODEX_PROMPT_INPUT_TIMEOUT_MS,
-        projectCwd ? { cwd: projectCwd } : {},
-      ),
+      this.getSkills(projectCwd, forceSkills),
     ]);
+    const latest = this.getCachedSkills(projectCwd);
+    const skillList = latest && latest.checkedAt > discovered.checkedAt ? latest : discovered;
+    const errors: NonNullable<CodexInventory['errors']> = { ...skillList.errors };
 
     let mcpServers: CodexMcpServerEntry[] = [];
     if (mcp.failure || mcp.code !== 0) {
@@ -504,29 +556,6 @@ class CodexInventoryService {
       plugins = parseCodexPluginList(plugin.out);
     }
 
-    /**
-     * §5.25 (M-1) — 스킬은 코덱스가 신고한 목록(`debug prompt-input`)이 정본이다(홈 폴더만 읽으면 실측 15개 중 3개만 보였다).
-     * 그 호출이 실패한 기계에서만 세 자리를 직접 훑어 차선을 만들고, 둘 다 실패하면 `errors.skills` 가 사유를 적는다.
-     */
-    let skills: CodexSkillEntry[] = [];
-    let skillsFromReport = false;
-    if (!promptInput.failure && promptInput.code === 0) {
-      skills = parseCodexPromptInputSkills(promptInput.out, home, process.platform, userRoots);
-      skillsFromReport = skills.length > 0;
-    }
-    if (!skillsFromReport) {
-      const homeSkillsDir = path.join(home, CODEX_SKILLS_DIRNAME);
-      skills = [
-        ...userRoots.flatMap((root) => readCodexSkillsIn(root, 'user')),
-        ...readCodexSkillsIn(path.join(homeSkillsDir, CODEX_SYSTEM_SKILLS_DIRNAME), 'system'),
-        ...readCodexPluginSkillsIn(path.join(home, ...CODEX_PLUGIN_CACHE_SEGMENTS)),
-      ].sort((a, b) => a.name.localeCompare(b.name));
-      // 정본을 못 읽은 사실은 남긴다 — 목록이 비었을 때만. 차선으로 뭔가 찾았으면 화면은 조용하다
-      //   (사용자가 볼 것은 스킬 목록이지 우리 내부 갈래가 아니다).
-      if (skills.length === 0 && (promptInput.failure || promptInput.code !== 0)) {
-        errors.skills = promptInput.failure ?? `exit ${String(promptInput.code)}`;
-      }
-    }
     const agentsDocs = readCodexAgentsDocsIn(home, projectCwd);
 
     let hooks: CodexHookEntry[] = [];
@@ -537,22 +566,25 @@ class CodexInventoryService {
       hooks = [];
     }
 
-    this.cached = {
+    const inventory: CodexInventory = {
       mcpServers,
-      skills,
+      skills: skillList.skills,
+      skillsCheckedAt: skillList.checkedAt,
       plugins,
       hooks,
       agentsDocs,
       checkedAt: Date.now(),
       ...(Object.keys(errors).length > 0 ? { errors } : {}),
     };
-    this.cachedCwd = projectCwd;
-    this.everRead = true;
+    if (this.lastSkills?.value === skillList) {
+      this.cached = inventory;
+      this.cachedCwd = projectCwd;
+    }
     logger.info(
-      `[codexInventory] mcp=${String(mcpServers.length)} skills=${String(skills.length)} `
+      `[codexInventory] mcp=${String(mcpServers.length)} skills=${String(skillList.skills.length)} `
       + `plugins=${String(plugins.length)} hooks=${String(hooks.length)}`,
     );
-    return this.cached;
+    return inventory;
   }
 }
 

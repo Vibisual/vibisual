@@ -4,6 +4,8 @@ import { workspaceFindUrl } from '@vibisual/shared';
 import type { EditorPaneFileKind, WorkspaceEntry, WorkspaceFindResult } from '@vibisual/shared';
 import { workspaceOpenClaims } from '../../apps/registry.js';
 import { isComposingKeyEvent } from '../../utils/inputComposition.js';
+import { normalizeWebAddress } from '../../utils/webAddress.js';
+import { editorWebTab } from '../../stores/editorOpener.js';
 import { ScrollFade } from '../ScrollFade.js';
 import { formatCheckedAgo } from '../Panel/modelSectionView.js';
 import { useIDEBodyLayout } from './ideBodyLayoutContext.js';
@@ -101,6 +103,25 @@ export const IDEPaneOpener = memo(function IDEPaneOpener({ kind, openerKey }: {
     if (!rootPath) return;
     fillPaneOpener(openerKey, editorFileFromRelPath(entry.relPath, rootPath));
   }, [rootPath, openerKey, fillPaneOpener]);
+
+  // ─── ⑱ (j) 주소창 — 웹 페이지 갈래에만. 웹 주소를 치면 이 빈 탭이 같은 자리에서 웹 탭이 된다 ───
+  const [address, setAddress] = useState('');
+  const [addressInvalid, setAddressInvalid] = useState(false);
+  const openAddress = useCallback((): void => {
+    const url = normalizeWebAddress(address);
+    if (!url) { setAddressInvalid(true); return; }
+    fillPaneOpener(openerKey, editorWebTab(url));
+  }, [address, openerKey, fillPaneOpener]);
+  const handleAddressKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (isComposingKeyEvent(e.nativeEvent)) return;
+    if (e.key === 'Enter') { e.preventDefault(); openAddress(); }
+    else if (e.key === 'Escape' && address.length > 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      setAddress('');
+      setAddressInvalid(false);
+    }
+  }, [openAddress, address]);
 
   /** [폴더 따라 찾기] — 활동바가 뷰를 펴는 그 문법 그대로(접혀 있으면 펴고, 서랍이면 서랍까지). */
   const browseFolders = useCallback((): void => {
@@ -222,6 +243,39 @@ export const IDEPaneOpener = memo(function IDEPaneOpener({ kind, openerKey }: {
           </svg>
         </button>
       </div>
+
+      {kind === 'html' && (
+        <div className="flex items-center gap-1.5 border-b border-gray-800 px-2 py-1.5">
+          <svg className="h-3.5 w-3.5 flex-shrink-0 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18z" />
+          </svg>
+          <input
+            type="text"
+            value={address}
+            spellCheck={false}
+            onChange={(e) => { setAddress(e.target.value); setAddressInvalid(false); }}
+            onKeyDown={handleAddressKeyDown}
+            placeholder={t('ide.paneOpener.address.placeholder')}
+            aria-label={t('ide.paneOpener.address.label')}
+            title={addressInvalid ? t('ide.paneOpener.address.invalid') : undefined}
+            className={`min-w-0 flex-1 rounded border bg-gray-950 px-2 py-1 text-xs text-gray-100 placeholder:text-gray-600 focus:outline-none ${
+              addressInvalid ? 'border-red-500/60' : 'border-gray-700 focus:border-blue-500/60'
+            }`}
+          />
+          <button
+            type="button"
+            onClick={openAddress}
+            disabled={address.trim().length === 0}
+            className="flex-shrink-0 rounded border border-gray-700 px-2 py-1 text-[12px] text-gray-300 transition-colors hover:bg-gray-800 disabled:opacity-30"
+          >
+            {t('ide.paneOpener.address.go')}
+          </button>
+        </div>
+      )}
+      {kind === 'html' && addressInvalid && (
+        <p className="border-b border-gray-800 px-2 py-1 text-[12px] text-red-300/90">{t('ide.paneOpener.address.invalid')}</p>
+      )}
 
       <div className="border-b border-gray-800 px-2 py-1.5">
         <input

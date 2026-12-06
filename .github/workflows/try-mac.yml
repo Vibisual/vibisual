@@ -1,6 +1,6 @@
 # macOS 실기 없이 맥에서 앱이 어떻게 보이는지 확인한다 — GitHub macOS 러너에서 앱을 띄우고 화면을 주기적으로 찍어
 # 아티팩트로 돌려준다. Windows PC 에 macOS 를 가상화하지 않는다 — Apple 사용권 계약은 Apple 하드웨어에서만 허용한다.
-# smoke.yml 은 "25초 뒤에도 살아 있는가"만, 이것은 창·레이아웃·폰트·신호등·메뉴가 어떻게 보이는가를 본다.
+# smoke.yml 과 같은 설치본 검사기를 쓰고, 설치한 앱의 창·레이아웃·폰트·메뉴를 화면에 담는다.
 # 직접 만져야 하면 `tmate` 입력을 켠다(실행한 본인 SSH 키만 허용). SSH 는 셸이라 화면은 `screencapture -x` 로 본다.
 
 name: Try on macOS (screenshots)
@@ -74,6 +74,13 @@ jobs:
             echo "이 잡은 건너뛴다 (요청: $WANT / 이 러너: $MINE)"
           fi
 
+      - name: 설치본 검사 스크립트 받기
+        if: steps.gate.outputs.run == 'yes'
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
       - name: 태그 확정
         if: steps.gate.outputs.run == 'yes'
         shell: bash
@@ -102,29 +109,18 @@ jobs:
           fi
           ls -la artifact
 
-      - name: 설치 (dmg → ~/Applications)
+      - name: 설치본의 서명·공증 티켓·Gatekeeper 판정 확인 후 스크린샷용 사본 설치
         if: steps.gate.outputs.run == 'yes'
         shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          hdiutil attach -nobrowse -quiet artifact/*.dmg
-          SRC=$(ls -d /Volumes/Vibisual*/Vibisual.app 2>/dev/null | head -1)
-          if [ -z "$SRC" ]; then echo "::error::dmg 안에서 Vibisual.app 을 못 찾았다"; ls -la /Volumes || true; exit 1; fi
-          # dmg 볼륨은 읽기 전용이라 실제 사용자와 같은 조건(설치된 앱)으로 맞춘다.
           mkdir -p "$HOME/Applications"
-          ditto "$SRC" "$HOME/Applications/Vibisual.app"
-          hdiutil detach -force "$(dirname "$SRC")" >/dev/null 2>&1 || true
-          # 격리 속성이 붙어 있으면 미서명이라 Gatekeeper 가 막는다 — 보려는 것은 화면이라 그 변수를 없앤다.
+          bash .github/scripts/inspect-macos-installer.sh artifact "${TAG#v}" "$ARCH" observe "$HOME/Applications/Vibisual.app"
+          # 화면을 캡처할 사본만 검사 후에 격리를 해제한다.
           xattr -dr com.apple.quarantine "$HOME/Applications/Vibisual.app" 2>/dev/null || true
           echo "APP=$HOME/Applications/Vibisual.app" >> "$GITHUB_ENV"
-
-      - name: 서명·Gatekeeper 실측 (정보 수집)
-        if: steps.gate.outputs.run == 'yes'
-        shell: bash
-        run: |
-          set -uo pipefail
-          echo "== codesign =="; codesign -dv --verbose=4 "$APP" 2>&1 | head -20 || true
-          echo "== spctl =="; spctl -a -t exec -vv "$APP" 2>&1 | head -10 || true
 
       - name: 앱 띄우고 화면 찍기
         if: steps.gate.outputs.run == 'yes'

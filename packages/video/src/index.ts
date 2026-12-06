@@ -23,6 +23,7 @@ export {
   FILE_DOC_ITEM_ID,
   assetsNeedingMeasurement,
   buildFileDocOps,
+  buildFileSourceRefreshOps,
   buildMeasurementOps,
   evenSide,
   isUntouchedDoc,

@@ -43,11 +43,12 @@ export const AGENT_TOOL_TEMPLATES: readonly AgentToolTemplate[] = [
     ]),
   },
   // 일을 나눠 맡기고 결과를 모은다. 직접 고치지 않는다 — 공식 조율자 구성(Agent, Read, Bash) + 위임 도구 한 벌.
+  //   `SubagentHandback` 이 빠지면 자식의 최종 보고가 이 대화에 닿지 않는다. 배경 출력은 `Read` 로 읽는다(`TaskOutput` 은 2.1.277 에서 제거).
   {
     id: 'orchestrate',
     tools: inCatalogOrder([
       'Read', 'Glob', 'Grep', ...SHELL,
-      'Agent', 'ListAgents', 'SendMessage', 'TaskOutput', 'TaskStop',
+      'Agent', 'ListAgents', 'SendMessage', 'SubagentHandback', 'TaskStop',
       ...TASK_LEDGER, 'Skill', 'ToolSearch',
     ]),
   },

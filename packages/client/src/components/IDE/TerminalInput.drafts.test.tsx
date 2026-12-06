@@ -14,7 +14,10 @@ vi.mock('../../hooks/useSessionStop.js', () => ({
   useSessionStop: () => ({ stopping: false, stop: vi.fn(), outcome: { kind: 'idle' }, clearOutcome: vi.fn(), forceStop: vi.fn() }),
 }));
 vi.mock('../../hooks/useAvailableSkills.js', () => ({
-  useAvailableSkills: () => ({ skills: [], builtins: [], loaded: true, slashCommandsEnabled: true }),
+  useAvailableSkills: () => ({
+    skills: ['review', 'release'].map((name) => ({ name, source: 'project', description: '' })),
+    builtins: [], loaded: true, slashCommandsEnabled: true,
+  }),
 }));
 vi.mock('../../hooks/useVoiceDictation.js', () => ({
   useVoiceDictation: () => ({ status: 'idle', error: null, interim: '', analyserRef: { current: null }, toggle: vi.fn(), stop: vi.fn(), dismissError: vi.fn() }),
@@ -77,10 +80,23 @@ async function render(agent = agentId, session: string | null = sessionId): Prom
     view = create(createElement(TerminalInput, { agentId: agent, activeSessionId: session }), {
       createNodeMock: (element) => {
         if (element.type !== 'textarea') return null;
+        const doc = {
+          activeElement: null as HTMLTextAreaElement | null,
+          defaultView: { requestAnimationFrame: vi.fn() },
+          execCommand: (command: string, _ui: boolean, insert: string): boolean => {
+            if (command !== 'insertText') return false;
+            const { value, selectionStart, selectionEnd } = field;
+            field.value = value.slice(0, selectionStart) + insert + value.slice(selectionEnd);
+            field.selectionStart = field.selectionEnd = selectionStart + insert.length;
+            input().props.onChange({ target: field, currentTarget: field });
+            return true;
+          },
+        };
         field = {
           value: element.props.value, isConnected: true, selectionStart: 0, selectionEnd: 0,
-          style: {}, scrollHeight: 28,
-          ownerDocument: { activeElement: null, defaultView: { requestAnimationFrame: vi.fn() } },
+          style: {}, scrollHeight: 28, ownerDocument: doc,
+          focus: () => { doc.activeElement = field; },
+          setSelectionRange: (start: number, end: number) => { field.selectionStart = start; field.selectionEnd = end; },
         } as unknown as HTMLTextAreaElement;
         return field;
       },
@@ -115,6 +131,82 @@ async function paste(): Promise<void> {
     });
   });
 }
+
+describe('TerminalInput skill search', () => {
+  async function edit(value: string, caret = value.length): Promise<void> {
+    field.value = value;
+    field.selectionStart = field.selectionEnd = caret;
+    await act(async () => { input().props.onChange({ target: field, currentTarget: field }); });
+  }
+
+  function matches(): ReactTestInstance[] {
+    return view!.root.findAllByType('button').filter((button) => 'data-slash-active' in button.props);
+  }
+
+  async function press(key: string): Promise<void> {
+    await act(async () => {
+      input().props.onKeyDown({ key, nativeEvent: { key }, currentTarget: field, preventDefault: vi.fn() });
+    });
+  }
+
+  it('reopens after deleting a picked name with its trailing space still present', async () => {
+    await render();
+    await edit('/rev');
+    expect(matches()).toHaveLength(1);
+    await act(async () => { matches()[0]!.props.onMouseDown({ preventDefault: vi.fn() }); });
+    expect(input().props.value).toBe('/review ');
+    expect(matches()).toHaveLength(0);
+
+    await edit('/ ', 1);
+    expect(matches()).toHaveLength(2);
+    await edit('/rel ', 4);
+    expect(matches()).toHaveLength(1);
+    await press('Tab');
+    expect(input().props.value).toBe('/release ');
+    expect(matches()).toHaveLength(0);
+
+    await edit('');
+    await edit('/');
+    expect(matches()).toHaveLength(2);
+    await edit(' /rev');
+    expect(matches()).toHaveLength(1);
+    await press('Enter');
+    expect(input().props.value).toBe(' /review ');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('preserves arguments when editing the command and closes search in the argument text', async () => {
+    await render();
+    await edit('/rel  keep\nthis', 4);
+    expect(matches()).toHaveLength(1);
+    await press('Enter');
+    expect(input().props.value).toBe('/release  keep\nthis');
+    expect(field.selectionStart).toBe('/release '.length);
+    expect(matches()).toHaveLength(0);
+
+    field.value = input().props.value;
+    field.selectionStart = field.selectionEnd = 4;
+    await act(async () => { input().props.onSelect({ currentTarget: field }); });
+    expect(matches()).toHaveLength(1);
+    await press('Escape');
+    expect(input().props.value).toBe('/release  keep\nthis');
+    expect(matches()).toHaveLength(0);
+    await edit('/release  keep\nthis /rev');
+    expect(matches()).toHaveLength(0);
+  });
+
+  it('drops the search position when switching between identical session drafts', async () => {
+    useGraphStore.getState().setAgentSessionInputText(agentId, otherSessionId, '/rev notes');
+    await render();
+    await edit('/rev notes', 4);
+    expect(matches()).toHaveLength(1);
+    for (const session of [otherSessionId, sessionId]) {
+      await act(async () => { view!.update(createElement(TerminalInput, { agentId, activeSessionId: session })); });
+      expect(input().props.value).toBe('/rev notes');
+      expect(matches()).toHaveLength(0);
+    }
+  });
+});
 
 describe('TerminalInput draft image ownership', () => {
   it('retains text and images when the pane disappears and is opened again', async () => {

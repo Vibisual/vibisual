@@ -566,6 +566,10 @@
           "retryAt": "{{time}} に自動で再試行します。",
           "tryNow": "今すぐ再試行するには、下の「{{updateNow}}」を使用してください。",
           "waiting": "アプリ管理のコピーがまだ準備できていないため、当面はこのインストールを使用します。ダウンロードは自動で行われます。"
+        },
+        "compat": {
+          "missingTools": "Claude Code {{version}} には、Vibisual がまだ対応していない組み込みツールがあります: {{tools}}。Vibisual を更新するまで、Vibisual から起動した Agent はこれらを使えません。",
+          "streamDrift": "Vibisual がまだ表示できない Claude Code の出力 (アプリ起動後に検出): {{kinds}}。"
         }
       },
       "agent": {
@@ -1378,7 +1382,7 @@
         "Monitor": "バックグラウンドシェルや条件の完了を待ちます。",
         "BashOutput": "バックグラウンドシェルの出力を読みます。",
         "KillShell": "バックグラウンドシェルを停止します。",
-        "TaskOutput": "バックグラウンドタスクやサブエージェントの出力を読みます。",
+        "TaskOutput": "Claude Code 2.1.277 で削除されました。バックグラウンド出力は Read で読み取ります。古い設定が動作し続けるよう残しています。",
         "TaskStop": "バックグラウンドタスクやサブエージェントを停止します。",
         "MultiEdit": "1 つのファイルに複数の編集をまとめて適用します。",
         "SendMessage": "実行中のサブエージェントに追加メッセージを送ります。",
@@ -1409,7 +1413,17 @@
         "ListMcpResourcesTool": "接続されたMCPサーバーが公開するリソースを一覧表示します。",
         "ReadMcpResourceTool": "接続されたMCPサーバーから1件のリソースを読み取ります。",
         "WaitForMcpServers": "接続中のMCPサーバーの準備が整うまで待機します。",
-        "strippedByEdgeHint": "STRICTエッジ経由で委譲済み — 実行時はこのAgentは使用不可（エッジを削除すると復元）"
+        "strippedByEdgeHint": "STRICTエッジ経由で委譲済み — 実行時はこのAgentは使用不可（エッジを削除すると復元）",
+        "SubagentHandback": "サブエージェントの最終レポートを、作業を委任した会話に返します。",
+        "DesignSync": "このプロジェクトのデザインシステムを Claude Design に同期します (/design-sync)。",
+        "ListSkills": "claude.ai アカウントで有効なスキルを一覧表示します (クラウドおよびデスクトップアプリのセッションのみ)。",
+        "SearchSkills": "claude.ai のスキルを検索します (クラウドおよびデスクトップアプリのセッションのみ)。",
+        "SuggestSkills": "追加できる claude.ai スキルのカードを表示します (クラウドおよびデスクトップアプリのセッションのみ)。",
+        "propose_skills": "確認して claude.ai に保存できる新しいスキルを提案します (クラウドの Cowork セッションのみ)。",
+        "ListPlugins": "claude.ai アカウントで有効なプラグインを一覧表示します (クラウドおよびデスクトップアプリのセッションのみ)。",
+        "SearchPlugins": "claude.ai のプラグインカタログを検索します (クラウドおよびデスクトップアプリのセッションのみ)。",
+        "SuggestPluginInstall": "追加できるおすすめプラグインのカードを表示します (クラウドおよびデスクトップアプリのセッションのみ)。",
+        "REPL": "Code Mode のオン中に、エージェントが書いた JavaScript を実行します。"
       },
       "maxTurns": "最大ターン数",
       "maxBudgetUsd": "予算 ($、0=∞)",
@@ -5061,25 +5075,9 @@
   },
   "ide": {
     "skillSharing": {
-      "title": "{{provider}}のスキル",
-      "hint": "ユーザースキルを{{provider}}と共有し、作成中のメッセージに追加します。",
-      "loading": "共有可能なスキルを読み込み中…",
-      "empty": "共有可能な{{provider}}のユーザースキルはありません。",
-      "noMatch": "「{{query}}」に一致する共有スキルはありません。",
-      "refresh": "共有可能なスキルを更新",
       "retry": "再試行",
-      "shareAndUse": "共有して使用",
-      "use": "使用",
-      "sharing": "共有中…",
-      "sharedHint": "作成中のメッセージに追加しました。準備ができたら送信してください。",
-      "loadFailed": "共有可能なスキルを読み込めませんでした。{{reason}}",
-      "shareFailed": "このスキルを共有できませんでした。{{reason}}",
       "project": "プロジェクト",
       "global": "グローバル",
-      "available": "利用可能",
-      "shared": "共有済み",
-      "conflict": "名前の競合",
-      "unsupported": "プロバイダー専用",
       "conflictHint": "同じ名前の別のスキルがすでに存在します。",
       "unsupportedHint": "このスキルは{{provider}}が対応していない機能を使用しています。",
       "invalidResponse": "サーバーから無効な応答が返されました。",
@@ -5103,6 +5101,53 @@
     "skillTabs": {
       "label": "スキルのエンジン",
       "own": "このエージェントの{{provider}}スキル"
+    },
+    "skills": {
+      "searchPlaceholder": "スキルを検索",
+      "searchClear": "検索をクリア",
+      "noMatch": "「{{query}}」に一致するスキルがありません。",
+      "ownHint": "スキルをクリックすると作成中のメッセージに追加されます。{{other}} のスキルは隣のタブから取り込めます。",
+      "group": {
+        "favorites": "お気に入り",
+        "project": "このプロジェクト",
+        "global": "グローバル",
+        "plugin": "プラグイン",
+        "user": "自分で追加",
+        "system": "Codex 標準"
+      }
+    },
+    "skillImport": {
+      "tab": "{{provider}} から取り込む",
+      "reload": "{{provider}} のスキルを再読み込み",
+      "intro": "{{source}} のスキルを {{target}} に取り込んでここで使います。元のスキルはそのまま残り、コピーが作られます。",
+      "loading": "{{provider}} のスキルを探しています…",
+      "loadFailed": "{{provider}} のスキルを読み込めませんでした。{{reason}}",
+      "importFailed": "このスキルを取り込めませんでした。{{reason}}",
+      "rejected": "{{name}} を取り込めませんでした。{{reason}}",
+      "empty": "取り込める {{provider}} のユーザースキルはまだありません。",
+      "done": "取り込んで作成中のメッセージに追加しました: {{token}}",
+      "usedDone": "作成中のメッセージに追加しました: {{token}}",
+      "groupReady": "取り込み可能",
+      "groupImported": "取り込み済み",
+      "groupBlocked": "取り込めない",
+      "groupEngineOnly": "{{provider}} 専用",
+      "engineOnlyNote": "参考として表示しています。これらのスキルは {{provider}} でのみ使います。",
+      "actionImport": "取り込む",
+      "actionUse": "使う",
+      "actionWhy": "理由",
+      "actionBusy": "取り込み中…",
+      "rowImport": "{{name}} を {{target}} に取り込んで作成中のメッセージに追加",
+      "rowUse": "{{name}} を作成中のメッセージに追加",
+      "rowWhy": "{{name}} を取り込めない理由を表示",
+      "details": "詳細",
+      "source": "元の場所: {{path}}",
+      "notes": "確認 {{count}}",
+      "statusConflict": "名前が重複",
+      "statusUnsupported": "{{provider}} 専用の機能を使用",
+      "scopeSystem": "{{provider}} 標準",
+      "scopePlugin": "プラグイン · {{plugin}}",
+      "onlySystem": "{{provider}} に標準で含まれ、{{provider}} 専用のツールに依存するため取り込みません。",
+      "onlyPlugin": "{{plugin}} プラグインが管理するスキルのため取り込みません。"
     },
     "diff": {
       "addComment": "この行にコメント",
@@ -5323,7 +5368,14 @@
       "more": "ほか{{count}}件（名前で絞り込むと表示されます）",
       "count": "{{count}}件見つかりました",
       "browse": "フォルダを参照",
-      "browseHint": "サイドバーでフォルダツリーを開き、そこから探す"
+      "browseHint": "サイドバーでフォルダツリーを開き、そこから探す",
+      "address": {
+        "placeholder": "Web アドレスを入力して Enter（example.com、localhost:5173）",
+        "label": "Web アドレス",
+        "go": "開く",
+        "invalid": "Web アドレスではありません — example.com や https://… のように入力してください",
+        "noWebview": "このウィンドウではインターネットのページを安全に表示できません。ブラウザで開いてください。"
+      }
     },
     "terminal": {
       "unavailable": "組み込みターミナルはVibisualデスクトップアプリでのみ使用できます。",
@@ -5526,6 +5578,27 @@
       "inputCtxSelectAll": "すべて選択",
       "inputClear": "入力をクリア",
       "inputClearUndoHint": "{{shortcut}}で元に戻す",
+      "pasteCompact": {
+        "notice": "貼り付けたテキストを圧縮しました · 約 {{before}} → {{after}} トークン (−{{percent}}%)",
+        "restore": "原文に戻す",
+        "restoreTitle": "圧縮したテキストを貼り付けた原文そのままに置き換えます",
+        "turnOff": "オフにする",
+        "turnOffTitle": "今後はコピーしたテキストをそのまま貼り付けます。入力欄の右クリックメニューから再びオンにできます。",
+        "statEscapes": "色・端末コード {{count}}",
+        "statOverwrites": "進捗表示の再描画 {{count}}",
+        "statRepeatedLines": "繰り返し行 {{count}}",
+        "statBlankLines": "空行 {{count}}",
+        "statTrailing": "行末の空白 {{count}}",
+        "statIndent": "共通インデント {{count}}",
+        "statInvisibles": "不可視文字 {{count}}",
+        "statSpaces": "特殊な空白 {{count}}",
+        "statRecomposed": "分解された文字の結合 {{count}}",
+        "repeatLine": "[上の行がさらに {{count}} 回繰り返し]",
+        "repeatBlock": "[上の {{lines}} 行がさらに {{count}} 回繰り返し]",
+        "menuLabel": "長い貼り付けを自動圧縮",
+        "menuNoteOn": "オン: 意味を変えずに色コード・連続する空行・繰り返し行を取り除きます",
+        "menuNoteOff": "オフ: コピーしたテキストをそのまま貼り付けます"
+      },
       "stopAll": "すべて停止",
       "stopAllTitle": "このエージェントが実行中のすべてを停止（他のタブ＋バックグラウンド作業）",
       "stopSessionTitle": "このセッションと、それが開始したサブエージェントを停止（他のセッションタブは実行を継続）",
@@ -5934,10 +6007,6 @@
       "files": "ファイル ({{count}})",
       "noFileEdits": "ファイル編集はまだありません",
       "skills": "スキル ({{count}})",
-      "projectSkills": "プロジェクト ({{count}})",
-      "globalSkills": "全体 ({{count}})",
-      "pluginSkills": "プラグイン ({{count}})",
-      "favoriteSkills": "お気に入り ({{count}})",
       "favoriteAdd": "お気に入りに追加",
       "favoriteRemove": "お気に入りから削除",
       "refreshSkills": "スキルを更新",
@@ -5949,11 +6018,14 @@
       "deleteSkillYes": "削除",
       "deleteSkillNo": "キャンセル",
       "copySkillTitle": "他のプロジェクトへコピー",
+      "copySkillImportTitle": "このプロジェクトに取り込む・他の場所へコピー",
       "copySkillHeader": "コピー先",
       "copySkillGlobal": "グローバル（全プロジェクト）",
+      "copySkillHere": "このプロジェクト",
       "copySkillNoTargets": "コピーできる他のプロジェクトがありません",
       "copySkillAll": "すべて",
       "copySkillDo": "コピー",
+      "copySkillDoCount": "コピー ({{count}})",
       "copySkillBusy": "コピー中…",
       "copySkillCancel": "キャンセル",
       "copySkillClose": "閉じる",
@@ -6071,7 +6143,9 @@
         "viewPage": "ページ",
         "viewSource": "ソース",
         "viewPageHint": "このファイルを描画されたページとして表示します",
-        "viewSourceHint": "HTML のソースを表示して編集します"
+        "viewSourceHint": "HTML のソースを表示して編集します",
+        "agentControlOn": "AI 操作オン — エージェントがこのページを読んでクリックできます。クリックでオフ。",
+        "agentControlOff": "AI 操作オフ — エージェントはこのページに触れません。クリックでオン。"
       },
       "ctx": {
         "cut": "切り取り",
@@ -6276,9 +6350,55 @@
     },
     "review": {
       "title": "レビュー依頼",
+      "team": {
+        "share": "チームに共有",
+        "repo": "GitHub の非公開リポジトリ",
+        "origin": "チームレビューサービスの URL（任意）",
+        "badOrigin": "パスを含まない HTTPS のオリジンか localhost の URL を入力してください。",
+        "diff": "記録済みのコード差分を含める",
+        "snapshot": "共有するレビュー版",
+        "room": "レビュールームを開く",
+        "copyLink": "レビューリンクをコピー",
+        "publish": "非公開リポジトリに公開",
+        "wait": "公開中…",
+        "size": "レビュー版が 256 KiB を超えています。",
+        "partial": "確認できた証跡のみを表示しています。作業ツリー全体を検証できないため、チーム承認はできません。",
+        "gh": "GitHub CLI をインストールし、gh auth login でログインしてください。",
+        "private": "GitHub の非公開リポジトリを選択してください。",
+        "access": "リポジトリ名、GitHub CLI のログイン状態、書き込み権限を確認してください。",
+        "conflict": "既存のレビューブランチとこの版が一致しません。",
+        "failed": "公開できませんでした。権限を確認して再試行してください。",
+        "bookmark": "公開しました。カードに保存できなかったため、ここでリンクをコピーしてください。"
+      },
+      "prSummary": {
+        "copy": "PR の要約をコピー",
+        "purpose": "変更の目的",
+        "files": "主な変更ファイル",
+        "tests": "確認済みのテスト結果",
+        "unverifiedItems": "未検証の項目",
+        "unverified": "未検証",
+        "notRecorded": "このカードには記載なし",
+        "passed": "成功",
+        "failed": "失敗"
+      },
       "instructionTitle": "指示内容",
       "changesTitle": "変更内容",
-      "checkpointsTitle": "確認事項"
+      "checkpointsTitle": "確認事項",
+      "evidence": {
+        "reportedFiles": "Agentが報告した変更ファイル",
+        "gitFiles": "Git で確認した変更ファイル",
+        "noFileList": "ファイル一覧の記録がありません。",
+        "recordedChecks": "実行記録にある検査",
+        "noRecords": "未検証 · 実行記録なし",
+        "unverified": "未検証",
+        "shell": "シェルの実行記録",
+        "app": "アプリの検証記録",
+        "unverifiedItems": "未検証の項目",
+        "reportOnly": "Agentの報告のみ · 未検証",
+        "noneReported": "Agentからの報告はありません。",
+        "agentNote": "Agentの説明",
+        "reportedChanges": "Agentが報告した変更内容"
+      }
     },
     "reviewLane": {
       "unknownBranch": "(ブランチ不明)",
@@ -6303,6 +6423,7 @@
       "reasonHint": "理由がそのまま次の指示になります。",
       "rejectPromptHeader": "この変更はレビューで差し戻されました。下記の理由どおりに修正し、変更内容を教えてください。",
       "decisionFailed": "判断を記録できませんでした: {{error}}",
+      "mergeFailedAfterApprove": "承認は記録しましたが、マージできませんでした: {{error}}",
       "historyTitle": "判断の履歴 ({{count}})",
       "changeType": {
         "added": "追加",
@@ -6739,7 +6860,8 @@
         "codexHooks": "Codexのフック",
         "codexSystemPrompt": "Codexのシステムプロンプト",
         "codexRuntimeMcp": "検出されたその他のCodex MCPサーバー",
-        "codexRuntimePlugins": "検出されたその他のCodexプラグイン"
+        "codexRuntimePlugins": "検出されたその他のCodexプラグイン",
+        "previewControl": "Web ページ枠の操作"
       },
       "hint": {
         "tools": "Agent設定でツール一覧を選んでください",
@@ -6981,6 +7103,11 @@
             "what": "上記で制御されている明示的な設定項目以外で検出されたCodexプラグインです。",
             "more": "Codexのプラグイン一覧から報告されます。これらの項目は、設定済みプラグインのスイッチの対象外です。",
             "off": "この行ではこれらのプラグインをオフにできません。追加元のCodex連携や設定から管理してください。"
+          },
+          "previewControl": {
+            "what": "IDE の Web ページ枠に開いたページをエージェントが読み取り・クリックする方法です。",
+            "more": "Web ページ枠で AI 操作をオンにするまでは何も送られません。オンにすると使い方が会話ごとに一度ターンメッセージで送られ、以降のターンには AI 操作がオンの枠の一行リストだけが付きます。",
+            "off": "AI 操作をオンにしていても、エージェントは枠を使えることを知らず、コードだけを見て作業します。"
           }
         },
         "cat": {
@@ -7437,15 +7564,7 @@
         "readOnly": "読み取り専用です。追加・削除はCodex CLIで行ってください。VibisualがCodexの設定を書き換えることはありません。"
       },
       "skills": {
-        "title": "スキル",
-        "empty": "Codex で使えるスキルがまだありません。スキルは SKILL.md を含むフォルダです。",
-        "searchPlaceholder": "スキルを検索",
-        "noMatch": "「{{query}}」に一致するスキルがありません。",
-        "favorites": "お気に入り {{count}}",
-        "groupUser": "自分で追加 {{count}}",
-        "groupSystem": "Codex 標準 {{count}}",
-        "groupPlugin": "プラグイン {{count}}",
-        "hint": "スキルをクリックすると、作成中のメッセージに追加されます。互換性のあるClaudeのユーザースキルは、Claudeタブから共有できます。"
+        "empty": "Codex で使えるスキルがまだありません。スキルは SKILL.md を含むフォルダです。"
       },
       "plugins": {
         "title": "プラグイン",
@@ -8145,6 +8264,30 @@
         "skipped": "スキップ",
         "actionFailed": "実行できませんでした: {{reason}}"
       }
+    },
+    "sketch": {
+      "button": "会話の上に描く",
+      "buttonActive": "描画中 — クリックで終了",
+      "needSession": "セッションタブを開くと、その会話の上に描けます",
+      "needConversation": "会話表示に戻ると描けます",
+      "toolbar": "描画ツール",
+      "eraser": "消しゴム — ストロークごと消します",
+      "colorSwatch": "色 {{hex}}",
+      "hide": "描画を隠す",
+      "show": "描画を表示",
+      "clear": "このセッションの描画をすべて消す",
+      "done": "描画を終了 ({{shortcut}})",
+      "doneLabel": "完了",
+      "limit": "このセッションの描画がいっぱいです。一部を消すとさらに描けます。",
+      "saveFailed": "描画を保存できませんでした。次の変更時に再送します。"
+    },
+    "tint": {
+      "bar": "文字の書式",
+      "applyHint": "最後の色を適用 ({{shortcut}})",
+      "underline": "下線",
+      "clear": "書式をクリア",
+      "limit": "このセッションの書式設定が多すぎます。先に一部の書式をクリアしてください。",
+      "saveFailed": "書式を保存できませんでした。次の変更時に再送します。"
     }
   },
   "bubbleMap": {
@@ -8668,6 +8811,13 @@
       "progressRunning": "実行中 {{done}}/{{total}}",
       "progressIdle": "完了 {{done}}/{{total}}",
       "taskLabel": "タスク（すべてのバリアントで同一）",
+      "criteriaLabel": "受け入れチェック（1 行に 1 コマンド）",
+      "criteriaLimit": "コマンドは {{max}} 個まで、各コマンドは {{length}} 文字まで入力できます。",
+      "noCriteria": "この実行には受け入れ基準が指定されていません。",
+      "acceptance": {
+        "passed": "達成",
+        "failed": "未達成"
+      },
       "taskLocked": "実行中はタスクを変更できません",
       "taskPlaceholder": "依頼内容を一度だけ書きます。バリアント間で異なるのは設定だけであるべきです。",
       "noVariants": "バリアントがありません。下で設定の組み合わせを追加してください。",
@@ -8675,8 +8825,8 @@
       "inherit": "（基準設定のまま）",
       "maxTurns": "最大ターン",
       "rulesAppend": "このバリアントだけの追加指示（任意）",
-      "promote": "既定値に昇格",
-      "promoteHint": "成功したバリアントのみ昇格できます",
+      "promote": "この実行の設定をデフォルトにする",
+      "promoteHint": "正常に終了し、受け入れ基準を満たした場合に昇格できます。",
       "promotedBadge": "既定",
       "runOne": "実行",
       "rerun": "再実行",
@@ -8686,7 +8836,7 @@
         "model": "モデル",
         "effort": "労力",
         "permission": "権限",
-        "status": "状態",
+        "status": "実行状態",
         "duration": "時間",
         "files": "ファイル",
         "lines": "±行",
@@ -8697,7 +8847,7 @@
       "status": {
         "pending": "待機",
         "running": "実行中",
-        "success": "成功",
+        "success": "正常終了",
         "failed": "失敗",
         "stopped": "中断"
       },
@@ -9799,6 +9949,26 @@
       "cell": "{{row}} 行目、{{col}} 列目",
       "apply": "メモに適用",
       "gridHint": "Enterで下の行へ移動し、最後の行では行を追加します。適用するとメモ内のこの表が置き換わります。"
+    },
+    "tint": {
+      "text": "文字色",
+      "bg": "背景色",
+      "apply": "前回の色を適用",
+      "open": "その他の色",
+      "default": "デフォルト",
+      "textLabel": "文字: {{name}}",
+      "bgLabel": "背景: {{name}}",
+      "name": {
+        "gray": "グレー",
+        "brown": "ブラウン",
+        "orange": "オレンジ",
+        "yellow": "イエロー",
+        "green": "グリーン",
+        "blue": "ブルー",
+        "purple": "パープル",
+        "pink": "ピンク",
+        "red": "レッド"
+      }
     }
   }
 }

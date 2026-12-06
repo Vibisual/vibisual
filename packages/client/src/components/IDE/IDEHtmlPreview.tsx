@@ -8,15 +8,25 @@ import {
   canGoForward,
   htmlPreviewAddress,
   pushHtmlPreviewHistory,
+  readHtmlPreviewBackdrop,
   readHtmlPreviewReport,
   stepHtmlPreviewHistory,
   withCacheToken,
   type HtmlPreviewHistory,
 } from './htmlPreviewNav.js';
+import { PreviewBrowserBar } from './PreviewBrowserBar.js';
+import { usePreviewAgentControl } from './usePreviewAgentControl.js';
+import { useIDEPaneActions } from './idePane.js';
+import { editorWebTab } from '../../stores/editorOpener.js';
+import { normalizeWebAddress } from '../../utils/webAddress.js';
+
+/** 새로고침 뒤 새 문서가 위치를 신고하기까지 기다리는 한도(에이전트의 `reload` 가 이 값 안에 답한다). */
+const RELOAD_SETTLE_MS = 5_000;
 
 /**
  * IDEHtmlPreview.tsx — §5.5 #17-27 ⑮ 편집창 안 작은 브라우저(iframe + 조작 줄). 렌더는 Chromium(§5.13 (R) 과 같은 판단).
  * 폭 프리셋·요소 집기는 넣지 않는다 — §7.11 프리뷰의 몫이고 여기는 파일 한 장을 보는 자리다.
+ * 브라우저 줄은 웹 탭과 같은 `PreviewBrowserBar` 한 벌(⑱ (j) ③). ⑮ (i) [AI 조작] 은 `usePreviewAgentControl`.
  */
 
 interface IDEHtmlPreviewProps {
@@ -30,32 +40,8 @@ interface IDEHtmlPreviewProps {
   onOpenExternal: () => void;
   /** §5.5 #17-27 ⑰ — 최대화하면 브라우저 줄만 걷는다(iframe 은 그대로 — 보던 페이지·기록이 다시 실리지 않게). */
   barHidden?: boolean;
-}
-
-/** 조작 줄 버튼 — 손잡이 줄(#17-27 ⑩)과 같은 톤이라 두 줄이 한 벌로 읽힌다. */
-function BarButton({
-  onClick,
-  title,
-  disabled,
-  children,
-}: {
-  onClick: () => void;
-  title: string;
-  disabled?: boolean;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      aria-label={title}
-      className="flex-shrink-0 rounded p-0.5 text-gray-500 transition-colors hover:bg-gray-800 hover:text-gray-200 disabled:pointer-events-none disabled:opacity-25"
-    >
-      {children}
-    </button>
-  );
+  visible?: boolean;
+  onControlChange?: (on: boolean) => void;
 }
 
 export const IDEHtmlPreview = memo(function IDEHtmlPreview({
@@ -64,6 +50,8 @@ export const IDEHtmlPreview = memo(function IDEHtmlPreview({
   mtimeMs,
   onOpenExternal,
   barHidden = false,
+  visible = true,
+  onControlChange,
 }: IDEHtmlPreviewProps): React.JSX.Element {
   const { t } = useTranslation();
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -74,6 +62,8 @@ export const IDEHtmlPreview = memo(function IDEHtmlPreview({
   const [src, setSrc] = useState(() => withCacheToken(workspaceSiteSrc(root, relPath), token));
   const [current, setCurrent] = useState<string | null>(null);
   const [history, setHistory] = useState<HtmlPreviewHistory>(EMPTY_HTML_PREVIEW_HISTORY);
+  /** 페이지가 알려 온 바탕색(`null` = 흰 종이). iframe 자기 바탕을 이 색으로 칠한다 — 아래 iframe 주석. */
+  const [backdrop, setBackdrop] = useState<string | null>(null);
 
   /** 다른 파일로 갈아탔다 — 기록도 주소도 처음부터 다시 센다(옛 파일의 기록이 남으면 안 된다). */
   useEffect(() => {
@@ -94,14 +84,21 @@ export const IDEHtmlPreview = memo(function IDEHtmlPreview({
     // 열었던 파일이 아니라 token 을 보는 이유 — 위 설명대로 "지금 보고 있는 곳"을 다시 열기 위해서다.
   }, [token, root, relPath]);
 
+  /** ⑮ (i) — 에이전트의 `reload` 가 새 문서의 첫 신고를 기다리는 자리. */
+  const reloadWaitersRef = useRef<Array<() => void>>([]);
+
   /** ⑮ (b) — 페이지가 알려 온 위치는 우리 창구 주소만 받는다(`readHtmlPreviewReport` — iframe 안 프로젝트 스크립트가 주소 칸을 쓰지 못하게). */
   useEffect(() => {
     const onMessage = (e: MessageEvent): void => {
       if (e.source !== frameRef.current?.contentWindow) return;
       const url = readHtmlPreviewReport(e.data);
       if (url === null) return;
+      const nextBackdrop = readHtmlPreviewBackdrop(e.data);
+      if (nextBackdrop !== undefined) setBackdrop(nextBackdrop);
       setCurrent(url);
       setHistory((prev) => pushHtmlPreviewHistory(prev, url));
+      const waiters = reloadWaitersRef.current.splice(0);
+      for (const w of waiters) w();
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -127,52 +124,50 @@ export const IDEHtmlPreview = memo(function IDEHtmlPreview({
 
   const address = htmlPreviewAddress(current, root, relPath);
 
+  // ⑮ (i) — 에이전트 조작(웹 탭과 같은 훅).
+  const control = usePreviewAgentControl({
+    enabled: true,
+    visible,
+    onControlChange,
+    root,
+    relPath,
+    page: address,
+    frame: () => frameRef.current,
+    reload: () => new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, RELOAD_SETTLE_MS);
+      reloadWaitersRef.current.push(() => { clearTimeout(timer); resolve(); });
+      setToken(Date.now());
+    }),
+  });
+
+  // ⑱ (j) ③ — 주소 칸에 웹 주소를 치면 새 웹 탭으로 연다(보던 파일은 그대로 — 브라우저 새 탭과 같은 손버릇).
+  const { openEditorFile } = useIDEPaneActions();
+  const submitAddress = useCallback((text: string): boolean => {
+    const url = normalizeWebAddress(text);
+    if (!url) return false;
+    openEditorFile(editorWebTab(url));
+    return true;
+  }, [openEditorFile]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-gray-950">
       {/* 브라우저 줄 — 창이 좁아져도 주소 칸만 양보한다(`min-w-0`), 손잡이는 줄지 않는다.
           ⑰ 최대화 중에는 서지 않는다(자리째 빠진다 — 아래 iframe 은 같은 자리의 같은 노드다). */}
+      {/* ⑰ 최대화 중에는 서지 않는다(자리째 빠진다 — 아래 iframe 은 같은 자리의 같은 노드다). */}
       {!barHidden && (
-      <div className="flex items-center gap-1 border-b border-gray-800 bg-gray-900/60 px-1.5 py-1">
-        <BarButton onClick={() => step(-1)} disabled={!canGoBack(history)} title={t('ide.editor.html.back')}>
-          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-            <line x1="19" y1="12" x2="5" y2="12" />
-            <polyline points="12 19 5 12 12 5" />
-          </svg>
-        </BarButton>
-        <BarButton onClick={() => step(1)} disabled={!canGoForward(history)} title={t('ide.editor.html.forward')}>
-          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-            <line x1="5" y1="12" x2="19" y2="12" />
-            <polyline points="12 5 19 12 12 19" />
-          </svg>
-        </BarButton>
-        <BarButton onClick={handleReload} title={t('ide.editor.html.reload')}>
-          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 12a9 9 0 1 1-2.6-6.4" />
-            <polyline points="21 3 21 9 15 9" />
-          </svg>
-        </BarButton>
-        <BarButton onClick={handleHome} title={t('ide.editor.html.home', { path: relPath })}>
-          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 10.5 12 3l9 7.5" />
-            <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
-          </svg>
-        </BarButton>
-
-        {/* 주소 칸 — 프로젝트 기준 상대 경로. 링크를 타고 옮겨 가면 그 경로로 바뀐다. */}
-        <div
-          title={t('ide.editor.html.address', { path: address })}
-          className="min-w-0 flex-1 truncate rounded border border-gray-800 bg-gray-950/70 px-2 py-0.5 text-[12px] text-gray-400"
-        >
-          {address}
-        </div>
-
-        <BarButton onClick={onOpenExternal} title={t('ide.editor.html.openExternal')}>
-          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="9" />
-            <path d="M3 12h18M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18z" />
-          </svg>
-        </BarButton>
-      </div>
+        <PreviewBrowserBar
+          canBack={canGoBack(history)}
+          canForward={canGoForward(history)}
+          onBack={() => step(-1)}
+          onForward={() => step(1)}
+          onReload={handleReload}
+          onHome={{ title: t('ide.editor.html.home', { path: relPath }), run: handleHome }}
+          address={address}
+          addressTitle={t('ide.editor.html.address', { path: address })}
+          onSubmitAddress={submitAddress}
+          agentControl={{ on: control.on, acting: control.acting, onToggle: control.toggle }}
+          onOpenExternal={onOpenExternal}
+        />
       )}
 
       {/* `sandbox` 로 최상위 이동을 막는다(⑮ (f)). `allow-same-origin` 은 남긴다 — 빼면 불투명 오리진이라 `localStorage` 한 줄에 페이지가 죽는다
@@ -183,7 +178,10 @@ export const IDEHtmlPreview = memo(function IDEHtmlPreview({
         title={relPath}
         sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads"
         // 페이지가 자기 배경을 안 칠해도 브라우저처럼 흰 종이에서 시작한다(어두운 깜빡임 ❌).
+        // 페이지가 바탕을 알려 오면 그 색 — 판 경계를 빠르게 끌면 다른 프로세스의 페이지가 새 폭을 늦게 그려
+        // 그 틈에 이 요소 바탕이 드러난다(다크 페이지 옆에 흰 띠가 번쩍였다).
         className="min-h-0 flex-1 border-0 bg-white"
+        style={backdrop === null ? undefined : { backgroundColor: backdrop }}
       />
     </div>
   );

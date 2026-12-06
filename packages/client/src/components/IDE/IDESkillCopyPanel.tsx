@@ -31,7 +31,9 @@ const TARGET_GLYPH: Record<SkillCopyTarget['kind'], React.JSX.Element> = {
 export function IDESkillCopyPanel({ skill, agentId, currentProjectPath, onClose }: IDESkillCopyPanelProps): React.JSX.Element {
   const { t } = useTranslation();
   const projects = useGraphStore((s) => s.projects);
-  const [selected, setSelected] = useState<string[]>([]);
+  // 전역·플러그인 스킬은 지금 프로젝트로 가져오는 것이 주 용도라 그 자리를 미리 골라 둔다(#17-4 ⑦).
+  const [selected, setSelected] = useState<string[]>(() => buildSkillCopyTargets(projects, { source: skill.source, currentProjectPath })
+    .filter((target) => target.current).map((target) => target.ref));
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<SkillCopySummary | null>(null);
 
@@ -128,6 +130,11 @@ export function IDESkillCopyPanel({ skill, agentId, currentProjectPath, onClose 
                     <span className={`min-w-0 truncate text-[12px] ${on ? 'text-gray-200' : 'text-gray-400'}`}>
                       {target.kind === 'global' ? t('ide.sidebar.copySkillGlobal') : target.label}
                     </span>
+                    {target.current && (
+                      <span className="ml-auto flex-shrink-0 rounded bg-emerald-500/15 px-1 text-[12px] font-semibold text-emerald-300/90">
+                        {t('ide.sidebar.copySkillHere')}
+                      </span>
+                    )}
                   </button>
                 </li>
               );
@@ -149,7 +156,9 @@ export function IDESkillCopyPanel({ skill, agentId, currentProjectPath, onClose 
           onClick={handleCopy}
           className="flex-shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[12px] font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/30 disabled:cursor-not-allowed disabled:bg-gray-700/40 disabled:text-gray-500"
         >
-          {busy ? t('ide.sidebar.copySkillBusy') : t('ide.sidebar.copySkillDo')}
+          {busy
+            ? t('ide.sidebar.copySkillBusy')
+            : selected.length > 0 ? t('ide.sidebar.copySkillDoCount', { count: selected.length }) : t('ide.sidebar.copySkillDo')}
         </button>
         {canOverwrite && (
           <button

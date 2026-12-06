@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { isComposingKeyEvent } from '../../utils/inputComposition.js';
+import { PROMPT_HEAD_ROW, PROMPT_HEAD_TEXT } from './promptHeadRow.js';
 import type { PromptTone } from './CollapsiblePrompt.js';
 import { PromptActions } from './PromptActions.js';
 
@@ -66,9 +67,9 @@ export function FullscreenPrompt({ host, tone, prompt, identity, preview, copied
         <div className="ide-user-msg ml-auto flex min-h-0 w-full max-w-[90%] flex-col max-md:max-w-[96%]">
           <div className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl rounded-tr-sm border shadow-sm ${tone.bubble}`}>
             <h2 id={titleId} className="sr-only">{t('ide.streamRenderer.promptReader.title')}</h2>
-            <header className="flex shrink-0 items-center gap-2 py-2 pl-2.5 pr-[4.5rem]">
+            <header className={`${PROMPT_HEAD_ROW} shrink-0 py-2 pl-2.5 pr-[4.5rem]`}>
               {identity}
-              <span className={`ide-prompt-text min-w-0 flex-1 truncate text-[13px] ${tone.body}`}>{preview}</span>
+              <span className={`ide-prompt-text ${PROMPT_HEAD_TEXT} truncate text-[13px] ${tone.body}`}>{preview}</span>
             </header>
             <PromptActions tone={tone} copied={copied} onCopy={onCopy} onView={onClose} expanded />
             <div

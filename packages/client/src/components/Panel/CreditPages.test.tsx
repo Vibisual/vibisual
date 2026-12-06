@@ -82,6 +82,8 @@ describe('비즈니스 페이지 — Console 이번 달 지출 그대로', () =>
     expect(html).toContain(ac.console.needKeyTitle);
     expect(html).toContain(ac.console.createAdminKey);
     expect(html).toContain(ac.console.setupOrg);
+    expect(html).toContain('https://platform.claude.com/docs/en/manage-claude/admin-api-keys');
+    expect(html).not.toContain('platform.claude.com/settings/admin-keys');
     expect(html).toContain(ac.console.limitsNote);
     expect(html).toContain(ac.console.viewSpendLimits);
     expect(html).toContain('platform.claude.com/settings/spend-limits');

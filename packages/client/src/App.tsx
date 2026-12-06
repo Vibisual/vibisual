@@ -25,6 +25,7 @@ import { TrashPurgeDialog } from './components/Panel/TrashPurgeDialog.js';
 import { LocalModelWindow } from './components/LocalModel/LocalModelWindow.js';
 import { AppWindowHost } from './apps/AppWindow.js';
 import { FileWindowHost } from './components/IDE/FileWindow.js';
+import { IDEPaneHost } from './components/IDE/IDEPaneHost.js';
 import { StubProjectPlaceholder } from './components/Layout/StubProjectPlaceholder.js';
 import { PermissionPromptStack } from './components/PermissionPrompt/PermissionPromptStack.js';
 import { ClaudeVersionGate } from './components/Panel/ClaudeVersionGate.js';
@@ -169,6 +170,7 @@ export function App(): React.JSX.Element {
               <TrashToolbar />
             </>
           )}
+          <IDEPaneHost canvasVisible={!activeIframeTab && !activeIsStub} />
         </main>
         <div className={immersive ? 'hidden' : 'contents'}>
         {(selectedNodeId !== null || selectedTaskEdgeId !== null || selectedCommentBoxId !== null || selectedCaptureBubbleId !== null || selectedAppBubbleId !== null ) && !activeIframeTab && (

@@ -6,6 +6,7 @@ import {
   clampPosition,
   defaultFloatSize,
   edgeNudgeOffset,
+  fitGeomInside,
   isCursorOutsideViewport,
   isCursorPinnedToViewportEdge,
   isWindowPulledFullyOut,
@@ -41,8 +42,19 @@ describe('defaultFloatSize', () => {
 describe('clampPosition', () => {
   const size = { w: 800, h: 600 };
 
-  it('왼쪽/위로 밀어도 최소 가시량을 남긴다', () => {
-    expect(clampPosition(-5000, -5000, size, wide, cfg)).toEqual({ x: -size.w + cfg.keepVisible.x, y: 0 });
+  it('왼쪽으로 밀어도 최소 가시량을 남기고, 위로는 앱 헤더 아래에서 멈춘다', () => {
+    expect(clampPosition(-5000, -5000, size, wide, cfg)).toEqual({ x: -size.w + cfg.keepVisible.x, y: cfg.headerH });
+  });
+
+  it('타이틀바가 앱 헤더 밑에 깔리지 않는다 — 헤더 띠 안의 자리는 헤더 바로 아래로', () => {
+    // 헤더는 앱 안 창보다 위 층이고 OS 끌기 영역이라, 그 밑의 타이틀바는 잡을 곳이 없다.
+    expect(clampPosition(120, 0, size, wide, cfg).y).toBe(cfg.headerH);
+    expect(clampPosition(120, cfg.headerH - 1, size, wide, cfg).y).toBe(cfg.headerH);
+    expect(clampPosition(120, cfg.headerH, size, wide, cfg).y).toBe(cfg.headerH);
+  });
+
+  it('헤더보다 낮은 뷰포트에서도 위 하한이 이긴다(타이틀바를 지킨다)', () => {
+    expect(clampPosition(0, 500, size, { w: 400, h: 60 }, cfg).y).toBe(cfg.headerH);
   });
 
   it('오른쪽/아래로 밀어도 창을 잃지 않는다', () => {
@@ -77,7 +89,38 @@ describe('centeredGeom', () => {
   });
 
   it('앱 헤더 아래에서 시작한다', () => {
-    expect(centeredGeom({ w: 1024, h: 300 }, cfg, 0).y).toBeGreaterThanOrEqual(0);
+    expect(centeredGeom({ w: 1024, h: 300 }, cfg, 0).y).toBeGreaterThanOrEqual(cfg.headerH);
+  });
+});
+
+// §5.13 (S-12) — 밖에서 돌아온 창은 밖 창의 자리를 그대로 받는다. 그 자리가 화면 밖이어도 창 전체가 헤더 아래에 선다.
+describe('fitGeomInside', () => {
+  const vp = { w: 1280, h: 800 };
+  const size = { w: 920, h: 640 };
+
+  it('왼쪽 위 바깥(다른 모니터·본체 왼쪽 위)에서 돌아오면 왼쪽 위 안쪽에 크기 그대로 선다', () => {
+    expect(fitGeomInside({ x: -1600, y: -120, ...size }, vp, cfg)).toEqual({ x: 0, y: cfg.headerH, ...size });
+  });
+
+  it('왼쪽이 잘린 채 헤더 띠에 걸친 자리도 전부 보이는 자리로 민다', () => {
+    expect(fitGeomInside({ x: -450, y: 4, ...size }, vp, cfg)).toEqual({ x: 0, y: cfg.headerH, ...size });
+  });
+
+  it('오른쪽 아래 바깥이면 오른쪽 아래 벽 안쪽에 붙는다', () => {
+    expect(fitGeomInside({ x: 2400, y: 1500, ...size }, vp, cfg)).toEqual({ x: vp.w - size.w, y: vp.h - size.h, ...size });
+  });
+
+  it('이미 화면 안이면 그대로 둔다', () => {
+    expect(fitGeomInside({ x: 120, y: 90, ...size }, vp, cfg)).toEqual({ x: 120, y: 90, ...size });
+  });
+
+  it('화면보다 큰 창은 화면에 맞게 줄이고 타이틀바가 보이는 왼쪽 위에 둔다', () => {
+    const fitted = fitGeomInside({ x: -300, y: -300, w: 3000, h: 2000 }, vp, cfg);
+    expect(fitted.w).toBeLessThanOrEqual(vp.w);
+    expect(fitted.h).toBeLessThanOrEqual(vp.h - cfg.headerH);
+    expect(fitted).toMatchObject({ x: 0, y: cfg.headerH });
+    expect(fitted.x + fitted.w).toBeLessThanOrEqual(vp.w);
+    expect(fitted.y + fitted.h).toBeLessThanOrEqual(vp.h);
   });
 });
 
@@ -187,7 +230,9 @@ describe('가상 창 보조 판정 (S-10)', () => {
     const parkedX = vp.w - cfg.keepVisible.x;
     expect(overflowPastClampPosition({ x: parkedX, y: 100, ...size }, vp, cfg)).toBe(0);
     expect(overflowPastClampPosition({ x: parkedX + 30, y: 100, ...size }, vp, cfg)).toBe(30);
-    expect(overflowPastClampPosition({ x: 100, y: -50, ...size }, vp, cfg)).toBe(50);
+    // 위로는 헤더 아래가 놓을 수 있는 자리다 — IDE 창(`overflowPastClamp`)과 같은 기준으로 잰다.
+    expect(overflowPastClampPosition({ x: 100, y: -50, ...size }, vp, cfg)).toBe(50 + cfg.headerH);
+    expect(overflowPastClampPosition({ x: 100, y: cfg.headerH, ...size }, vp, cfg)).toBe(0);
   });
 
   it('완전히 빼냈는가 — 한 픽셀이라도 겹치면 아니다', () => {

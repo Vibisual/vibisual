@@ -15,7 +15,9 @@ import {
   managedEngineDirIn,
   managedVersionsToPrune,
   pickManagedVersions,
+  readManagedMeta,
   scanManagedVersions,
+  writeManagedToolInventory,
 } from './managedEngineLayout.js';
 
 /**
@@ -177,5 +179,42 @@ describe('앱 전용 폴더 판정 — 대소문자는 그 플랫폼이 무시�
     expect(isManagedEngineBin('codex', inside, home)).toBe(false);
     expect(isManagedEngineBin('claude', path.join(home, '.local', 'bin', 'claude'), home)).toBe(false);
     expect(isManagedEngineBin('claude', 'claude', home)).toBe(false);
+  });
+});
+
+describe('판 메타의 도구 목록 기록(⑭)', () => {
+  const META = { engine: 'claude', version: '2.1.334', platformTarget: 'linux-x64', sha256: 'a'.repeat(64), source: 'https://downloads.example/claude', size: 10, installedAt: 5 };
+
+  function versionDir(): string {
+    const dir = path.join(managedEngineDirIn(home, 'claude'), 'versions', '2.1.334');
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  it('출처 · 지문은 그대로 두고 도구 목록만 얹는다', () => {
+    const dir = versionDir();
+    fs.writeFileSync(path.join(dir, MANAGED_ENGINE_META_NAME), JSON.stringify(META));
+    expect(writeManagedToolInventory(dir, { tools: ['Read', 'Task'], probedAt: 42 })).toBe(true);
+    expect(readManagedMeta(dir)).toEqual({ ...META, toolInventory: { tools: ['Read', 'Task'], probedAt: 42 } });
+    expect(fs.readdirSync(dir)).toEqual([MANAGED_ENGINE_META_NAME]);
+  });
+
+  it('메타가 없거나 못 읽으면 쓰지 않는다 — 출처 기록을 지어내지 않는다', () => {
+    const dir = versionDir();
+    expect(writeManagedToolInventory(dir, { tools: ['Read'], probedAt: 1 })).toBe(false);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    fs.writeFileSync(path.join(dir, MANAGED_ENGINE_META_NAME), '{ broken');
+    expect(writeManagedToolInventory(dir, { tools: ['Read'], probedAt: 1 })).toBe(false);
+    expect(fs.readFileSync(path.join(dir, MANAGED_ENGINE_META_NAME), 'utf8')).toBe('{ broken');
+  });
+
+  it('기록이 없는 옛 메타는 도구 칸 없이 읽고, 모양이 틀린 기록은 거른다', () => {
+    const dir = versionDir();
+    fs.writeFileSync(path.join(dir, MANAGED_ENGINE_META_NAME), JSON.stringify(META));
+    expect(readManagedMeta(dir)?.toolInventory).toBeUndefined();
+    fs.writeFileSync(path.join(dir, MANAGED_ENGINE_META_NAME), JSON.stringify({ ...META, toolInventory: { tools: 'Read' } }));
+    expect(readManagedMeta(dir)?.toolInventory).toBeUndefined();
+    fs.writeFileSync(path.join(dir, MANAGED_ENGINE_META_NAME), JSON.stringify({ ...META, toolInventory: { tools: ['Read', 3, ''] } }));
+    expect(readManagedMeta(dir)?.toolInventory).toEqual({ tools: ['Read'], probedAt: 0 });
   });
 });

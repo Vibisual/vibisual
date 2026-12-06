@@ -6,6 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { ProjectGraph } from './projectGraph.js';
 import { invalidateWorktreeLiveness } from './worktreeLiveness.js';
 
@@ -35,6 +36,38 @@ function makeGraph(): ProjectGraph {
   graph.registerProject(parentRoot);
   return graph;
 }
+
+it('exposes the Git root for a nested project and derives it for older checkpoints', () => {
+  execFileSync('git', ['init', '-q', parentRoot], { windowsHide: true });
+  const nested = path.join(parentRoot, 'packages', 'editor');
+  fs.mkdirSync(nested, { recursive: true });
+  const graph = new ProjectGraph();
+  const info = graph.registerProject(nested);
+  const expected = { path: nested.replace(/\\/g, '/'), repositoryRoot: parentRoot.replace(/\\/g, '/') };
+  expect(info).toMatchObject(expected);
+  expect(graph.getSnapshot().projects[info.name]).toMatchObject(expected);
+
+  execFileSync('git', ['-C', parentRoot, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgSign=false', 'commit', '--allow-empty', '-qm', 'Base'], { windowsHide: true });
+  const linked = path.join(parentRoot, 'linked');
+  execFileSync('git', ['-C', parentRoot, 'worktree', 'add', '-q', '--detach', linked], { windowsHide: true });
+  const legacy = graph.toProjectCheckpoint(info.name);
+  delete legacy.project.repositoryRoot;
+  for (const project of Object.values(legacy.graph.projects)) delete project.repositoryRoot;
+  for (const checkout of [parentRoot, linked]) {
+    // A different project folder has not been through the process-wide Git cache.
+    const coldPath = path.join(checkout, 'restored', 'editor').replace(/\\/g, '/');
+    fs.mkdirSync(coldPath, { recursive: true });
+    legacy.project.path = coldPath;
+    for (const project of Object.values(legacy.graph.projects)) project.path = coldPath;
+    for (const restore of ['restoreFromCheckpoint', 'mergeFromCheckpoint'] as const) {
+      const restored = new ProjectGraph();
+      restored[restore](legacy);
+      expect(restored.getSnapshot().projects[info.name]).toMatchObject({
+        path: coldPath, repositoryRoot: checkout.replace(/\\/g, '/'),
+      });
+    }
+  }
+});
 
 function nodeKeys(graph: ProjectGraph, projectName: string): string[] {
   return Object.keys(graph.toProjectCheckpoint(projectName).graph.nodes);

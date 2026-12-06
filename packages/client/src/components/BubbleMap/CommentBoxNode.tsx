@@ -5,6 +5,7 @@ import { COMMENT_BOX_DEFAULTS, COMMENT_BOX_LOD } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { pickReadableTextColor } from '../../utils/commentBoxStyle.js';
 import { isInteractiveTarget, useBubbleSelectGesture } from './bubbleSelectGesture.js';
+import { useCanvasNodeSelection } from './useCanvasNodeSelection.js';
 import { useEnterSubmit } from '../../hooks/useEnterSubmit.js';
 import { IME_ENTER_OWNER } from '../../utils/inputComposition.js';
 
@@ -25,6 +26,7 @@ export interface CommentBoxNodeData {
  * 자식 동반 이동·membership 갱신은 BubbleMap 의 onNodeDrag/onNodeDragStop 몫.
  */
 export const CommentBoxNode = memo(function CommentBoxNode({
+  id,
   data,
   selected,
   dragging,
@@ -83,9 +85,12 @@ export const CommentBoxNode = memo(function CommentBoxNode({
   }, [d.text]);
 
   /** 선택은 헤더에서만. `bubbleSelectGesture` 라 더블클릭으로 글을 고칠 때 1타 선택이 함께 발동하지 않는다. */
+  const canvasSelection = useCanvasNodeSelection(id, d.commentBoxId);
   const gesture = useBubbleSelectGesture({
     doubleClickable: true,
-    select: () => selectCommentBox(d.commentBoxId),
+    // §6 — 보통 클릭은 묶음을 이 상자 하나로 + 우측 패널, Ctrl/Cmd 클릭은 패널 없이 넣고 뺀다(Shift 클릭은 캔버스가 받는다).
+    select: () => { canvasSelection.replace(); selectCommentBox(d.commentBoxId); },
+    toggle: canvasSelection.toggle,
     setIntent: (active) => {
       useGraphStore.getState().setSelectIntent(active ? d.commentBoxId : null);
     },

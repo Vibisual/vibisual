@@ -37,6 +37,14 @@ describe('skill provider tabs', () => {
     expect(skillSharingCount({ loading: false, error: { action: 'load' }, skills: [] })).toBeNull();
     expect(skillSharingCount({ loading: false, error: null, skills: [] })).toBe(0);
     // 가져오기 한 줄이 실패해도 목록은 그대로 있다 — 개수는 여전히 사실이다.
-    expect(skillSharingCount({ loading: false, error: { action: 'share' }, skills: [1, 2] })).toBe(2);
+    expect(skillSharingCount({ loading: false, error: { action: 'share' }, skills: [{ status: 'available' }, { status: 'shared' }] })).toBe(2);
+  });
+
+  /* §5.5 #17-4 ⑥ — 탭 숫자는 지금 쓸 수 있는 것(가져올 수 있음 + 가져온 것)이다. */
+  it('counts only skills that can be used now', () => {
+    expect(skillSharingCount({
+      loading: false, error: null,
+      skills: [{ status: 'available' }, { status: 'shared' }, { status: 'conflict' }, { status: 'unsupported' }],
+    })).toBe(2);
   });
 });

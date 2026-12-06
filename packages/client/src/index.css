@@ -464,6 +464,12 @@ body.vib-titlebar-drag .app-drag * {
 .vibisual-canvas .react-flow__nodesselection {
   display: none;
 }
+/* §6 — 노드는 박스 선택 중에만 `selectable` 이라 React Flow 의 `.selectable:focus-visible { outline: none }` 에서 빠진다.
+ * 그대로 두면 Shift 를 쥔 채 누를 때 브라우저 기본 포커스 사각 테두리가 버블 둘레에 뜬다. */
+.vibisual-canvas .react-flow__node:focus,
+.vibisual-canvas .react-flow__node:focus-visible {
+  outline: none;
+}
 
 @keyframes bubble-open {
   0%   { transform: scale(1);     filter: brightness(1)    saturate(1); }
@@ -1075,6 +1081,12 @@ body.vib-titlebar-drag .app-drag * {
   overflow-wrap: anywhere;
 }
 
+/* 표 칸은 위 `anywhere` 로 최소 폭이 한 글자가 돼, 공백 없는 긴 덩어리가 든 칸이 글자 하나 폭으로 찌그러진다.
+ * 바닥 폭만 준다(break-word 로 바꾸면 그 덩어리 길이만큼 칸이 늘어난다) — 모자란 폭은 MarkdownTable 의 가로 스크롤. */
+.ide-md :is(td, th) {
+  min-width: 6em;
+}
+
 .ide-stream > *,
 .ide-md > * {
   grid-column: 2;
@@ -1282,6 +1294,30 @@ html.overlay-window .overlay-bubble-canvas .react-flow__node {
 ::highlight(vibisual-find-all) {
   background-color: var(--color-vb-find-all); /* 같은 파랑을 옅게 — 본문 글자는 그대로 읽힌다 */
 }
+
+/* §5.5 #17-54 대화 글자 칠 — DOM 을 감싸지 않고 CSS Custom Highlight 로 칠한다(textTintHighlights.ts 와 이름 짝).
+ * 색은 메모 앱(§5.13 M12 (F)) 의 Tailwind 클래스와 같은 팔레트 변수라 앱 테마를 따른다. */
+::highlight(vbs-tint-fg-gray) { color: var(--color-gray-400, #9ca3af); }
+::highlight(vbs-tint-fg-brown) { color: var(--color-amber-600, #d97706); }
+::highlight(vbs-tint-fg-orange) { color: var(--color-orange-400, #fb923c); }
+::highlight(vbs-tint-fg-yellow) { color: var(--color-yellow-300, #fde047); }
+::highlight(vbs-tint-fg-green) { color: var(--color-emerald-400, #34d399); }
+::highlight(vbs-tint-fg-blue) { color: var(--color-sky-400, #38bdf8); }
+::highlight(vbs-tint-fg-purple) { color: var(--color-violet-400, #a78bfa); }
+::highlight(vbs-tint-fg-pink) { color: var(--color-pink-400, #f472b6); }
+::highlight(vbs-tint-fg-red) { color: var(--color-red-400, #f87171); }
+::highlight(vbs-tint-bg-gray) { background-color: color-mix(in oklab, var(--color-gray-500, #6b7280) 30%, transparent); }
+::highlight(vbs-tint-bg-brown) { background-color: color-mix(in oklab, var(--color-amber-800, #92400e) 40%, transparent); }
+::highlight(vbs-tint-bg-orange) { background-color: color-mix(in oklab, var(--color-orange-500, #f97316) 25%, transparent); }
+::highlight(vbs-tint-bg-yellow) { background-color: color-mix(in oklab, var(--color-yellow-400, #facc15) 25%, transparent); }
+::highlight(vbs-tint-bg-green) { background-color: color-mix(in oklab, var(--color-emerald-500, #10b981) 25%, transparent); }
+::highlight(vbs-tint-bg-blue) { background-color: color-mix(in oklab, var(--color-sky-500, #0ea5e9) 25%, transparent); }
+::highlight(vbs-tint-bg-purple) { background-color: color-mix(in oklab, var(--color-violet-500, #8b5cf6) 25%, transparent); }
+::highlight(vbs-tint-bg-pink) { background-color: color-mix(in oklab, var(--color-pink-500, #ec4899) 25%, transparent); }
+::highlight(vbs-tint-bg-red) { background-color: color-mix(in oklab, var(--color-red-500, #ef4444) 25%, transparent); }
+::highlight(vbs-tint-underline) { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+::highlight(vbs-tint-strike) { text-decoration: line-through; text-decoration-thickness: 2px; }
+::highlight(vbs-tint-underline-strike) { text-decoration: underline line-through; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
 /* §5.5 #17-27 ⑭ — 이미지 미리보기 바탕(투명 PNG 알파를 보는 바둑판). 두 겹 그러데이션이라 비용이 사실상 없다(§9). */
 @utility bg-alpha-checker {

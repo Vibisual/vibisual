@@ -6,6 +6,7 @@ import { tableEnter, tableMove } from './tableEditing.js';
 import { continueList, flipTask, indentLines, linkSelection, moveLines, toggleTask, wrapSelection, type TextEdit } from './textEditing.js';
 import type { MemoText } from './ui.js';
 import type { BodyEdit } from './useBodyEdit.js';
+import { lastTint } from './tintMemory.js';
 
 /**
  * 원문 자리의 커서. 서식 그대로 고치는 칸(M13 (H))에는 더 정확한 자리를 함께 넘긴다:
@@ -117,6 +118,7 @@ export function MemoBody({ tr, editor, locked, bodyRef, mirrorRef, edit, caret, 
     else if (only && event.code === 'KeyI') next = wrapSelection(value, start, end, '*');
     else if (only && event.code === 'KeyK') next = linkSelection(value, start, end);
     else if (mod && !event.altKey && event.shiftKey && event.code === 'KeyX') next = wrapSelection(value, start, end, '~~');
+    else if (mod && !event.altKey && event.shiftKey && event.code === 'KeyH') { event.preventDefault(); edit.tint(lastTint()); return; }
     if (!next) return;
     event.preventDefault(); edit.apply(next);
   };

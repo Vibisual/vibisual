@@ -17,8 +17,10 @@ import {
   MANAGED_ENGINE_ROLLBACK_MARK,
   MANAGED_ENGINE_UPDATE_INTERVAL_MS,
   parseAssetSha256,
+  toolsMissingFromCatalog,
   type ManagedEngineId,
   type ManagedEngineStatus,
+  type ManagedEngineVersionEntry,
 } from '@vibisual/shared';
 import { logger } from '../logger.js';
 import { downloadTo, extractArchive, imageShortfall } from './localEngineService.js';
@@ -35,12 +37,14 @@ import {
   pickManagedVersions,
   readManagedMeta,
   scanManagedVersions,
+  writeManagedToolInventory,
   type ManagedEngineMeta,
 } from './managedEngineLayout.js';
 import {
   claudeFlagProbeCases,
   claudeSubcommandProbeCases,
   codexProbeCases,
+  probeClaudeToolInventory,
   probeEngineVersion,
   runEngineProbes,
   type EngineProbeCase,
@@ -118,6 +122,8 @@ export interface ManagedEngineDeps {
   freeBytes(dir: string): number | null;
   probeVersion(engine: ManagedEngineId, bin: string, version: string, opts: ProbeRunOptions): Promise<string | null>;
   runProbes(engine: ManagedEngineId, bin: string, cases: readonly EngineProbeCase[], opts: ProbeRunOptions): Promise<ProbeOutcome>;
+  /** ⑭ — 그 판이 기본으로 켜는 도구 목록(Claude). 못 재면 null. 없으면 도구 목록 점검을 건너뛴다. */
+  probeTools?(bin: string, opts: ProbeRunOptions): Promise<string[] | null>;
   tmpDir(): string;
   /** 이 PC 가 그 엔진을 쓰는가(앱 전용 말고 다른 실행본이 하나라도 있는가). */
   isInUse(engine: ManagedEngineId): boolean;
@@ -170,6 +176,8 @@ export class ManagedEngineService {
   private readonly listeners = new Set<(engine: ManagedEngineId) => void>();
   private periodicTimer: ReturnType<typeof setInterval> | null = null;
   private retryHandler: ((engine: ManagedEngineId) => void) | null = null;
+  /** ⑭ — 재는 중인 판 폴더(같은 판을 두 번 동시에 띄우지 않는다). */
+  private readonly inventoryInflight = new Set<string>();
 
   constructor(private readonly deps: ManagedEngineDeps) {}
 
@@ -260,7 +268,56 @@ export class ManagedEngineService {
       autoUpdate: this.deps.autoUpdateEnabled(engine),
       ...(r.deferred ? { deferred: r.deferred } : {}),
       ...(r.nextRetryAt !== null ? { nextRetryAt: r.nextRetryAt } : {}),
+      ...this.toolCheckOf(engine, home, active),
     };
+  }
+
+  /** ⑭ — 지금 판의 도구 목록 기록을 지금 앱의 목록과 대조한다(기록은 판 폴더 메타 · 앱이 고쳐지면 다시 재지 않아도 걷힌다). */
+  private toolCheckOf(engine: ManagedEngineId, home: string, active: ManagedEngineVersionEntry | null): Pick<ManagedEngineStatus, 'toolCheck'> {
+    if (engine !== 'claude' || !active) return {};
+    const inv = readManagedMeta(path.join(managedVersionsDir(engine, home), active.version))?.toolInventory;
+    if (!inv) return {};
+    return { toolCheck: { version: active.version, probedAt: inv.probedAt, missingTools: toolsMissingFromCatalog(inv.tools) } };
+  }
+
+  /**
+   * ⑭ — 판 하나의 도구 목록을 재어 그 판 폴더 메타에 남긴다(Claude 만). 판 교체를 막지 않는다 — 못 재면 기록 없이 다음 확인 때 다시 한다.
+   * `force` 가 아니면 이미 잰 판은 건너뛴다.
+   */
+  private async recordToolInventory(engine: ManagedEngineId, bin: string, versionDir: string, force: boolean): Promise<void> {
+    if (engine !== 'claude' || !this.deps.probeTools) return;
+    if (!force && readManagedMeta(versionDir)?.toolInventory) return;
+    if (this.inventoryInflight.has(versionDir)) return;
+    this.inventoryInflight.add(versionDir);
+    let work: string | null = null;
+    try {
+      work = await fsp.mkdtemp(path.join(this.deps.tmpDir(), 'vibisual-claude-tools-'));
+      const isolatedHome = path.join(work, 'home');
+      const scratchDir = path.join(work, 'scratch');
+      await fsp.mkdir(isolatedHome, { recursive: true });
+      await fsp.mkdir(scratchDir, { recursive: true });
+      const tools = await this.deps.probeTools(bin, { isolatedHome, scratchDir, platform: this.deps.platform });
+      if (!tools) {
+        logger.info(`[managedEngine] ${engine} tool inventory unavailable for ${path.basename(versionDir)} — will retry on the next check`);
+        return;
+      }
+      if (!writeManagedToolInventory(versionDir, { tools, probedAt: this.deps.now() })) return;
+      const missing = toolsMissingFromCatalog(tools);
+      if (missing.length > 0) {
+        logger.warn(`[managedEngine] ${engine} ${path.basename(versionDir)} has built-in tools Vibisual does not list: ${missing.join(', ')}`);
+      }
+    } catch (err) {
+      logger.info(`[managedEngine] ${engine} tool inventory failed: ${errText(err)}`);
+    } finally {
+      this.inventoryInflight.delete(versionDir);
+      if (work) await fsp.rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+    }
+  }
+
+  /** ⑭ — 이미 쓰는 판을 뒤에서 잰다. 끝나면 상태를 다시 알린다(Version 탭이 바로 받는다). */
+  private toolInventoryInBackground(engine: ManagedEngineId, bin: string, versionDir: string): void {
+    if (engine !== 'claude' || !this.deps.probeTools || readManagedMeta(versionDir)?.toolInventory) return;
+    void this.recordToolInventory(engine, bin, versionDir, false).then(() => this.emit(engine));
   }
 
   /** 지금 쓰는 앱 전용 실행본(없으면 null). */
@@ -516,6 +573,8 @@ export class ManagedEngineService {
       }
       r.lastError = null;
       r.failedProbes = undefined;
+      // ⑭ — 이 기능 전에 깔린 판은 기록이 없다. 최신 확인 때 뒤에서 한 번 잰다(이미 잰 판은 건너뛴다 · 확인을 붙잡지 않는다).
+      this.toolInventoryInBackground(engine, existing.binPath, path.join(versionsDir, existing.version));
       return { outcome: existing.rolledBack ? 'installed' : 'up-to-date', version: rel.version, binPath: existing.binPath };
     }
 
@@ -525,6 +584,7 @@ export class ManagedEngineService {
       say(`The latest ${label} release (${rel.version}) is older than ${current.version} — keeping ${current.version}`);
       r.lastError = null;
       r.failedProbes = undefined;
+      this.toolInventoryInBackground(engine, current.binPath, path.join(versionsDir, current.version));
       return { outcome: 'up-to-date', version: current.version, binPath: current.binPath };
     }
 
@@ -546,6 +606,10 @@ export class ManagedEngineService {
         failedProbes: [...r.failedProbes],
       });
     }
+
+    // ⑭ — 바꾸기 전에 그 판의 도구 목록을 메타에 남긴다(폴더째 옮겨지므로 기록도 따라간다). 결과와 무관하게 바꾼다.
+    if (engine === 'claude' && this.deps.probeTools) say(`Listing the built-in tools of ${label} ${rel.version}…`);
+    await this.recordToolInventory(engine, staged.bin, staged.dir, true);
 
     const finalDir = path.join(versionsDir, rel.version);
     try {
@@ -802,6 +866,7 @@ export const managedEngineService = new ManagedEngineService({
   freeBytes: (dir) => freeBytesOf(dir),
   probeVersion: (engine, bin, version, opts) => probeEngineVersion(engine, bin, version, opts),
   runProbes: (engine, bin, cases, opts) => runEngineProbes(engine, bin, cases, opts),
+  probeTools: (bin, opts) => probeClaudeToolInventory(bin, opts),
   tmpDir: () => os.tmpdir(),
   isInUse: (engine) => {
     try {

@@ -1,5 +1,6 @@
 import { blockAt, splitBlocks, type LiveBlock } from './client/liveBlocks.js';
 import type { TextEdit } from './client/textEditing.js';
+import { stripTintTags } from './tints.js';
 import { changeMemoImageDestination, hasMemoImageDestination, memoImageDestination, readMemoImage, resizeMemoImageSource, type MemoImage } from './memoImageSyntax.js';
 
 export { memoImageMarkdown, readMemoImage } from './memoImageSyntax.js';
@@ -105,7 +106,8 @@ export function replaceMemoImageAsset(body: string, oldId: string, newId: string
 }
 
 export function memoBodyDisplayText(body: string): string {
-  return mapMemoImages(body, (_source, { alt }) => alt);
+  // 글자 색 태그(M12 (F))는 목록 미리보기·제목·글자 수에 들지 않는다.
+  return stripTintTags(mapMemoImages(body, (_source, { alt }) => alt));
 }
 
 export function exportMemoImages(body: string, destination: (id: string) => string | undefined): string {

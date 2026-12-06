@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AgentConfig } from '@vibisual/shared';
-import { DEFAULT_AGENT_CONFIG, AVAILABLE_AUTOCOMPACT_VALUES, AVAILABLE_PERMISSION_MODES, toCliPermissionMode, AVAILABLE_AGENT_TOOLS, CLI_BUILTIN_TOOLS, LEGACY_AGENT_TOOLS, BACKFILL_AGENT_TOOLS, AGENT_TOOLS_BACKFILL_GEN, supportsEffortSelection, supportsFastMode, resolveAliasToLatest } from '@vibisual/shared';
+import { DEFAULT_AGENT_CONFIG, AVAILABLE_AUTOCOMPACT_VALUES, AVAILABLE_PERMISSION_MODES, toCliPermissionMode, AVAILABLE_AGENT_TOOLS, CLI_BUILTIN_TOOLS, CLI_UNDOCUMENTED_TOOLS, LEGACY_AGENT_TOOLS, BACKFILL_AGENT_TOOLS, AGENT_TOOLS_BACKFILL_GEN, AGENT_TOOLS_GEN_ADDITIONS, backfillAgentTools, toolsMissingFromCatalog, supportsEffortSelection, supportsFastMode, resolveAliasToLatest } from '@vibisual/shared';
 import { modelRegistryService } from './modelRegistryService.js';
 
 // Fast 모드·자기 기억은 `--settings` **파일**로 나간다 — 사용자 홈(`~/.vibisual`)에 쓰지 않도록
@@ -264,14 +264,23 @@ describe('스폰 인자 — Fast 모드', () => {
  * 빠뜨려도 화면·타입·저장은 멀쩡하다(`LSP`·`Task*`·`PowerShell` 이 빠져 있던 적이 있다). 공식 표를 대조본으로 못 박는다.
  */
 describe('도구 목록 — 공식 표 추종', () => {
-  it('공식 표 46종이 전부 선택 가능 목록에 있다', () => {
-    const missing = CLI_BUILTIN_TOOLS.filter((t) => !AVAILABLE_AGENT_TOOLS.includes(t));
+  it('공식 표와 표 밖 실측 도구가 전부 선택 가능 목록에 있다', () => {
+    const missing = [...CLI_BUILTIN_TOOLS, ...CLI_UNDOCUMENTED_TOOLS].filter((t) => !AVAILABLE_AGENT_TOOLS.includes(t));
     expect(missing).toEqual([]);
   });
 
-  it('목록의 이름은 공식 표이거나 명시된 legacy 뿐이다 — 오타가 조용히 섞이지 않는다', () => {
-    const known = new Set([...CLI_BUILTIN_TOOLS, ...LEGACY_AGENT_TOOLS]);
+  it('목록의 이름은 공식 표·표 밖 실측·명시된 legacy 뿐이다 — 오타가 조용히 섞이지 않는다', () => {
+    const known = new Set([...CLI_BUILTIN_TOOLS, ...CLI_UNDOCUMENTED_TOOLS, ...LEGACY_AGENT_TOOLS]);
     expect(AVAILABLE_AGENT_TOOLS.filter((t) => !known.has(t))).toEqual([]);
+  });
+
+  it('legacy 는 공식 표와 겹치지 않는다 — 표에서 "Removed" 로 내려간 이름만 legacy 다', () => {
+    expect(LEGACY_AGENT_TOOLS.filter((t) => CLI_BUILTIN_TOOLS.includes(t))).toEqual([]);
+  });
+
+  it('init 이 옛 이름으로 보고한 도구는 별칭을 거쳐 대조한다 — `Task` 는 우리 `Agent` 다', () => {
+    expect(toolsMissingFromCatalog(['Task', 'Read', 'Bash'])).toEqual([]);
+    expect(toolsMissingFromCatalog(['Task', 'BrandNewTool', 'BrandNewTool'])).toEqual(['BrandNewTool']);
   });
 
   it('중복이 없다', () => {
@@ -302,6 +311,32 @@ describe('도구 백필 — 세대 도장', () => {
 
   it('백필 대상은 선택 가능 목록 전체다 — 손으로 나열하다 빠뜨리는 자리를 없앤다', () => {
     expect([...BACKFILL_AGENT_TOOLS]).toEqual([...AVAILABLE_AGENT_TOOLS]);
+  });
+
+  it('세대 차분 표의 마지막 세대가 현행 세대다 — 표에 적고 세대를 안 올리면(또는 그 반대면) 새 도구가 안 간다', () => {
+    const gens = Object.keys(AGENT_TOOLS_GEN_ADDITIONS).map(Number);
+    expect(Math.max(...gens)).toBe(AGENT_TOOLS_BACKFILL_GEN);
+    for (const tools of Object.values(AGENT_TOOLS_GEN_ADDITIONS)) {
+      for (const t of tools) expect(AVAILABLE_AGENT_TOOLS).toContain(t);
+    }
+  });
+
+  it('세대 3 에서 좁혀 둔 에이전트는 새 도구만 받는다 — 끈 Bash·Write 가 되살아나지 않는다', () => {
+    const out = backfillAgentTools({ tools: ['Read', 'Glob', 'Grep', 'LSP'], toolsBackfillGen: 3 });
+    expect(out.tools).not.toContain('Bash');
+    expect(out.tools).not.toContain('Write');
+    expect(out.tools).toEqual(['Read', 'Glob', 'Grep', 'LSP', ...AGENT_TOOLS_GEN_ADDITIONS[4]!]);
+    expect(out.toolsBackfillGen).toBe(AGENT_TOOLS_BACKFILL_GEN);
+  });
+
+  it('도장이 없는 옛 설정은 종전대로 목록 전체를 채운다', () => {
+    const out = backfillAgentTools({ tools: ['Read'] });
+    expect(new Set(out.tools)).toEqual(new Set(AVAILABLE_AGENT_TOOLS));
+  });
+
+  it('현행 세대 도장이면 건드리지 않는다', () => {
+    const cfgIn = { tools: ['Read'], toolsBackfillGen: AGENT_TOOLS_BACKFILL_GEN };
+    expect(backfillAgentTools(cfgIn)).toBe(cfgIn);
   });
 });
 

@@ -55,12 +55,15 @@ import {
 // §6 — 여러 개 고르기도 캔버스 전체가 한 규칙이다(박스·Shift·Ctrl/Cmd 가 노드 종류를 묻지 않는다).
 import {
   applySelectChanges,
+  commentBoxesInMarquee,
   isCanvasMultiSelectable,
+  rectFromPoints,
   keepStoreSelectionOnly,
 } from './canvasMultiSelect.js';
 import { DRAG_MOVE_THRESHOLD_PX, flushDeferredBubbleSelect, isInteractiveTarget } from './bubbleSelectGesture.js';
 import { BubbleContextMenu, BUBBLE_MENU_EVENT, type BubbleMenuRequest, type BubbleMenuTextField } from './BubbleContextMenu.js';
 import { useCommand } from '../../hooks/useCommand.js';
+import { isSingleBareKeyPress, isTypingKeyEvent } from './canvasBareKey.js';
 import { CommentBoxNode } from './CommentBoxNode.js';
 import { CaptureNode, CAPTURE_REPICK_EVENT } from './CaptureNode.js';
 import { AppBubbleNode } from './AppBubbleNode.js';
@@ -104,7 +107,6 @@ import { canvasViewKey } from './canvasViewMemory.js';
 import { useCanvasViewport } from './useCanvasViewport.js';
 import { PositionSaveGate } from './positionSaveGate.js';
 import { resolveCanvasLoadingState } from './canvasLoading.js';
-import { IDEPaneHost } from '../IDE/IDEPaneHost.js';
 import { ContiBoardPanel } from '../Panel/ContiBoardPanel.js';
 import { SpecBoardPanel } from '../Panel/SpecBoardPanel.js';
 import { LabPanel } from '../Panel/LabPanel.js';
@@ -345,7 +347,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
   const flowEdgesRef = useRef<Edge[]>([]);
   flowEdgesRef.current = edges;
 
-  /** §6 — store 노드(앱·캡처·플레이·스펙·랩·선반)의 고른 묶음. 매번 새로 지어져 `selected` 를 객체에 못 두므로 id 집합으로 들고 지을 때 칠한다. 영속 ❌(§3.2). */
+  /** §6 — store 노드(앱·캡처·플레이·스펙·랩·선반·메모 상자)의 고른 묶음. 매번 새로 지어져 `selected` 를 객체에 못 두므로 id 집합으로 들고 지을 때 칠한다. 영속 ❌(§3.2). */
   const [storeNodeSelection, setStoreNodeSelection] = useState<ReadonlySet<string>>(EMPTY_SELECTION);
   const storeNodeSelectionRef = useRef(storeNodeSelection);
   storeNodeSelectionRef.current = storeNodeSelection;
@@ -620,10 +622,10 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
         width: b.width,
         height: b.height,
       },
-      selected: selectedCommentBoxId === b.id,
+      // §6 — 고른 묶음의 한 칸(다른 store 노드와 같다). 우측 패널 칸(`selectedCommentBoxId`)의 표시는 노드가 따로 본다.
+      selected: storeNodeSelection.has(b.id),
       draggable: true,
-      // React Flow 의 노드 자동 선택을 끄고, 선택은 CommentBoxNode 내부 헤더 onClick →
-      // selectCommentBox(=selectedCommentBoxId) 채널만 사용. 본문(body) 클릭은 무반응.
+      // React Flow 의 박스 판정(노드 사각 전체)에서 뺀다 — 묶음에는 머리띠로만 든다(`commentBoxesInMarquee` · Shift 클릭).
       selectable: false,
       deletable: false,
       // 드래그는 헤더 strip(.comment-box-header) 에서만 시작 — UE 블프 코멘트 패턴.
@@ -636,7 +638,9 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
       // → 같은 zIndex(=0) 일 때 후순위(버블) 가 위로 그려지고, hit-test 도 자연스럽게 버블 우선.
       // zIndex 를 음수로 주면 hit-test 가 뒤로 빠져서 빈 영역 클릭이 캔버스에 새므로 사용 금지.
     } as Node));
-  }, [scopedCommentBoxes, selectedCommentBoxId]);
+  }, [scopedCommentBoxes, storeNodeSelection]);
+  const scopedCommentBoxesRef = useRef(scopedCommentBoxes);
+  scopedCommentBoxesRef.current = scopedCommentBoxes;
 
   // ── §5.9 캡처 버블 — 메인 뷰에서만 렌더, 현재 프로젝트만 필터 ──
   const allCaptureBubbles = useGraphStore((s) => s.captureBubbles);
@@ -969,9 +973,9 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
 
   /** §6 — 지금 그려진 store 노드 id(고를 수 있는 건 이들뿐). 사라진 노드는 묶음에서도 걷는다 — 남기면 같은 id 가 돌아올 때 골라진 채 나타난다. */
   const storeNodeIdKey = useMemo(
-    () => [...captureBubbleNodes, ...appBubbleNodes, ...playNodes, ...specNodes, ...labNodes, ...shelfNodes]
+    () => [...commentBoxNodes, ...captureBubbleNodes, ...appBubbleNodes, ...playNodes, ...specNodes, ...labNodes, ...shelfNodes]
       .map((n) => n.id).join('\n'),
-    [captureBubbleNodes, appBubbleNodes, playNodes, specNodes, labNodes, shelfNodes],
+    [commentBoxNodes, captureBubbleNodes, appBubbleNodes, playNodes, specNodes, labNodes, shelfNodes],
   );
   useEffect(() => {
     const ids: ReadonlySet<string> = storeNodeIdKey === '' ? EMPTY_SELECTION : new Set(storeNodeIdKey.split('\n'));
@@ -1725,6 +1729,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
     rfContainerRef,
     flowNodesRef,
     flowEdgesRef,
+    selectedStoreNodeIdsRef: storeNodeSelectionRef,
     activeProject,
     currentFolderId,
     onToast: useCallback((msg: string, kind: 'success' | 'error') => {
@@ -2925,6 +2930,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
   const groupMateLock = useCallback((n: Node, locked: boolean): void => {
     const st = useGraphStore.getState();
     switch (n.type) {
+      case 'commentBox': st.setCommentBoxDragLock(n.id, locked); break;
       case 'appNode': st.setAppBubbleDragLock(n.id, locked); break;
       case 'captureNode': st.setCaptureBubbleDragLock(n.id, locked); break;
       case 'playNode': case 'playPreviewNode': st.setPlayBubbleDragLock(playRecordId(n.id), locked); break;
@@ -2938,6 +2944,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
     const st = useGraphStore.getState();
     const pos = { x: n.position.x, y: n.position.y };
     switch (n.type) {
+      case 'commentBox': st.patchCommentBoxLocal(n.id, pos); break;
       case 'appNode': st.patchAppBubbleLocal(n.id, pos); break;
       case 'captureNode': st.patchCaptureBubbleLocal(n.id, pos); break;
       case 'playNode': st.patchPlayBubbleLocal(n.id, pos); break;
@@ -2960,6 +2967,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(pos),
           });
+        case 'commentBox': return st.updateCommentBox(n.id, pos);
         case 'captureNode': return st.updateCaptureBubble(n.id, pos);
         case 'playNode': return st.updatePlayBubble(n.id, pos);
         case 'playPreviewNode': return st.updatePlayBubble(playRecordId(n.id), { previewX: pos.x, previewY: pos.y });
@@ -3543,11 +3551,8 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
   useEffect(() => {
     function handleCreateComment(e: KeyboardEvent): void {
       if (e.code !== COMMENT_BOX_DEFAULTS.CREATE_HOTKEY) return;
-      const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
-      if (target.closest?.('[data-capture-control="on"]')) return; // §5.9 제어 중 캡처 버블은 전역 단축키 제외
-      // 단독 C 만 받음 — 모디파이어 조합(Ctrl+C 복사 등) 회피
-      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      // 단독 C 한 번만 — 글 쓰는 자리(서식 편집 칸·IME 조합)·자동 반복·수식 키 조합은 비켜선다(§6).
+      if (!isSingleBareKeyPress(e)) return;
       e.preventDefault();
       createCommentBoxFromSelection();
     }
@@ -3558,9 +3563,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
   // ~ 키 → 디버그 모드 토글
   useEffect(() => {
     function handleKey(e: KeyboardEvent): void {
-      const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
-      if (target.closest?.('[data-capture-control="on"]')) return; // §5.9 제어 중 캡처 버블은 전역 단축키 제외
+      if (isTypingKeyEvent(e)) return;
       if (e.key === '`' || e.key === '~') {
         useGraphStore.getState().toggleDebug();
       }
@@ -3622,19 +3625,46 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
    * 버튼·입력칸·묶음에 못 드는 노드는 건드리지 않는다.
    */
   const shiftPressRef = useRef<{ id: string; x: number; y: number; pointerId: number } | null>(null);
+  /**
+   * §6 — 박스 선택에 메모 상자를 넣는 것은 캔버스다(머리띠에 걸칠 때만 — React Flow 판정은 노드 사각 전체뿐).
+   * 끌기 시작점을 기억했다가 박스가 도는 동안 움직일 때마다 다시 센다. 이 캡처 단계가 Pane 보다 먼저라 놓을 때 한 번 더 센다.
+   */
+  const marqueePressRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+  const marqueeActiveRef = useRef(false);
+  const handleMarqueeStart = useCallback(() => { marqueeActiveRef.current = true; }, []);
+  const handleMarqueeEnd = useCallback(() => { marqueeActiveRef.current = false; }, []);
+  const syncMarqueeCommentBoxes = useCallback((clientX: number, clientY: number, pointerId: number) => {
+    const press = marqueePressRef.current;
+    const rf = rfRef.current;
+    if (!marqueeActiveRef.current || !press || press.pointerId !== pointerId || !rf) return;
+    const boxes = scopedCommentBoxesRef.current;
+    if (boxes.length === 0) return;
+    const rect = rectFromPoints(
+      rf.screenToFlowPosition({ x: press.x, y: press.y }),
+      rf.screenToFlowPosition({ x: clientX, y: clientY }),
+    );
+    const hidden = hiddenBubbleIdsRef.current;
+    const inside = new Set(commentBoxesInMarquee(boxes.filter((b) => !hidden.has(b.id)), rect, COMMENT_BOX_DEFAULTS.HEADER_HEIGHT));
+    setStoreNodeSelection((prev) => applySelectChanges(prev, boxes.map((b) => ({ id: b.id, selected: inside.has(b.id) }))));
+  }, []);
   const handleShiftPressCapture = useCallback((e: React.PointerEvent) => {
     shiftPressRef.current = null;
+    marqueePressRef.current = null;
     if (e.button !== 0 || !e.shiftKey || !e.isPrimary) return;
+    marqueePressRef.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
     const target = e.target as HTMLElement | null;
     if (!target?.closest || isInteractiveTarget(target)) return;
     const id = target.closest('.react-flow__node')?.getAttribute('data-id');
     if (!id) return;
     // 이 캔버스의 노드인가 — IDE 창 안의 다른 캔버스(목표 지도 등)도 DOM 으로는 이 컨테이너의 자식이다.
     const node = displayNodesRef.current.find((n) => n.id === id);
-    if (!node || !isCanvasMultiSelectable(node)) return;
+    if (!node) return;
+    // 메모 상자는 머리띠에서만(크기 손잡이·몸통 ❌). 나머지는 묶음에 들 수 있는 노드만.
+    if (node.type === 'commentBox' ? !target.closest('.comment-box-header') : !isCanvasMultiSelectable(node)) return;
     shiftPressRef.current = { id, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
   }, []);
   const handleShiftMoveCapture = useCallback((e: React.PointerEvent) => {
+    syncMarqueeCommentBoxes(e.clientX, e.clientY, e.pointerId);
     const p = shiftPressRef.current;
     if (!p || p.pointerId !== e.pointerId) return;
     if (Math.hypot(e.clientX - p.x, e.clientY - p.y) <= DRAG_MOVE_THRESHOLD_PX) {
@@ -3642,8 +3672,11 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
       return;
     }
     shiftPressRef.current = null;
-  }, []);
+  }, [syncMarqueeCommentBoxes]);
   const handleShiftReleaseCapture = useCallback((e: React.PointerEvent) => {
+    if (e.type === 'pointerup') syncMarqueeCommentBoxes(e.clientX, e.clientY, e.pointerId);
+    marqueePressRef.current = null;
+    marqueeActiveRef.current = false;
     const p = shiftPressRef.current;
     shiftPressRef.current = null;
     if (!p || p.pointerId !== e.pointerId || e.type !== 'pointerup') return;
@@ -3664,7 +3697,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
       const g = useGraphStore.getState();
       if (ringId !== null && g.selectIntentId === ringId) g.setSelectIntent(null);
     }
-  }, [setFlowNodes]);
+  }, [setFlowNodes, syncMarqueeCommentBoxes]);
 
   return (
     <div
@@ -3692,6 +3725,8 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
         onNodeDrag={handleNodeDrag}
         onNodeDragStop={handleNodeDragStop}
         onPaneClick={handleCanvasPaneClick}
+        onSelectionStart={handleMarqueeStart}
+        onSelectionEnd={handleMarqueeEnd}
         onSelectionContextMenu={handleSelectionContextMenu}
         onInit={(i) => { rfRef.current = i; previewBudget.setZoom(i.getViewport().zoom); }}
         // §5.1 #2-1 (G) ③④ — 움직이는 동안은 새로 굽지 않고 고른 미리보기를 바꾸지 않는다. 멈추면 그 줌으로 다시 고른다.
@@ -3857,7 +3892,6 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
           onClose={closeTaskEdgeEdit}
         />
       )}
-      <IDEPaneHost />
       <ContiBoardPanel />
       <SpecBoardPanel />
       <LabPanel />

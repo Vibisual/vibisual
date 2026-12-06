@@ -7,6 +7,7 @@ import { MemoLinkDialog } from './MemoLinkDialog.js';
 import { memoBodyMenuItems } from './memoBodyMenuItems.js';
 import { linkSelection, type TextEdit } from './textEditing.js';
 import type { MemoText } from './ui.js';
+import type { TintPaint } from '../tints.js';
 
 export interface MemoBodyMenuTarget {
   element: HTMLElement;
@@ -30,6 +31,8 @@ interface MenuOptions {
   capture: (target: Element, x?: number, y?: number) => MemoBodyMenuTarget | null;
   apply: (target: MemoBodyMenuTarget, change: TextEdit) => void;
   wrap: (target: MemoBodyMenuTarget, marker: string) => void;
+  /** M12 (F) — 메뉴가 되세운 선택에 색을 칠한다. */
+  tint: (target: MemoBodyMenuTarget, paint: TintPaint) => void;
   undo: (target: MemoBodyMenuTarget, redo: boolean) => void;
   undoAvailable: (target: MemoBodyMenuTarget, redo: boolean) => boolean;
   selectAll: (target: MemoBodyMenuTarget) => void;
@@ -148,6 +151,7 @@ export function useMemoBodyContext(options: MenuOptions) {
       copy, paste, selectAll: () => withTarget(() => options.selectAll(target), false),
       remove: () => withTarget(remove),
       wrap: marker => withTarget(() => options.wrap(target, marker)),
+      tint: paint => withTarget(() => options.tint(target, paint)),
       insert: (id: InsertId) => withTarget(() => options.apply(target, runInsert(id, target.value, target.start, target.end, insertStamp(new Date(), locale)))),
       link: () => withTarget(() => setLink(menu)),
       attach: () => withTarget(() => options.attachment(target.attachmentAt)),

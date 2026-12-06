@@ -368,9 +368,12 @@ export interface PackagedCaptureApi {
 }
 
 export interface PackagedApi {
+  teamReview?: { publish(input: import('@vibisual/shared').TeamReviewPublishInput): Promise<import('@vibisual/shared').TeamReviewPublishResult> };
   serverInfo(): Promise<{ port: number; running: boolean }>;
   /** Local executable icon decoration, absent in web mode and older desktop preload builds. */
   getCommandAppIcon?(executable: string): Promise<string | null>;
+  /** Guest webContents ID for a webview, panel instance key for an iframe in this window. */
+  setPreviewBackgroundExecution?(target: number | string, enabled: boolean): Promise<boolean>;
   request(path: string, init?: FetchInitWire): Promise<FetchResponseWire>;
   send(message: unknown): Promise<void>;
   connect(): Promise<void>;

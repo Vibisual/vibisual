@@ -66,7 +66,9 @@ import {
   type StreamDensity,
 } from '@vibisual/shared';
 import { useVirtuosoFrontShift } from './frontShift.js';
+import { installScrollCompensationGuard } from './scrollCompensationGuard.js';
 import { lastPassedIndex, owningCommandId } from './streamViewedCommand.js';
+import { isTurnInputBubble } from './statusBarInput.js';
 import { measureViewportItems, probePromptPlace, samePromptOutline, settleItemAtTop, PROMPT_JUMP_TOP_GAP, type PromptProbe, type PromptRailEntry } from './promptRail.js';
 import { olderHistoryBoundary, reachesHistoryBoundary, requestOlderStreamHistory } from './streamHistory.js';
 import { readingItemAttrs } from './reading/readingModel.js';
@@ -109,8 +111,6 @@ interface StreamRendererProps {
   onScrollerRef?: (el: HTMLElement | null) => void;
   /** 세션 전환 복원 스냅샷(떠날 때 `getState` 로 뜬 항목 높이 + 스크롤 위치) — `restoreStateFrom` 으로 재측정 출렁임 없이 복원. */
   restoreState?: StateSnapshot;
-  /** virtuoso `atBottomStateChange` 그대로 — 부모가 세션별 추종 의도·StreamStatusBar 판정에 쓴다. */
-  onAtBottomChange?: (atBottom: boolean) => void;
   /** §5.5 #17-48 — 입력 레일이 그릴 입력 목록(위→아래). 목록이 실제로 바뀔 때만 부른다(토큰마다 부모를 다시 그리지 않게). */
   onPromptOutline?: (prompts: readonly PromptRailEntry[]) => void;
 }
@@ -127,10 +127,10 @@ export interface StreamRendererHandle {
    *  scrollToBookmark(id, query) 재사용(가상 리스트라 DOM 검색 불가 → 항목 데이터 기준 매칭). */
   searchMatchIds: (query: string) => string[];
   /**
-   * §5.5 #17-12 — 화면 맨 위 항목이 속한 명령(`cmd-${id}`). 맨 위 항목만 DOM 으로 재고 명령은 항목 배열로 되짚는다(`streamViewedCommand.ts`) —
-   * DOM 에서 명령 블록을 찾으면 긴 턴 사이엔 블록이 렌더되지 않아 상태바가 옛 프롬프트에 머문다.
+   * §5.5 #17-12 ③-2 · (b) — 화면 맨 위 항목이 속한 입력 말풍선(`cmd-${id}` — 턴 명령 또는 그 턴에 실린 덧말). 맨 위 항목만 DOM 으로 재고
+   * 입력은 항목 배열로 되짚는다(`streamViewedCommand.ts`) — DOM 에서 블록을 찾으면 긴 턴 사이엔 블록이 렌더되지 않아 상태바가 옛 프롬프트에 머문다.
    */
-  viewedCommandId: () => string | null;
+  viewedInputId: () => string | null;
   /** 세션을 떠날 때 부모가 가져가 저장하는 스냅샷(복귀 때 restoreState). */
   getState: (cb: (snap: StateSnapshot) => void) => void;
   /** §5.5 #17-12 — 밀도를 바꾼 뒤 보던 항목을 되찾는 손잡이. 선렌더 버퍼 밖이면 DOM 에 없어 부모가 순번으로 먼저 옮긴다. 없으면 -1. */
@@ -139,7 +139,7 @@ export interface StreamRendererHandle {
   scrollToItemIndex: (index: number, offsetPx: number) => void;
   /**
    * §5.5 #17-48 — 입력 레일이 묻는 지금 자리(맨 위 항목의 입력 · 그 말풍선에 서 있나 · 화면 안 마지막 입력 · 바닥인가).
-   * `viewedCommandId` 와 같은 측정이라 상태바와 레일이 같은 턴을 가리킨다. 잴 것이 없으면(래퍼 없음·어긋난 프레임) `null`.
+   * `viewedInputId` 와 같은 측정이라 상태바와 레일이 같은 턴을 가리킨다. 잴 것이 없으면(래퍼 없음·어긋난 프레임) `null`.
    */
   promptProbe: () => PromptProbe | null;
   /** §5.5 #17-48 — 항목 하나(내 입력 말풍선)를 화면 위에서 16px 아래로 **즉시** 옮기고 짧게 빛낸다. */
@@ -342,7 +342,8 @@ const streamItemId = displayItemId;
 
 /** §5.5 #17-12 · #17-48 — 내 입력(명령 말풍선) 항목인가. 상태바 추종과 입력 레일이 같은 술어를 쓴다. */
 const isCommandItem = (it: StreamDisplayItem): boolean => it.kind === 'command';
-const isTurnCommandItem = (it: StreamDisplayItem): boolean => it.kind === 'command' && !it.isFollowUp;
+/** §5.5 #17-12 ③-2 (b) — 상태바가 세는 입력: 턴 명령 + 그 턴에 실린 덧말(아직 안 실린 덧말 ❌). */
+const isTurnInputItem = (it: StreamDisplayItem): boolean => it.kind === 'command' && isTurnInputBubble(it.isFollowUp, it.liveDelivery);
 
 /** 리스트 끝 여백(`STREAM_END_GAP_PX`, px) — virtuoso Footer 로 그려 리스트 일부가 되므로 바닥 접착과 맞는다. 스크롤러 padding 은 virtuoso 측정과 어긋나 금지. */
 /** §5.5 #17-13 — 묶음 헤더에 보여줄 도구 이름 칩 개수(초과분은 `+N`). */
@@ -759,7 +760,7 @@ function CommandBlock({ item, agentId }: { item: StreamCommand; agentId?: string
   const lightboxOrigin = useImageLightboxOrigin();
   const thumbs = useAttachmentThumbs(item.attachments);
   return (
-    <div className="px-4 py-2 max-md:px-1.5" data-cmd-id={item.isFollowUp ? undefined : item.id}>
+    <div className="px-4 py-2 max-md:px-1.5" data-cmd-id={isTurnInputBubble(item.isFollowUp, item.liveDelivery) ? item.id : undefined}>
       {/* 프롬프트 — 사용자 입력은 길이와 무관하게 항상 "내 메시지" 말풍선으로. */}
       <CollapsiblePrompt prompt={item.prompt} command={commandState} submittedAt={item.submittedAt} />
       {/* 앱이 내려가 끊겼다가 보존된 세션으로 다시 이어 돌린 명령 — 그 사실을 말하지 않으면
@@ -948,7 +949,7 @@ function renderStreamItem(item: StreamDisplayItem, liveLabels: LiveLabels, zoom:
   );
 }
 
-export const StreamRenderer = memo(forwardRef<StreamRendererHandle, StreamRendererProps>(function StreamRenderer({ events, commands, agentId, subAgentId, sessionBusy, sessionWaiting, sessionActivityAt, sessionActivityHidden, sessionTurnStartedAt, sessionCompactingSince, sessionWaitingForAgentsSince, reports, questions, reviews, lists, askRequests, onScrollerRef, restoreState, onAtBottomChange, onPromptOutline }, ref): React.JSX.Element {
+export const StreamRenderer = memo(forwardRef<StreamRendererHandle, StreamRendererProps>(function StreamRenderer({ events, commands, agentId, subAgentId, sessionBusy, sessionWaiting, sessionActivityAt, sessionActivityHidden, sessionTurnStartedAt, sessionCompactingSince, sessionWaitingForAgentsSince, reports, questions, reviews, lists, askRequests, onScrollerRef, restoreState, onPromptOutline }, ref): React.JSX.Element {
   const { t } = useTranslation();
   // 2단 빌드 — 1단계는 증분 파서(새 이벤트만, 세션 전환·commands 변경·앞 절단이면 전체 재구축), 2단계(카드 합류)는 카드가 바뀔 때만.
   const parserRef = useRef<IncrementalStreamParser | null>(null);
@@ -1131,11 +1132,21 @@ export const StreamRenderer = memo(forwardRef<StreamRendererHandle, StreamRender
 
   // virtuoso 소유 스크롤러 DOM — 북마크 이동이 쓰고 부모에도 올린다.
   const virtuosoRef = useRef<VirtuosoHandle>(null);
+  // §5.5 #17-55 — 위로 읽는 동안 아래(스트리밍 꼬리)가 자라도 virtuoso 의 위쪽 보정이 화면을 되밀지 않게 한다.
+  const releaseGuardRef = useRef<(() => void) | null>(null);
   const handleScrollerRef = useCallback((el: HTMLElement | Window | null) => {
     const node = el instanceof HTMLElement ? el : null;
+    if (node !== scrollerElRef.current) {
+      releaseGuardRef.current?.();
+      releaseGuardRef.current = node ? installScrollCompensationGuard(node) : null;
+    }
     scrollerElRef.current = node;
     onScrollerRef?.(node);
   }, [onScrollerRef]);
+  useEffect(() => () => {
+    releaseGuardRef.current?.();
+    releaseGuardRef.current = null;
+  }, []);
 
   // §5.5 #17-7 — 북마크 이동: anchorId 인덱스로 가상 리스트를 스크롤(렌더 보장)한 뒤, 다음 프레임에
   //   컨테이너 한정 스크롤 + 항목 외곽선 플래시 + 텍스트 선택. anchorId 없거나 못 찾으면 텍스트 검색 폴백.
@@ -1170,7 +1181,7 @@ export const StreamRenderer = memo(forwardRef<StreamRendererHandle, StreamRender
       if (range) scrollRangeIntoCenter(cont, range, preserveFocus);
     }, idx >= 0 ? 280 : 60);
   }, [items]);
-  // 하단 상태바 점프: 명령 항목(cmd-${id})을 인덱스로 먼저 렌더(virtuoso)시킨 뒤, 다음 프레임에 컨테이너
+  // 하단 상태바 점프: 입력 말풍선(cmd-${id} — 턴 명령 또는 실린 덧말, ③-2 (b))을 인덱스로 먼저 렌더(virtuoso)시킨 뒤, 다음 프레임에 컨테이너
   //   한정으로 상단(-16px) 정렬. 인덱스 스크롤을 빼면 미렌더 항목에서 querySelector 가 null → 안 올라간다.
   const scrollToCommand = useCallback((cmdId: string) => {
     const itemId = `cmd-${cmdId}`;
@@ -1186,13 +1197,13 @@ export const StreamRenderer = memo(forwardRef<StreamRendererHandle, StreamRender
       cont.scrollTo({ top: cont.scrollTop + (targetRect.top - containerRect.top) - 16, behavior: 'smooth' });
     }, idx >= 0 ? 280 : 0);
   }, [items]);
-  // §5.5 #17-12 — "지금 보고 있는 명령": 맨 위 항목만 DOM 으로 이분 탐색하고 명령은 items 로 거슬러 찾는다(버퍼 밖이어도 맞다). #17-48 입력 레일과 같은 측정.
-  const viewedCommandId = useCallback((): string | null => {
+  // §5.5 #17-12 ③-2 — "지금 보고 있는 입력": 맨 위 항목만 DOM 으로 이분 탐색하고 입력은 items 로 거슬러 찾는다(버퍼 밖이어도 맞다). #17-48 입력 레일과 같은 측정.
+  const viewedInputId = useCallback((): string | null => {
     const cont = scrollerElRef.current;
     if (!cont) return null;
     const viewport = measureViewportItems(cont);
     if (!viewport) return null;
-    return owningCommandId(items, isTurnCommandItem, viewport.topId);
+    return owningCommandId(items, isTurnInputItem, viewport.topId);
   }, [items]);
   // §5.5 #17-48 — 내 입력 레일: 지금 자리 · 입력으로 즉시 옮기기 · 맨 위.
   const promptProbe = useCallback((): PromptProbe | null => {
@@ -1239,7 +1250,7 @@ export const StreamRenderer = memo(forwardRef<StreamRendererHandle, StreamRender
   const scrollToItemIndex = useCallback((index: number, offsetPx: number) => {
     virtuosoRef.current?.scrollToIndex({ index, align: 'start', offset: -offsetPx });
   }, []);
-  useImperativeHandle(ref, () => ({ scrollToBookmark, scrollToCommand, getState, searchMatchIds, viewedCommandId, indexOfItemId, scrollToItemIndex, promptProbe, jumpToItem, jumpToTop }), [scrollToBookmark, scrollToCommand, getState, searchMatchIds, viewedCommandId, indexOfItemId, scrollToItemIndex, promptProbe, jumpToItem, jumpToTop]);
+  useImperativeHandle(ref, () => ({ scrollToBookmark, scrollToCommand, getState, searchMatchIds, viewedInputId, indexOfItemId, scrollToItemIndex, promptProbe, jumpToItem, jumpToTop }), [scrollToBookmark, scrollToCommand, getState, searchMatchIds, viewedInputId, indexOfItemId, scrollToItemIndex, promptProbe, jumpToItem, jumpToTop]);
 
   if (items.length === 0) {
     return (
@@ -1264,8 +1275,6 @@ export const StreamRenderer = memo(forwardRef<StreamRendererHandle, StreamRender
       computeItemKey={(_i, item) => item.id}
       itemContent={itemContent}
       components={{ Footer: StreamEndGap }}
-      atBottomStateChange={onAtBottomChange}
-      atBottomThreshold={40}
       // §5.5 #17-12 — 그려진 범위가 창의 윗끝에 닿으면 그 앞 과거 한 쪽을 불러온다.
       rangeChanged={handleRangeChanged}
       // 복원 스냅샷이 있으면 그 위치/측정값으로, 없으면(첫 진입) 마지막 항목(바닥)에서 시작 — 둘은 배타.

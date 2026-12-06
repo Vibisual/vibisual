@@ -68,6 +68,17 @@ describe('on-demand card rules', () => {
     expect(buildAgentCardGuide('review', 'posix')).toContain(buildAgentReviewRules(args));
   });
 
+  it.each(['powershell', 'posix'] as const)('documents the review evidence boundary in both %s prompt paths', (shell) => {
+    const inline = buildAgentCardPromptParts({ ...args, shell }).review;
+    for (const guide of [inline, buildAgentCardGuide('review', shell)]) {
+      for (const field of ['purpose?', 'changedFiles[]', 'reportedChecks[]', 'unverified[]']) expect(guide).toContain(field);
+      expect(guide).toContain('저장소 상대경로');
+      expect(guide).toContain('대화 원문·환경변수 값·명령 출력');
+      expect(guide).toContain('검사 명령 원문(인수 포함)');
+      expect(guide).toContain('기록이 없으면 미검증');
+    }
+  });
+
   it.each(['posix', 'powershell'] as const)('%s reduces both default and first-use input, including the selected guide', (shell) => {
     const compact = Object.values(buildAgentCardPromptParts({ ...args, shell, guideDir: `${guideDir}/${shell}` })).join('');
     const inline = Object.values(buildAgentCardPromptParts({ ...args, shell })).join('');

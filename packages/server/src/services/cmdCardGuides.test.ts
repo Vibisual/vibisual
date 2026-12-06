@@ -84,6 +84,17 @@ describe('CMD card guides', () => {
     expect(guide).toContain('필요한 승인·입력에 의존하는 작업은 답을 받을 때까지 실행하지 마라');
   });
 
+  it('documents review claims for HTTP and stdout without supplying execution records', () => {
+    for (const rules of [buildCmdCardGuide('review'), buildCmdCardProtocolRules()]) {
+      const marker = rules.match(/::VIBISUAL-CARD::(\{"kind":"review".*\})'/)?.[1];
+      expect(JSON.parse(marker!)).toMatchObject({
+        changedFiles: expect.any(Array), reportedChecks: expect.any(Array), unverified: expect.any(Array),
+      });
+      expect(JSON.parse(marker!)).not.toHaveProperty('evidence');
+      expect(rules).toContain('마커에는 서버 실행 기록이 연결되지 않아');
+    }
+  });
+
   it('generates static guides outside the project and refreshes outdated content without rewriting unchanged files', () => {
     const root = home();
     const dir = ensureCmdCardRulesDocs(root)!;

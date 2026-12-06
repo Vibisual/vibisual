@@ -96,7 +96,7 @@ describe('native tools and progress', () => {
     const result = mapper.map('item/completed', itemParams({ id: 'cmd', type: 'commandExecution', status: 'completed', exitCode: 0, aggregatedOutput: 'passed' }));
     expect(result?.events).toEqual([{
       eventType: 'tool_result', toolName: 'Bash', toolUseId: 'cmd', content: 'exit 0\npassed',
-      bashHook: { phase: 'post', command: 'pnpm test', toolResponse: 'passed', toolIsError: false },
+      bashHook: { phase: 'post', command: 'pnpm test', toolResponse: 'passed', toolIsError: false, exitCode: 0 },
     }]);
     expect(result?.turnEnded).toBeUndefined();
   });
@@ -105,6 +105,7 @@ describe('native tools and progress', () => {
     const mapper = createCodexAppServerEventMapper();
     const result = mapper.map('item/completed', itemParams({ id: 'cmd', type: 'commandExecution', status, exitCode: null, aggregatedOutput: '' }));
     expect(result?.events[0]?.bashHook?.toolIsError).toBe(true);
+    expect(result?.events[0]?.bashHook?.completionStatus).toBe(status === 'failed' ? undefined : status);
     expect(result?.turnEnded).toBeUndefined();
   });
 

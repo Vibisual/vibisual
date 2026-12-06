@@ -6,7 +6,7 @@ import { parseAppHash, type AppHash } from './appHash.js';
 import { getInternalApp } from './registry.js';
 import { finishAppWindowTransfer, prepareAppWindowTransfer } from './appWindowTransfer.js';
 import { subscribeAppWindowDragRelease } from './useAppWindowRedock.js';
-import { AppChromeContext, useAppChromeHost, useAppChromeSlotGestures } from './appChrome.js';
+import { AppChromeContext, isAppWindowDragHandle, useAppChromeHost, useAppChromeSlotGestures } from './appChrome.js';
 import { AttentionFlash } from '../components/Layout/AttentionFlash.js';
 import { DETACHED_APP_WINDOW } from './appWindowCloseGuard.js';
 import { isAppWindowCloseRetained, requestAppWindowClose } from './appWindowCloseRetention.js';
@@ -194,7 +194,10 @@ export function DetachedAppWindow({ initial }: { initial: AppHash }): React.JSX.
       <WindowControls />
     </div>
     {error && <p role="alert" className="shrink-0 bg-rose-950 px-3 py-1 text-xs text-rose-100">{t('panel.apps.window.transferFailed')}</p>}
-    <div className="min-h-0 flex-1">
+    {/* §5.13 (S-12) 앱 화면 안의 머리줄(`data-window-drag`)도 제목줄과 같은 손잡이 — 끌어 옮기기·앱 안으로 되돌리기·두 번 눌러 최대화. */}
+    <div className="min-h-0 flex-1"
+      onMouseDown={(e) => { if (isAppWindowDragHandle(e.target)) startDrag(e); }}
+      onDoubleClick={(e) => { if (isAppWindowDragHandle(e.target)) toggleMaximize(e); }}>
       <AppChromeContext.Provider value={chromeHost.chrome}><AppShellHost key={JSON.stringify(hash)} hash={hosted} fill /></AppChromeContext.Provider>
     </div>
     <AttentionFlash seq={attention} onDone={() => setAttention(0)} />

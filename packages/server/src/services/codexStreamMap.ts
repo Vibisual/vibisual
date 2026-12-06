@@ -34,6 +34,8 @@ export interface CodexMappedEvent {
     toolResponse?: string;
     /** false 는 완료 상태와 종료 코드 0 이 함께 확인된 경우에만. */
     toolIsError?: boolean;
+    exitCode?: number;
+    completionStatus?: 'interrupted' | 'declined';
   };
 }
 
@@ -277,7 +279,8 @@ function mapItem(envelope: string, itemRaw: unknown, platform: NodeJS.Platform):
       const exitCode = item['exit_code'];
       const knownExitCode = typeof exitCode === 'number' && Number.isInteger(exitCode);
       const status = item['status'];
-      const toolIsError = status === 'failed' || (knownExitCode && exitCode !== 0)
+      const completionStatus = status === 'interrupted' || status === 'cancelled' ? 'interrupted' : status === 'declined' ? 'declined' : undefined;
+      const toolIsError = completionStatus || status === 'failed' || (knownExitCode && exitCode !== 0)
         ? true
         : status === 'completed' && knownExitCode && exitCode === 0 ? false : undefined;
       const output = str(item['aggregated_output']) || str(item['output']);
@@ -292,6 +295,8 @@ function mapItem(envelope: string, itemRaw: unknown, platform: NodeJS.Platform):
             bashHook: {
               phase: 'post', ...command, toolResponse: output,
               ...(toolIsError !== undefined ? { toolIsError } : {}),
+              ...(knownExitCode && toolIsError !== undefined ? { exitCode } : {}),
+              ...(completionStatus ? { completionStatus } : {}),
             },
           },
         ],

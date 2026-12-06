@@ -60,6 +60,8 @@ export function toLocalHookPayload(sessionId: string, event: LocalHookToolEvent,
           tool_response: {
             ...(event.toolResponse !== undefined ? { content: [{ type: 'text', text: event.toolResponse }] } : {}),
             ...(event.toolIsError !== undefined ? { is_error: event.toolIsError } : {}),
+            ...(event.exitCode !== undefined ? { exit_code: event.exitCode } : {}),
+            ...(event.completionStatus ? { status: event.completionStatus } : {}),
           },
         }
       : {}),

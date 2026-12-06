@@ -1,7 +1,8 @@
 /**
  * §6 — 여러 개 고르기도 캔버스 전체가 한 규칙이다. "고른 묶음" = React Flow 노드 `selected` 한 칸(박스·묶음 끌기·`Delete` 일괄·묶음 메뉴가 본다).
  * 보통 클릭 = 그 하나로 · Ctrl/Cmd·Shift 클릭 = 넣고 빼기(링·패널 ❌) · Shift+드래그 = 걸친 것 모두(`SelectionMode.Partial`).
- * 종류는 묻지 않는다 — 스스로 `selectable:false` 인 것(메모 상자·실패 표식)과 뒤로 가기만 빠진다.
+ * 종류는 묻지 않는다 — 스스로 `selectable:false` 인 것(실패 표식)과 뒤로 가기만 빠진다. 메모 상자도 `selectable:false` 지만
+ * 머리띠로 따로 든다(`commentBoxesInMarquee` · 캔버스의 Shift 클릭) — 몸통까지 세면 안의 버블만 고르려는 박스마다 상자가 딸려 온다.
  * 순수 판정만(타입만 import — DOM 없는 시험·`@xyflow/react` 를 흉내 내는 시험이 있다). 스토어 손잡이는 `useCanvasNodeSelection.ts`.
  */
 import type { EdgeSelectionChange, NodeSelectionChange } from '@xyflow/react';
@@ -84,6 +85,29 @@ export function applySelectChanges(
 export function ownedByStoreSelection(nodeId: string, storeSelectedId: string | null): boolean {
   if (storeSelectedId === null) return false;
   return nodeId === storeSelectedId || nodeId === `${storeSelectedId}__preview`;
+}
+
+/** 캔버스 좌표의 사각형. */
+export interface FlowRect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+
+/** 두 점(끌기 시작·지금)으로 사각형을 세운다 — 어느 방향으로 끌어도 같다. */
+export function rectFromPoints(a: { x: number; y: number }, b: { x: number; y: number }): FlowRect {
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) };
+}
+
+/** §6 — 박스 선택이 **머리띠에 걸친** 메모 상자의 id. 닿기만 한 것은 세지 않는다. */
+export function commentBoxesInMarquee(
+  boxes: Iterable<FlowRect & { readonly id: string }>,
+  marquee: FlowRect,
+  headerHeight: number,
+): string[] {
+  const ids: string[] = [];
+  for (const b of boxes) {
+    const overlapX = Math.min(b.x + b.width, marquee.x + marquee.width) - Math.max(b.x, marquee.x);
+    const overlapY = Math.min(b.y + Math.min(headerHeight, b.height), marquee.y + marquee.height) - Math.max(b.y, marquee.y);
+    if (overlapX > 0 && overlapY > 0) ids.push(b.id);
+  }
+  return ids;
 }
 
 /** 반대편 채널을 내릴 때 store 채널이 방금 고른 노드만 남긴다 — 보통 클릭의 "묶음을 하나로"와 "패널"이 다른 렌더에 도착할 수 있어서다. */

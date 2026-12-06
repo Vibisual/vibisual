@@ -447,6 +447,9 @@ async function startHookListener(expressApp: Express, preferredPort: number): Pr
       // §4 (CLI 사양 추종) — 에이전트 자율 컨텍스트 압축 요청. 큐에 얹는 시점은 그 턴이 끝난 뒤라
       //   여기서 여는 것은 "대기표에 적기"까지다. 토큰 인증 필수.
       path !== '/api/agent-compact' &&
+      // §5.5 #17-27 ⑮ (i) — 에이전트의 IDE 웹 페이지 판 조작. 이것만 연다 — 판 신고·응답(`/presence`·`/reply`)은 화면 전용이라
+      //   열지 않는다(에이전트가 결과를 지어내지 못하게). 토큰 인증 필수.
+      path !== '/api/preview-control' &&
       // §4 — 커스텀/스폰 에이전트의 사용자 질문 카드(question + prompts). 토큰 인증 필수.
       path !== '/api/agent-questions' &&
       // §4 — 커스텀/스폰 에이전트의 검수 요청 카드(changes + checkpoints). 토큰 인증 필수.

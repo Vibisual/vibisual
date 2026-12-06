@@ -1,10 +1,12 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { electronAPI } from '@electron-toolkit/preload';
+import type { TeamReviewPublishInput, TeamReviewPublishResult } from '@vibisual/shared';
 import type { UpdateState, AgentConfig, MobileAccessState, ChatBridgeState, ChatChannelKind, ChatVerbosity, CaptureSourceInfo, CaptureInputEvent, CaptureSourceKind, CaptureTargetRect, CaptureInjectResult, PreviewSnipRect, PageRegionCapture, ExternalOpenFailure, PerfMemoryWire, PerfProcessMemoryWire, PerfRendererMemoryWire } from '@vibisual/shared';
 // §9 — 스냅샷 무복사 경로의 채널명·디코더. electron 무의존 순수 모듈이라 preload 번들에 그대로
 // 들어간다. main 과 **같은 상수**를 쓰게 해 채널명이 양쪽에서 따로 흘러가지 않게 한다.
 import { WS_BUFFER_CHANNEL, WS_BUFFER_READY_CHANNEL, WS_OBJECT_CHANNEL, decodeWire } from '../main/snapshotWire';
 import { COMMAND_APP_ICON_CHANNEL } from '../main/commandAppIconConfig';
+import { PREVIEW_BACKGROUND_CHANNEL } from '../main/previewBackgroundChannel';
 import { IMMERSIVE_SHORTCUT_CHANNEL } from '../main/windowImmersive';
 
 // Preload — SCENARIO.md §3.7 / §3.4 contextBridge surface.
@@ -94,8 +96,13 @@ ipcRenderer.on(WS_BUFFER_CHANNEL, (_e, payload: unknown) => {
 ipcRenderer.send(WS_BUFFER_READY_CHANNEL);
 
 const api = {
+  teamReview: {
+    publish: (input: TeamReviewPublishInput): Promise<TeamReviewPublishResult> => ipcRenderer.invoke('vibisual:team-review:publish', input),
+  },
   serverInfo: (): Promise<ServerInfo> => ipcRenderer.invoke('vibisual:server-info'),
   getCommandAppIcon: (executable: string): Promise<string | null> => ipcRenderer.invoke(COMMAND_APP_ICON_CHANNEL, executable),
+  setPreviewBackgroundExecution: (target: number | string, enabled: boolean): Promise<boolean> =>
+    ipcRenderer.invoke(PREVIEW_BACKGROUND_CHANNEL, target, enabled),
   /** OS 파일 드롭의 절대경로(`webUtils.getPathForFile`, 동기) — `File.path` 는 Electron 32 에서 제거 예정이다. */
   getPathForFile: (file: File): string => {
     try { return webUtils.getPathForFile(file); } catch { return ''; }

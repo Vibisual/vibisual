@@ -464,6 +464,22 @@ export class ApiCreditService {
     return this.getState();
   }
 
+  /** §4 ⑧ — 계정을 다시 연결했다. 옛 계정의 실행용·관리자 키를 한 번에 지운다(스위치는 둔다). */
+  clearKeysForAccountChange(): ApiCreditState {
+    this.boot();
+    if (!this.key && !this.adminKey && !this.keyUnreadable && !this.adminKeyUnreadable) return this.getState();
+    this.key = undefined;
+    this.keyUnreadable = false;
+    this.adminKey = undefined;
+    this.adminKeyUnreadable = false;
+    if (this.block?.reason === 'key-invalid') this.block = undefined;
+    this.consoleState = { status: 'no-key', refreshing: false, monthStart: utcMonthStart(Date.now()) };
+    this.persist();
+    this.notifyNow();
+    logger.info(`${this.spec.tag} account reconnected — stored keys removed`);
+    return this.getState();
+  }
+
   /** [다시 시도] — 공급자 거절 기억을 지금 걷는다(충전·한도를 바꾼 뒤). 다음 실행이 다시 크레딧을 묻는다. */
   clearBlock(): ApiCreditState {
     this.boot();

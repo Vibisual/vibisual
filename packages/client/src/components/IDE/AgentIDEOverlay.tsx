@@ -18,6 +18,7 @@ import { AgentConfigPopup } from '../Panel/AgentConfigPopup.js';
 import { captureIDEPaneHandoff, type IDEPaneHandoff } from '../../stores/idePaneHandoff.js';
 import { peekPaneDragResume, takePaneDragResume } from '../../stores/idePaneDragResume.js';
 import { readIDEPane, useIDEPaneScope, useIDEPaneValue } from './idePane.js';
+import { SessionSketchToggle } from './SessionSketchToggle.js';
 import { scheduleGhostHide } from './ghostHandoff.js';
 import { watchDetachedFollowRelease } from './detachedFollowRelease.js';
 import { createPopOutWarmLatch } from './popOutWarmLatch.js';
@@ -94,6 +95,7 @@ import { IDETabBar } from './IDETabBar.js';
 import { IDESidebar } from './IDESidebar.js';
 import { IDESplitView } from './IDESplitView.js';
 import { IDEEditorPane } from './IDEEditorPane.js';
+import { useRetainedPreviewPanes } from './retainedPreviewPanes.js';
 import { useWorkspaceEntryDrop } from './useWorkspaceEntryDrop.js';
 import { useEditorFollow } from './useEditorFollow.js';
 import { IDEStatusBar } from './IDEStatusBar.js';
@@ -256,6 +258,7 @@ const DOCK_SIDE_LABEL_KEY: Record<IDEDockSide, string> = {
 };
 
 export const AgentIDEOverlay = memo(function AgentIDEOverlay({
+  background = false,
   // §5.5 #17-6 — 오버레이 위젯 창에서 IDE 를 열 땐 도킹(스냅)을 끈다.
   disableDock = false,
   // §5.5 #17-6 — 오버레이 위젯 창: IDE 가 OS 창 전체를 채운다(창=IDE 1:1, 백드롭·in-window floating/maximize 분기 없음).
@@ -264,6 +267,7 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
   // IPC(`overlay.collapseSelf`)를 직접 부르지 않고 셸이 준 길로 간다. 앱 안 창에는 없다.
   onCollapseToBubble,
 }: {
+  background?: boolean;
   disableDock?: boolean;
   fullWindow?: boolean;
   onCollapseToBubble?: () => void;
@@ -272,7 +276,8 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
   // §5.5 #17-1 — 이 컴포넌트는 이제 **창 하나**다. 어느 슬롯을 보는지는 컨텍스트가 말해 준다
   //   (컨텍스트 밖 = 오버레이 위젯 창이면 종전대로 활성 프로젝트의 주 창).
   const { paneKey, index: paneIndex } = useIDEPaneScope();
-  const agentId = useIDEPaneValue((o) => o.agentId);
+  const ownerAgentId = useIDEPaneValue((o) => o.agentId);
+  const agentId = background ? null : ownerAgentId;
   const overlayProjectId = useIDEPaneValue((o) => o.projectId);
   const activeSessionId = useIDEPaneValue((o) => o.activeSessionId);
   const closeOverlay = useCallback(() => {
@@ -291,6 +296,7 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
   const setPaneDockSize = useGraphStore((s) => s.setIDEDockSize);
   const focusPane = useGraphStore((s) => s.focusIDEPane);
   const selfPaneKey = useIDEPaneValue((o) => o.paneKey);
+  const retainPreview = useRetainedPreviewPanes().has(selfPaneKey);
   const storeDockSide = useIDEPaneValue((o) => o.dockSide);
   const storeDockSize = useIDEPaneValue((o) => o.dockSize);
   const storeDockOrder = useIDEPaneValue((o) => o.dockOrder);
@@ -361,20 +367,23 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
   const provider = useGraphStore((s) => (agentId ? s.agentConfigs[agentId]?.provider : undefined));
   const isProviderAgent = !!provider;
 
-  /** §5.5 #17-1 — 최대화는 슬롯이 든다(`float`·`dockSide` 와 같은 자리). 창은 프로젝트 탭마다 다시 마운트되므로 로컬 상태면 탭을 오갈 때 풀린다. */
+  /** §5.5 #17-1 — 다시 마운트된 창도 최대화가 이어지도록 슬롯이 기억한다. */
   const maximized = useIDEPaneValue((o) => o.maximized);
   const setPaneMaximized = useGraphStore((s) => s.setIDEPaneMaximized);
   const setMaximized = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
     const cur = selectIDEPane(useGraphStore.getState(), paneKey).maximized;
     setPaneMaximized(paneKey, typeof next === 'function' ? next(cur) : next);
   }, [paneKey, setPaneMaximized]);
-  const { immersive, hidden, fillsWindow, nextAction, cycle } = useIDEImmersiveMaximize({
+  const { immersive, hidden: immersionHidden, fillsWindow, nextAction, cycle } = useIDEImmersiveMaximize({
     project: overlayProjectId,
     paneKey: selfPaneKey,
     maximized,
     onMaximized: setMaximized,
     enabled: !fullWindow && !!agentId && !!agent,
   });
+  const behindDock = !fullWindow && !disableDock && !immersive && !!storeDockSide && slotFrontKey !== selfPaneKey;
+  const previewOnly = !agentId || !agent || behindDock;
+  const hidden = immersionHidden || previewOnly;
   /** 몰입 창이 있으면 그 창만, 아니면 맨 앞 창만 Escape와 배치 명령을 받는다. */
   const isFrontPane = !hidden && (immersive || paneCount === 0 || zRank === paneCount - 1);
   /**
@@ -630,7 +639,8 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
   const dragRafRef = useRef<number | null>(null);
   const [flashKey, setFlashKey] = useState<number>(0);
   /** 타이틀바 [붙이기] 메뉴 열림 — 이 창만의 UI 상태(전역 store 금지 규칙). */
-  const [dockMenuOpen, setDockMenuOpen] = useState(false);
+  const [dockMenuExpanded, setDockMenuOpen] = useState(false);
+  const dockMenuOpen = dockMenuExpanded && !hidden;
   /** 타이틀바 [설정] — 캔버스를 거치지 않고 그 에이전트 설정창을 연다(붙여 캔버스가 좁아져도 닿게). */
   const [configOpen, setConfigOpen] = useState(false);
   const dockMenuRef = useRef<HTMLDivElement | null>(null);
@@ -680,7 +690,7 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
   //   없어 **닫는 것 말고는 되찾을 길이 없다**(창이 여럿이 되며 훨씬 쉽게 만나는 상태가 됐다).
   useEffect(() => {
     const onResize = (): void => {
-      if (mode === 'docked' || fullWindow) return;
+      if (background || mode === 'docked' || fullWindow) return;
       const vp = { w: window.innerWidth, h: window.innerHeight };
       const cur = floatRef.current;
       const next = clampFloatGeom(cur, vp);
@@ -691,7 +701,7 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, [mode, fullWindow, commitFloat]);
+  }, [background, mode, fullWindow, commitFloat]);
 
   // §5.5 #17-27 ⑪ (e) — [추종] 은 열면 덮개가 되거나 창이 자라는 폭에서는 스스로 판을 열지 않는다(AI 활동이 창 크기를 바꾸지 않는다).
   // 넓힐 가로가 없는 창(모달·최대화·상/하 도크)은 덮개만 본다.
@@ -705,6 +715,7 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
   const setEditorRoom = useGraphStore((s) => s.setIDEEditorRoom);
   const settleDockGrowth = useGraphStore((s) => s.settleIDEDockGrowth);
   useLayoutEffect(() => {
+    if (previewOnly) return;
     const memo = selectIDEPane(useGraphStore.getState(), paneKey).editorRoom ?? null;
     if (!paneOpen) {
       if (!memo) return;
@@ -775,7 +786,7 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
     })();
     setEditorRoom(paneKey, { checked: true, seq, growth });
   }, [
-    paneOpen, bodyWidth, bodyLayout.measured, isNarrow, sidebarCollapsed, sidebarView, storedEditorWidth,
+    previewOnly, paneOpen, bodyWidth, bodyLayout.measured, isNarrow, sidebarCollapsed, sidebarView, storedEditorWidth,
     fullWindow, osMaximized, maximized, mode, storeDockSide, storeDockSize, paneKey,
     viewportNow, otherDockedPanes, commitFloat, setPaneDockSize, setEditorRoom, settleDockGrowth,
   ]);
@@ -783,6 +794,7 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
   // §5.5 #17-1 — agentId/projectId 전이: (a) null→truthy 새로 열림 — 붙던 변이 있으면 도킹, 둘째 창이면 플로팅, 첫 창은 모달
   // (b) 프로젝트 전환 — 같은 규칙으로 재초기화, flash ❌ (c) 같은 프로젝트 agentId 교체 — 모드 유지 + flash (d) truthy→null 닫힘 — mode 'modal'.
   useEffect(() => {
+    if (background) return;
     const prev = prevRef.current;
     prevRef.current = { agentId: agentId ?? null, projectId: overlayProjectId };
     const projectChanged = prev.projectId !== overlayProjectId;
@@ -809,7 +821,7 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
       setMode('modal');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentId, overlayProjectId]);
+  }, [agentId, overlayProjectId, background]);
 
   // §5.5 #17-1 — 창이 둘 이상이면 **모달로 남지 않는다**. 모달은 백드롭으로 화면 전체를 덮어
   //   옆 창을 통째로 가리므로, "여러 창을 나란히 본다"는 목적과 정면으로 어긋난다.
@@ -889,10 +901,9 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
     return () => window.removeEventListener('keydown', handleKey);
   }, [agentId, isFrontPane, closeOverlay]);
 
-  // 누수 방지: 드래그 중(mousemove/mouseup 부착 상태)에 컴포넌트가 언마운트되면 handleUp 이 안 불려
-  //   window 리스너가 영구 부착된다. 활성 드래그의 정리 함수를 ref 에 보관해 언마운트 시 강제 해제.
+  // 누수 방지 — 드래그 도중 창을 숨기거나 닫으면 mouseup을 받지 못할 수 있다.
   const activeDragCleanupRef = useRef<(() => void) | null>(null);
-  useEffect(() => () => { activeDragCleanupRef.current?.(); activeDragCleanupRef.current = null; }, []);
+  useEffect(() => () => { activeDragCleanupRef.current?.(); activeDragCleanupRef.current = null; }, [hidden]);
 
   /**
    * §5.5 #17-6 (H-6) — 끄는 동안의 **한 프레임**. 창은 `transform` 으로(레이아웃 없는 합성),
@@ -2212,17 +2223,14 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
     return () => setCanvasCover(coverKey, false);
   }, [coverKey, coversCanvas]);
 
-  if (!agentId || !agent) return null;
-  // 한 칸을 나눠 쓰는 창들 중 앞 하나만 그린다(언리얼식 탭 도킹 — 뒤 탭도 훅·스트림은 산다).
-  // ⚠ 오버레이 위젯 창(fullWindow·disableDock)은 뺀다 — 자기 창 전체가 IDE 라 비면 빈 창이 된다.
-  if (!fullWindow && !disableDock && !immersive && storeDockSide && selfPaneKey && slotFrontKey !== selfPaneKey) return null;
+  if (previewOnly && !(ownerAgentId && retainPreview)) return null;
 
   // §5.5 #17-1 윈도우 모드 — mode 에 따라 컨테이너/윈도우 스타일 분기
   const isModal = mode === 'modal';
   // 붙을 변이 없으면 도킹이 아니다 — 모드만 남고 변이 사라진 찰나에 창을 잃지 않게 한다.
   const isDocked = mode === 'docked' && !!storeDockSide;
   // 남이 나를 밀 수 있나 — 떠 있고(store `float` 만 보면 최대화된 창을 옮긴다) 실제로 그려지는 창만(스냅샷에 없는 창의 자리를 슬롯에 적지 않게).
-  pushableRef.current = !!agentId && !!agent
+  pushableRef.current = !hidden && !!agentId && !!agent
     && mode === 'floating' && !maximized && !isModal && !isDocked && !fullWindow;
   const dockRect = isDocked ? dockLayout.rects[selfPaneKey] ?? null : null;
 
@@ -2300,7 +2308,6 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
       style={{ zIndex: IDE_PANE_Z_BASE + zRank, visibility: hidden ? 'hidden' : undefined }}
       onMouseDown={useBackdrop ? backdrop.onMouseDown : undefined}
       onClick={useBackdrop ? backdrop.onClick : undefined}
-      // modal 백드롭 우클릭이 rfContainer 로 올라가 가려진 캔버스 메뉴를 열지 않게 막는다(floating/docked 는 캔버스가 살아 있어야 해 막지 않는다).
       onContextMenu={useBackdrop ? (e) => {
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
@@ -2400,9 +2407,9 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
         // 창 아무 데나 누르면 맨 앞으로 — 뒤에 깔린 창을 꺼내는 유일한 손잡이다.
         onMouseDownCapture={bringToFront}
         onClick={(e) => e.stopPropagation()}
-        // IDE 는 BubbleMap rfContainer 안에 렌더된다 — 우클릭 전파를 끊어 캔버스 메뉴가 함께 뜨지 않게 한다(preventDefault 는 안 한다 — 자식 네이티브 메뉴 유지).
         onContextMenu={(e) => e.stopPropagation()}
       >
+        {!previewOnly && <>
         {/* §5.5 #17-1 에이전트 전환 sheen — 띠가 한 번 지나간 뒤 onAnimationEnd 로 언마운트(경계 밖은 overflow-hidden 이 자른다). */}
         {flashKey > 0 && (
           <div
@@ -2608,6 +2615,8 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
             )}
             {/* §5.5 읽기 설정 — 폭 안·읽기 폭·행간/자간/어간·글꼴·모바일 변형. §4 (CMD) — CMD 버블에선 안 그린다:
                먹는 표면 `.ide-md` 가 없다(전 탭이 PTY — xterm 은 CSS 변수가 안 닿는다). 무동작 버튼은 고장으로 읽힌다. */}
+            {/* §5.5 #17-53 — 대화 위에 그리기. CMD 는 읽기 설정과 같은 이유(대화 표면이 없다)로 안 그린다. */}
+            {!isCmdAgent && <SessionSketchToggle agentId={agentId} sessionId={activeSessionId} />}
             {!isCmdAgent && (
               <div className="relative">
                 <button
@@ -2847,11 +2856,12 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
           onNewSession={handleNewSession}
           isFrontPane={isFrontPane}
         />
+        </>}
 
         {/* Body: Activity bar + Sidebar + Main area + 오른쪽 미리보기·실행 출력. */}
         <div ref={bodyRef} className="relative flex min-h-0 flex-1">
           {/* §4 — 내비 서랍(조건은 창 폭 — #17-1): 타이틀바 토글로 본문 위 오버레이로 열고 backdrop 탭으로 닫는다. */}
-          {navDrawerMode && mobileNavOpen && (
+          {!previewOnly && navDrawerMode && mobileNavOpen && (
             <div
               className="absolute inset-0 z-30 bg-black/40"
               {...mobileNavBackdrop}
@@ -2860,8 +2870,8 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
           )}
           {/* 활동바는 **마지막에** 접힌다 — 사이드바가 서랍인 동안에도 자리에 남아, 사라진 목록을
               되부르는 손잡이가 된다(항목을 누르면 서랍이 그 뷰로 열린다). */}
-          {(!bodyLayout.navDrawer || mobileNavOpen) && <IDEActivityBar />}
-          {(!bodyLayout.sidebarDrawer || mobileNavOpen) && <IDESidebar agentId={agentId} />}
+          {!previewOnly && (!bodyLayout.navDrawer || mobileNavOpen) && <IDEActivityBar />}
+          {!previewOnly && (!bodyLayout.sidebarDrawer || mobileNavOpen) && <IDESidebar agentId={agentId} />}
           {/* §5.5 #17-34 — 창 안 화면 분할. 안 나눴으면 종전처럼 `IDEMainArea` 한 벌만 그린다. */}
           {/* §5.5 #17-19 ⑧ — 이 겹은 **자리만** 만든다(위치 기준 ❌ — `relative` 를 주면 좁은 폭에서
               덮개로 뜨는 편집창의 `left-12` 가 활동바가 아니라 이 겹을 기준으로 잡혀 어긋난다). */}
@@ -2873,9 +2883,9 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
             onDragLeave={entryDropHandlers.onDragLeave}
             onDrop={entryDropHandlers.onDrop}
           >
-            <IDESplitView agentId={agentId} isCustom={isCustom} />
+            {!previewOnly && <IDESplitView agentId={agentId} isCustom={isCustom} />}
             {/* §5.5 #17-27 — 내장 편집창: 대화 오른쪽에 선다(좁으면 대화 위 오버레이, 비출 것이 없으면 렌더 ❌). §5.5 #17-17 ㉔ — 우측 판은 이것 하나, 무대는 그 첫 탭. */}
-            <IDEEditorPane runOutput={runOutputRunId
+            <IDEEditorPane runOutput={!previewOnly && runOutputRunId
               ? <IDERunOutputPanel onClose={() => openRunOutput(null)} />
               : undefined} />
           </div>
@@ -2903,7 +2913,7 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
 
         {/* §5.5 #17-1 — 이 창의 에이전트 설정창. 여는 자리만 다를 뿐 상세 패널에서 여는 것과
             **같은 컴포넌트·같은 저장 경로**다(설정이 두 벌이 되면 안 된다). */}
-        {configOpen && (
+        {!previewOnly && configOpen && (
           <AgentConfigPopup
             agentId={agentId}
             config={agentConfig ?? null}
@@ -2913,7 +2923,7 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
         )}
 
         {/* Status bar — §4: 서랍 폭에서는 기본 숨김(타이틀바 토글). */}
-        {(!statusDrawerMode || mobileStatusOpen) && (
+        {!previewOnly && (!statusDrawerMode || mobileStatusOpen) && (
           <IDEStatusBar
             agent={agent}
             activeSession={activeSession}

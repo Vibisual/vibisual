@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 // §6 — 툴팁에 넣을 키는 레지스트리에서 읽는다(하드코딩하면 재매핑에 뒤처진다).
 import { useBindingLabel } from '../Shortcuts/useBindingLabel.js';
@@ -29,8 +29,9 @@ import type { CodeEditorBodyMenuContext } from './CodeEditor.js';
 import { useDebugSessions } from '../../stores/debugSessions.js';
 import { sameWorkspaceFile } from './debugPaths.js';
 import { IDEImagePreview } from './IDEImagePreview.js';
-import { IDEHtmlPreview } from './IDEHtmlPreview.js';
-import { openExternally } from './openWorkspaceTarget.js';
+import { EditorPreviewPages } from './EditorPreviewPages.js';
+import { useRetainedPreviewTabs } from './retainedPreviewPanes.js';
+import { IDEWindowFocusEnabledContext } from './splitCellContext.js';
 import { subscribeHtmlPageView } from './htmlViewRequest.js';
 import { useWorkspaceImage } from './useWorkspaceImage.js';
 import { bakeMimeFor, canOverwriteWorkspaceImage } from './workspaceImageSave.js';
@@ -126,6 +127,9 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
   const clearBreakpointsInFile = useGraphStore((s) => s.clearBreakpointsInFile);
 
   const editorPaneKey = useIDEPaneValue((o) => o.paneKey);
+  const stashes = useIDEPaneValue((o) => o.editorTabsBySession);
+  const retained = useRetainedPreviewTabs(editorPaneKey);
+  const windowVisible = useContext(IDEWindowFocusEnabledContext);
   const { docs, ensureLoaded, reload, setDraft, save, drop } = useEditorDocs(rootPath, editorPaneKey);
   const closePending = useRef(false);
   const editorScope = useMemo(() => ({ rootPath, paneKey }), [rootPath, paneKey]);
@@ -220,10 +224,6 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
     });
   }, [files]);
 
-  /** ⑮ (b) [바깥 브라우저] — .html 의 OS 연결 프로그램이 곧 기본 브라우저다(새 레일 ❌). */
-  const handleOpenInBrowser = useCallback((): void => {
-    if (active) void openExternally(active.absPath);
-  }, [active]);
   // 메인 iframe 전환은 캔버스/IDE를 내린다. 다른 창·접힌 세션의 초안도 먼저 저장해야 한다.
   const hasUnsavedEditors = useGraphStore((s) => Object.values(s.ideOverlays).some((pane) => (
     pane.editorFiles.some((file) => file.dirty)
@@ -355,7 +355,7 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
   >(null);
 
   useEffect(() => {
-    if (!followSignal || followSignal.at === followSeenRef.current) return;
+    if (!windowVisible || !followSignal || followSignal.at === followSeenRef.current) return;
     // (g) — 다른 세션이 낸 신호는 따르지 않는다. 세션을 옮긴 뒤 남은 신호이므로 그 자리에서 버린다.
     if (followSignal.sessionKey !== sessionKey) {
       clearFollowSignal();
@@ -395,11 +395,11 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
       awaitReload: willReload,
       reloaded: willReload,
     };
-  }, [followSignal, sessionKey, activePath, docs, reload, rootPath, clearFollowSignal, setFollowLast]);
+  }, [windowVisible, followSignal, sessionKey, activePath, docs, reload, rootPath, clearFollowSignal, setFollowLast]);
 
   useEffect(() => {
     const pending = followPendingRef.current;
-    if (!pending || pending.relPath !== activePath) return;
+    if (!windowVisible || !pending || pending.relPath !== activePath) return;
     const target = docs[pending.relPath];
     if (!target) return;
     if (pending.awaitReload) {
@@ -430,7 +430,7 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
       // 줄을 못 찾았으면 **열기만 했다**는 뜻 — 띠가 그렇게 말해야 사용자가 스크롤을 기다리지 않는다.
       skip: range ? null : 'no-line',
     });
-  }, [docs, activePath, sessionKey, clearFollowSignal, setFollowLast]);
+  }, [windowVisible, docs, activePath, sessionKey, clearFollowSignal, setFollowLast]);
 
   // 강조는 한 번 보여 주고 걷는다 — 남겨 두면 다음에 그 파일을 열 때까지 파란 띠가 붙어 있다.
   //   (잔상 `recent` 는 남는다 — 그건 "방금 바뀐 자리" 를 알려 주는 옅은 표시라 시야를 가리지 않는다.)
@@ -452,7 +452,7 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
   const [mark, setMark] = useState<{ relPath: string; range: FollowRange; draft: string } | null>(null);
 
   useEffect(() => {
-    if (!reveal) return;
+    if (!windowVisible || !reveal) return;
     // 그 사이 다른 탭으로 옮겼으면 낡은 요청이다 — 나중에 그 탭으로 돌아왔을 때 끌려가지 않게 버린다.
     if (reveal.relPath !== activePath) {
       clearReveal(reveal.at);
@@ -473,7 +473,7 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
     }
     setFollow({ relPath: reveal.relPath, range, token: reveal.at, focus: true });
     setMark({ relPath: reveal.relPath, range, draft: target.draft });
-  }, [reveal, activePath, docs, clearReveal]);
+  }, [windowVisible, reveal, activePath, docs, clearReveal]);
 
   // 칠은 본문이 그대로인 동안만 — 고치거나 다시 읽어 내용이 달라지면 그 줄 번호가 그 자리를 가리킨다고
   //   장담할 수 없다. 탭을 닫아 문서가 내려가도 걷힌다.
@@ -734,7 +734,10 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
   }, []);
 
   // 파일·무대가 없어도 실행 출력이 열리면 오른쪽 자리를 만든다.
-  if (!paneShown && !runOutput) return null;
+  const backgroundOnly = !paneShown && !runOutput;
+  if (backgroundOnly && !retained.size) return null;
+
+  const selectedPreview = active?.webUrl || (isHtml && !showHtmlSource && rootPath !== null) ? active : null;
 
   // 덮개로 뜰 때도 **활동바까지 먹지는 않는다** — 활동바가 아직 자리에 서 있는 폭(창만 좁힌
   //   데스크톱)에서 `inset-0` 으로 덮으면 사이드바를 되부를 유일한 손잡이가 가려진다. 활동바가
@@ -753,7 +756,9 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
       // §5.5 #17-19 ⑧ — 끌어온 파일의 "오른쪽 자리" 판정이 이 패널의 실제 변을 쓴다(보이는 경계와
       //   판정 경계가 어긋나면 사용자는 늘 틀린 쪽에 놓는다). 표식은 읽기 전용이라 동작에 영향 ❌.
       data-ide-editor-pane=""
-      className={shellClass}
+      className={backgroundOnly ? 'invisible pointer-events-none absolute inset-y-0 right-0 flex w-full flex-col' : shellClass}
+      aria-hidden={backgroundOnly}
+      {...(backgroundOnly ? { inert: '' } : {})}
       // 끄는 동안에는 rAF 가 DOM 에 직접 쓴 폭이 진실이다 — 그 사이 다른 이유로 리렌더가 나도
       //   같은 값을 다시 써서 화면이 옛 폭으로 튀지 않게 한다.
       style={narrow ? undefined : { width: liveWidthRef.current ?? width }}
@@ -786,7 +791,7 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
 
       {runOutput}
       {/* 출력에서 돌아올 때 초안·웹 페이지가 유지되도록 기존 내용은 마운트한 채 숨긴다. */}
-      <div className={runOutput ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
+      <div className={runOutput ? 'hidden' : selectedPreview ? 'flex flex-col' : 'flex min-h-0 flex-1 flex-col'}>
       {/* ⑰ 최대화 중에는 탭 줄이 걷힌다. 조건부로 빼도 뒤따르는 본문(편집기·iframe)은 같은 자리의
           같은 노드라 다시 그려지지 않는다 — 보던 페이지·커서·되돌리기 기록이 그대로다. */}
       {!maximized && (
@@ -1101,7 +1106,7 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
       {stageActive ? (
         /* ㉔ — 무대 탭의 몸통. 파일 본문과 **같은 자리**를 쓴다(형제로 서면 판이 둘로 갈린다). */
         <IDEStageView cornerReserved={maximized} />
-      ) : openerKind && activePath ? (
+      ) : selectedPreview || backgroundOnly ? null : openerKind && activePath ? (
         /* ⑱ (d) — 빈 탭의 몸통 = 그 갈래의 파일 고르기. 고르면 이 탭이 같은 자리에서 그 파일 탭이 된다.
            키를 갈래마다 다르게 주어, 갈래를 옮기면 검색어·커서가 새로 선다. */
         <IDEPaneOpener key={activePath} kind={openerKind} openerKey={activePath} />
@@ -1124,16 +1129,6 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
           fit={imageFit}
           onNatural={setImageNatural}
           onOpen={handleOpenImageEditor}
-        />
-      ) : isHtml && !showHtmlSource && rootPath !== null && activePath !== null ? (
-        /** §5.5 #17-27 ⑮ — HTML 은 그려진 페이지로(렌더는 Chromium — §5.13 (R) 과 같은 판단). 원문은 [소스] → ⑤ 편집창. */
-        <IDEHtmlPreview
-          key={activePath}
-          root={rootPath}
-          relPath={activePath}
-          mtimeMs={doc.mtimeMs ?? 0}
-          onOpenExternal={handleOpenInBrowser}
-          barHidden={maximized}
         />
       ) : (
         <CodeEditor
@@ -1162,11 +1157,15 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
       )}
 
       {/* §5.5 #17-27 ⑨ — 탭 우클릭 메뉴(본문·줄 번호 메뉴는 `CodeEditor` 가 자기 자리에서 띄운다). */}
-      {tabMenu && (
+      {windowVisible && tabMenu && (
         <IDEContextMenu x={tabMenu.x} y={tabMenu.y} items={tabMenu.items} onClose={() => setTabMenu(null)} />
       )}
 
       </div>
+      <EditorPreviewPages key={editorPaneKey}
+        pane={editorPaneKey} root={rootPath} files={files} stashes={stashes}
+        selected={selectedPreview} retained={retained} docs={docs}
+        visible={windowVisible && !runOutput && !backgroundOnly} barHidden={maximized} />
       {/* ⑰ [원래대로] — 구석에 숨었다가 마우스가 오면 뜬다. 구석은 본문 위 작은 층이 잡는다(iframe 위 움직임은 판이 못 받는다).
          층은 본문을 감추는 겹 밖에 둔다 — 안이면 실행 출력이 뜰 때 함께 `hidden` 이 되어 최대화를 못 푼다. */}
       {maximized && !runOutput && (

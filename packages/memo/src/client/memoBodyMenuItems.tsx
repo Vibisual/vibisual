@@ -2,6 +2,8 @@ import type { MemoClientHost, MemoContextMenuItem } from '../host.js';
 import { IconBold, IconCopy, IconHeading, IconItalic, IconLink, IconPaperclip, IconPlus, IconStrike, IconTrash } from './icons.js';
 import type { InsertId } from './insertMenu.js';
 import type { MemoText } from './ui.js';
+import { tintMenuItems } from './MemoTintPicker.js';
+import type { TintPaint } from '../tints.js';
 
 interface MenuActions {
   undo: (redo: boolean) => void;
@@ -10,6 +12,7 @@ interface MenuActions {
   selectAll: () => void;
   remove: () => void;
   wrap: (marker: string) => void;
+  tint: (paint: TintPaint) => void;
   insert: (id: InsertId) => void;
   link: () => void;
   attach: () => void;
@@ -49,6 +52,7 @@ export function memoBodyMenuItems(tr: MemoText, host: MemoClientHost, flags: Men
     all,
     { id: 'delete', label: label('delete'), icon: <IconTrash />, disabled: !flags.selected, onClick: run.remove },
     { id: 'format', label: label('format'), icon: <IconHeading />, children: format, disabled: !flags.allowInline && !flags.allowBlocks, separatorBefore: true, onClick: KEEP_OPEN },
+    ...tintMenuItems(tr, !flags.allowInline || !flags.selected, run.tint, KEEP_OPEN),
     { id: 'insert', label: tr('insert.open'), icon: <IconPlus />, children: [
       ...INSERTS.map(id => ({ ...insert(id), disabled: flags.atomic || (!flags.allowBlocks && id !== 'date' && id !== 'time') })),
       { id: 'attach', label: tr('attach'), icon: <IconPaperclip />, separatorBefore: true, onClick: run.attach },

@@ -15,7 +15,7 @@ import type { MemoLinkHost } from './useMemoLinkHost.js';
 import { visibleMemoLinkAnchor, type MemoLinkAnchor } from './memoLinkGeometry.js';
 import { isComposingKeyEvent } from '../../utils/inputComposition.js';
 import { SessionMemoHistory } from './SessionMemoHistory.js';
-import { SessionMemoCopyButton } from './SessionMemoCopyButton.js';
+import { CopyTextButton } from './CopyTextButton.js';
 import { Z_LAYER } from '../../theme/zLayers.js';
 
 /**
@@ -1004,7 +1004,7 @@ function SessionMemoCardImpl({
             />
           </div>
           <div className="flex shrink-0 justify-end pb-1 pl-2 pr-5">
-            <SessionMemoCopyButton key={memo.id} text={memo.text} />
+            <CopyTextButton key={memo.id} text={memo.text} className="shrink-0 hover:bg-[var(--memo-line)]" />
           </div>
           <div
             // 마우스 전용 손잡이 — 키보드로는 닿을 수 없으므로 보조기술에는 감춘다.

@@ -1,21 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { codexEffortOptionsFor, codexModelOptionsFor } from './codexSelectionOptions.js';
 
-const current = { slug: 'new-model', displayName: 'New Model', reasoningLevels: ['low', 'max', 'ultra'] };
+const current = { slug: 'gpt-6.2-sol', displayName: 'Sol', reasoningLevels: ['low', 'max', 'ultra'] };
 
 describe('Codex refreshed selection options', () => {
   it('keeps a saved model visible after retirement, hidden filtering or an outage', () => {
     for (const models of [[current], []]) {
-      const choices = codexModelOptionsFor(models, 'saved-model', 'My Model', 'retained');
-      expect(choices[0]).toEqual({ value: 'saved-model', label: 'My Model', description: 'retained' });
+      const choices = codexModelOptionsFor(models, 'saved-model', 'retained');
+      expect(choices[0]).toEqual({ value: 'saved-model', label: 'saved-model', description: 'retained' });
     }
   });
 
   it('uses refreshed metadata without duplicating or selecting an entry', () => {
-    expect(codexModelOptionsFor([current], current.slug, 'Old name', 'retained')).toEqual([
-      { value: current.slug, label: current.displayName, description: current.slug },
+    expect(codexModelOptionsFor([current], current.slug, 'retained')).toEqual([
+      { value: current.slug, label: current.slug, description: current.displayName },
     ]);
-    expect(codexModelOptionsFor([current], '', undefined, 'retained').map((option) => option.value)).toEqual([current.slug]);
+    const previous = { ...current, slug: 'gpt-6.1-sol' };
+    expect(codexModelOptionsFor([current, previous], '', 'retained').map((option) => option.label))
+      .toEqual([current.slug, previous.slug]);
   });
 
   it('preserves saved efforts and accepts future efforts reported by Codex', () => {

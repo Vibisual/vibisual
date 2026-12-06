@@ -1,6 +1,6 @@
 # SCENARIO.md §4 — `v*` 태그를 푸시하면 win/mac/linux 산출물(+ latest*.yml·blockmap)을 GitHub Releases 에 올린다 — 설치된 앱의 electron-updater 가 그것을 본다.
 # ⚠️ main 푸시만으로는 릴리스가 안 생긴다: packages/desktop/package.json 의 "version" 을 올린 뒤 그 태그를 푸시한다.
-# ⚠️ Windows 미서명은 SmartScreen 경고가 뜬다. mac 은 미서명이라 업데이트를 앱이 직접 받아 교체한다(`macSelfInstall.ts`) — 빌드·발행 자체는 성공한다.
+# ⚠️ Windows 미서명은 SmartScreen 경고가 뜬다. macOS 서명·공증 상태는 아키텍처별로 완성된 DMG 안의 앱에서 확인한다.
 # ⚠️ mac 아이콘(`resources/icons/icon.png`)은 512×512 이상 — 256×256 이면 electron-builder 가 "must be at least 512x512" 로 죽는다.
 #    실패를 "예상된 것"으로 적어 두지 마라 — 그 실패는 조사되지 않는다.
 
@@ -85,9 +85,11 @@ jobs:
           - os: macos-latest        # Apple Silicon (arm64)
             script: release:mac:arm64
             artifact: installer-mac-arm64
+            arch: arm64
           - os: macos-15-intel      # Intel (x64)
             script: release:mac:x64
             artifact: installer-mac-x64
+            arch: x64
           # 24.04 고정 — ubuntu-latest 가 26.04 로 넘어가자 electron-builder 의 fpm 1.9.3 이 새 rpmbuild 에서 rpm 을 못 지었다.
           - os: ubuntu-24.04
             script: release:linux
@@ -139,36 +141,57 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          set -u
-          # 코드 서명 슬롯 — 인증서 시크릿이 있으면 서명 + 공증, 없으면 미서명. 미서명 dmg 는 Gatekeeper 가 첫 실행을 막아
-          # `xattr -cr` 이 필요하고(실측), 서명이 붙으면 자동 업데이트도 notify-only 에서 무인 설치가 된다.
-          # 시크릿: MAC_CSC_LINK(base64 .p12) · MAC_CSC_KEY_PASSWORD · APPLE_ID · APPLE_APP_SPECIFIC_PASSWORD · APPLE_TEAM_ID
-          EXTRA=""
-          if [ -n "${MAC_CSC_LINK:-}" ]; then
-            echo "코드 서명 인증서 감지 — 서명해서 짓는다."
-            # 여기서만 electron-builder 가 읽는 이름으로 옮긴다(아래 env 주석 참고).
+          set -euo pipefail
+          mode=unsigned
+          options=(--config.mac.identity=null)
+          if [[ -n "$MAC_CSC_LINK" ]]; then
             export CSC_LINK="$MAC_CSC_LINK"
-            export CSC_KEY_PASSWORD="${MAC_CSC_KEY_PASSWORD:-}"
+            export CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD"
             export CSC_IDENTITY_AUTO_DISCOVERY=true
-            EXTRA="--config.mac.hardenedRuntime=true --config.mac.gatekeeperAssess=false"
-            EXTRA="$EXTRA --config.mac.entitlements=build/entitlements.mac.plist"
-            EXTRA="$EXTRA --config.mac.entitlementsInherit=build/entitlements.mac.plist"
-            if [ -n "${MAC_APPLE_ID:-}" ] && [ -n "${MAC_APPLE_TEAM_ID:-}" ]; then
-              echo "공증 자격증명도 있다 — notarize 까지 간다."
+            mode=signed
+            if [[ -n "$MAC_APPLE_ID" || -n "$MAC_APPLE_APP_SPECIFIC_PASSWORD" || -n "$MAC_APPLE_TEAM_ID" ]]; then
+              if [[ -z "$MAC_APPLE_ID" || -z "$MAC_APPLE_APP_SPECIFIC_PASSWORD" || -z "$MAC_APPLE_TEAM_ID" ]]; then
+                echo "::error::공증에는 APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID 세 항목이 모두 필요합니다."
+                exit 1
+              fi
               export APPLE_ID="$MAC_APPLE_ID"
+              export APPLE_APP_SPECIFIC_PASSWORD="$MAC_APPLE_APP_SPECIFIC_PASSWORD"
               export APPLE_TEAM_ID="$MAC_APPLE_TEAM_ID"
-              export APPLE_APP_SPECIFIC_PASSWORD="${MAC_APPLE_APP_SPECIFIC_PASSWORD:-}"
-              EXTRA="$EXTRA --config.mac.notarize=true"
-            else
-              echo "::warning::서명은 되지만 공증 자격증명이 없다 — Gatekeeper 가 여전히 막을 수 있다."
+              mode=notarized
             fi
-          else
-            echo "::warning::mac 인증서 시크릿이 없다 — 미서명으로 짓는다. 사용자는 첫 실행에 xattr -cr 이 필요하다."
+            # 24.13.3의 notarytool은 mac.notarize.teamId를 읽는다. pnpm이 기록하는 명령 인자에 값을 넣지 않는다.
+            config="$RUNNER_TEMP/vibisual-mac-signing.cjs"
+            cat > "$config" <<'CONFIG'
+          module.exports = {
+            extends: './electron-builder.yml',
+            forceCodeSigning: true,
+            mac: {
+              type: 'distribution',
+              hardenedRuntime: true,
+              gatekeeperAssess: false,
+              entitlements: 'build/entitlements.mac.plist',
+              entitlementsInherit: 'build/entitlements.mac.plist',
+              notarize: process.env.APPLE_TEAM_ID ? { teamId: process.env.APPLE_TEAM_ID } : false,
+            },
+          }
+          CONFIG
+            options=(--config "$config")
+          elif [[ -n "$MAC_CSC_KEY_PASSWORD" || -n "$MAC_APPLE_ID" || -n "$MAC_APPLE_APP_SPECIFIC_PASSWORD" || -n "$MAC_APPLE_TEAM_ID" ]]; then
+            echo "::error::macOS 서명 또는 공증 자격 정보가 설정되어 있지만 MAC_CSC_LINK가 없습니다."
+            exit 1
           fi
           attempts=3
           for i in $(seq 1 "$attempts"); do
-            echo "--- attempt $i/$attempts — pnpm run ${{ matrix.script }} $EXTRA"
-            if pnpm run ${{ matrix.script }} $EXTRA; then
+            echo "${{ matrix.script }} — expected mode $mode, attempt $i/$attempts"
+            # 서명 로그와 키체인 오류에는 인증서 식별자가 포함될 수 있어 정해진 단계 이름만 기록한다.
+            if pnpm run ${{ matrix.script }} "${options[@]}" 2>&1 | awk '
+              /packaging.*platform=darwin/ { print "Packaging macOS app" }
+              /signing.*file=/             { print "Signing macOS app" }
+              /notarization successful/    { print "App notarization completed" }
+              /building.*target=DMG/       { print "Building disk image" }
+              /Resource busy/              { print "Disk image resource busy" }
+            '; then
+              printf 'MACOS_TRUST_MODE=%s\n' "$mode" >> "$GITHUB_ENV"
               exit 0
             fi
             if [ "$i" -eq "$attempts" ]; then
@@ -198,6 +221,13 @@ jobs:
           MAC_APPLE_ID: ${{ secrets.APPLE_ID }}
           MAC_APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           MAC_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Verify macOS installer trust
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          version=$(node -p "require('./packages/desktop/package.json').version")
+          bash .github/scripts/inspect-macos-installer.sh packages/desktop/dist "$version" "${{ matrix.arch }}" "$MACOS_TRUST_MODE"
 
       # 체크섬 — winget · Homebrew Cask · Flathub 매니페스트의 sha256 공급원이자 받은 설치본 확인 수단(`SHA256SUMS.txt`).
       # 지은 직후에 잰다 — 나중에 재려면 발행 자산을 다시 받아야 해 다운로드 수가 오염된다.

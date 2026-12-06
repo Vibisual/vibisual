@@ -13,6 +13,7 @@ import {
 import { hidePopOutGhost, isPopOutGhostVisible, nudgePopOutGhost, popOutGhostBounds, showPopOutGhost } from './ghostFrame';
 import { openExternalWithNotice } from './externalOpen';
 import { allowWebPageViews } from './webPageSession';
+import { registerPreviewBackgroundExecution } from './previewBackgroundExecution';
 import { safeAppThemeChrome, trackThemedWindow } from './themeChrome';
 import { broadcastWindowMessage } from './windowDelivery';
 import {
@@ -1186,6 +1187,7 @@ export function openOverlay(opts: {
     },
   });
   hardenWindow(win);
+  registerPreviewBackgroundExecution(win.webContents);
   // 층은 태어나는 모양이 정한다((E) 개정) — 버블로 태어나면 상시-위, 펼친 IDE 로 태어나면
   //   보통 층이다. 장부(entry)는 아직 없으므로 여기서는 `opts.expanded` 가 그 답을 대신한다.
   //   (H-28) 갓 태어난 창은 아직 아무도 고정하지 않았다 — 장부의 `pinned: false` 와 같은 값.

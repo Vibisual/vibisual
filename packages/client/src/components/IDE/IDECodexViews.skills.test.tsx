@@ -2,8 +2,8 @@ import { createElement, type ReactNode } from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentConfig, CodexInventory } from '@vibisual/shared';
-import { IDECodexSkillsView } from './IDECodexViews.js';
-import { codexInventoryScopeKey } from '../../stores/codexInventoryClient.js';
+import { IDECodexSkillsView, IDECodexPluginsView } from './IDECodexViews.js';
+import { codexInventoryScopeKey, type CodexPaneInventory } from '../../stores/codexInventoryClient.js';
 import { registerTerminalWsSender } from '../../transport/mobileTerminalBridge.js';
 
 const fixture = vi.hoisted(() => ({
@@ -36,7 +36,7 @@ vi.mock('../../stores/graphStore.js', () => ({
   agentSessionInputKey: (agent: string, session: string) => `${agent}:${session}`,
   useGraphStore: Object.assign((select: (state: ReturnType<typeof makeState>) => unknown) => select(fixture.state!), { getState: () => fixture.state! }),
 }));
-vi.mock('../../hooks/useAvailableSkills.js', () => ({ useAvailableSkills: () => ({ favorites: [] }), persistSkillFavorites: vi.fn() }));
+vi.mock('../../hooks/useAvailableSkills.js', () => ({ useAvailableSkills: () => ({ favorites: [] }), persistSkillFavorites: vi.fn(), refreshAvailableSkills: vi.fn() }));
 vi.mock('../ScrollFade.js', () => ({ ScrollFade: ({ children }: { children: ReactNode }) => createElement('div', null, children) }));
 function makeState() {
   return {
@@ -44,7 +44,7 @@ function makeState() {
     agentProjects: { agent: '/project-a', 'agent-2': '/project-b' } as Record<string, string>,
     codexInventories: {
       '["agent","/project-a"]': { mcpServers: [], skills: [], plugins: [], hooks: [], agentsDocs: [], checkedAt: 1 },
-    } as Record<string, CodexInventory>,
+    } as Record<string, CodexPaneInventory>,
     refreshCodexInventory: vi.fn(),
     agentConfigs: { agent: { provider: { kind: 'codex-cli', modelId: 'model' } } } as Record<string, Partial<AgentConfig>>,
     agentSessionInputs: { 'agent:session': { text: 'Existing draft' } } as Record<string, { text: string }>,
@@ -87,8 +87,12 @@ function tabs(): ReactTestInstance[] {
 function tab(provider: string): ReactTestInstance {
   return tabs().find((node) => node.props['data-skill-tab'] === provider)!;
 }
+/** 가져오기 탭의 줄 단추 — 줄 전체가 단추이고 알약이 동작을 말한다(§5.5 #17-4 ④). */
 function shareButton(): ReactTestInstance | undefined {
-  return view!.root.findAllByType('button').find((node) => node.children.includes('ide.skillSharing.shareAndUse'));
+  return view!.root.findAll((node) => node.type === 'button' && node.props['data-import-action'] === 'import')[0];
+}
+function reloadButton(): ReactTestInstance {
+  return view!.root.find((node) => node.type === 'button' && node.props['data-skill-reload'] === true);
 }
 async function openSharingTab(): Promise<void> {
   await act(async () => tab('claude').props.onClick());
@@ -124,6 +128,23 @@ describe('Codex skills pane — own engine first, other engine behind a tab', ()
     expect(shareButton()).toBeUndefined();
   });
 
+  it('reopens cached skills immediately, reloads only skills, and waits for plugin data in the plugin pane', async () => {
+    const state = fixture.state!;
+    state.codexInventories[codexInventoryScopeKey(state, 'agent')] = {
+      skills: [{ name: 'ready-skill', path: '/project-a/.agents/skills/ready' }], checkedAt: 1,
+    };
+    await render();
+    await act(async () => view!.unmount());
+    await render();
+    expect(JSON.stringify(view!.toJSON())).toContain('ready-skill');
+    expect(state.refreshCodexInventory).not.toHaveBeenCalled();
+    await act(async () => reloadButton().props.onClick());
+    expect(state.refreshCodexInventory).toHaveBeenCalledExactlyOnceWith('agent', true, 'skills');
+    await act(async () => view!.update(createElement(IDECodexPluginsView)));
+    expect(JSON.stringify(view!.toJSON())).toContain('ide.codex.loading');
+    expect(state.refreshCodexInventory).toHaveBeenLastCalledWith('agent', false, undefined);
+  });
+
   it('masks another project’s inventory on switch and requests only the selected scope', async () => {
     const scopeA = codexInventoryScopeKey(fixture.state!, 'agent');
     fixture.state!.codexInventories[scopeA]!.skills = [{ name: 'project-a-only', path: '/project-a/.agents/skills/a' }];
@@ -133,7 +154,7 @@ describe('Codex skills pane — own engine first, other engine behind a tab', ()
     await act(async () => { fixture.paneListeners.forEach((listener) => listener()); });
     expect(JSON.stringify(view!.toJSON())).not.toContain('project-a-only');
     expect(JSON.stringify(view!.toJSON())).toContain('ide.codex.loading');
-    expect(fixture.state!.refreshCodexInventory).toHaveBeenCalledExactlyOnceWith('agent-2', false);
+    expect(fixture.state!.refreshCodexInventory).toHaveBeenCalledExactlyOnceWith('agent-2', false, 'skills');
 
     fixture.agentId = 'agent';
     await act(async () => { fixture.paneListeners.forEach((listener) => listener()); });
@@ -187,11 +208,10 @@ describe('Codex skills pane — own engine first, other engine behind a tab', ()
     await render();
     await openSharingTab();
     const reads = fetchMock.mock.calls.length;
-    const reload = view!.root.findAllByType('button').find((node) => node.children.includes('ide.codex.reload'))!;
-    await act(async () => reload.props.onClick());
+    await act(async () => reloadButton().props.onClick());
     expect(fetchMock.mock.calls.length).toBe(reads + 1);
     expect(fixture.state!.refreshCodexInventory).not.toHaveBeenCalled();
-    expect(view!.root.findAll((node) => node.props.title === 'ide.skillSharing.refresh')).toHaveLength(0);
+    expect(view!.root.findAll((node) => node.type === 'button' && node.props['data-skill-reload'] === true)).toHaveLength(1);
   });
 
   it('applies the search box to the tab being viewed', async () => {
@@ -200,7 +220,7 @@ describe('Codex skills pane — own engine first, other engine behind a tab', ()
     const search = view!.root.findByType('input');
     await act(async () => search.props.onChange({ target: { value: 'zzz' } }));
     expect(shareButton()).toBeUndefined();
-    expect(JSON.stringify(view!.toJSON())).toContain('ide.skillSharing.noMatch');
+    expect(JSON.stringify(view!.toJSON())).toContain('ide.skills.noMatch');
   });
 });
 
@@ -208,7 +228,7 @@ describe('Codex sharing pane integration', () => {
   it('shows sharing when no native skill is installed and preserves the selected session draft', async () => {
     await shareFromPane();
     expect(fixture.state!.setAgentSessionInputText).toHaveBeenCalledExactlyOnceWith('agent', 'session', '$review \nExisting draft');
-    expect(fixture.state!.refreshCodexInventory).toHaveBeenCalledExactlyOnceWith('agent');
+    expect(fixture.state!.refreshCodexInventory).toHaveBeenCalledExactlyOnceWith('agent', true, 'skills');
   });
 
   it('shows sharing before the native inventory has loaded', async () => {

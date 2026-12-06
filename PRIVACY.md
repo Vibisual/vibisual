@@ -1,69 +1,88 @@
 # Privacy
 
-**Vibisual collects nothing about what you do.** There is no account, no
-sign-in, no telemetry, no analytics SDK inside the app, and no crash-report
-upload. Your prompts, your code, your file paths, and your canvas never reach us.
+## Who receives my code?
 
-At most one request can reach a server we run, and only one: **the update
-check.** The app has to ask somewhere whether a newer version exists, and asking
-is the whole of it — the request carries no identifier, no project data, and no
-usage information. Whether it reaches us or goes straight to GitHub depends on
-the build: the constant `UPDATE_FEED_URL` in `packages/shared/src/constants.ts`
-names the address, and while it is empty — as it is in the build this file ships
-with — the check goes to GitHub directly and **no request of any kind reaches
-us.** Section 1 below describes both cases and what is kept in each.
+Opening a project does not upload the repository. When you run a task, the
+selected engine processes your prompt and may receive project instructions,
+earlier messages and contents of files the agent reads. Connected tools and
+sharing can send parts of that work to additional recipients. Vibisual does
+not operate a hosted conversation relay or collect your code or token totals
+as app telemetry.
 
-Should any other optional service ever be offered, it would be something you
-choose to turn on, and this file would say so.
+| Engine | Who can receive prompts and file contents? | Where does usage information go? | What is saved on the PC? |
+|---|---|---|---|
+| **Claude Code** | The Claude CLI sends the turn to Anthropic by default, or to the cloud provider you configured. Pasted code, attachments it reads and tool output can be included. | The serving provider meters the request. Vibisual reads token counts and available plan or limit information locally through the CLI and its records. | Claude session transcripts, Vibisual project history and available per-run token and cost figures. |
+| **Codex** | The Codex CLI sends the turn to OpenAI by default, or to the model provider in your Codex configuration. This can include project instructions, submitted images, file excerpts and command output. | The serving provider meters the request. The CLI returns token counts and can retrieve account limits and credits for display. | Codex session files, Vibisual project history and per-run token counts when available. |
+| **Local model** | The llama.cpp process on your PC receives the prompt, conversation history, project instructions and local tool results over loopback. External tools, sharing or a handoff can send specific content elsewhere as described below. | llama.cpp returns available token counts to Vibisual on the same PC. Local inference has no cloud billing request. | Downloaded model and runtime, saved conversation and tool results, project history and available token counts. |
 
-This document exists so you can verify that rather than take it on faith.
+## What is saved on your computer
 
-## What stays on your machine
-
-- **Project data** — session transcripts, canvas layout, checkpoints,
-  attachments, and verification artifacts live in a `.vibisual/` folder inside
-  the project you opened.
-- **App settings** — window state, the per-installation hook token, and updater
-  bookkeeping live in the operating system's user-data directory for the app
-  (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS,
-  `~/.config` on Linux).
-- **Agreement acceptance** — `legal-consent.json` in that user-data directory
-  records the EULA version, a SHA-256 fingerprint of the bundled legal documents,
-  your chosen language, the acceptance time, and the app version. It stays on
-  your machine and is not uploaded. The app asks again if the documents change
-  or this record is missing or invalid. The consent window reads bundled
-  documents offline, before backend services and update checks start.
-- **Crash diagnostics** — a local `crash.log` and, when the process dies hard,
-  minidumps under the same user-data directory. These are written for you to
-  read. There is no upload server configured, and none is planned.
-- **Screen capture** — a capture bubble mirrors a screen or a window you picked
-  onto the canvas. The picture is a live stream inside the app's own window; what
-  gets written down is the bubble's position, size, and the name of the source you
-  chose. No frame of it is stored by the app or sent anywhere. Saving a snapshot
-  or a recording writes an ordinary file to your downloads folder. The one way a
-  frame leaves is the way any file does — you attach it to an agent and send it,
-  which is item 2 above. Attaching alone does not send it.
-
-Deleting those directories deletes the data. Nothing is mirrored anywhere.
+- **Project records.** The project's `.vibisual/save/` directory holds canvas and
+  agent checkpoints and session event logs. These can contain prompt and reply
+  text, paths, commands, tool inputs and outputs, including source excerpts.
+  Desktop hooks normally forward Claude Code events to a listener on this PC,
+  including events from external Claude sessions. Global Codex hooks are opt-in.
+  Submitted attachments and verification evidence can have their own files under
+  the project's `.vibisual/`. Attaching a file can create a local copy before
+  you submit the turn. [Hook routing](hooks/handler.mjs#L26) ·
+  [Desktop hook setup](packages/desktop/src/main/index.ts#L782) · [Checkpoints](packages/server/src/services/statePersistence.ts) ·
+  [Session logs](packages/server/src/services/streamBufferStore.ts) ·
+  [Attachments](packages/server/src/index.ts#L4992) · [Verification evidence](packages/server/src/services/verificationAutomation.ts)
+- **Engine records.** Claude Code may keep JSONL transcripts under
+  `~/.claude/projects/`. Codex can keep conversation and usage records under
+  `$CODEX_HOME/sessions/` (normally `~/.codex/sessions/`). Local models keep
+  conversation history, including tool calls and results, under
+  `~/.vibisual/local-sessions/`, the runtime under `~/.vibisual/engine/` and
+  model files under `~/.vibisual/models/`. If enabled, full tool output can also
+  be saved under the project's `.vibisual/local-outputs/`, and model state for
+  resuming inference under `~/.vibisual/local-kv/`. Removing a project does
+  not erase the separate home-directory stores or copies already received by
+  another service.
+  [Claude transcripts](packages/server/src/services/sessionDiscovery.ts) ·
+  [Codex sessions](packages/server/src/services/codexContext.ts) ·
+  [Local history](packages/server/src/services/localRunner.ts#L362) ·
+  [Runtime](packages/server/src/services/localEngineService.ts) · [Models](packages/server/src/services/localModelService.ts) ·
+  [Saved tool output and model state](packages/server/src/services/localAssistRuntime.ts)
+- **Settings and credentials.** Machine settings, including known project paths,
+  are saved in `~/.vibisual/app-state.json`. Optional API credit keys are stored
+  there as well. The desktop app uses the OS credential protection available to
+  Electron. Keys can be stored in plaintext when encryption is unavailable, and
+  Linux's basic storage backend provides no strong protection. Rotating backups
+  may also contain previous settings. The desktop app's OS user-data directory
+  holds window state, hook connection details and local diagnostics. Crash logs
+  and native minidumps stay there with uploading disabled.
+  [Machine settings](packages/server/src/services/appState.ts) · [Key storage](packages/server/src/services/apiCreditService.ts#L230) ·
+  [OS protection](packages/desktop/src/main/apiCreditCipher.ts) · [Crash reporting](packages/desktop/src/main/crashLog.ts#L102)
+- **Agreement acceptance.** `~/.vibisual/legal-consent.json` records the EULA
+  version, a fingerprint of the bundled documents, language, acceptance time and
+  app version. An isolated desktop profile uses its own user-data directory.
+  The consent window works offline. A new EULA version or a missing valid
+  acceptance record triggers a new prompt. [Acceptance storage](packages/desktop/src/main/consentRecord.ts)
+- **Screen capture.** A capture bubble displays the selected screen or window.
+  Saving a snapshot, recording or verification artifact creates a local file.
+  Submitting a capture as an attachment to a cloud agent can share the image
+  with its provider. [Capture controls](packages/client/src/components/BubbleMap/CaptureNode.tsx) ·
+  [Image input](packages/server/src/services/codexTurnInput.ts)
 
 ## What leaves your machine, and when
 
-Apart from the update check described in item 1, none of it reaches us. What
-follows is every outside address this code can contact. The first five happen
-while the app simply runs, or through tools you were already using; the ones
-after that stay unused until you switch on the feature that needs them.
+Engine runs, account lookups, downloads and optional connections have different
+recipients. The desktop update check carries no project files, prompts or model
+usage totals.
 
 **1. Update checks, and the update itself.** While the app runs it asks whether
 a newer version exists, on start and then every four hours. The answer is a small
 `latest.yml` (`latest-mac.yml`, `latest-linux.yml`) listing the newest version
 and its SHA-512 digest.
 
-*Where it asks* depends on `UPDATE_FEED_URL`, as described at the top of this
-file. While that constant is empty the question goes to GitHub and nothing
-reaches us. When it names our update proxy, the question goes there instead and
+The shipped `UPDATE_FEED_URL` is empty, so the default update check goes to
+GitHub. A build or a `VIBISUAL_UPDATE_FEED_URL` override can select a different
+feed. When configured to use the Vibisual update proxy, the check goes there and
 the proxy answers with the same file — it forwards the installer download itself
 back to GitHub with a redirect, so the bytes you install never pass through us.
-If the proxy does not answer, the app falls back to GitHub on its own.
+If the initial feed probe fails, the app uses its GitHub default.
+[Feed selection](packages/desktop/src/main/updaterManager.ts#L210)
+· [Proxy counters and redirects](infra/update-proxy/src/worker.js)
 
 *What our proxy keeps, if the build uses one.* We want one number: roughly how
 many installations are running. The request already carries an IP address and a
@@ -83,9 +102,8 @@ runs this code and acts as our processor. Because nothing we store can be traced
 back to a person — that is the point of the rotating salt — we cannot look up,
 export, or delete an individual's records, and neither can anyone else.
 
-When a newer version does exist, the app downloads it from GitHub — always from
-GitHub, whichever host answered the question above — and how it is applied
-depends on your platform. On Windows and Linux the
+The default feed and Vibisual proxy use GitHub release assets. On Windows and
+Linux a custom feed can direct the download to a different host. The
 downloaded installer runs when you quit. On macOS the app fetches the release
 asset itself, checks it against the SHA-256 digest GitHub publishes for that
 asset, confirms the binary matches your processor architecture, and swaps the
@@ -96,72 +114,135 @@ of it fails, the app opens the release page instead of retrying silently. There
 is no in-app switch for update checking today — block the app at your firewall
 if you need it silent.
 
-**2. Your prompts — to Anthropic, through the Claude CLI you installed.**
-Vibisual does not talk to model APIs on your behalf and does not proxy or copy
-your conversations. It launches the `claude` binary already on your machine as a
-child process and reads what that process prints. Whatever Claude Code sends,
-and whatever Anthropic retains, is governed by
-[Anthropic's terms and privacy policy](https://www.anthropic.com/legal/privacy)
-— not by this document. Vibisual never reads your Claude access token, and never
-sends it anywhere. It does open that credentials file for two fields — the plan
-type and the rate-limit tier — so the usage panel can name your plan instead of
-showing a blank. It never writes to that file.
+**2. Sending a task.** Each engine has its own path.
 
-**3. The model list — to Anthropic, only if you already set an API key.** If the
-environment variable `ANTHROPIC_API_KEY` is present, Vibisual calls
-`GET https://api.anthropic.com/v1/models` so the model dropdown reflects what
-your account can actually use, and caches the answer for 12 hours in
-`~/.vibisual/model-registry.json`. If that variable is unset — the normal case
-for subscription users — the call is skipped entirely and a built-in list is
-used. The key is read from your environment and sent to Anthropic only, never
-anywhere else.
+- **Claude Code.** Vibisual passes your task, relevant project context and any
+  attachment paths to the local `claude` process. The CLI handles the provider
+  connection. Text you paste, files the CLI reads, and tool output it uses can
+  enter the request. The usual recipient is Anthropic. Claude Code can also be
+  configured for Amazon Bedrock, Google Vertex AI or Microsoft Foundry.
+  [Prompt assembly](packages/server/src/services/turnPrompt.ts#L81) ·
+  [CLI input](packages/server/src/services/subAgentManager.ts#L5115) · [Cloud provider settings](packages/shared/src/apiCredit.ts#L199)
+- **Codex.** Vibisual gives the Codex CLI the project working directory,
+  applicable instructions, task text and submitted image paths. Codex can
+  include the images, relevant file contents, conversation history and tool
+  results when it calls OpenAI or your configured model provider.
+  [Thread and turn requests](packages/server/src/services/codexAppServerRunner.ts#L272) ·
+  [Text and image inputs](packages/server/src/services/codexTurnInput.ts#L34) · [Provider configuration](packages/server/src/services/codexConfigService.ts)
+- **Local model.** Vibisual sends the conversation and permitted tool results
+  to its own llama.cpp server at `127.0.0.1`. Reading a project file for this
+  model stays on the PC. If a workflow passes instructions or results to a
+  Claude Code or Codex agent, that material becomes input for the receiving
+  engine. The optional connections below can also disclose parts of a local task.
+  [Local inference](packages/server/src/services/localRunner.ts#L1793) ·
+  [File tools](packages/server/src/services/localTools.ts#L186) · [Agent handoffs](packages/server/src/index.ts#L17967)
 
-**4. Whatever you point the app at.** Preview panes load the URLs your dev server
-serves. Agents run the commands you approve, and those commands can reach the
-internet.
+The CLI handles sign-in with its provider. The provider's retention and data
+controls depend on your account, plan, settings and applicable agreement.
+[Anthropic privacy policy](https://www.anthropic.com/legal/privacy) ·
+[OpenAI privacy policy](https://openai.com/policies/privacy-policy/)
 
-**5. The Claude CLI's version — to the npm registry, and an upgrade unless you
-turn it off.** The app asks `registry.npmjs.org` which version of
-`@anthropic-ai/claude-code` is newest and caches the answer for five minutes. The
-request says nothing about you that any web request would not. If the `claude` on
-your machine turns out to be behind, the app then installs the newer one — once
-per launch, and **on unless you turn it off in Options**. It upgrades only a CLI
-you installed yourself through npm or Anthropic's native installer: a Claude Code
-that came from the VS Code extension is left alone, because it cannot be updated
-from outside the marketplace, and a machine without the CLI is a setup question
-rather than an upgrade one.
+**3. Usage, model lists and optional billing.** These lookups can happen
+separately from sending a task. Project content is not part of the lookup
+requests.
 
-### Only if you switch it on
+- **Claude Code.** Vibisual obtains usage limits and reset times from the
+  authenticated CLI's `/usage` report, its local cache or the CLI status line.
+  For a missing plan label, it selects the plan type and rate-limit tier from
+  the local Claude credentials file. It does not use that file's OAuth token
+  to query Anthropic. When `ANTHROPIC_API_KEY` is set, Vibisual can also send
+  that key directly to Anthropic's `/v1/models` endpoint. It caches model
+  metadata in `~/.vibisual/model-registry.json`.
+  [Usage probe](packages/server/src/services/claudeUsageProbe.ts#L387) ·
+  [Plan and limits](packages/server/src/services/claudeUsageService.ts#L19) · [Model-list request](packages/server/src/services/modelRegistryService.ts#L661)
+- **Codex.** Vibisual asks the authenticated Codex CLI for available models
+  and account usage. Its `account/rateLimits/read` request has empty
+  parameters. The CLI can return plan, usage windows, reset times and available
+  credits. Vibisual caches this account reading in memory. The sign-in check uses
+  `codex login status` without opening the CLI's credential file.
+  [Limits and credits](packages/server/src/services/codexUsageService.ts#L139) ·
+  [Model list](packages/server/src/services/codexModelRpc.ts) · [Login status](packages/server/src/services/codexAuthService.ts)
+- **Run totals.** Vibisual keeps available token counts and cost figures for
+  the project on the PC. A local model supplies its own input and output token
+  counts over loopback. The cost map can estimate a cloud run from model prices
+  and token counts. None of these totals is posted to a Vibisual usage service.
+  [Run accounting](packages/server/src/services/subAgentManager.ts#L5724) ·
+  [Local counts](packages/server/src/services/subAgentManager.ts#L6040) · [Cost estimates](packages/server/src/services/costMap.ts)
+- **API credits.** If you supply an Anthropic or OpenAI execution key,
+  Vibisual can verify it with that provider's models endpoint and use it for
+  turns routed to API billing. Supplying a separate admin key enables direct
+  requests for the organization's monthly costs, and for the organization name
+  on Anthropic. These requests send the key, reporting period and any pagination
+  parameters. The returned spend is held in memory. [Key verification](packages/server/src/services/apiCreditService.ts#L408) ·
+  [Cost queries](packages/server/src/services/apiCreditService.ts#L540) ·
+  [Anthropic endpoints](packages/shared/src/apiCredit.ts#L33) · [OpenAI endpoints](packages/shared/src/openaiCredit.ts#L12)
 
-Everything below is off until you turn it on, and off again the moment you turn it
-back off. They are listed separately because turning one on sends something to a
-third party — neither Anthropic nor us.
+**4. Installing and updating engines.** Installing an app-managed Claude Code
+CLI requests a release manifest and the matching binary from `downloads.claude.ai`.
+For Codex, Vibisual requests the release metadata and matching archive from
+OpenAI's GitHub releases. Enabled automatic updates for an engine in use can
+contact the same hosts. Claude version checks can also query the npm registry.
+These requests identify the release or platform artifact being requested and
+expose ordinary network metadata such as the IP address. They carry no prompts
+or project files. [Release and download selection](packages/server/src/services/managedEngineService.ts#L420) ·
+[Automatic update conditions](packages/server/src/services/managedEngineService.ts#L274) · [npm version check](packages/server/src/services/claudeVersionService.ts#L48)
 
-- **Remote access (the phone/QR mode).** Off unless you start it, and exposing it
-  beyond your LAN through UPnP is a second, separate action. When the router cannot
-  report its own public address, the app asks `api.ipify.org`, `icanhazip.com`, or
-  `ifconfig.me` for it, in that order until one answers. Those services see the
-  request and nothing else. See [SECURITY.md](SECURITY.md) for how that surface is
-  protected.
+### When local-model features or sharing contact other services
 
-- **The messenger bridge (Discord or Telegram).** Connect a bot and the agent's
-  activity goes to that messenger so you can follow it from your phone: stream
-  output, questions it asks you, permission requests, and status cards — and the
-  replies you send come back the same way. Discord or Telegram sees all of that,
-  under their terms rather than this document, and how much of it depends on the
-  verbosity you choose. The bot token stays on your machine.
-
-- **Local models.** The local engine browses and downloads model files from
-  `huggingface.co`, and downloads the llama.cpp runtime from GitHub. These are
-  ordinary file transfers: what leaves is which file you asked for.
-
-- **Web search from a local model.** When a local model calls its `WebSearch` tool,
-  the search text goes to `api.firecrawl.dev`, which runs the search and returns
-  the results. That is a third-party service, it works without a key, and the query
-  is all it receives. A local model that never calls that tool never reaches it.
-
-- **Search the web from the right-click menu.** Opens your own browser with the
-  text you selected as the search words.
+- **Runtime and model downloads.** Installing llama.cpp requests release
+  metadata and binaries for your platform from GitHub. Opening the model picker
+  with the engine ready can fetch a popular-model list from Hugging Face before
+  you type a search. Searching, inspecting or downloading a model sends the
+  search terms, filters, repository or requested filename as applicable. A
+  download host can see the file and byte range requested. The catalog does
+  not receive your conversation or project files.
+  [Runtime download](packages/server/src/services/localEngineService.ts#L606) ·
+  [Initial catalog lookup](packages/client/src/components/LocalModel/LocalModelWindow.tsx#L173) ·
+  [Catalog and GGUF downloads](packages/server/src/services/localModelService.ts#L346)
+- **Web search and fetch.** When permitted to use `WebSearch`, the local agent
+  sends its search text and a result limit to Firecrawl at
+  `api.firecrawl.dev/v2/search`. If set, `FIRECRAWL_API_KEY` is sent as a
+  bearer credential. A query can contain code, names or paths drawn from your
+  prompt or files. `WebFetch` requests the specified HTTP(S) URL and follows
+  redirects. The destination receives the requested path and query string.
+  Returned search results or page text become local tool results. The separate
+  right-click web search opens Google with the text you selected.
+  [WebSearch](packages/server/src/services/localTools.ts#L455) · [WebFetch](packages/server/src/services/localTools.ts#L403) ·
+  [Search endpoint](packages/shared/src/constants.ts#L8560) · [Selected-text search](packages/client/src/components/IDE/webSearchUrl.ts)
+- **Discord or Telegram.** The bridge is off by default. Checking or connecting
+  a bot sends its token to the corresponding messenger to authenticate. Vibisual
+  also saves the token, settings and paired chat details in an unencrypted
+  `chat-bridge.json` file in the app's user-data directory. When the channel is
+  enabled, paired direct chats can receive questions, reports, status and
+  permission cards. Even the default cards can include a command, file path,
+  URL or prompt excerpt. Full verbosity can forward excerpts of output and
+  thinking plus tool names. A paired user can explicitly request recent log
+  excerpts in either mode. Messages and replies pass through the messenger, so
+  code quoted in them can reach the service and chat recipients even during a
+  local-model run. [Bot settings storage](packages/desktop/src/main/chat/index.ts#L212) ·
+  [Pairing and forwarding](packages/desktop/src/main/chat/index.ts#L422) ·
+  [Card contents](packages/desktop/src/main/chat/cards.ts#L37) ·
+  [Discord authentication](packages/desktop/src/main/chat/discord.ts#L114) · [Telegram authentication](packages/desktop/src/main/chat/telegram.ts#L57)
+- **Team review.** Publishing from a review card sends the previewed Markdown
+  and any selected code diff to a private GitHub repository using the desktop
+  user's GitHub CLI account. GitHub retains the snapshot and account-attributed
+  PR reviews. The optional team-operated review service uses GitHub OAuth to
+  check repository access. It holds the login token and current participants'
+  GitHub names, document positions and activity in memory. Repository members
+  can retain copies of content they have already accessed. [Team review setup](tools/team-review/README.md)
+- **Paired browser or phone.** Enabling remote access lets a paired browser
+  receive permitted project data and live activity directly from your PC.
+  Exposing it beyond the LAN through UPnP requires a separate action. If the
+  router cannot provide its public IP, the app tries `api.ipify.org`,
+  `icanhazip.com` and `ifconfig.me` in order. Those lookups expose the public IP
+  without sending project content. [Remote access and IP discovery](packages/desktop/src/main/mobileAccess.ts) · [Security](SECURITY.md)
+- **Previews, commands and connected tools.** Opening a web page contacts that
+  site and the hosts for its resources. If you enable agent control of a preview,
+  page text and console output can enter the agent's context, and interacting
+  with a form can send its contents to the site. A permitted shell command or a
+  configured network tool can send its arguments or file contents to its
+  destination. [Preview data](packages/shared/src/previewControl.ts) ·
+  [Agent control](packages/server/src/index.ts#L10422) · [Local shell execution](packages/server/src/services/localTools.ts#L305)
 
 ## The website
 
@@ -238,8 +319,9 @@ Aggregate counters — nothing more, and nothing that names a person.
 - **Website visitor counter:** the aggregate Abacus total described above.
   **Page views** from the separate proxy counter are available only if enabled.
 
-The application itself reports nothing. There is no path by which a prompt, a
-file name, a project path, or anything you typed reaches us.
+The desktop app does not send these counters any prompts, project paths, file
+contents or token totals. The engine and sharing sections above describe which
+other recipients can receive that material.
 
 ## Children
 
@@ -247,8 +329,8 @@ Vibisual is a developer tool and is not directed at children. The only data we
 hold that has any connection to an individual machine is the salted daily hash
 described in item 1, and it is designed so that it cannot be tied back to a
 person or a device — which also means we cannot find and delete a particular
-one on request. Everything else stays on your computer, where deleting it is
-yours to do. If you believe otherwise, please open an issue.
+one on request. Data sent to an engine provider or an enabled third-party
+service is subject to that recipient's own data controls.
 
 ## Changes
 

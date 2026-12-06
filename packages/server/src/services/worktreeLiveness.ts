@@ -17,14 +17,37 @@ function toSlash(p: string): string {
 }
 
 /**
- * 임의 경로가 `.claude/worktrees/<name>` 아래면 그 워크트리 루트를 반환. 아니면 null.
+ * 임의 경로가 워크트리 안이면 그 워크트리 루트를 반환. 아니면 null.
+ * `.claude/worktrees/<name>` 패턴, 그 밖은 등록된 뿌리(`noteWorktreeRoot`) 중 가장 깊은 것.
  * 파일 경로(`<wt>/.vibisual/save/checkpoint.json`)를 넣어도 루트를 돌려준다.
  */
 export function worktreeRootOf(anyPath: string): string | null {
   if (!anyPath) return null;
-  const m = WORKTREE_PATH_RE.exec(toSlash(anyPath));
-  if (!m) return null;
-  return `${m[1]}/.claude/worktrees/${m[2]}`;
+  const slashed = toSlash(anyPath);
+  const m = WORKTREE_PATH_RE.exec(slashed);
+  if (m) return `${m[1]}/.claude/worktrees/${m[2]}`;
+  const key = pathKey(slashed);
+  let best: string | null = null;
+  for (const [rootKey, root] of knownWorktreeRoots) {
+    if (key !== rootKey && !key.startsWith(`${rootKey}/`)) continue;
+    if (!best || root.length > best.length) best = root;
+  }
+  return best;
+}
+
+/** 패턴 밖 git 워크트리(`<repo>/.worktrees/q1` 등)의 뿌리. 프로젝트 등록·복원(`withRepositoryRoot`)이 채운다 — 모르면 지운 뒤 저장이 폴더를 되살린다. */
+const knownWorktreeRoots = new Map<string, string>();
+
+export function noteWorktreeRoot(root: string | null | undefined): void {
+  if (!root) return;
+  const slashed = toSlash(root).replace(/(.)\/$/, '$1');
+  if (WORKTREE_PATH_RE.test(slashed)) return;
+  knownWorktreeRoots.set(pathKey(slashed), slashed);
+}
+
+/** 시험 전용. */
+export function __resetKnownWorktreeRootsForTest(): void {
+  knownWorktreeRoots.clear();
 }
 
 // ─── 살아있음 판정 (짧은 TTL 캐시) ───
@@ -104,7 +127,8 @@ export function isDeadWorktreeProject(info: { path?: string; parentProjectPath?:
   if (!p) return false;
   const isWorktree = Boolean(info?.parentProjectPath) || WORKTREE_PATH_RE.test(toSlash(p));
   if (!isWorktree) return false;
-  return !isLiveWorktreeDir(p);
+  // 워크트리 하위 폴더에서 일한 프로젝트(`q1/.vibloom`)는 `.git` 이 뿌리에 있다 — 자기 경로만 보면 살아 있어도 죽음으로 읽힌다.
+  return !isLiveWorktreeDir(worktreeRootOf(p) ?? p);
 }
 
 // ─── 로그 스로틀 ───

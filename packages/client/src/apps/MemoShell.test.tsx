@@ -95,6 +95,14 @@ describe('memo capture surface', () => {
     act(() => rootKeyDown()(keyEvent('Backslash')));
     expect(library().props.className).toContain('basis-72');
   });
+  // §5.13 (S-12) — 머리줄의 단추가 아닌 빈 곳은 창 틀이 타이틀바처럼 잡는다(끌어 옮기기·두 번 눌러 최대화).
+  it('offers its header, and only its header, to the window frame as a drag handle', async () => {
+    await mount();
+    const handles = view!.root.findAll(node => node.props['data-window-drag'] !== undefined);
+    expect(handles).toHaveLength(1);
+    expect(handles[0]!.type).toBe('header');
+    expect(handles[0]!.findAllByProps({ role: 'status' })).toHaveLength(1);
+  });
   it('shows no selection checkboxes until the AI panel is opened', async () => {
     note = { id: 'memo-seed0001', owner: 'local', project: root, version: 1, createdAt: 1, updatedAt: 1, attachments: [], deletedAt: null, author: 'user', requestId: 'seed-request', title: '시드', body: '본문', tags: [], tasks: [], context: null, pinned: false, aiExcluded: false } as MemoNote;
     await mount(); await act(async () => { await vi.advanceTimersByTimeAsync(400); });

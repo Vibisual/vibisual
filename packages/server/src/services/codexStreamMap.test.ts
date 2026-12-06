@@ -191,7 +191,7 @@ describe('mapCodexLine — command_execution', () => {
     );
     expect(r?.events).toEqual([
       { eventType: 'tool_result', content: 'exit 0\na.txt\nb.txt', toolName: 'Bash', toolUseId: 'item_1',
-        bashHook: { phase: 'post', command: 'bash -lc ls', toolResponse: 'a.txt\nb.txt', toolIsError: false } },
+        bashHook: { phase: 'post', command: 'bash -lc ls', toolResponse: 'a.txt\nb.txt', toolIsError: false, exitCode: 0 } },
     ]);
   });
 

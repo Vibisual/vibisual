@@ -3,6 +3,7 @@ import {
   FILE_DOC_ASSET_ID,
   assetsNeedingMeasurement,
   buildFileDocOps,
+  buildFileSourceRefreshOps,
   buildMeasurementOps,
   diffDoc,
   diffTargets,
@@ -141,6 +142,19 @@ export function useStudioDoc(opts: {
     }
   }, [projectName]);
 
+  /** §5.13 (R-3) — 파일로 연 문서의 원본 소재를 다시 잰다(다시 렌더한 파일의 새 길이). 못 재면 원래 문서 그대로. */
+  const refreshFileSource = useCallback(async (current: VideoDoc, path: string): Promise<VideoDoc> => {
+    const asset = current.assets[FILE_DOC_ASSET_ID];
+    if (!asset || asset.source.kind !== 'file' || asset.source.path !== path) return current;
+    try {
+      const measured = await measureAssets(projectName, [asset]);
+      const ops = buildFileSourceRefreshOps(current, path, measured[FILE_DOC_ASSET_ID]);
+      return ops.length === 0 ? current : (await patchDoc(projectName, current.id, current.version, ops)).doc;
+    } catch {
+      return current;
+    }
+  }, [projectName]);
+
   const openDoc = useCallback(async (docId: string): Promise<void> => {
     const sequence = ++openSequence.current;
     cb.current.onSwitch();
@@ -215,6 +229,7 @@ export function useStudioDoc(opts: {
             current = (await patchDoc(projectName, current.id, current.version, ops)).doc;
           }
         } else {
+          current = await refreshFileSource(current, file);
           current = await fillMeasurements(current);
         }
         if (!alive || sequence !== openSequence.current) return;
@@ -225,7 +240,7 @@ export function useStudioDoc(opts: {
       } finally { pendingWork.current -= 1; }
     })();
     return () => { alive = false; };
-  }, [file, projectName, refreshDocs, fillMeasurements]);
+  }, [file, projectName, refreshDocs, fillMeasurements, refreshFileSource]);
 
   /**
    * 에이전트가 고친 것을 **저절로** 다시 읽는다 — 판본만 묻고, 이 창이 고치는 중이면 묻지 않는다(편집을 덮지 않게). 다시 읽으면

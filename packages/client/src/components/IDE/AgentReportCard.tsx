@@ -6,6 +6,9 @@ import { CardSection, CardDetails, CardHoverControls, CardLiveBadge, CompactCard
 import { ReviewIcon, InstructionIcon, ChangeIcon, VerifyIcon } from './AgentReviewCard.js';
 import { useStreamToggle } from './streamToggle.js';
 import { CardPathText } from './CardPathText.js';
+import { ReviewPrCopyButton } from './ReviewPrCopyButton.js';
+import { FailedCheckList, latestFailedChecks, ReviewEvidenceBody, useReviewLane } from './ReviewEvidenceSection.js';
+import { ReviewLaneSection } from './ReviewLaneSection.js';
 
 interface AgentReportCardProps {
   report: AgentReport;
@@ -129,17 +132,19 @@ function NoteBody({ note }: { note: string }): React.JSX.Element {
 export const AgentReportCard = memo(function AgentReportCard({ report, review, live }: AgentReportCardProps): React.JSX.Element {
   const { t } = useTranslation();
   const hasUserActions = report.userActions.length > 0;
-  // §5.5 #17-12 — 기본 노출은 "행동 구획"(사용자가 할 일 / 검수 포인트)뿐. 맥락(한 일·다음 단계·배운 것,
-  //   흡수한 검수의 받은 지시·고친 내용)은 [자세히] 안으로 — 카드가 길어 무엇이 중요한지 묻히던 문제를 고친다.
+  const lane = useReviewLane(review);
+  const failedChecks = latestFailedChecks(review);
+  // §5.5 #17-12 — 기본 노출은 "행동 구획"(사용자가 할 일 / 검수 포인트 / 레인 결정 / 마지막 실행 실패)뿐.
+  //   맥락(한 일·다음 단계·배운 것, 흡수한 검수의 받은 지시·고친 내용)과 검수 근거·PR 복사는 [자세히] 안으로.
   const detailCount =
     report.did.length + (report.nextSteps?.length ?? 0) + (report.learned?.length ?? 0)
-    + (review ? review.changes.length + (review.instruction ? 1 : 0) : 0);
+    + (review ? review.changes.length + (review.instruction ? 1 : 0) + (review.note ? 1 : 0) + 1 : 0);
 
   // §5.5 #17-21 ④ — 간결에서는 **행동 구획**(사용자가 할 일 / 흡수한 검수 포인트)만 남긴다.
   //   행동이 하나도 없으면 카드 전체가 한 줄로 접히고, 클릭하면 원래 카드가 그대로 펼쳐진다.
   const compact = useCompactCards();
   const [expanded, toggleExpanded] = useStreamToggle(`card-${report.id}`, false);
-  const hasAction = hasUserActions || (review?.checkpoints.length ?? 0) > 0;
+  const hasAction = hasUserActions || (review?.checkpoints.length ?? 0) > 0 || lane !== undefined || failedChecks.length > 0;
   if (compact && !hasAction && !expanded) {
     return (
       <CompactCardLine
@@ -176,7 +181,12 @@ export const AgentReportCard = memo(function AgentReportCard({ report, review, l
 
       <div className="px-3 py-2">
         {/* §5.5 #17-21 ④ — 간결에서는 본문 note 를 접는다(사용자가 카드를 직접 펼쳤으면 그대로 보여준다). */}
-        {(!compact || expanded) && report.note && <NoteBody note={report.note} />}
+        {(!compact || expanded) && report.note && (
+          <>
+            {review && <h4 className="text-[12px] font-semibold text-gray-400">{t('ide.review.evidence.agentNote')}</h4>}
+            <NoteBody note={report.note} />
+          </>
+        )}
 
         {/* 사용자가 할 일 — amber 강조 패널 (행동 구획: 항상 노출) */}
         {hasUserActions && (
@@ -204,6 +214,10 @@ export const AgentReportCard = memo(function AgentReportCard({ report, review, l
           />
         )}
 
+        {lane && <ReviewLaneSection review={lane} />}
+
+        <FailedCheckList checks={failedChecks} />
+
         {/* 맥락 구획 — 기본 접힘 */}
         <CardDetails count={detailCount}>
           <CardSection
@@ -224,15 +238,29 @@ export const AgentReportCard = memo(function AgentReportCard({ report, review, l
               glyphClass="text-gray-600"
             />
           )}
+          {review?.note && (
+            <div className="mb-2">
+              {!review.reviewRequestId && <h4 className="text-[12px] font-semibold text-gray-400">{t('ide.review.evidence.agentNote')}</h4>}
+              <p className="text-[13px] leading-relaxed text-gray-300"><CardPathText text={review.note} /></p>
+            </div>
+          )}
           {review && (
             <CardSection
-              title={t('ide.review.changesTitle')}
+              title={t(review.reviewRequestId ? 'ide.review.changesTitle' : 'ide.review.evidence.reportedChanges')}
               icon={<ChangeIcon />}
               items={review.changes}
               titleClass="text-violet-300/80"
               textClass="text-gray-400"
               glyphClass="text-violet-400/50"
             />
+          )}
+          {review && (
+            <>
+              <ReviewEvidenceBody review={review} hasLane={lane !== undefined} />
+              <div className="mb-1 flex flex-wrap items-center gap-1">
+                <ReviewPrCopyButton review={review} />
+              </div>
+            </>
           )}
           <CardSection
             title={t('ide.report.nextStepsTitle')}

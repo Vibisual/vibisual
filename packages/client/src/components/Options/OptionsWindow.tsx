@@ -38,6 +38,7 @@ import { useGraphStore, selectActivePluginProjectPath } from '../../stores/graph
 import { setCanvasCover } from '../../stores/canvasVisibility.js';
 import { ProviderTabs } from '../Engine/ProviderTabs.js';
 import { ProviderDefaults, type ProviderDefaultsHandle } from './ProviderDefaults.js';
+import { claudeModelOptions } from '../Panel/claudeModelOptions.js';
 import { MainProviderSelect } from './MainProviderSelect.js';
 import { AccountTab } from './AccountTab.js';
 import { StorageTab } from './StorageTab.js';
@@ -47,6 +48,7 @@ import { KeyboardTab } from './KeyboardTab.js';
 import { ThemeTab } from './ThemeTab.js';
 import { BgTaskProbeSection } from './BgTaskProbeSection.js';
 import { DefaultChip, EngineBinPicker, ManagedPendingNotice, TemporaryChip } from './EngineBinPicker.js';
+import { ClaudeCompatNotice } from './ClaudeCompatNotice.js';
 import { SessionProbeSection } from './SessionProbeSection.js';
 import { ProcessGuardSection } from './ProcessGuardSection.js';
 import { EngineBridgeSection } from './EngineBridgeSection.js';
@@ -632,7 +634,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                     onChange={(e) => handleModelChange(e.target.value)}
                     className="rounded border border-gray-700 bg-gray-900 px-2 py-1.5 text-xs text-gray-200 outline-none hover:border-gray-600 focus:border-blue-500"
                   >
-                    {listModelFamilies(modelRegistry).map((v) => <option key={v} value={v}>{v}</option>)}
+                    {claudeModelOptions(t, modelRegistry, model, modelVersion).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
                   {/* Version sub — 폰 폭에서는 버전 목록(고정폭 글꼴의 긴 id)과 직접 입력칸이 줄을 바꿔 선다. */}
                   <div className="mt-0.5 flex items-center gap-1 text-[12px] text-gray-500 max-md:flex-wrap">
@@ -766,7 +768,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                         className="rounded border border-gray-700 bg-gray-900 px-2 py-1.5 text-xs text-gray-200 outline-none hover:border-gray-600 focus:border-blue-500"
                       >
                         <option value="">{t('panel.agentConfig.fallbackModel.unsetLabel')}</option>
-                        {listModelFamilies(modelRegistry).map((v) => <option key={v} value={v}>{v}</option>)}
+                        {claudeModelOptions(t, modelRegistry).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                         <option value="__custom__">{t('panel.agentConfig.fallbackModel.customLabel')}</option>
                       </select>
                       {fallbackCustom && (
@@ -1662,6 +1664,8 @@ function VersionTab({ info, loading, error, savingBin, binChanged, onSelect, onR
             {pending && (
               <ManagedPendingNotice managed={managed} running={installRunning} lastLine={lastProgressLine} engineName="Claude Code" />
             )}
+            {/* §4 (CLI 사양 추종) (7)(8) — 이 판의 도구·출력 중 Vibisual 이 아직 못 따라간 것. 비면 안 그린다. */}
+            <ClaudeCompatNotice toolCheck={managed?.toolCheck} streamDrift={info.streamDrift} />
           </div>
 
           {/* Section 2 — 어느 실행본을 쓰나: 기본 = Vibisual 전용, 나머지 = 보조(§4 앱 전용 엔진 ④⑨) */}

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ProjectCheckpoint } from '@vibisual/shared';
+import type { AgentReview, ProjectCheckpoint } from '@vibisual/shared';
+import { reportedReviewFields } from './reviewEvidence.js';
 
 vi.mock('./userDefaultsService.js', () => ({
   userDefaultsService: { get: () => ({ updatedAt: 1 }), subscribe: () => () => {} },
@@ -23,6 +24,31 @@ function diskCopy(cp: ProjectCheckpoint): ProjectCheckpoint {
 }
 
 describe('ProjectGraph checkpoint state continuity', () => {
+  it.each(['restoreFromCheckpoint', 'mergeFromCheckpoint'] as const)('%s preserves review cards with and without execution evidence', (restore) => {
+    const { graph, projectName, agent } = seed();
+    const legacy: AgentReview = { id: 'legacy', agentId: agent.id, changes: ['Correct empty state'], checkpoints: [], createdAt: 1 };
+    const current: AgentReview = {
+      ...legacy, id: 'current', createdAt: 2,
+      ...reportedReviewFields({ purpose: '  Clarify the empty state  ', changedFiles: ['src/list.ts'] }),
+      evidence: { checks: [{ command: 'pnpm test', status: 'passed', source: 'shell', recordId: 'check-1', at: 2, exitCode: 0 }] },
+    };
+    graph.addAgentReview(legacy);
+    graph.addAgentReview(current);
+    expect(current.purpose).toBe('Clarify the empty state');
+
+    const checkpoint = diskCopy(graph.toProjectCheckpoint(projectName));
+    const restored = new ProjectGraph();
+    restored[restore](checkpoint);
+
+    expect(restored.getSnapshot().agentReviews?.[agent.id]).toStrictEqual([legacy, current]);
+    expect(restored.toProjectCheckpoint(projectName).agentReviews?.[agent.id]).toStrictEqual([legacy, current]);
+  });
+
+  it('omits oversized and multiline purposes before review fields reach the checkpoint', () => {
+    expect(reportedReviewFields({ purpose: 'x'.repeat(401) })).not.toHaveProperty('purpose');
+    expect(reportedReviewFields({ purpose: 'Details\nTranscript' })).not.toHaveProperty('purpose');
+  });
+
   it('두 번째 프로젝트도 영구 삭제 묘비를 보존해 다음 저장에 넘긴다', () => {
     const { graph, projectName, agent } = seed();
     graph.removeBubble(agent.id, { purgeTaskEdges: true });

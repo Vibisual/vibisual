@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AVAILABLE_PERMISSION_MODES,
+  canPromoteLabResult,
+  LAB_ACCEPTANCE_COMMAND_MAX,
+  LAB_ACCEPTANCE_CRITERIA_MAX,
   LAB_MAX_VARIANTS,
   LAB_RULES_APPEND_MAX,
   listEffortLevels,
   listModelFamilies,
+  parseLabAcceptanceCriteria,
 } from '@vibisual/shared';
 import type { LabResult, LabVariant, LabVariantConfig } from '@vibisual/shared';
 
 import { useGraphStore } from '../../stores/graphStore.js';
+import { LabAcceptanceCell } from './LabAcceptanceCell.js';
 
 /** §5.18 / §7.17 — 에이전트 랩: 같은 과제를 변형마다 돌려 비교하고 이긴 설정을 기본값으로 승격한다. 판정은 서버(§3.1). */
 
@@ -62,6 +67,13 @@ function fmtCost(usd: number | undefined): string {
   return `$${usd.toFixed(2)}`;
 }
 
+function fmtLines(result: LabResult | undefined): string {
+  if (result?.additions === undefined && result?.deletions === undefined) return EMPTY;
+  const added = result.additions === undefined ? EMPTY : `+${fmtNumber(result.additions)}`;
+  const deleted = result.deletions === undefined ? EMPTY : `-${fmtNumber(result.deletions)}`;
+  return `${added} / ${deleted}`;
+}
+
 function fmtDuration(ms: number | undefined): string {
   if (ms === undefined) return EMPTY;
   const sec = Math.round(ms / 1000);
@@ -96,22 +108,61 @@ export function LabPanel(): React.JSX.Element | null {
 
   /** 제목·과제는 타이핑 동안 로컬에 두고 blur 에서만 서버로(매 글자 왕복 ❌). */
   const [titleDraft, setTitleDraft] = useState('');
-  const [taskDraft, setTaskDraft] = useState('');
+  const [taskEdit, setTaskEdit] = useState<string | null>(null);
+  const [criteriaEdit, setCriteriaEdit] = useState<string | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const pendingSave = useRef(Promise.resolve(true));
   const [busy, setBusy] = useState(false);
+  const taskDraft = taskEdit ?? run?.task ?? '';
+  const criteriaDraft = criteriaEdit ?? run?.acceptanceCriteria?.join('\n') ?? '';
+  const criteria = useMemo(() => parseLabAcceptanceCriteria(criteriaDraft.split('\n').map((line) => line.trim()).filter(Boolean)), [criteriaDraft]);
+  const invalidCriteria = criteria === null;
 
   useEffect(() => {
     setTitleDraft(run?.title ?? '');
-    setTaskDraft(run?.task ?? '');
+    setTaskEdit(null);
+    setCriteriaEdit(null);
+    setSaveFailed(false);
   }, [run?.id]);
+
+  const saveInputs = useCallback((): Promise<boolean> => {
+    if (!openId || invalidCriteria) return Promise.resolve(false);
+    // blur 와 바로 뒤의 실행이 같은 저장을 기다리도록 한다.
+    pendingSave.current = pendingSave.current.then(async () => {
+      const latest = useGraphStore.getState().labRuns.find((lab) => lab.id === openId);
+      if (!latest) return false;
+      const updates = {
+        ...(taskEdit !== null && taskEdit !== latest.task ? { task: taskEdit } : {}),
+        ...(criteriaEdit !== null && criteria.join('\n') !== (latest.acceptanceCriteria ?? []).join('\n') ? { acceptanceCriteria: criteria } : {}),
+      };
+      const saved = Object.keys(updates).length ? await updateLabRun(openId, updates) : latest;
+      const ok = !!saved && (taskEdit === null || saved.task === taskEdit)
+        && (criteriaEdit === null || (saved.acceptanceCriteria ?? []).join('\n') === criteria.join('\n'));
+      if (useGraphStore.getState().labPanelOpenId === openId) {
+        setSaveFailed(!ok);
+        if (ok) {
+          setTaskEdit((current) => current === taskEdit ? null : current);
+          setCriteriaEdit((current) => current === criteriaEdit ? null : current);
+        }
+      }
+      return ok;
+    });
+    return pendingSave.current;
+  }, [openId, taskEdit, criteriaEdit, criteria, invalidCriteria, updateLabRun]);
+
+  const closePanel = useCallback(() => {
+    void saveInputs();
+    close();
+  }, [saveInputs, close]);
 
   useEffect(() => {
     if (!openId) return;
     function onKey(e: KeyboardEvent): void {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') closePanel();
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [openId, close]);
+  }, [openId, closePanel]);
 
   // 모델·effort 목록은 설치된 CLI 가 실제로 받는 값에서 온다(하드코딩 ❌ — AgentConfigPopup 과 같은 규율).
   const modelOptions = useMemo(() => listModelFamilies(modelRegistry), [modelRegistry]);
@@ -135,7 +186,7 @@ export function LabPanel(): React.JSX.Element | null {
     for (const v of run.variants) {
       if (!v.result) continue;
       if (v.result.status === 'running') running += 1;
-      else finished += 1;
+      else if (v.result.status !== 'pending') finished += 1;
     }
     return { total: run.variants.length, finished, running };
   }, [run]);
@@ -146,12 +197,6 @@ export function LabPanel(): React.JSX.Element | null {
     if (next === run.title) return;
     void updateLabRun(run.id, { title: next });
   }, [run, titleDraft, updateLabRun]);
-
-  const commitTask = useCallback((): void => {
-    if (!run) return;
-    if (taskDraft === run.task) return;
-    void updateLabRun(run.id, { task: taskDraft });
-  }, [run, taskDraft, updateLabRun]);
 
   /** 변형 한 줄의 설정을 고친다 — 목록 전체를 보낸다(서버가 id 로 무엇이 달라졌는지 판정). */
   const patchVariant = useCallback((variantId: string, patch: Partial<LabVariantConfig> & { label?: string }): void => {
@@ -168,17 +213,13 @@ export function LabPanel(): React.JSX.Element | null {
     void setLabVariants(run.id, next);
   }, [run, setLabVariants]);
 
-  const startAll = useCallback((): void => {
+  const start = useCallback(async (variantId?: string): Promise<void> => {
     if (!run) return;
     setBusy(true);
-    void startLabRun(run.id).finally(() => setBusy(false));
-  }, [run, startLabRun]);
-
-  const startOne = useCallback((variantId: string): void => {
-    if (!run) return;
-    setBusy(true);
-    void startLabRun(run.id, [variantId]).finally(() => setBusy(false));
-  }, [run, startLabRun]);
+    try {
+      if (await saveInputs()) await startLabRun(run.id, variantId ? [variantId] : undefined);
+    } finally { setBusy(false); }
+  }, [run, saveInputs, startLabRun]);
 
   const promote = useCallback((variantId: string): void => {
     if (!run) return;
@@ -192,7 +233,7 @@ export function LabPanel(): React.JSX.Element | null {
     const status = variant.result?.status;
     const map: Record<string, { text: string; cls: string }> = {
       running: { text: t('canvas.lab.status.running', { defaultValue: '도는 중' }), cls: 'bg-sky-900/60 text-sky-200' },
-      success: { text: t('canvas.lab.status.success', { defaultValue: '성공' }), cls: 'bg-emerald-900/60 text-emerald-200' },
+      success: { text: t('canvas.lab.status.success'), cls: 'bg-gray-800 text-gray-200' },
       failed: { text: t('canvas.lab.status.failed', { defaultValue: '실패' }), cls: 'bg-rose-900/60 text-rose-200' },
       stopped: { text: t('canvas.lab.status.stopped', { defaultValue: '중단' }), cls: 'bg-amber-900/60 text-amber-200' },
       pending: { text: t('canvas.lab.status.pending', { defaultValue: '대기' }), cls: 'bg-gray-800 text-gray-400' },
@@ -235,9 +276,9 @@ export function LabPanel(): React.JSX.Element | null {
           </span>
           <button
             type="button"
-            onClick={startAll}
-            disabled={busy || counts.total === 0 || run.task.trim() === ''}
-            title={run.task.trim() === ''
+            onClick={() => void start()}
+            disabled={busy || counts.total === 0 || invalidCriteria || taskDraft.trim() === ''}
+            title={taskDraft.trim() === ''
               ? t('canvas.lab.startNoTaskHint', { defaultValue: '먼저 과제를 적으세요' })
               : undefined}
             className="flex shrink-0 items-center gap-1.5 rounded bg-orange-600 px-3 py-1.5 text-[13px] font-semibold text-white transition-colors hover:bg-orange-500 disabled:cursor-not-allowed disabled:bg-gray-800 disabled:text-gray-500"
@@ -248,7 +289,7 @@ export function LabPanel(): React.JSX.Element | null {
         </div>
         <button
           type="button"
-          onClick={close}
+          onClick={closePanel}
           className="shrink-0 rounded p-1.5 text-gray-400 transition-colors hover:bg-gray-800 hover:text-gray-200 pointer-coarse:p-2.5"
           aria-label={t('common.close', { defaultValue: '닫기' })}
         >
@@ -258,7 +299,7 @@ export function LabPanel(): React.JSX.Element | null {
 
       <div className="flex min-h-0 flex-1 flex-col">
         {/* 과제 — 모든 변형에 똑같이 나가는 문장. 도는 중에는 잠긴다. */}
-        <div className="shrink-0 px-4 pt-3 max-md:px-3">
+        <div className="max-h-[40%] shrink-0 overflow-auto px-4 pt-3 max-md:px-3">
           {/* 좁으면 [기준 설정] 선택기가 다음 줄로 내려간다 — 긴 선택지 이름이 줄 밖으로 밀어내지 않게 줄어들 수도 있다. */}
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
             <span>{t('canvas.lab.taskLabel', { defaultValue: '과제 (모든 변형에 같은 문장)' })}</span>
@@ -280,16 +321,37 @@ export function LabPanel(): React.JSX.Element | null {
               </select>
             </span>
           </div>
-          <textarea
-            value={taskDraft}
-            onChange={(e) => setTaskDraft(e.target.value)}
-            onBlur={commitTask}
-            disabled={isRunning}
-            spellCheck={false}
-            rows={4}
-            placeholder={t('canvas.lab.taskPlaceholder', { defaultValue: '무엇을 시킬지 한 벌만 적습니다. 변형끼리 다른 것은 설정뿐이어야 비교가 성립합니다.' })}
-            className="mt-2 w-full resize-none rounded-lg border border-gray-800 bg-gray-900 p-3 font-mono text-[13px] leading-relaxed text-gray-200 outline-none transition-colors focus:border-orange-700 disabled:opacity-60"
-          />
+          <div className="mt-2 grid gap-x-3 gap-y-1 md:grid-cols-2">
+            <textarea
+              value={taskDraft}
+              aria-label={t('canvas.lab.taskLabel')}
+              onChange={(e) => setTaskEdit(e.target.value)}
+              onBlur={() => void saveInputs()}
+              disabled={isRunning || busy}
+              spellCheck={false}
+              rows={4}
+              placeholder={t('canvas.lab.taskPlaceholder', { defaultValue: '무엇을 시킬지 한 벌만 적습니다. 변형끼리 다른 것은 설정뿐이어야 비교가 성립합니다.' })}
+              className="w-full resize-none rounded-lg border border-gray-800 bg-gray-900 p-3 font-mono text-[13px] leading-relaxed text-gray-200 outline-none transition-colors focus:border-orange-700 disabled:opacity-60"
+            />
+            <label className="flex min-w-0 flex-col gap-1 text-xs text-gray-400">
+              {t('canvas.lab.criteriaLabel')}
+              <textarea
+                value={criteriaDraft}
+                onChange={(e) => setCriteriaEdit(e.target.value)}
+                onBlur={() => void saveInputs()}
+                aria-invalid={invalidCriteria}
+                disabled={isRunning || busy}
+                spellCheck={false}
+                rows={2}
+                placeholder="pnpm test"
+                className="w-full flex-1 resize-none rounded-lg border border-gray-800 bg-gray-900 p-2 font-mono text-[13px] text-gray-200 outline-none focus:border-orange-700 disabled:opacity-60"
+              />
+            </label>
+          </div>
+          {invalidCriteria && <p role="alert" className="text-xs text-amber-300">
+            {t('canvas.lab.criteriaLimit', { max: LAB_ACCEPTANCE_CRITERIA_MAX, length: LAB_ACCEPTANCE_COMMAND_MAX })}
+          </p>}
+          {saveFailed && <p role="alert" className="text-xs text-rose-300">{t('panel.options.saveFailed')}</p>}
         </div>
 
         {/* 비교 표 — 한 줄 = 한 변형 */}
@@ -301,7 +363,8 @@ export function LabPanel(): React.JSX.Element | null {
                 <th className="border-b border-gray-800 px-2 py-2 font-semibold">{t('canvas.lab.col.model', { defaultValue: '모델' })}</th>
                 <th className="border-b border-gray-800 px-2 py-2 font-semibold">{t('canvas.lab.col.effort', { defaultValue: 'Effort' })}</th>
                 <th className="border-b border-gray-800 px-2 py-2 font-semibold">{t('canvas.lab.col.permission', { defaultValue: '권한' })}</th>
-                <th className="border-b border-gray-800 px-2 py-2 font-semibold">{t('canvas.lab.col.status', { defaultValue: '상태' })}</th>
+                <th className="border-b border-gray-800 px-2 py-2 font-semibold">{t('canvas.lab.col.status')}</th>
+                <th className="border-b border-gray-800 px-2 py-2 font-semibold">{t('canvas.spec.criteria')}</th>
                 <th className="border-b border-gray-800 px-2 py-2 font-semibold">{t('canvas.lab.col.duration', { defaultValue: '소요' })}</th>
                 <th className="border-b border-gray-800 px-2 py-2 font-semibold">{t('canvas.lab.col.files', { defaultValue: '파일' })}</th>
                 <th className="border-b border-gray-800 px-2 py-2 font-semibold">{t('canvas.lab.col.lines', { defaultValue: '±줄' })}</th>
@@ -313,12 +376,13 @@ export function LabPanel(): React.JSX.Element | null {
             <tbody>
               {run.variants.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="px-2 py-6 text-center text-gray-500">
+                  <td colSpan={12} className="px-2 py-6 text-center text-gray-500">
                     {t('canvas.lab.noVariants', { defaultValue: '변형이 없습니다. 아래에서 설정 조합을 더하세요.' })}
                   </td>
                 </tr>
               ) : run.variants.map((v) => {
                 const r = v.result;
+                const config = r ? r.testedConfig : v.config;
                 const promoted = run.promotedVariantId === v.id;
                 return (
                   <tr key={v.id} className="align-top text-gray-300 odd:bg-gray-900/40">
@@ -336,16 +400,15 @@ export function LabPanel(): React.JSX.Element | null {
                         <div className="mt-1 line-clamp-2 max-w-[240px] text-[12px] text-gray-500">{r.summary}</div>
                       ) : null}
                     </td>
-                    <td className="border-b border-gray-800/60 px-2 py-2 text-gray-400">{r?.model ?? v.config.model ?? EMPTY}</td>
-                    <td className="border-b border-gray-800/60 px-2 py-2 text-gray-400">{v.config.effort ?? EMPTY}</td>
-                    <td className="border-b border-gray-800/60 px-2 py-2 text-gray-400">{v.config.permissionMode ?? EMPTY}</td>
+                    <td className="border-b border-gray-800/60 px-2 py-2 text-gray-400">{r?.model ?? config?.model ?? EMPTY}</td>
+                    <td className="border-b border-gray-800/60 px-2 py-2 text-gray-400">{config?.effort ?? EMPTY}</td>
+                    <td className="border-b border-gray-800/60 px-2 py-2 text-gray-400">{config?.permissionMode ?? EMPTY}</td>
                     <td className="border-b border-gray-800/60 px-2 py-2">{statusChip(v)}</td>
+                    <td className="border-b border-gray-800/60 px-2 py-2"><LabAcceptanceCell result={r} /></td>
                     <td className="border-b border-gray-800/60 px-2 py-2 text-gray-400">{fmtDuration(r?.durationMs)}</td>
                     <td className="border-b border-gray-800/60 px-2 py-2 text-gray-400">{fmtNumber(r?.filesChanged)}</td>
                     <td className="border-b border-gray-800/60 px-2 py-2 text-gray-400">
-                      {r?.additions === undefined && r?.deletions === undefined
-                        ? EMPTY
-                        : `+${r?.additions ?? 0} / -${r?.deletions ?? 0}`}
+                      {fmtLines(r)}
                     </td>
                     <td className="border-b border-gray-800/60 px-2 py-2 text-gray-400">{fmtTokens(r)}</td>
                     <td className="border-b border-gray-800/60 px-2 py-2 text-gray-400">{fmtCost(r?.costUsd)}</td>
@@ -353,8 +416,8 @@ export function LabPanel(): React.JSX.Element | null {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => startOne(v.id)}
-                          disabled={busy || r?.status === 'running' || run.task.trim() === ''}
+                          onClick={() => void start(v.id)}
+                          disabled={busy || r?.status === 'running' || r?.status === 'pending' || invalidCriteria || taskDraft.trim() === ''}
                           className="rounded bg-gray-800 px-2 py-1 text-[12px] text-gray-200 transition-colors hover:bg-gray-700 disabled:cursor-not-allowed disabled:text-gray-600 pointer-coarse:min-h-8"
                         >
                           {r ? t('canvas.lab.rerun', { defaultValue: '다시 실행' }) : t('canvas.lab.runOne', { defaultValue: '실행' })}
@@ -362,13 +425,13 @@ export function LabPanel(): React.JSX.Element | null {
                         <button
                           type="button"
                           onClick={() => promote(v.id)}
-                          disabled={busy || r?.status !== 'success'}
-                          title={r?.status !== 'success'
-                            ? t('canvas.lab.promoteHint', { defaultValue: '성공한 변형만 승격할 수 있습니다' })
+                          disabled={busy || !canPromoteLabResult(r)}
+                          title={!canPromoteLabResult(r)
+                            ? t('canvas.lab.promoteHint')
                             : undefined}
                           className="rounded bg-orange-900/60 px-2 py-1 text-[12px] font-semibold text-orange-200 transition-colors hover:bg-orange-800/60 disabled:cursor-not-allowed disabled:bg-gray-800 disabled:text-gray-600 pointer-coarse:min-h-8"
                         >
-                          {t('canvas.lab.promote', { defaultValue: '기본값으로 승격' })}
+                          {t('canvas.lab.promote')}
                         </button>
                         {v.agentId ? (
                           <button

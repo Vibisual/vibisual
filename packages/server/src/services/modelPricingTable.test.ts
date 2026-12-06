@@ -15,7 +15,10 @@ import {
   getModelPricing,
   isKnownFamily,
   isPricingEstimated,
+  isPlaceholderModelId,
+  lastRealTurnModel,
   normalizeModelId,
+  realModelName,
   parseFamilyFromFullId,
   parseModelSemver,
   resolveModelContextLimit,
@@ -475,5 +478,23 @@ describe('추정 전파 — addCostTotals', () => {
 
   it('둘 다 아니면 깃발을 만들지 않는다 — 빈 필드를 전선에 싣지 않는다', () => {
     expect(addCostTotals(emptyCostTotals(), emptyCostTotals()).estimated).toBeUndefined();
+  });
+});
+
+describe('자리표시 모델 ID — `<synthetic>` 은 모델 이름이 아니다', () => {
+  it('<…> 꼴·빈 값은 자리표시, 실제 ID 는 그대로', () => {
+    expect(isPlaceholderModelId('<synthetic>')).toBe(true);
+    expect(isPlaceholderModelId('  ')).toBe(true);
+    expect(isPlaceholderModelId(undefined)).toBe(true);
+    expect(isPlaceholderModelId('claude-opus-5-5')).toBe(false);
+    expect(realModelName('<synthetic>')).toBeUndefined();
+    expect(realModelName(42)).toBeUndefined();
+    expect(realModelName('claude-opus-5-5')).toBe('claude-opus-5-5');
+  });
+
+  it('마지막 턴이 한도로 끊겨도 직전 실제 모델을 고른다', () => {
+    expect(lastRealTurnModel([{ model: 'claude-opus-5' }, { model: '<synthetic>' }, {}])).toBe('claude-opus-5');
+    expect(lastRealTurnModel([{ model: '<synthetic>' }])).toBeUndefined();
+    expect(lastRealTurnModel([])).toBeUndefined();
   });
 });

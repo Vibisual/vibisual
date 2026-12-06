@@ -31,6 +31,8 @@ interface Params {
   rfContainerRef: RefObject<HTMLDivElement | null>;
   flowNodesRef: RefObject<Node[]>;
   flowEdgesRef: RefObject<Edge[]>;
+  /** §6 — store 노드 묶음. 고른 메모 상자는 여기 든다(`flowNodesRef` 에는 버블뿐이다). */
+  selectedStoreNodeIdsRef?: RefObject<ReadonlySet<string>>;
   activeProject: string | null;
   currentFolderId: string | null;
   onToast: (message: string, kind: 'success' | 'error') => void;
@@ -78,6 +80,7 @@ export function useCanvasClipboard({
   rfContainerRef,
   flowNodesRef,
   flowEdgesRef,
+  selectedStoreNodeIdsRef,
   activeProject,
   currentFolderId,
   onToast,
@@ -128,9 +131,10 @@ export function useCanvasClipboard({
       const selectedBubbleNodes = flowNodes.filter(
         (n) => n.selected && n.type === 'bubble',
       );
-      const selectedCommentBoxNodes = flowNodes.filter(
-        (n) => n.selected && n.type === 'commentBox',
-      );
+      const storeSelected = selectedStoreNodeIdsRef?.current;
+      const selectedCommentBoxNodes = storeSelected && storeSelected.size > 0
+        ? store.commentBoxes.filter((b) => storeSelected.has(b.id)).map((b) => ({ id: b.id, position: { x: b.x, y: b.y } }))
+        : [];
 
       // 커스텀 에이전트만 — Hook 에이전트/파일/폴더/Bash/iframe/conti 등은 strip.
       // flowBuilder 가 `data: { ...bubbleData }` 로 spread 했으므로 n.data 자체가 BubbleData.

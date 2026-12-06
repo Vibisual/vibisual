@@ -43,9 +43,11 @@ jobs:
           - os: macos-latest
             label: mac-arm64 (dmg)
             artifact: installer-mac-arm64
+            arch: arm64
           - os: macos-15-intel
             label: mac-x64 (dmg)
             artifact: installer-mac-x64
+            arch: x64
           - os: windows-latest
             label: win-x64 (nsis)
             artifact: installer-win-x64
@@ -351,34 +353,30 @@ jobs:
           fi
 
       # ── macOS
-      - name: macOS — dmg 확인 (아키텍처에 맞는 것만)
+      # 수동으로 예전 태그를 검사할 때도 현재 워크플로와 같은 검증기를 쓴다.
+      - name: Checkout macOS verifier
+        if: runner.os == 'macOS'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: smoke-tools
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: macOS — DMG 앱 서명, 공증 티켓, Gatekeeper 확인
         if: runner.os == 'macOS'
         shell: bash
+        env:
+          # 과거 판 조회는 그 설치본을 관측한다. 발행 가능한 회차는 현재 요청한 신뢰 수준을 강제한다.
+          TRUST_MODE: >-
+            ${{ github.event_name == 'workflow_dispatch' && !inputs.publish && 'observe' ||
+            (secrets.APPLE_ID != '' || secrets.APPLE_APP_SPECIFIC_PASSWORD != '' || secrets.APPLE_TEAM_ID != '') && 'notarized' ||
+            (secrets.MAC_CSC_LINK != '' || secrets.MAC_CSC_KEY_PASSWORD != '') && 'signed' || 'unsigned' }}
         run: |
           set -euo pipefail
-          # 아티팩트가 러너별로 갈려 있어 아키텍처는 저절로 맞지만, 어긋난 dmg 는 즉사 사고라 한 번 더 본다.
-          if [ "$(uname -m)" = "arm64" ]; then
-            ls artifact/*-arm64.dmg >/dev/null || { echo "::error::arm64 dmg 가 없다"; ls -la artifact; exit 1; }
-          else
-            rm -f artifact/*-arm64.dmg
-            ls artifact/*.dmg >/dev/null || { echo "::error::Intel dmg 가 없다"; ls -la artifact; exit 1; }
-          fi
-          ls -la artifact
-
-      - name: macOS — 서명·Gatekeeper 실측 (정보 수집, 실패시키지 않음)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          set -uo pipefail
-          hdiutil attach -nobrowse -quiet artifact/*.dmg
-          APP=$(ls -d /Volumes/Vibisual*/Vibisual.app 2>/dev/null | head -1)
-          if [ -z "$APP" ]; then echo "::error::dmg 안에서 Vibisual.app 을 못 찾았다"; ls -la /Volumes || true; exit 1; fi
-          echo "APP=$APP" >> "$GITHUB_ENV"
-          echo "== codesign =="
-          codesign -dv --verbose=4 "$APP" 2>&1 | head -25 || true
-          echo "== spctl (Gatekeeper 평가) =="
-          # 미서명이면 rejected 가 난다 — 실패로 삼지 않고 문구만 남긴다(사용자가 첫 실행에서 보는 것).
-          spctl -a -t exec -vv "$APP" 2>&1 | head -10 || true
+          app="$RUNNER_TEMP/Vibisual.app"
+          bash smoke-tools/.github/scripts/inspect-macos-installer.sh artifact "${TAG#v}" "${{ matrix.arch }}" "$TRUST_MODE" "$app"
+          printf 'APP=%s\nMACOS_TRUST_MODE=%s\n' "$app" "$TRUST_MODE" >> "$GITHUB_ENV"
 
       - name: macOS — launch
         if: runner.os == 'macOS'
@@ -437,16 +435,16 @@ jobs:
       # 실사용자 재현 — `open`(LaunchServices) + quarantine 이라 Gatekeeper 를 탄다(launch 스텝은 직접 실행이라 안 탄다).
       # ⚠️ 반드시 한 스텝 안에서 — revoked 판정 번들을 `open` 하면 macOS 가 격리·이동할 수 있어 스텝을 가르면 사본이 사라진다
       #    (`xattr: No such file`). 매 단계 앞에서 사본을 다시 만든다.
-      - name: macOS — 실사용자 재현 (quarantine → open → xattr -cr → 재시도)
+      - name: macOS — 격리된 사본의 첫 실행
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          set -uo pipefail
+          set -euo pipefail
           WORK="$RUNNER_TEMP/qtest"
 
           make_copy() {   # 매번 깨끗한 사본 — 앞 단계에서 시스템이 번들을 건드렸을 수 있다
             rm -rf "$WORK"; mkdir -p "$WORK"
-            cp -R "$APP" "$WORK/Vibisual.app" || { echo "::error::앱 사본 생성 실패: $APP"; exit 1; }
+            ditto "$APP" "$WORK/Vibisual.app" || { echo "::error::앱 사본 생성 실패: $APP"; exit 1; }
             [ -d "$WORK/Vibisual.app" ] || { echo "::error::사본이 없다: $WORK/Vibisual.app"; exit 1; }
           }
 
@@ -456,59 +454,58 @@ jobs:
 
           try_open() {    # `open` 은 경고 다이얼로그에 걸리면 영영 안 돌아온다 → 백그라운드 + 폴링
             OPENED=no; STALLED=no
-            open "$WORK/Vibisual.app" >/dev/null 2> "$1" &
+            # App Translocation이 실행 경로를 옮겨도 이 검사에서 띄운 본체만 찾는다.
+            profile="$WORK/profile"
+            main_process="/Vibisual.app/Contents/MacOS/Vibisual .*--user-data-dir=$profile"
+            open -n "$WORK/Vibisual.app" --args "--user-data-dir=$profile" >/dev/null 2> "$1" &
             opid=$!
-            for _ in $(seq 1 15); do kill -0 "$opid" 2>/dev/null || break; sleep 2; done
+            for _ in $(seq 1 15); do
+              if pgrep -f "$main_process" >/dev/null; then OPENED=yes; break; fi
+              sleep 2
+            done
             if kill -0 "$opid" 2>/dev/null; then STALLED=yes; kill "$opid" 2>/dev/null || true; fi
-            sleep 3
-            if pgrep -f "qtest/Vibisual.app/Contents/MacOS" >/dev/null 2>&1; then OPENED=yes; fi
-            pkill -f "qtest/Vibisual.app" 2>/dev/null || true
+            pkill -f "$main_process" 2>/dev/null || true
             sleep 2
           }
 
           # ① 브라우저로 받아 Finder 로 여는 상황
           make_copy
           add_quarantine
-          echo "== 부착된 quarantine =="
-          xattr -p com.apple.quarantine "$WORK/Vibisual.app" 2>&1 || true
-          echo "== spctl 평가 =="
-          spctl -a -t exec -vv "$WORK/Vibisual.app" 2>&1 | head -5 || true
+          xattr -p com.apple.quarantine "$WORK/Vibisual.app" >/dev/null
           echo "== open (사용자가 하는 방식) =="
           try_open open1.err
           if [ "$OPENED" = "yes" ]; then
-            echo "RESULT-1: quarantine 이 붙어도 열린다 — 사용자는 우회 없이 실행할 수 있다."
+            echo "RESULT-1: 격리 속성이 붙은 사본의 실행을 이 러너에서 확인했다."
             BLOCKS=no
           elif [ "$STALLED" = "yes" ]; then
-            echo "RESULT-1: open 이 30초간 돌아오지 않았다 — **경고 다이얼로그가 떠서 클릭을 기다리는 상태**다."
-            echo "          사용자에게는 '경고창이 뜨고 그냥은 못 연다'로 나타난다."
+            echo "RESULT-1: 30초 안에 격리 속성이 붙은 사본의 실행을 확인하지 못했다."
             cat open1.err 2>/dev/null || true
             BLOCKS=yes
           else
-            echo "RESULT-1: 거부됐다 — 아래가 사용자가 보게 되는 것이다."
+            echo "RESULT-1: 격리 속성이 붙은 사본의 실행을 확인하지 못했다."
             cat open1.err 2>/dev/null || true
             BLOCKS=yes
           fi
-          echo "MAC_QUARANTINE_BLOCKS=$BLOCKS" >> "$GITHUB_ENV"
-
-          # ② 안내할 우회법(xattr -cr)이 실제로 통하는가
           if [ "$BLOCKS" = "no" ]; then
-            echo "RESULT-2: ①에서 이미 열렸으므로 우회 안내 자체가 불필요하다."
             exit 0
           fi
-          echo "== xattr -cr 로 우회한 뒤 다시 열기 =="
+          if [ "$MACOS_TRUST_MODE" = notarized ]; then
+            echo "::error::공증 빌드의 격리된 사본을 열지 못했다."
+            exit 1
+          fi
+          # 나머지 빌드의 진단은 별도 사본에서 격리 속성만 제거해 수행한다.
+          echo "== 격리 속성을 제거한 사본 열기 =="
           make_copy
           add_quarantine
-          xattr -cr "$WORK/Vibisual.app"
-          echo "== 속성 제거 후 =="
-          xattr -l "$WORK/Vibisual.app" 2>/dev/null | head -3 || echo "   (남은 속성 없음)"
+          xattr -dr com.apple.quarantine "$WORK/Vibisual.app"
           try_open open2.err
           if [ "$OPENED" = "yes" ]; then
-            echo "RESULT-2: xattr -cr 후 정상 실행 — **이 안내는 유효하다.**"
+            echo "RESULT-2: 격리 해제한 사본의 실행을 확인했다."
             exit 0
           fi
-          echo "RESULT-2: xattr -cr 로도 열리지 않는다 (stalled=$STALLED)."
+          echo "RESULT-2: 격리 해제한 사본이 열리지 않았다 (stalled=$STALLED)."
           cat open2.err 2>/dev/null || true
-          echo "::error::README 에 'xattr -cr' 를 우회법으로 적으면 안 된다 — 통하지 않는다"
+          echo "::error::격리 해제 후에도 사본의 실행을 확인하지 못했다."
           exit 1
 
       # ── Windows(기준선) — 셋이 죽고 win 만 살면 산출물 문제, 넷 다 죽으면 앱 자체 문제.

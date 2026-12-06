@@ -148,7 +148,8 @@ export function readCodexContextSources(cwd: string, options: CodexContextSource
     if (!entry || typeof entry !== 'object' || Array.isArray(entry) || entry.enabled !== false || typeof entry.path !== 'string') return [];
     return [path.resolve(entry.path)];
   }));
-  const skills = cached?.skills ?? [
+  const skillList = options.home || options.userHome ? null : codexInventoryService.getCachedSkills(cwd);
+  const skills = skillList?.skills ?? cached?.skills ?? [
     ...readCodexSkillsIn(path.join(home, 'skills')),
     ...readCodexSkillsIn(path.join(home, 'skills', '.system'), 'system'),
     ...readCodexSkillsIn(path.join(userHome, '.agents', 'skills')),

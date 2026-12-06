@@ -111,6 +111,19 @@ describe('apiCreditService — 키 보관', () => {
     expect(svc.settings().enabled).toBe(false);
   });
 
+  it('계정 재연결은 두 키를 함께 지우고 스위치는 둔다', async () => {
+    const { svc } = await load();
+    svc.setKey(KEY);
+    svc.setAdminKey(ADMIN);
+    await svc.verifyKey();
+    await svc.refreshConsole({ force: true });
+    svc.clearKeysForAccountChange();
+    expect(svc.keyForSpawn()).toBeNull();
+    expect(svc.getState().keyHint).toBeUndefined();
+    expect(svc.getState().adminKey).toBeUndefined();
+    expect(svc.settings().enabled).toBe(true);
+  });
+
   it('실행용 칸은 관리자 키를, 지출 칸은 OAuth 토큰을 돌려보낸다', async () => {
     const { svc } = await load();
     expect(svc.setKey(ADMIN).problem).toBe('admin-key');

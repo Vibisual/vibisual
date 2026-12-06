@@ -1572,6 +1572,8 @@ export interface LocalHookToolEvent {
   toolResponse?: string;
   /** 실제 실행기의 구조화 결과. 미확인은 생략하며, 본문으로 성공을 추측하지 않는다. */
   toolIsError?: boolean;
+  exitCode?: number;
+  completionStatus?: 'interrupted' | 'declined';
   /** 호출과 결과를 짝짓는 키. 화면의 도구 카드가 쓰는 것과 같은 값. */
   toolUseId: string;
   cwd: string;
@@ -1965,6 +1967,7 @@ export function runLocalTurn(args: LocalTurnArgs): void {
           let resultBody: string;
           // 실행 전 거절·잘못된 인자도 성공한 절차로 채굴되면 안 된다.
           let toolIsError = true;
+          let shellResult: Pick<LocalHookToolEvent, 'exitCode' | 'completionStatus'> = toolName === 'Bash' ? { completionStatus: 'declined' } : {};
           if (parsedArgs.error) {
             // 인자를 못 읽었으면 **그 사실**을 결과로 준다 — 빈 인자로 실행하면 모델은 도구가
             //   이상하다고 여기고 같은 깨진 JSON 을 다시 보낸다.
@@ -2004,6 +2007,10 @@ export function runLocalTurn(args: LocalTurnArgs): void {
               }
               const outcome = await runLocalTool(toolName, toolInput, root, ac.signal);
               toolIsError = outcome.isError;
+              shellResult = {
+                ...(outcome.exitCode !== undefined ? { exitCode: outcome.exitCode } : {}),
+                ...(outcome.completionStatus ? { completionStatus: outcome.completionStatus } : {}),
+              };
               // 고정 상한(24,000자)은 16K 문맥의 절반을 한 번에 삼킨다 — 이 창이 감당할 몫으로
               //   한 번 더 접는다. 자른 사실은 `clipToolResult` 가 본문에 남긴다.
               // §5.19 (J) — 몫은 잰 글자/토큰 비와 출력 상한 옵션으로, 명령 출력은 앞·뒤를 남긴다(실패는 끝에 있다).
@@ -2019,7 +2026,7 @@ export function runLocalTurn(args: LocalTurnArgs): void {
           }
 
           args.onHookEvent?.({
-            phase: 'post', toolName, toolInput, toolResponse: resultBody, toolIsError,
+            phase: 'post', toolName, toolInput, toolResponse: resultBody, toolIsError, ...shellResult,
             toolUseId: hookToolUseId, cwd: root, durationMs: Date.now() - hookStartedAt,
           });
           args.onToolEvent?.('tool_result', resultBody, toolName, call.id);

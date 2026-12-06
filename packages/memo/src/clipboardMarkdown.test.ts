@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clipboardElementToMarkdown, clipboardHtmlToMarkdown } from './clipboardMarkdown.js';
+import { clipboardElementToMarkdown, clipboardHtmlToMarkdown, STREAM_LINK_ATTR } from './clipboardMarkdown.js';
 import { clipboardBreaks } from './clipboardBreaks.js';
 
 class TextNode {
@@ -66,6 +66,18 @@ describe('clipboard Markdown', () => {
     template.content = e('div', e('p', 'plain'));
     expect(clipboardHtmlToMarkdown('<p>plain</p>')).toBeNull();
     vi.stubGlobal('document', undefined); expect(clipboardHtmlToMarkdown('<table></table>')).toBeNull();
+  });
+  it('keeps IDE file links with drive paths, line fragments and code chips', () => {
+    const source = e('p', 'See ', e('a', 'player mover').attr({ href: 'C:\\Game\\My Src\\Mover.cpp#L10-L12' }), ' and ',
+      e('code', e('a', 'src/app.ts').attr({ href: '/srv/me/src/app.ts' })), ' or ', e('a', 'file').attr({ href: 'file:///tmp/a.txt' }));
+    expect(md(source)).toBe('See [player mover](C:/Game/My%20Src/Mover.cpp#L10-L12) and [`src/app.ts`](/srv/me/src/app.ts) or [file](file:///tmp/a.txt)');
+  });
+  it('reads link-only HTML when it carries the IDE stream marker and still declines other link fragments', () => {
+    const template = { innerHTML: '', content: e('div', e('p', 'Go ', e('a', 'here').attr({ href: 'C:/x.ts', [STREAM_LINK_ATTR]: '' }))) };
+    vi.stubGlobal('document', { createElement: vi.fn(() => template) });
+    expect(clipboardHtmlToMarkdown('<p>Go <a>here</a></p>')).toBe('Go [here](C:/x.ts)');
+    template.content = e('div', e('p', e('a', 'web').attr({ href: 'https://example.test' })));
+    expect(clipboardHtmlToMarkdown('<p><a>web</a></p>')).toBeNull();
   });
   it('enables only unadorned line break tags inside table cells', () => {
     const tree = { type: 'root', children: [{ type: 'html', value: '<br>' }, { type: 'tableCell', children: [

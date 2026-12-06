@@ -23,6 +23,24 @@ export function editorTabScopeKey(sessionId: string | null): string {
   return sessionId ?? 'main';
 }
 
+// 같은 주소도 서로 다른 세션에서 열면 독립된 문서다. 탭의 런타임 신원은 창 인계나 저장에 실리지 않는다.
+const tabInstances = new WeakMap<IDEEditorFile, number>();
+let nextTabInstance = 0;
+
+export function editorTabInstance(file: IDEEditorFile): number {
+  const known = tabInstances.get(file);
+  if (known !== undefined) return known;
+  const id = ++nextTabInstance;
+  tabInstances.set(file, id);
+  return id;
+}
+
+export function copyEditorTab(file: IDEEditorFile, patch?: Pick<IDEEditorFile, 'dirty'>): IDEEditorFile {
+  const copy = { ...file, ...patch };
+  tabInstances.set(copy, editorTabInstance(file));
+  return copy;
+}
+
 /** 상한은 `openIDEEditorFile` 과 같은 규율 — 저장할 것이 없는 가장 오래된 탭부터 버리고, 전부 고치던 중이면 아무것도 안 버린다. */
 function capTabs(files: readonly IDEEditorFile[]): IDEEditorFile[] {
   let kept = [...files];
@@ -49,12 +67,14 @@ function writeStash(
   key: string,
   files: readonly IDEEditorFile[],
   activePath: string | null,
+  pinned: boolean,
 ): Record<string, EditorTabStash> {
   const next = { ...stashes };
   // 다시 쓰는 키는 **맨 뒤로** 보낸다(방금 떠난 세션이 가장 최근이 되도록 — 상한 정리의 기준).
   delete next[key];
   if (files.length === 0) return next;
-  next[key] = { files: files.map((f) => ({ ...f })), activePath };
+  // 고정 탭의 실행 중 문서는 현재 창을 따라간다. 떠난 세션에 남긴 사본이 닫힌 문서를 붙잡지 않게 한다.
+  next[key] = { files: files.map((f) => pinned ? { ...f } : copyEditorTab(f)), activePath };
   return capStashes(next);
 }
 
@@ -68,7 +88,7 @@ export function switchEditorTabScope(
   const toKey = editorTabScopeKey(toSessionId);
   if (fromKey === toKey) return pane;
 
-  const stashed = writeStash(pane.editorTabsBySession, fromKey, pane.editorFiles, pane.activeEditorPath);
+  const stashed = writeStash(pane.editorTabsBySession, fromKey, pane.editorFiles, pane.activeEditorPath, pane.editorPinned);
   if (pane.editorPinned) {
     return { ...pane, editorTabsBySession: stashed };
   }
@@ -77,7 +97,7 @@ export function switchEditorTabScope(
   const rest = { ...stashed };
   // 편 묶음은 접어 둔 자리에서 뺀다 — 두 곳에 같은 탭이 살면 어느 쪽이 진짜인지 알 수 없다.
   delete rest[toKey];
-  const files = restored ? restored.files.map((f) => ({ ...f })) : [];
+  const files = restored ? restored.files.map((f) => copyEditorTab(f)) : [];
   const activePath = restored && files.some((f) => f.relPath === restored.activePath)
     ? restored.activePath
     : (files[0]?.relPath ?? null);

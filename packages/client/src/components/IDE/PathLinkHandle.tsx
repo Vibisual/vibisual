@@ -93,6 +93,12 @@ function outsidePathLinkTitle(kind: string, absPath: string, t: MenuText): strin
     : t('ide.streamRenderer.pathLink.revealOutsideFile', { path: absPath });
 }
 
+/** 복사본에 실을 주소 — 버튼은 `href` 가 없어 복사하면 경로를 잃는다(`streamClipboard` 가 이것으로 `<a>` 를 세운다). 줄은 `#L806-L807`. */
+export function clipboardPathHref(absPath: string, lines: EditorLineRange | null): string {
+  if (!lines) return absPath;
+  return `${absPath}#L${lines.start}${lines.end > lines.start ? `-L${lines.end}` : ''}`;
+}
+
 /** 디스크가 있다고 답해 손잡이로 그려도 되는가(⑬ (b)). 아직 모르거나 없으면 거짓 — 부르는 쪽이 평문으로 둔다. */
 export function isPathLinkLive(rails: PathLinkRails): boolean {
   return rails.linkedOutside !== null || (rails.linked !== null && rails.plan !== null);
@@ -112,7 +118,8 @@ export function PathLinkHandle({ rails, lines, className, children }: {
     const title = outsidePathLinkTitle(rails.linkedOutside.kind, rails.linkedOutside.absPath, t);
     return (
       <>
-        <button type="button" onClick={rails.onReveal} onContextMenu={rails.onContextMenu} title={title} aria-label={title} className={cls}>
+        <button type="button" onClick={rails.onReveal} onContextMenu={rails.onContextMenu} title={title} aria-label={title} className={cls}
+          data-clipboard-href={clipboardPathHref(rails.linkedOutside.absPath, null)}>
           <PathLinkGlyph plan={null} />
           {children}
         </button>
@@ -126,7 +133,8 @@ export function PathLinkHandle({ rails, lines, className, children }: {
   const title = pathLinkTitle(rails.plan, rails.linked.absPath, t, lines);
   return (
     <>
-      <button type="button" onClick={rails.onOpen} onContextMenu={rails.onContextMenu} title={title} aria-label={title} className={cls}>
+      <button type="button" onClick={rails.onOpen} onContextMenu={rails.onContextMenu} title={title} aria-label={title} className={cls}
+        data-clipboard-href={clipboardPathHref(rails.linked.absPath, rails.plan.action === 'editor' ? lines : null)}>
         <PathLinkGlyph plan={rails.plan} />
         {children}
       </button>

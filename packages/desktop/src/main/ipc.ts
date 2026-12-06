@@ -5,6 +5,7 @@ import { createCommandAppIconResolver, isCommandAppIconRenderer } from './comman
 import { COMMAND_APP_ICON_CHANNEL } from './commandAppIconConfig';
 import { createCommandAppIconSource } from './commandAppIconSource';
 import { isVerificationWindow } from './verificationWindows';
+import { isPackagedRenderer } from './packagedRenderer';
 import { mountAppIpc, removeAppIpc } from './apps/index';
 // §5.5 #17-6 (H-6) — 밖으로 빼는 동안 앱 밖까지 이어지는 가상 창 윤곽선.
 import { showPopOutGhost, nudgePopOutGhost, whenPopOutGhostPainted } from './ghostFrame';
@@ -19,6 +20,7 @@ import {
   shutdownServerLogService,
   debugSessionManager,
   knownBinDirs,
+  publishTeamReview,
   type ClientConnection,
 } from '@vibisual/server';
 import {
@@ -211,6 +213,13 @@ export function setupIpc(expressApp: Express): IpcHub {
   };
 
   ipcMain.handle('vibisual:server-info', () => ({ port: 0, running: true }));
+  ipcMain.handle('vibisual:team-review:publish', (event, input: unknown) => {
+    if (isVerificationWindow(event.sender.id) || !BrowserWindow.fromWebContents(event.sender)
+      || !isPackagedRenderer(event, join(__dirname, '../renderer/index.html'), process.platform)) {
+      return { ok: false, error: 'desktop-only' };
+    }
+    return publishTeamReview(input);
+  });
 
   const commandAppIcons = createCommandAppIconResolver({
     platform: process.platform,
@@ -809,6 +818,7 @@ export function setupIpc(expressApp: Express): IpcHub {
       for (const controller of immersiveWindows.values()) controller.dispose();
       immersiveWindows.clear();
       ipcMain.removeHandler('vibisual:server-info');
+      ipcMain.removeHandler('vibisual:team-review:publish');
       ipcMain.removeHandler(COMMAND_APP_ICON_CHANNEL);
       commandAppIcons.dispose();
       ipcMain.removeHandler('vibisual:fetch');

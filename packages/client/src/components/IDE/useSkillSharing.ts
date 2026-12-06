@@ -19,12 +19,26 @@ interface SharingError {
   invalidResponse: boolean;
 }
 
+/** 방금 입력창에 넣은 스킬 — `imported` 는 이번에 새로 복사했는가(이미 있던 것을 쓴 것과 말이 다르다). */
+export interface SkillSharingUse {
+  name: string;
+  imported: boolean;
+}
+
+/** 가져오기를 눌렀는데 서버가 거절한 것 — 그 줄은 접힌 「가져올 수 없음」으로 옮겨 가므로 이유를 따로 말해야 한다. */
+export interface SkillSharingRejection {
+  name: string;
+  status: 'conflict' | 'unsupported';
+  issues: string[];
+}
+
 interface SharingState {
   skills: SkillSharingEntry[];
   loading: boolean;
   busyId: string | null;
   error: SharingError | null;
-  used: boolean;
+  used: SkillSharingUse | null;
+  rejected: SkillSharingRejection | null;
 }
 
 export interface SkillSharingState extends SharingState {
@@ -32,7 +46,7 @@ export interface SkillSharingState extends SharingState {
   useSkill: (skill: SkillSharingEntry) => Promise<void>;
 }
 
-const INITIAL_STATE: SharingState = { skills: [], loading: true, busyId: null, error: null, used: false };
+const INITIAL_STATE: SharingState = { skills: [], loading: true, busyId: null, error: null, used: null, rejected: null };
 
 export function useSkillSharing(options: SkillSharingOptions): SkillSharingState {
   const { agentId, activeSessionId, provider } = options;
@@ -61,7 +75,7 @@ export function useSkillSharing(options: SkillSharingOptions): SkillSharingState
   useEffect(() => {
     const owner = scope.current;
     const controller = new AbortController();
-    setState((previous) => ({ ...previous, loading: true, error: null }));
+    setState((previous) => ({ ...previous, loading: true, error: null, used: null, rejected: null }));
     if (!agentId) {
       setState({ ...INITIAL_STATE, loading: false });
       return () => controller.abort();
@@ -88,13 +102,17 @@ export function useSkillSharing(options: SkillSharingOptions): SkillSharingState
     };
     if (!stillCurrent()) return;
     busy.current = skill.id;
-    setState((previous) => ({ ...previous, busyId: skill.id, error: null, used: false }));
+    setState((previous) => ({ ...previous, busyId: skill.id, error: null, used: null, rejected: null }));
     try {
       // Revalidate already-shared rows too: either folder may have changed since the list was read.
       const result = await shareSkill(agentId, skill.id);
       if (!stillCurrent()) return;
       const succeeded = result.status === 'shared' || result.status === 'exists';
-      setState((previous) => ({ ...previous, used: succeeded, skills: previous.skills.map((item) => item.id === skill.id
+      const used = succeeded ? { name: result.name, imported: result.status === 'shared' } : null;
+      const rejected: SkillSharingRejection | null = succeeded ? null : {
+        name: result.name, status: result.status === 'conflict' ? 'conflict' : 'unsupported', issues: result.issues ?? skill.issues,
+      };
+      setState((previous) => ({ ...previous, used, rejected, skills: previous.skills.map((item) => item.id === skill.id
         ? { ...item, status: succeeded ? 'shared' : result.status === 'conflict' ? 'conflict' : 'unsupported', issues: result.issues ?? item.issues }
         : item) }));
       if (succeeded) {

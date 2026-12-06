@@ -2,7 +2,7 @@
 // 카드는 xterm 그리드 밖 DOM 패널이 그린다(그리드면 TUI 가 다시 그릴 때 깨지거나 복제된다). 마커 없는 출력은 한 바이트도 안 바꾼다.
 // TUI 가 `\r`·커서 시퀀스를 쏟으므로 **마커가 의심될 때만** 꼬리를 버퍼링한다. reattach replay 는 onReset 뒤 같은 처리로 카드를 재구성한다.
 
-import { VIBISUAL_CARD_SENTINEL } from '@vibisual/shared';
+import { normalizeReviewPurpose, VIBISUAL_CARD_SENTINEL, type AgentReview } from '@vibisual/shared';
 
 export type TerminalCardKind = 'report' | 'questions' | 'review' | 'list';
 
@@ -20,7 +20,7 @@ export interface TerminalCardQuestionItem {
 export type TerminalCard =
   | { id: string; createdAt: number; kind: 'report'; did: string[]; userActions: string[]; nextSteps: string[]; note?: string }
   | { id: string; createdAt: number; kind: 'questions'; items: TerminalCardQuestionItem[]; note?: string }
-  | { id: string; createdAt: number; kind: 'review'; instruction?: string; changes: string[]; checkpoints: string[]; note?: string }
+  | ({ kind: 'review' } & Pick<AgentReview, 'id' | 'createdAt' | 'instruction' | 'changes' | 'checkpoints' | 'note' | 'purpose' | 'changedFiles' | 'reportedChecks' | 'unverified'>)
   | { id: string; createdAt: number; kind: 'list'; title?: string; items: string[]; note?: string };
 
 export interface TerminalCardSnifferCallbacks {
@@ -97,7 +97,15 @@ function buildCard(kind: TerminalCardKind, obj: Record<string, unknown>): Termin
     return { ...base, kind, items, note: clipOpt(obj['note']) };
   }
   if (kind === 'review') {
-    return { ...base, kind, instruction: clipOpt(obj['instruction']), changes: asStrings(obj['changes']), checkpoints: asStrings(obj['checkpoints']), note: clipOpt(obj['note']) };
+    // A stdout marker can report commands but cannot supply a server execution record.
+    const purpose = normalizeReviewPurpose(obj['purpose']);
+    return {
+      ...base, kind, instruction: clipOpt(obj['instruction']), note: clipOpt(obj['note']),
+      ...(purpose ? { purpose } : {}),
+      changes: asStrings(obj['changes']), checkpoints: asStrings(obj['checkpoints']),
+      changedFiles: asStrings(obj['changedFiles']), reportedChecks: asStrings(obj['reportedChecks']),
+      unverified: asStrings(obj['unverified']),
+    };
   }
   return { ...base, kind, title: clipOpt(obj['title']), items: asStrings(obj['items']), note: clipOpt(obj['note']) };
 }
