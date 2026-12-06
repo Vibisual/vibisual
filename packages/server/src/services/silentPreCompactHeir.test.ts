@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { DEFAULT_AGENT_CONFIG } from '@vibisual/shared';
 import type { AgentConfig, QueuedCommand, SubAgent } from '@vibisual/shared';
 import { SubAgentManager } from './subAgentManager.js';
@@ -23,6 +24,8 @@ function managerWith(sub: SubAgent): SubAgentManager {
   return m;
 }
 
+// execute 는 없는 cwd 를 스폰 전에 거절한다 — 세 OS 러너 모두에 있는 폴더를 쓴다.
+const CWD = tmpdir();
 const LOCAL = { ...DEFAULT_AGENT_CONFIG, provider: { kind: 'local-llama' } } as unknown as AgentConfig;
 
 function session(label: string): SubAgent {
@@ -42,7 +45,7 @@ describe('① "마지막 명령"은 압축이 아니라 사용자가 넣은 명�
   it('조용한 압축의 실행은 마지막 명령도 탭 제목도 건드리지 않는다', () => {
     const sub = session('Sub #3');
     const m = managerWith(sub);
-    m.execute(silentCompact(), 'C:/tmp', '', LOCAL);
+    m.execute(silentCompact(), CWD, '', LOCAL);
     expect(sub.lastCommand).toBeUndefined();
     // 기본 라벨이던 탭이 "/compact" 라는 이름을 얻지 않는다.
     expect(sub.label).toBe('Sub #3');
@@ -55,7 +58,7 @@ describe('① "마지막 명령"은 압축이 아니라 사용자가 넣은 명�
     const sub = session('Sub #1');
     const m = managerWith(sub);
     m.noteLastCommand('sub-1', '로그인 버그 고쳐줘');
-    m.execute(silentCompact(), 'C:/tmp', '', LOCAL);
+    m.execute(silentCompact(), CWD, '', LOCAL);
     expect(sub.lastCommand).toBe('로그인 버그 고쳐줘');
     // 기본 라벨이면 평소 실행과 똑같이 그 명령으로 제목이 붙는다.
     expect(sub.label).toBe('로그인 버그 고쳐줘');
@@ -64,7 +67,7 @@ describe('① "마지막 명령"은 압축이 아니라 사용자가 넣은 명�
   it('평소 명령은 종전대로 자기 글을 적는다', () => {
     const sub = session('Sub #1');
     const m = managerWith(sub);
-    m.execute(command({ id: 'cmd-1', text: '테스트 돌려줘' }), 'C:/tmp', '', LOCAL);
+    m.execute(command({ id: 'cmd-1', text: '테스트 돌려줘' }), CWD, '', LOCAL);
     expect(sub.lastCommand).toBe('테스트 돌려줘');
     expect(sub.label).toBe('테스트 돌려줘');
   });
