@@ -1454,6 +1454,8 @@ export class ProjectGraph {
 
   /** 탭 닫기로 숨긴 프로젝트 (데이터 보존, 스냅샷에서만 제외) */
   private hiddenProjects = new Set<string>();
+  /** 배지 집계에서 빠진 도는 에이전트 → 마지막으로 남긴 이유(`noteAgentCountSkip` 의 중복 억제용, 런타임 전용). */
+  private agentCountSkipLogged = new Map<string, string>();
 
   /**
    * §4 (설정 3층) — 에이전트가 못 박은 칸만(`getAgentConfig` 가 읽을 때 세 층을 겹친다). 완성본을 저장하지 마라 — 설정 창 변경이 기존 버블에 안 닿는다.
@@ -11572,22 +11574,23 @@ export class ProjectGraph {
   getAgentCountsByProject(): Record<string, ProjectAgentCounts> {
     const runningTasksAll = subAgentManager.getRunningSubagentTasks();
     const result: Record<string, ProjectAgentCounts> = {};
+    const seenSkips = new Set<string>();
     for (const [sessionId, agent] of this.agents) {
-      if (!this.isAlive(agent) || this.isAgentHidden(sessionId) || agent.pipelineParentId) continue;
-      if (agent.trashed) continue;
+      if (agent.trashed || !this.isAlive(agent)) continue;
+      const subs = subAgentManager.getAllSubs(agent.id);
+      const skip = this.isAgentHidden(sessionId) ? 'hidden-project'
+        : agent.pipelineParentId ? 'pipeline-child'
+          : null;
       const cwd = this.sessionCwds.get(sessionId);
-      if (cwd === undefined) continue;
-      const proj = this.getProjectForCwd(cwd);
-      const name = proj?.name ?? (path.basename(cwd) || 'unknown');
-      const bucket = result[name] ?? (result[name] = { total: 0, active: 0, completed: 0, sessions: 0, running: 0, limited: 0, background: 0 });
-      bucket.total += 1;
-      if (agent.status === 'active') bucket.active += 1;
-      else if (agent.status === 'completed') bucket.completed += 1;
-
+      // 소속은 대화 귀속(`getProjectSessionIds`)과 같은 규칙 — 칸 이름이 탭과 갈리면 도는 세션이 아무 탭에도 안 보인다.
+      const keys = skip ? [] : this.agentCountBucketNames(agent, cwd);
+      if (keys.length === 0) {
+        this.noteAgentCountSkip(agent.id, skip ?? 'no-cwd', subs, seenSkips);
+        continue;
+      }
       // 세션 축 — 버블이 도는 것으로 보이는 창(권한 대기·자식 Task 대기)에는 세션이 조용해도
       //   사용자에게는 "하나가 도는 중"이므로 최소 1 을 보장한다.
       const bubbleRunning = agent.status === 'active' || agent.status === 'awaiting_permission';
-      const subs = subAgentManager.getAllSubs(agent.id);
       const cmds = this.commandQueuesRef.get(sessionId) ?? [];
       const tasks = runningTasksAll?.[agent.id] ?? [];
       const runInputs = subs.map((sub) => ({
@@ -11606,14 +11609,50 @@ export class ProjectGraph {
       // 줄 섬·한도 표식은 `isSessionRunning` 이 읽지 않는다 — 분자(running)와 주황(limited)은 직교 축이다.
       const sessionRunning = runInputs.map(isSessionRunning);
       const share = agentBadgeShare({ bubbleRunning, sessionRunning });
-      bucket.sessions += share.sessions;
-      bucket.running += share.running;
       // §2.4 — 한도로 끊긴 채 다시 돌지 않은 세션만 센다. running 은 빼서 한 스냅샷이 주황·파랑을 함께 말하지 않게 한다.
-      bucket.limited += subs.filter((sub, i) => sub.usageLimit !== undefined && !sessionRunning[i]).length;
+      const limited = subs.filter((sub, i) => sub.usageLimit !== undefined && !sessionRunning[i]).length;
       // §5.5 #17-9 ⑲ — 세션 점과 같은 판정으로 센다(실패·한도·대기가 이긴다) — 따로 세면 배지와 탭 점이 갈린다.
-      bucket.background += runInputs.filter((x) => resolveSessionRunState(x) === 'background').length;
+      const background = runInputs.filter((x) => resolveSessionRunState(x) === 'background').length;
+      for (const name of keys) {
+        const bucket = result[name] ?? (result[name] = { total: 0, active: 0, completed: 0, sessions: 0, running: 0, limited: 0, background: 0 });
+        bucket.total += 1;
+        if (agent.status === 'active') bucket.active += 1;
+        else if (agent.status === 'completed') bucket.completed += 1;
+        bucket.sessions += share.sessions;
+        bucket.running += share.running;
+        bucket.limited += limited;
+        bucket.background += background;
+      }
     }
+    // 다시 세어진 에이전트의 표식은 걷는다 — 다음에 또 빠지면 다시 한 줄 남긴다.
+    for (const id of this.agentCountSkipLogged.keys()) if (!seenSkips.has(id)) this.agentCountSkipLogged.delete(id);
     return result;
+  }
+
+  /**
+   * 배지 칸 이름. worktree 세션은 **자기 칸 + 부모 탭 칸** 둘 다 — 탭은 부모 칸을, worktree 드릴다운 헤더는 자기 칸을 읽는다(§3.5·§5.7 #26).
+   * cwd 를 모르는 커스텀 에이전트는 기본 탭(`getProjectSessionIds` 안전망과 같은 규칙). 둘 다 아니면 빈 배열 = 셀 곳 없음.
+   */
+  private agentCountBucketNames(agent: BubbleData, cwd: string | undefined): string[] {
+    if (cwd === undefined) {
+      const primary = agent.customCreated ? this.getPrimaryProjectName() : null;
+      return primary ? [primary] : [];
+    }
+    const proj = this.getProjectForCwd(cwd);
+    const own = proj?.name ?? (path.basename(cwd) || 'unknown');
+    const tab = this.resolveTabProjectName(proj, cwd);
+    return tab === own ? [own] : [own, tab];
+  }
+
+  /** 도는 세션이 배지에서 빠졌으면 이유를 에이전트당 한 번만 남긴다(스냅샷마다 불리므로 반복 로그 ❌). 숨긴 프로젝트는 의도된 제외라 남기지 않는다. */
+  private noteAgentCountSkip(agentId: string, reason: string, subs: readonly SubAgent[], seen: Set<string>): void {
+    if (reason === 'hidden-project') return;
+    const running = subs.filter((s) => s.status === 'active').map((s) => s.id);
+    if (running.length === 0) return;
+    seen.add(agentId);
+    if (this.agentCountSkipLogged.get(agentId) === reason) return;
+    this.agentCountSkipLogged.set(agentId, reason);
+    logger.warn(`[badge-count] running sessions excluded from project badge: agent=${agentId} reason=${reason} sessions=${running.join(',')}`);
   }
 
   /** §5.4 #14-3 — 탭 닫기 [닫기] 가 멈출 에이전트 id 전량. 거르지 마라 — 휴지통·숨김·파이프라인 자식도 프로세스를 들 수 있다(`stopAll` 은 멱등이라 넓게 잡아도 된다). */

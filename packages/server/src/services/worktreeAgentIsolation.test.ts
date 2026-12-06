@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ProjectGraph } from './projectGraph.js';
 import { invalidateWorktreeLiveness } from './worktreeLiveness.js';
+import { subAgentManager } from './subAgentManager.js';
 
 let parentRoot: string;
 let parentName: string;
@@ -110,5 +111,31 @@ describe('워크트리 안에서 만든 커스텀 에이전트 (§5.7 #26)', () 
     // 워크트리 ProjectInfo 도 부모 체크포인트에 함께 실려야 재시작 후 cwd 가 다시 해석된다.
     const savedProjectPaths = Object.values(parentCk.graph.projects).map((p) => p.path);
     expect(savedProjectPaths.some((p) => samePath(p, wtPath))).toBe(true);
+  });
+});
+
+describe('워크트리 에이전트의 탭 배지 집계 (§3.5 · §5.7 #26)', () => {
+  it('워크트리에서 도는 세션은 부모 탭 칸에도 세어진다 — 자기 칸만 세면 탭바에 그 칸이 없어 배지가 0 이 된다', () => {
+    const graph = makeGraph();
+    const wtName = worktreeProjectName(graph);
+    const agent = graph.createCustomAgent('', { x: 0, y: 0 }, wtName);
+    const sub = subAgentManager.create(agent.id);
+    sub.status = 'active';
+
+    const counts = graph.getAgentCountsByProject();
+    // 부모 탭 칸(탭바가 읽는 칸)과 워크트리 칸(드릴다운 헤더가 읽는 칸)이 같은 숫자를 말한다.
+    expect(counts[parentName]?.running).toBe(1);
+    expect(counts[wtName]?.running).toBe(1);
+    expect(counts[parentName]?.sessions).toBe(counts[wtName]?.sessions);
+  });
+
+  it('부모에서 도는 에이전트는 부모 칸에 한 번만 세어진다 — 이중 계산 없음', () => {
+    const graph = makeGraph();
+    const agent = graph.createCustomAgent('', { x: 0, y: 0 }, parentName);
+    subAgentManager.create(agent.id).status = 'active';
+
+    const counts = graph.getAgentCountsByProject();
+    expect(counts[parentName]?.running).toBe(1);
+    expect(counts[parentName]?.total).toBe(1);
   });
 });

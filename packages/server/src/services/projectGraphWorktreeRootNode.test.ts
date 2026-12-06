@@ -16,7 +16,8 @@ let parentName: string;
 const WT_NAME = 'wt-alpha';
 
 beforeEach(() => {
-  parentRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vibi-wtroot-')));
+  // native 만 Windows 8.3 짧은 이름(RUNNER~1)을 펴 git 이 돌려주는 긴 경로와 같아진다.
+  parentRoot = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'vibi-wtroot-')));
   parentName = path.basename(parentRoot);
   // 살아있는 워크트리 = `.git` 이 있는 `<parent>/.claude/worktrees/<이름>`.
   const wt = path.join(parentRoot, '.claude', 'worktrees', WT_NAME);
