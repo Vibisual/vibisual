@@ -7361,8 +7361,10 @@ export interface UpdateState {
   percent?: number;
   /** 다운로드 속도 (bytes/sec, downloading 일 때). */
   bytesPerSecond?: number;
-  /** 릴리스 노트 (available/downloaded 일 때, 있으면). */
+  /** §4 [바뀐 점] — 그 버전의 릴리스 노트(HTML 을 걷어 낸 마크다운). 피드가 안 주면 없다. */
   releaseNotes?: string;
+  /** `releaseNotes` 가 말하는 버전. 화면은 지금 권하는 버전과 같을 때만 보인다 — 받아 둔 판과 받는 중인 판이 다를 수 있다. */
+  releaseNotesVersion?: string;
   /** 에러 메시지 (phase==='error' 일 때). */
   error?: string;
   /**

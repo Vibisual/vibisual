@@ -53,6 +53,13 @@ export function isNewerVersion(candidate: string, base: string | undefined): boo
   return compareVersions(candidate, base) > 0;
 }
 
+/** 글과 그 글의 버전은 짝으로만 바뀐다 — 새 판을 알리면서 앞 판의 글을 남기면 틀린 [바뀐 점]이 뜬다. */
+function notesOf(prev: UpdateState, ev: { version: string; releaseNotes?: string }): Pick<UpdateState, 'releaseNotes' | 'releaseNotesVersion'> {
+  if (ev.releaseNotes) return { releaseNotes: ev.releaseNotes, releaseNotesVersion: ev.version };
+  if (prev.releaseNotesVersion === ev.version) return { releaseNotes: prev.releaseNotes, releaseNotesVersion: prev.releaseNotesVersion };
+  return { releaseNotes: undefined, releaseNotesVersion: undefined };
+}
+
 /**
  * 이벤트 하나를 상태에 적용한다(부작용 없음 — 브로드캐스트는 부르는 쪽).
  * 불변식: ① `readyVersion` 은 `downloaded` 이벤트로만 바뀐다 ② `phase === 'downloaded'` ⟺ 지금 누르면 `readyVersion` 이 깔린다 ③ `error` 는 실어 보내되 받아 둔 것을 쓸 권리는 남긴다.
@@ -72,13 +79,14 @@ export function reduceUpdateState(prev: UpdateState, ev: UpdateEvent): UpdateSta
       // (0.1.18 로 돌면서 0.1.19 를 받아 뒀어도 4시간마다 "0.1.19 있음"이 온다).
       // 그것을 `available` 로 받아들이면 준비 완료 버튼이 대기 칩으로 강등된다.
       if (ready && !isNewerVersion(ev.version, ready)) {
-        return { ...prev, phase: 'downloaded', newVersion: ready, error: undefined, errorCode: undefined };
+        const notes = ev.version === ready ? notesOf(prev, ev) : {};
+        return { ...prev, ...notes, phase: 'downloaded', newVersion: ready, error: undefined, errorCode: undefined };
       }
       return {
         ...prev,
         phase: 'available',
         newVersion: ev.version,
-        releaseNotes: ev.releaseNotes ?? prev.releaseNotes,
+        ...notesOf(prev, ev),
         error: undefined,
         errorCode: undefined,
       };

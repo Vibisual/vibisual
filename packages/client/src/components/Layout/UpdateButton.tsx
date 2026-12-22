@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { readUpdateDelivery } from '@vibisual/shared';
+import { readUpdateDelivery, type UpdateState } from '@vibisual/shared';
 import { useAppUpdate } from '../../hooks/useAppUpdate.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { Z_LAYER } from '../../theme/zLayers.js';
+import { ReleaseNotesDialog } from './ReleaseNotesDialog.js';
+import { offeredReleaseNotes } from './updateNotes.js';
 
 // §4 — 자동 업데이트 버튼(useAppUpdate phase): available·downloading 은 pill, downloaded 는 버튼 → 확인 모달 → install()(미저장 손실 경고, §3.2.1), 나머지는 숨김.
 // ⚠️ self-install(무서명 macOS)도 같은 흐름 — 받고 바꾸는 주체만 main 의 `macSelfInstall` 이다. 그 error(해시·아키텍처·마운트·쓰기 권한)는 `errorCode` 와 와서
@@ -70,6 +72,26 @@ function ExternalLinkIcon({ className }: { className?: string }): React.JSX.Elem
       <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
       <polyline points="15 3 21 3 21 9" />
       <line x1="10" y1="14" x2="21" y2="3" />
+    </svg>
+  );
+}
+
+function NotesIcon({ className }: { className?: string }): React.JSX.Element {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+      <path d="M14 2v5h6" />
+      <path d="M8 13h8" />
+      <path d="M8 17h5" />
     </svg>
   );
 }
@@ -170,12 +192,44 @@ function UpdateConfirmModal({
   );
 }
 
-export function UpdateButton(): React.JSX.Element | null {
+/** §4 — [바뀐 점]. 좁은 헤더에서는 글자를 접되 접근성 이름은 남긴다. */
+function WhatsNewButton({ version, text }: { version: string; text: string }): React.JSX.Element {
   const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        title={t('header.update.whatsNewTitle', { version })}
+        className="app-nodrag relative flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[12px] font-medium leading-4 text-blue-300 transition-colors duration-150 hover:bg-white/[0.08]"
+      >
+        <NotesIcon className="h-3.5 w-3.5" />
+        <span className="max-md:sr-only">{t('header.update.whatsNew')}</span>
+      </button>
+      {open && <ReleaseNotesDialog version={version} text={text} onClose={close} />}
+    </>
+  );
+}
+
+export function UpdateButton(): React.JSX.Element | null {
   const { state, install } = useAppUpdate();
+  if (!state) return null;
+  const notes = offeredReleaseNotes(state);
+  // 알약과 나란한 고정 자리에 둔다 — 받기가 끝나 알약이 버튼으로 바뀌어도 읽던 창이 닫히지 않는다.
+  return (
+    <>
+      <UpdateAction state={state} install={install} />
+      {notes && <WhatsNewButton version={notes.version} text={notes.text} />}
+    </>
+  );
+}
+
+function UpdateAction({ state, install }: { state: UpdateState; install: () => void }): React.JSX.Element | null {
+  const { t } = useTranslation();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  if (!state) return null;
   const { phase } = state;
   const selfInstall = readUpdateDelivery(state.delivery) === 'self-install';
 

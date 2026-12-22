@@ -19,6 +19,7 @@ import {
 import { recordDiagnostic } from '@vibisual/server';
 import { openExternalWithNotice } from './externalOpen';
 import { prepareSelfInstall, runSwap, type StagedUpdate } from './macSelfInstall';
+import { toReleaseNotesMarkdown } from './releaseNotes';
 
 // 자동 업데이트 매니저 — SCENARIO.md §4 (electron-updater + GitHub Releases). 상태는 shell 상태라 server 코어를 안 거치고 `vibisual:update:status` 로 민다.
 // 전달은 플랫폼마다 다르다(`resolveUpdateDelivery`): `auto-install`(Windows·Linux·서명 mac) = electron-updater, `self-install`(무서명 mac) = 우리가 받아 교체.
@@ -182,7 +183,7 @@ export function initAutoUpdater(): void {
     applyEvent({
       kind: 'available',
       version: info.version,
-      releaseNotes: typeof info.releaseNotes === 'string' ? info.releaseNotes : undefined,
+      releaseNotes: toReleaseNotesMarkdown(info.releaseNotes),
     });
     // self-install 은 여기서부터 우리 경로다 — electron-updater 는 "새 버전이 있다"까지만 한다.
     if (selfInstall) void beginSelfInstall(info.version);

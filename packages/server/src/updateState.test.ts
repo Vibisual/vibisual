@@ -146,6 +146,46 @@ describe('받아 둔 사이에 더 새 버전이 올라왔을 때', () => {
   });
 });
 
+describe('릴리스 노트는 그 글의 버전과 짝으로만 바뀐다', () => {
+  it('새 판을 알리면 글과 버전이 함께 선다', () => {
+    const s = run(base(), [
+      { kind: 'available', version: '0.1.19', releaseNotes: 'nineteen' },
+      { kind: 'download-started', version: '0.1.19' },
+      { kind: 'progress', percent: 50 },
+      { kind: 'downloaded', version: '0.1.19' },
+    ]);
+    expect(s).toMatchObject({ readyVersion: '0.1.19', releaseNotes: 'nineteen', releaseNotesVersion: '0.1.19' });
+    // 주기 체크가 같은 판을 글 없이 다시 알려도 지워지지 않는다.
+    expect(reduceUpdateState(s, { kind: 'available', version: '0.1.19' })).toMatchObject({ releaseNotes: 'nineteen', releaseNotesVersion: '0.1.19' });
+  });
+
+  it('글 없는 다음 판에 앞 판의 글이 남지 않는다', () => {
+    const s = run(base(), [
+      { kind: 'available', version: '0.1.19', releaseNotes: 'nineteen' },
+      { kind: 'available', version: '0.1.20' },
+    ]);
+    expect(s.releaseNotes).toBeUndefined();
+    expect(s.releaseNotesVersion).toBeUndefined();
+  });
+
+  it('다음 판을 받다 실패해 앞 판으로 돌아가면 글의 버전이 달라 화면이 가려낼 수 있다', () => {
+    const s = run(ready(), [
+      { kind: 'available', version: '0.1.20', releaseNotes: 'twenty' },
+      { kind: 'error', message: 'offline', at: 1 },
+    ]);
+    expect(s.newVersion).toBe('0.1.19');
+    expect(s.releaseNotesVersion).toBe('0.1.20');
+  });
+
+  it('피드가 뒤로 가면 받아 둔 판의 글을 지킨다', () => {
+    const s = run(ready(), [
+      { kind: 'available', version: '0.1.19', releaseNotes: 'nineteen' },
+      { kind: 'available', version: '0.1.17', releaseNotes: 'seventeen' },
+    ]);
+    expect(s).toMatchObject({ phase: 'downloaded', releaseNotes: 'nineteen', releaseNotesVersion: '0.1.19' });
+  });
+});
+
 describe('받아 둔 것이 없을 때는 종전 그대로 말한다', () => {
   it('체크 → 없음 → up-to-date', () => {
     const s = run(base(), [{ kind: 'checking' }, { kind: 'not-available', at: 5 }]);
