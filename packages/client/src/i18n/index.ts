@@ -48,7 +48,11 @@ const localeBackend: BackendModule = {
     }
     load().then(
       (file) => callback(null, withPlugins(file.default, language)),
-      (err: unknown) => callback(err instanceof Error ? err : new Error(String(err)), null),
+      (err: unknown) => {
+        // 폰은 끊긴 채로 언어를 고를 수 있다. `true` 는 다시 읽으라는 뜻이고, 끝내 못 읽으면 영어 글자로 보인다.
+        console.error(`[i18n] could not load the "${language}" text`, err);
+        callback(err instanceof Error ? err : new Error(String(err)), true);
+      },
     );
   },
 };
@@ -57,6 +61,9 @@ void i18n.use(localeBackend).use(initReactI18next).init({
   resources: { en: { translation: withPlugins(en, 'en') } },
   // 영어만 실린 채 시작하고 나머지는 `localeBackend` 가 고를 때 읽는다. `changeLanguage` 는 다 읽은 뒤에 바뀐다.
   partialBundledLanguages: true,
+  // 첫 칠이 이 읽기를 기다린다 — 기본값(다섯 번, 약 11초)이면 읽지 못할 때 빈 창이 그만큼 남는다.
+  maxRetries: 2,
+  retryTimeout: 300,
   supportedLngs: [...SUPPORTED_UI_LOCALES],
   lng: DEFAULT_UI_LOCALE,
   fallbackLng: 'en',
