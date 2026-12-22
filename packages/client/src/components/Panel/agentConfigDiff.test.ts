@@ -13,7 +13,7 @@ import {
   sparsifyAgentConfig,
   type AgentConfig,
 } from '@vibisual/shared';
-import popupSource from './AgentConfigPopup.tsx?raw';
+import { agentConfigSource as popupSource } from './agentConfigSource.testHelpers.js';
 
 /** 창이 저장하는 모양(`buildPayload`)에 가까운 최소 config. */
 function saved(patch: Partial<AgentConfig> = {}): AgentConfig {

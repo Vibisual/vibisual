@@ -3,18 +3,11 @@
  * DOM 이 없어 소스를 `?raw` 로 읽어 `buildPayload` 블록만 본다 — glob 이 비면 실패한다(검사가 사라지지 않게).
  */
 import { describe, it, expect } from 'vitest';
-
-const SOURCES = import.meta.glob('./AgentConfigPopup.tsx', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-}) as Record<string, string>;
+import { agentConfigSource } from './agentConfigSource.testHelpers.js';
 
 /** `buildPayload` 가 짓는 객체 리터럴만 잘라 온다. */
 function payloadBlock(): string {
-  const entries = Object.values(SOURCES);
-  expect(entries.length).toBe(1);
-  const source = entries[0]!;
+  const source = agentConfigSource;
   const start = source.indexOf('const buildPayload = useCallback((): AgentConfig => ({');
   expect(start).toBeGreaterThan(-1);
   const end = source.indexOf('\n  }), [', start);

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { agentConfigSource } from './agentConfigSource.testHelpers.js';
 import { describe, expect, it } from 'vitest';
 import {
   AGENT_ROLLOVER_CHOICES,
@@ -21,7 +21,7 @@ describe('agentRolloverChoice', () => {
   });
 
   it('the one save path of the settings popup carries the choice', () => {
-    const src = readFileSync(new URL('./AgentConfigPopup.tsx', import.meta.url), 'utf8');
+    const src = agentConfigSource;
     expect(src.match(/withAgentRolloverPayload\(buildPayload\(\), sessionRolloverChoice\)/g)?.length).toBe(1);
     expect(src.match(/\/api\/agent-config\/\$\{agentId\}/g)?.length).toBe(1);
   });

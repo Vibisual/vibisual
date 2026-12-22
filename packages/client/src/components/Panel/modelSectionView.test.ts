@@ -8,6 +8,7 @@ import {
   modelSectionApplyTiming,
   placeModelSectionCard,
 } from './modelSectionView.js';
+import { agentConfigSource } from './agentConfigSource.testHelpers.js';
 
 /** §4 (상태바 모델 칸 ②③) — 모델 구역 카드 고정: 칸 위·뷰포트 안 · 실린 출처만 · 적용 시점 문구 · 손잡이는 설정창에 한 벌뿐. */
 
@@ -133,11 +134,7 @@ describe('(다) 바꾼 값이 언제부터 먹는가', () => {
 
 // ─── (라) 소스 확인 — 모델 구역 카드는 설정창의 **같은 손잡이**를 쓴다 ───
 
-// 파일마다 따로 부른다 — 같은 폴더 파일의 키는 `./` 로 시작해 넓은 패턴 하나로 모으면 키가 갈린다.
-const tsxSources = {
-  ...import.meta.glob('./AgentConfigPopup.tsx', { query: '?raw', import: 'default', eager: true }),
-  ...import.meta.glob('../IDE/IDEStatusBar.tsx', { query: '?raw', import: 'default', eager: true }),
-} as Record<string, string>;
+const tsxSources = import.meta.glob('../IDE/IDEStatusBar.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 function readSource(path: string): string {
   const text = tsxSources[path];
@@ -150,7 +147,7 @@ function readSource(path: string): string {
 const countOf = (text: string, needle: string): number => text.split(needle).length - 1;
 
 describe('(라) 모델 구역 카드는 새 설정창이 아니다', () => {
-  const popup = readSource('./AgentConfigPopup.tsx');
+  const popup = agentConfigSource;
 
   it('모델·버전·강도·확장 사고 손잡이는 설정창 소스에 한 벌뿐이다 — 카드용 사본이 없다', () => {
     // 사본이 생기면 한쪽만 고쳐지는 날이 온다(칸 규칙·diff 점·저장 필드). 카드는 같은 조각을 부른다.
