@@ -11,6 +11,7 @@ vi.mock('../../stores/graphStore.js', () => ({
 vi.mock('./AgentIDEOverlay.js', () => ({ AgentIDEOverlay: () => createElement('div', { 'data-test-pane': true }) }));
 vi.mock('./VerifyDemoLayer.js', () => ({ VerifyDemoLayer: () => createElement('div', { 'data-test-recorder': true }) }));
 vi.mock('./idePane.js', () => ({ IDEPaneProvider: ({ children }: { children: ReactNode }) => children }));
+vi.mock('./GuardedIDEPane.js', () => ({ GuardedIDEPane: ({ children }: { children: ReactNode }) => children }));
 
 describe('검증 녹화 호스트 소유', () => {
   it('두 IDE를 그려도 녹화기·소스 선택기·시연 창 층은 하나다', () => {

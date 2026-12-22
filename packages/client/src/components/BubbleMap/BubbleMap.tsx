@@ -107,6 +107,7 @@ import { canvasViewKey } from './canvasViewMemory.js';
 import { useCanvasViewport } from './useCanvasViewport.js';
 import { PositionSaveGate } from './positionSaveGate.js';
 import { resolveCanvasLoadingState } from './canvasLoading.js';
+import { GuardedOverlay } from '../Layout/GuardedOverlay.js';
 import { ContiBoardPanel } from '../Panel/ContiBoardPanel.js';
 import { SpecBoardPanel } from '../Panel/SpecBoardPanel.js';
 import { LabPanel } from '../Panel/LabPanel.js';
@@ -3838,7 +3839,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
         onPick={handleCapturePick}
       />
       {/* §5.9 플레이테스트 클립 창(§7.21) — 노드 안이 아니라 여기서 그린다(버블이 컬링되면 보던 창도 사라진다). */}
-      <PlaytestClipWindows />
+      <GuardedOverlay kind="playtestClips"><PlaytestClipWindows /></GuardedOverlay>
       {/* 드래그 프리뷰 — 스크린 좌표계 SVG 오버레이 (화살표 포함, 마우스 커서 추적) */}
       <TaskEdgeDragPreview rfRef={rfRef} rfContainerRef={rfContainerRef} flowNodes={flowNodes} />
       {/* §5.4 #36 (B) — 궤도 위성에서 끄는 위성줄 미리보기(같은 그리기 조각·곡선 함수 — 놓는 순간 모양이 튀지 않게). */}
@@ -3884,19 +3885,21 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
       {taskEdgeEditPopup
         && isTaskEdgePopupOwnedByActiveProject(taskEdgeEditPopup.projectName, activeProject)
         && storeTaskEdges[taskEdgeEditPopup.edgeId] && (
-        <TaskEdgePopup
-          editingEdgeId={taskEdgeEditPopup.edgeId}
-          sourceAgentId={storeTaskEdges[taskEdgeEditPopup.edgeId]!.sourceAgentId}
-          targetAgentId={storeTaskEdges[taskEdgeEditPopup.edgeId]!.targetAgentId}
-          screenX={taskEdgeEditPopup.screenX}
-          screenY={taskEdgeEditPopup.screenY}
-          onClose={closeTaskEdgeEdit}
-        />
+        <GuardedOverlay kind="taskEdgeEdit">
+          <TaskEdgePopup
+            editingEdgeId={taskEdgeEditPopup.edgeId}
+            sourceAgentId={storeTaskEdges[taskEdgeEditPopup.edgeId]!.sourceAgentId}
+            targetAgentId={storeTaskEdges[taskEdgeEditPopup.edgeId]!.targetAgentId}
+            screenX={taskEdgeEditPopup.screenX}
+            screenY={taskEdgeEditPopup.screenY}
+            onClose={closeTaskEdgeEdit}
+          />
+        </GuardedOverlay>
       )}
-      <ContiBoardPanel />
-      <SpecBoardPanel />
-      <LabPanel />
-      <ShelfPanel />
+      <GuardedOverlay kind="contiBoard"><ContiBoardPanel /></GuardedOverlay>
+      <GuardedOverlay kind="specBoard"><SpecBoardPanel /></GuardedOverlay>
+      <GuardedOverlay kind="labPanel"><LabPanel /></GuardedOverlay>
+      <GuardedOverlay kind="shelfPanel"><ShelfPanel /></GuardedOverlay>
     </div>
   );
 });

@@ -10,12 +10,16 @@ import { useLowPowerMode } from './hooks/useIsMobile.js';
 import { useProjectImmersion } from './hooks/useProjectImmersion.js';
 import { Header } from './components/Layout/Header.js';
 import { ImmersiveExitControl } from './components/Layout/ImmersiveExitControl.js';
+import { AreaErrorBoundary } from './components/Layout/AreaErrorBoundary.js';
+import { AreaFailurePanel } from './components/Layout/AreaFailurePanel.js';
+import { GuardedOverlay } from './components/Layout/GuardedOverlay.js';
+import { HeaderFailureBar } from './components/Layout/HeaderFailureBar.js';
 import { BubbleMap } from './components/BubbleMap/BubbleMap.js';
 import { CanvasBreadcrumb } from './components/BubbleMap/CanvasBreadcrumb.js';
 import { CanvasLoadingHint } from './components/BubbleMap/CanvasLoadingHint.js';
 import { TrashToolbar } from './components/BubbleMap/TrashToolbar.js';
 import { IframeView } from './components/Layout/IframeView.js';
-import { DetailPanel } from './components/Panel/DetailPanel.js';
+import { GuardedDetailPanel } from './components/Panel/GuardedDetailPanel.js';
 import { GuideWindow } from './components/Guide/GuideWindow.js';
 import { OptionsWindowHost } from './components/Options/OptionsWindowHost.js';
 import { DebugPanel } from './components/Panel/DebugPanel.js';
@@ -126,6 +130,8 @@ export function App(): React.JSX.Element {
       {/* §4 (첫 실행 설치 온보딩) — 게이트를 [나중에]로 닫았을 때 남는 배너. 헤더보다 위에 둬야
           "에이전트를 아직 못 돌린다"는 사실이 화면 맨 처음에 읽힌다. */}
       <div className={immersive ? 'hidden' : 'contents'}>
+      {/* §9 「화면 오류는 그 구역 안에 가둔다」 — 아래 구역마다 경계를 둔다. 경계는 DOM 을 더하지 않아 배치가 그대로다. */}
+      <AreaErrorBoundary area="header" fallback={(failure) => <HeaderFailureBar failure={failure} />}>
       <ClaudeSetupBanner />
       {/* §5.25 (D) — 코덱스 설치 배너. **코덱스를 고른 사람에게만** 뜬다(다른 엔진을 쓰는 사람의
           화면 위에 늘 떠 있으면 그건 안내가 아니라 광고다). */}
@@ -134,12 +140,17 @@ export function App(): React.JSX.Element {
           둘이 동시에 뜨지 않는다. */}
       <ProjectFolderBanner />
       <Header connectionStatus={status} agentPhase={agentPhase} />
+      </AreaErrorBoundary>
       </div>
       <div className="relative flex flex-1 overflow-hidden">
         {/* DebugPanel — 평소엔 숨김, `~`/` 키로 debugMode 토글 시에만 마운트(꺼지면 비용 0).
             켜져 있을 때의 잦은 리렌더는 DebugPanel 내부 React.memo + 안정 onClose 로 완화. */}
         <div className={immersive ? 'hidden' : 'contents'}>
-          {debugMode && <DebugPanel onClose={closeDebug} />}
+          {debugMode && (
+            <AreaErrorBoundary area="debug-panel" onClose={closeDebug} fallback={(failure) => <AreaFailurePanel failure={failure} layout="column" />}>
+              <DebugPanel onClose={closeDebug} />
+            </AreaErrorBoundary>
+          )}
         </div>
         {/* ⚠ `min-w-0` 필수 — 없으면 가로 flex 의 `min-width:auto` 로 이 칸이 프리뷰 폭 프리셋(1280px·비교 모드)만큼 부풀고, 위 `overflow-hidden` 이
            스크롤바 없이 잘라 프리셋을 되돌릴 조작 줄이 화면 밖으로 밀린다(§5.17). 0 이면 넘침은 프리뷰의 가로 스크롤이 받는다(§7.16). */}
@@ -152,6 +163,7 @@ export function App(): React.JSX.Element {
             marginBottom: dockInsets.bottom,
           } : undefined}
         >
+          <AreaErrorBoundary area="canvas" resetKeys={[activeProject, activeIframeId, activeIsStub]}>
           {activeIframeTab ? (
             <IframeView url={activeIframeTab.url} tabId={activeIframeTab.id} />
           ) : activeIsStub ? (
@@ -170,11 +182,12 @@ export function App(): React.JSX.Element {
               <TrashToolbar />
             </>
           )}
+          </AreaErrorBoundary>
           <IDEPaneHost canvasVisible={!activeIframeTab && !activeIsStub} />
         </main>
         <div className={immersive ? 'hidden' : 'contents'}>
         {(selectedNodeId !== null || selectedTaskEdgeId !== null || selectedCommentBoxId !== null || selectedCaptureBubbleId !== null || selectedAppBubbleId !== null ) && !activeIframeTab && (
-          <DetailPanel
+          <GuardedDetailPanel
             onClose={() => {
               const s = useGraphStore.getState();
               s.selectNode(null);
@@ -189,19 +202,19 @@ export function App(): React.JSX.Element {
       </div>
       {/* §5.10 — 사용법 가이드. 여는 문이 여럿(File 메뉴 · 메모리 라이브러리 [사용법])이라
           창은 여기서 전역 1회만 마운트하고 열림 여부는 스토어가 들고 있다. */}
-      <GuideWindowHost />
+      <GuardedOverlay kind="guide"><GuideWindowHost /></GuardedOverlay>
       {/* §5.10 (O) — 옵션 창. 여는 문이 여럿이라 창은 여기서 한 번만 그리고 열림 여부는
           스토어(`optionsCategory`)가 든다 — 가이드와 같은 문법. */}
-      <OptionsWindowHost />
+      <GuardedOverlay kind="options"><OptionsWindowHost /></GuardedOverlay>
       {/* §5.10 — 첫 실행 안내 배너는 두지 않는다 — 자동 목표를 켜는 자리는 활동바 목표 칸의 3층 스위치 하나다. */}
       {/* InspectorOverlay 는 main.tsx 에서 전역 1회 마운트 — 여기서 또 그리면 복사가 두 번 일어난다. */}
-      <WorktreeDeleteDialog />
+      <GuardedOverlay kind="worktreeDelete"><WorktreeDeleteDialog /></GuardedOverlay>
       {/* §5.10 — 휴지통 영구 삭제 확인. 트리거와 같은 창의 스토어를 보므로 캔버스가 있는 셸(App·DetachedShell)마다 마운트한다. */}
-      <TrashPurgeDialog />
+      <GuardedOverlay kind="trashPurge"><TrashPurgeDialog /></GuardedOverlay>
       {/* §5.13 (R-8) — 못 읽는 영상·소리를 눌렀을 때 뜨는 변환 팝업(캐시가 있으면 뜨지 않는다). */}
-      <MediaConvertDialog />
+      <GuardedOverlay kind="mediaConvert"><MediaConvertDialog /></GuardedOverlay>
       {/* §5.19 — All Model 창(엔진 설치 + 모델 고르기). 캔버스 우클릭이 여는 유일한 진입이다. */}
-      <LocalModelWindow />
+      <GuardedOverlay kind="localModel"><LocalModelWindow /></GuardedOverlay>
       {/* §5.13 (S) — 앱 안 창(내부 앱). 여는 문이 넷(버블 더블클릭·우클릭 메뉴·옵션 패널·파일
           클릭)이라 창은 여기서만 그리고 열림 여부는 store 가 든다. 캔버스가 있는 셸마다 하나. */}
       <AppWindowHost />
@@ -214,17 +227,17 @@ export function App(): React.JSX.Element {
           (CLI 가 없으면 로그인 자체가 불가능하다). 로그인과 같은 이유로 메인 창에만 마운트. */}
       {/* §5.25 (C) — 첫 진입 엔진 선택. 설치보다 **앞선 질문**이라 z-index 도 위다(`Z_LAYER.GATE_ENGINE`).
           기본값만 정하고 나머지 둘을 잠그지 않는다 — 셋 다 병행해 쓸 수 있다. */}
-      <EngineChooserGate />
-      <ClaudeSetupGate />
+      <GuardedOverlay kind="engineChooser"><EngineChooserGate /></GuardedOverlay>
+      <GuardedOverlay kind="claudeSetup"><ClaudeSetupGate /></GuardedOverlay>
       {/* §5.25 (D)(E) — 코덱스 설치·로그인. 클로드 것과 같은 층에 나란히 선다. 코덱스를 고른
           적 있는 사용자에게만 저절로 뜨므로, 그 밖에는 이 두 줄이 아무것도 그리지 않는다. */}
-      <CodexSetupGate />
-      <CodexLoginWindow />
+      <GuardedOverlay kind="codexSetup"><CodexSetupGate /></GuardedOverlay>
+      <GuardedOverlay kind="codexLogin"><CodexLoginWindow /></GuardedOverlay>
       {/* §4 — 로그인 게이트는 main.tsx 가 아니라 여기 — 별창마다 모달이 겹쳐 뜨면 안 된다(로그인은 메인 창에서 한 번). */}
-      <LoginWindow />
+      <GuardedOverlay kind="claudeLogin"><LoginWindow /></GuardedOverlay>
       {/* §4 (첫 실행 온보딩) ③ — 폴더 선택 게이트. 설치·로그인 **다음** 칸이라 z-index 도 아래다.
           로그인과 같은 이유로 메인 창에만 마운트한다(별창마다 겹쳐 뜨면 안 된다). */}
-      <ProjectFolderGate />
+      <GuardedOverlay kind="projectFolder"><ProjectFolderGate /></GuardedOverlay>
     </div>
   );
 }

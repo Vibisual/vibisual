@@ -20,6 +20,8 @@ import { Z_LAYER } from '../../theme/zLayers.js';
 // §5.3 #12-1 「카드가 서는 자리」 — 보고 있으면 대화 안, 아니면 팝업. 판정은 순수 함수 한 곳.
 import { detachedIDEAgentIds, isPermissionPopupWhenAway, resolvePermissionPlacement, type InlinePermission } from '../../utils/permissionPlacement.js';
 import { usePermissionViewers } from '../../stores/permissionViewers.js';
+import { AreaErrorBoundary } from '../Layout/AreaErrorBoundary.js';
+import { AreaFailurePanel } from '../Layout/AreaFailurePanel.js';
 
 /** §5.3 #12-1 — 스택 모달 간 z-index 시작값. */
 const BASE_Z = Z_LAYER.PERMISSION;
@@ -439,6 +441,32 @@ function InlineStyles(): React.JSX.Element {
   );
 }
 
+/**
+ * §9 — 권한 카드 한 장의 경계. 가리기만 하면 에이전트가 답을 영영 기다리므로 [닫기] 대신 [거절하고 닫기]다
+ * (그 카드의 Esc 와 같은 답).
+ */
+function GuardedPermissionModal(props: Parameters<typeof PermissionModal>[0]): React.JSX.Element {
+  const { t } = useTranslation();
+  const { request, zIndex, isTop, inline } = props;
+  return (
+    <AreaErrorBoundary
+      area={`permission:${request.requestId}`}
+      resetKeys={[request.requestId]}
+      onClose={() => { void useGraphStore.getState().respondPermission(request.requestId, 'reject_once', 'user-cancel'); }}
+      fallback={(failure) => {
+        // 뒤에 쌓인 카드는 앞 카드가 비킨 다음에 알린다 — 상자가 앞 카드를 덮지 않게.
+        if (!inline && !isTop) return null;
+        const panel = { failure, label: request.toolName, closeLabel: t('common.areaError.denyAndClose') };
+        return inline
+          ? <AreaFailurePanel {...panel} />
+          : <AreaFailurePanel {...panel} layout="card" style={{ zIndex }} />;
+      }}
+    >
+      <PermissionModal {...props} />
+    </AreaErrorBoundary>
+  );
+}
+
 /** §5.3 #12-1 — 대기 권한 요청 스택 모달. 배열 앞이 오래된 것, top(최신)만 전면·포커스·키보드. backdrop 은 한 장. */
 export function PermissionPromptStack({ ownAgentId }: {
   /** 이 창이 어느 에이전트의 별창이면 그 id — 자기 에이전트의 요청을 "다른 창이 맡았다"로 미루지 않게. */
@@ -490,7 +518,7 @@ export function PermissionPromptStack({ ownAgentId }: {
         const isTop = indexFromTop === 0;
         const zIndex = BASE_Z + i;
         return (
-          <PermissionModal
+          <GuardedPermissionModal
             key={req.requestId}
             request={req}
             zIndex={zIndex}
@@ -511,7 +539,7 @@ export function PermissionStreamCard({ permission }: { permission: InlinePermiss
   return (
     <>
       <InlineStyles />
-      <PermissionModal request={permission.request} zIndex={0} depth={0} isTop indexFromTop={0} total={permission.total} inline />
+      <GuardedPermissionModal request={permission.request} zIndex={0} depth={0} isTop indexFromTop={0} total={permission.total} inline />
     </>
   );
 }

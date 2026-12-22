@@ -3,6 +3,7 @@ import type { WorkspaceEol, WorkspaceFileContent, WorkspaceFileSaveResult } from
 import { isDirty } from './editorModel.js';
 import { registerIDEEditorDrafts } from '../../stores/ideEditorClose.js';
 import { workspaceMediaQuery } from '../../utils/workspaceMedia.js';
+import { dropRescuedEditorDocs, editorDocsOwner, peekRescuedEditorDocs, rescueEditorDocs } from './editorDraftRescue.js';
 
 /** §5.5 #17-27 내장 편집창의 서버 대화(읽기·저장·초안 보관). 탭을 오가도 초안이 살도록 relPath 별로 들고 있다(탭을 닫을 때만 버린다). */
 
@@ -128,10 +129,24 @@ export function useEditorDocs(rootPath: string | null, paneKey?: string): Editor
   const scope = useMemo(() => ({ requests: new Map<string, symbol>(), saves: new Set<symbol>() }), [rootPath]);
   const activeScope = useRef<typeof scope | null>(scope);
   activeScope.current = scope;
-  const [state, setState] = useState({ scope, docs: {} as Record<string, EditorDoc> });
+  const [state, setState] = useState(() => {
+    const held = peekRescuedEditorDocs(paneKey, rootPath);
+    // 돌려받은 문서는 이미 읽은 것이다 — 읽기 표가 없으면 저장이 막힌다.
+    for (const relPath of Object.keys(held)) scope.requests.set(relPath, Symbol(relPath));
+    return { scope, docs: held };
+  });
   const docs = state.scope === scope ? state.docs : {};
   const currentDocs = useRef(docs);
   currentDocs.current = docs;
+  const currentRoot = useRef(rootPath);
+  currentRoot.current = rootPath;
+  // §9 (E) — 판이 열린 채 내려가면(오류로 죽음) 저장하지 않은 초안을 맡기고, 다시 섰으면 맡긴 것을 비운다.
+  useEffect(() => {
+    if (paneKey === undefined) return;
+    dropRescuedEditorDocs(paneKey);
+    const owner = editorDocsOwner(paneKey);
+    return () => rescueEditorDocs(paneKey, owner, currentRoot.current, currentDocs.current);
+  }, [paneKey]);
   useEffect(() => {
     if (paneKey === undefined) return;
     return registerIDEEditorDrafts(paneKey, () => Object.fromEntries(

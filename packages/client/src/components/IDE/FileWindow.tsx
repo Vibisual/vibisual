@@ -12,6 +12,8 @@ import { useFileWindowsStore, type FileWindowEntry } from '../../stores/fileWind
 import { useGraphStore, type IDEEditorFile } from '../../stores/graphStore.js';
 import { selectShellImmersive, useProjectImmersionStore } from '../../stores/projectImmersion.js';
 import { registerCaptureWindow, type CaptureWindowHandle } from '../BubbleMap/captureWindowManager.js';
+import { AreaErrorBoundary } from '../Layout/AreaErrorBoundary.js';
+import { AreaFailurePanel } from '../Layout/AreaFailurePanel.js';
 import { closeFileWindow, dropFileWindow } from './fileWindowOpen.js';
 import { IDEBodyLayoutContext, type IDEBodyLayoutValue } from './ideBodyLayoutContext.js';
 import { IDEEditorPane } from './IDEEditorPane.js';
@@ -180,6 +182,8 @@ export const FileWindow = memo(function FileWindow({ win, visible }: { win: File
 
       {/* 본문 — IDE 창 안의 그 판이 창을 꽉 채운다(판이 `absolute inset-0` 덮개 모양으로 선다). */}
       <div className="relative min-h-0 flex-1">
+        {/* §9 — 판이 죽어도 창 틀은 남는다. 저장 안 한 초안이 있으면 [닫기]가 먼저 묻는다. */}
+        <AreaErrorBoundary area={`file-window:${win.id}`} resetKeys={[win.focusAt]} onClose={() => closeRef.current()}>
         <IDEPaneProvider paneKey={win.id} index={0}>
           <IDEBodyLayoutContext.Provider value={FILE_WINDOW_BODY}>
             <IDEWindowFocusEnabledContext.Provider value={shown}>
@@ -189,6 +193,7 @@ export const FileWindow = memo(function FileWindow({ win, visible }: { win: File
             <ImageLightboxHost agentId="" activeSessionId={null} canAttach={false} zIndex={z + 1} />
           </IDEBodyLayoutContext.Provider>
         </IDEPaneProvider>
+        </AreaErrorBoundary>
       </div>
 
       {/* 우하단 리사이즈 핸들 — 최대화·잠긴 전체 화면에선 숨김. */}
@@ -222,13 +227,20 @@ export function FileWindowHost(): React.JSX.Element | null {
   if (windows.length === 0) return null;
   return (
     <>
-      {windows.map((w) => (
-        <FileWindow
-          key={w.id}
-          win={w}
-          visible={isAppWindowVisible(w.projectRoot, { activeProject, activeIframeId, projects, stubProjects })}
-        />
-      ))}
+      {windows.map((w) => {
+        const visible = isAppWindowVisible(w.projectRoot, { activeProject, activeIframeId, projects, stubProjects });
+        return (
+          <AreaErrorBoundary
+            key={w.id}
+            area={`file-window-frame:${w.id}`}
+            resetKeys={[visible, w.focusAt]}
+            onClose={() => closeFileWindow(w.id)}
+            fallback={(failure) => (visible ? <AreaFailurePanel failure={failure} layout="card" label={w.projectName} /> : null)}
+          >
+            <FileWindow win={w} visible={visible} />
+          </AreaErrorBoundary>
+        );
+      })}
     </>
   );
 }

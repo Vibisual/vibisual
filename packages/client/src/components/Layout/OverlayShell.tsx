@@ -15,10 +15,14 @@ import { coerceIDEPaneHandoff } from '../../stores/idePaneHandoff.js';
 import { coerceIDEFocusTarget, type IDEFocusTarget } from '../../stores/detachedIDEFocus.js';
 import { resolveOverlayCloseIntent } from './overlayCloseIntent.js';
 import { AttentionFlash } from './AttentionFlash.js';
+import { AreaErrorBoundary } from './AreaErrorBoundary.js';
+import { AreaFailurePanel } from './AreaFailurePanel.js';
+import { GuardedOverlay } from './GuardedOverlay.js';
 import { useWebSocket } from '../../hooks/useWebSocket.js';
 import { useOverlaySync } from '../../hooks/useOverlaySync.js';
 import { BubbleNode } from '../BubbleMap/BubbleNode.js';
 import { AgentIDEOverlay } from '../IDE/AgentIDEOverlay.js';
+import { GuardedIDEPane } from '../IDE/GuardedIDEPane.js';
 import { VerifyDemoLayer } from '../IDE/VerifyDemoLayer.js';
 import { PermissionPromptStack } from '../PermissionPrompt/PermissionPromptStack.js';
 
@@ -322,10 +326,23 @@ export function OverlayShell({ agentId, projectId, initiallyExpanded = false }: 
       .then(close, close);
   }, [expanded, agentId, projectId]);
 
+  // §9 (D) — 접힌 버블은 이 창 자체다. 닫기 = 창 닫기(못 닫는 환경에서는 [다시 시도]만).
+  const closeSelf = window.api?.overlay?.closeSelf;
+
   return (
     <div className="h-dvh w-screen overflow-hidden bg-transparent text-gray-100">
       {/* 접힘: 투명 위에 실제 BubbleNode 단일 노드. app-drag 영역(ReactFlow pane)을 잡고 OS 창 이동,
           버블 본체(.bubble-body)는 캔버스와 동일하게 드래그/클릭/더블클릭. */}
+      <AreaErrorBoundary
+        area={`overlay-bubble:${agentId}`}
+        resetKeys={[expanded]}
+        onClose={closeSelf ? () => { void closeSelf(); } : undefined}
+        fallback={(failure) => (
+          <div className="app-drag h-full w-full overflow-hidden rounded-xl border border-white/10">
+            <AreaFailurePanel failure={failure} label={agent?.label} />
+          </div>
+        )}
+      >
       {!expanded && (
         agent ? (
           // 컨테이너에 app-drag 를 걸지 마라 — OS 가 마우스를 가로채 버블 클릭이 죽는다. `.overlay-window`(index.css)가 빈 pane 만 drag, 노드는 no-drag 로 가른다.
@@ -372,14 +389,17 @@ export function OverlayShell({ agentId, projectId, initiallyExpanded = false }: 
           </div>
         )
       )}
+      </AreaErrorBoundary>
 
       {/* 펼침: IDE 가 투명 OS 창 전체를 채운다(fullWindow — 백드롭·배경이 있으면 둘레에 검은 띠). disableDock — 오버레이 IDE 는 우측 도킹이 없다. */}
       {/* (판올림 번호 발급 대기) §5.5 #17-6 (H-18) — 타이틀바의 [오버레이 버블로 바꾸기]는
           이 셸에게 말을 걸어야 한다. 창을 접는 것(`collapseSelf`)은 IDE 가 직접 부를 수 있지만,
           **닫기의 뜻이 그때부터 달라진다**는 사실은 이 셸이 쥐고 있기 때문이다(위 효과). */}
-      <AgentIDEOverlay disableDock fullWindow onCollapseToBubble={collapseToBubble} />
+      <GuardedIDEPane fullWindow>
+        <AgentIDEOverlay disableDock fullWindow onCollapseToBubble={collapseToBubble} />
+      </GuardedIDEPane>
       {/* 이 렌더러는 IDEPaneHost 를 쓰지 않는 단일 별창이다. 검증 녹화 층도 한 벌만 둔다. */}
-      <VerifyDemoLayer />
+      <GuardedOverlay kind="verifyDemo"><VerifyDemoLayer /></GuardedOverlay>
       <PermissionPromptStack ownAgentId={agentId} />
 
       {/* §5.5 #17-6 (H-16) — 앱 안에서 불렸을 때의 기척. 클릭통과(`pointer-events-none`)라

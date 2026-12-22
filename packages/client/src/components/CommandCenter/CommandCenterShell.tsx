@@ -4,6 +4,7 @@ import { WS_PATH } from '@vibisual/shared';
 import { useWebSocket, type ConnectionStatus } from '../../hooks/useWebSocket.js';
 import { useOutsidePressDismiss } from '../../hooks/usePopupDismiss.js';
 import { useGraphStore } from '../../stores/graphStore.js';
+import { AreaErrorBoundary } from '../Layout/AreaErrorBoundary.js';
 import { WindowControls } from '../Layout/WindowControls.js';
 import { useAnchoredMenuPlacement } from '../Layout/useAnchoredMenuPlacement.js';
 import { CommandCenterBoard } from './CommandCenterBoard.js';
@@ -130,7 +131,10 @@ export function CommandCenterShell({ projectId: initialProjectId }: CommandCente
       />
       <main className="min-h-0 flex-1 overflow-hidden">
         {known && viewed ? (
-          <CommandCenterBoard projectId={viewed} settings={settings} onUpdate={update} />
+          // §9 — 판이 죽어도 타이틀바(프로젝트 고르기·창 단추)는 남는다. 다른 프로젝트를 고르면 다시 그려 본다.
+          <AreaErrorBoundary area="command-center" resetKeys={[viewed]}>
+            <CommandCenterBoard projectId={viewed} settings={settings} onUpdate={update} />
+          </AreaErrorBoundary>
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-6 text-center">
             <svg className="h-10 w-10 text-gray-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import { GuardedOverlay } from './GuardedOverlay.js';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_AUDIT_BOUNDARY } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
@@ -51,7 +52,7 @@ export function AuditPill(): React.JSX.Element {
 
       {/* Header 의 backdrop-filter 가 fixed 자식의 containing block 이 되므로 팝업은 body 로 portal 한다
           (§7.19 CostPill 과 같은 함정). */}
-      {open && createPortal(<AuditTimelinePopup onClose={() => setOpen(false)} />, document.body)}
+      {open && createPortal(<GuardedOverlay kind="auditLog"><AuditTimelinePopup onClose={() => setOpen(false)} /></GuardedOverlay>, document.body)}
     </>
   );
 }

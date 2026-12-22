@@ -70,6 +70,7 @@ import {
   type StreamDensity,
 } from '@vibisual/shared';
 import { useVirtuosoFrontShift } from './frontShift.js';
+import { StreamItemBoundary } from './StreamItemBoundary.js';
 import { installScrollCompensationGuard } from './scrollCompensationGuard.js';
 import { lastPassedIndex, owningCommandId } from './streamViewedCommand.js';
 import { isTurnInputBubble } from './statusBarInput.js';
@@ -954,7 +955,7 @@ function renderStreamItem(item: StreamDisplayItem, liveLabels: LiveLabels, zoom:
       {...(cardId ? { 'data-card-id': cardId } : {})}
       style={zoom === 1 ? undefined : { zoom }}
     >
-      {inner}
+      <StreamItemBoundary itemId={item.id} data={item}>{inner}</StreamItemBoundary>
     </div>
   );
 }

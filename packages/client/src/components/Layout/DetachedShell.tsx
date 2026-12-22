@@ -7,7 +7,9 @@ import { TrashToolbar } from '../BubbleMap/TrashToolbar.js';
 import { IframeView } from './IframeView.js';
 import { WindowControls } from './WindowControls.js';
 import { ImmersiveExitControl } from './ImmersiveExitControl.js';
-import { DetailPanel } from '../Panel/DetailPanel.js';
+import { AreaErrorBoundary } from './AreaErrorBoundary.js';
+import { GuardedOverlay } from './GuardedOverlay.js';
+import { GuardedDetailPanel } from '../Panel/GuardedDetailPanel.js';
 import { TrashPurgeDialog } from '../Panel/TrashPurgeDialog.js';
 import { MediaConvertDialog } from '../IDE/MediaConvertDialog.js';
 import { AppWindowHost } from '../../apps/AppWindow.js';
@@ -94,6 +96,8 @@ export function DetachedShell({ kind, tabKey }: DetachedShellProps): React.JSX.E
       </div>
       <DetailPanelHost immersive={immersive}>
         <main className="relative flex-1 overflow-hidden">
+          {/* §9 「화면 오류는 그 구역 안에 가둔다」 — 별창도 본 창과 같은 단위다. */}
+          <AreaErrorBoundary area="canvas" resetKeys={[!!activeProjectInfo, iframeTab?.url]}>
           {kind === 'iframe' && iframeTab ? (
             <IframeView url={iframeTab.url} tabId={iframeTab.id} />
           ) : kind === 'project' && activeProjectInfo ? (
@@ -108,13 +112,14 @@ export function DetachedShell({ kind, tabKey }: DetachedShellProps): React.JSX.E
           ) : (
             <DetachedMissingPlaceholder kind={kind} targetName={targetName} />
           )}
+          </AreaErrorBoundary>
           <IDEPaneHost canvasVisible={kind === 'project' && !!activeProjectInfo} />
         </main>
       </DetailPanelHost>
       {/* InspectorOverlay 는 main.tsx 에서 전역 1회 마운트(창 종류 무관) — 여기 중복 마운트 ❌ */}
-      <TrashPurgeDialog />
+      <GuardedOverlay kind="trashPurge"><TrashPurgeDialog /></GuardedOverlay>
       {/* §5.13 (R-8) — 변환 팝업은 캔버스가 있는 셸마다 선다(누른 창에서 답해야 한다). */}
-      <MediaConvertDialog />
+      <GuardedOverlay kind="mediaConvert"><MediaConvertDialog /></GuardedOverlay>
       {/* §5.13 (S) — 앱 안 창(내부 앱). 여는 문이 넷(버블 더블클릭·우클릭 메뉴·옵션 패널·파일
           클릭)이라 창은 여기서만 그리고 열림 여부는 store 가 든다. 캔버스가 있는 셸마다 하나. */}
       <AppWindowHost />
@@ -122,7 +127,7 @@ export function DetachedShell({ kind, tabKey }: DetachedShellProps): React.JSX.E
       <FileWindowHost />
       {/* §5.10 (O) — 옵션 창. 별창의 IDE 기억 정리 칸에서 「활성화 하러 가기」를 누르면 **이 창**에서
           열려야 한다(본 창에만 두면 별창에서는 아무 일도 안 일어난다). 열림 여부는 store 가 든다. */}
-      <OptionsWindowHost />
+      <GuardedOverlay kind="options"><OptionsWindowHost /></GuardedOverlay>
       <PermissionPromptStack />
     </div>
   );
@@ -159,7 +164,7 @@ function DetailPanelHost({ children, immersive }: { children: React.ReactNode; i
       {children}
       <div className={immersive ? 'hidden' : 'contents'}>
       {(selectedNodeId !== null || selectedTaskEdgeId !== null || selectedCommentBoxId !== null || selectedCaptureBubbleId !== null || selectedAppBubbleId !== null) && (
-        <DetailPanel
+        <GuardedDetailPanel
           onClose={() => {
             const s = useGraphStore.getState();
             s.selectNode(null);

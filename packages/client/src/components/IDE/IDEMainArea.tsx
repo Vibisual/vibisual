@@ -55,6 +55,7 @@ import { observeStreamScrollIntent } from './followDecision.js';
 import { observeCommandSubmission } from '../../stores/commandSubmission.js';
 import { FOLLOW_SKIP_SHORT_KEYS, followSessionKey } from './editorFollow.js';
 import { useVirtuosoFrontShift } from './frontShift.js';
+import { StreamItemBoundary } from './StreamItemBoundary.js';
 import { installScrollCompensationGuard } from './scrollCompensationGuard.js';
 import {
   DENSITY_ANCHOR_HOLD_MS, pickDensityAnchorEntries, resolveDensityAnchor, sessionSnapshotKey,
@@ -4525,6 +4526,7 @@ export const IDEMainArea = memo(function IDEMainArea({
                       {...(isCard ? { 'data-card-id': itemId } : {})}
                       style={ideTextZoom === 1 ? undefined : { zoom: ideTextZoom }}
                     >
+                      <StreamItemBoundary itemId={itemId} data={n.t === 'item' ? n.item : n}>
                       {n.t === 'report'
                         ? <AgentReportCard report={n.report} review={n.review} live={n.live} />
                         : n.t === 'review'
@@ -4544,6 +4546,7 @@ export const IDEMainArea = memo(function IDEMainArea({
                             : n.item.kind === 'thinking-live'
                               ? <ThinkingLiveLine label={t(MAIN_LIVE_LABEL_KEY[n.item.mode])} mode={n.item.mode} lastActivityAt={n.item.lastActivityAt} turnStartedAt={n.item.turnStartedAt} hiddenTurn={n.item.hiddenTurn === true} compactingSince={n.item.compactingSince ?? null} waitingForAgentsSince={n.item.waitingForAgentsSince ?? null} />
                               : <TerminalLine entry={n.item} density={density} run={mainSpeechRuns.get(itemId) ?? 'solo'} agentId={agentId} />}
+                      </StreamItemBoundary>
                     </div>
                   );
                 }}

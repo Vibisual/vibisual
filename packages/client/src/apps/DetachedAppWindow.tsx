@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AreaErrorBoundary } from '../components/Layout/AreaErrorBoundary.js';
 import { WindowControls } from '../components/Layout/WindowControls.js';
 import { AppShellHost } from './AppShellHost.js';
 import { parseAppHash, type AppHash } from './appHash.js';
@@ -174,6 +175,10 @@ export function DetachedAppWindow({ initial }: { initial: AppHash }): React.JSX.
     return () => { off?.(); setAttention(0); };
   }, [initial.appId]);
 
+  const closeWindow = useCallback((): void => {
+    void requestAppWindowClose(DETACHED_APP_WINDOW, () => window.api?.window?.closeSelf());
+  }, []);
+
   // Rendering stages do not get window chrome or different dimensions.
   if (hash.mode !== 'main') return <AppShellHost hash={hash} />;
   const Icon = app?.icon;
@@ -198,7 +203,12 @@ export function DetachedAppWindow({ initial }: { initial: AppHash }): React.JSX.
     <div className="min-h-0 flex-1"
       onMouseDown={(e) => { if (isAppWindowDragHandle(e.target)) startDrag(e); }}
       onDoubleClick={(e) => { if (isAppWindowDragHandle(e.target)) toggleMaximize(e); }}>
-      <AppChromeContext.Provider value={chromeHost.chrome}><AppShellHost key={JSON.stringify(hash)} hash={hosted} fill /></AppChromeContext.Provider>
+      <AppChromeContext.Provider value={chromeHost.chrome}>
+        {/* §9 — 앱 화면이 죽어도 제목줄(옮기기·창 단추)은 남는다. */}
+        <AreaErrorBoundary area={`app-window:${hash.appId}`} resetKeys={[hash]} onClose={closeWindow}>
+          <AppShellHost key={JSON.stringify(hash)} hash={hosted} fill />
+        </AreaErrorBoundary>
+      </AppChromeContext.Provider>
     </div>
     <AttentionFlash seq={attention} onDone={() => setAttention(0)} />
   </div>;

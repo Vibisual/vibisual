@@ -2,6 +2,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
+import { AreaErrorBoundary } from '../components/Layout/AreaErrorBoundary.js';
+import { AreaFailurePanel } from '../components/Layout/AreaFailurePanel.js';
 import { registerCaptureWindow, type CaptureWindowHandle } from '../components/BubbleMap/captureWindowManager.js';
 import { useFloatingWindow } from '../hooks/useFloatingWindow.js';
 import { useFloatingWindowFullScreenLock } from '../hooks/useIsMobile.js';
@@ -264,7 +266,12 @@ export const AppWindow = memo(function AppWindow({ win, visible = true }: { win:
       >
         {/* §5.13 (X) 39-8 — 숨은(다른 탭) 앱 안 창이라는 것을 앱 화면에 알린다 — 앱은 그동안 폴링·무대·미리 굽기를 쉰다. */}
         <AppWindowShownContext.Provider value={shown}>
-          <AppChromeContext.Provider value={chromeHost.chrome}>{shellView}</AppChromeContext.Provider>
+          <AppChromeContext.Provider value={chromeHost.chrome}>
+            {/* §9 — 앱 화면이 죽어도 창 틀은 남는다. [닫기]는 머리줄의 닫기와 같은 길이다. */}
+            <AreaErrorBoundary area={`app-window:${win.appId}:${win.id}`} resetKeys={[params]} onClose={() => closeRef.current()}>
+              {shellView}
+            </AreaErrorBoundary>
+          </AppChromeContext.Provider>
         </AppWindowShownContext.Provider>
       </div>
 
@@ -330,7 +337,21 @@ export function AppWindowHost(): React.JSX.Element | null {
   return (
     <>
       {/* Keep editors mounted so tab switches preserve unsaved scenes, selections and geometry. */}
-      {windows.map((w) => <AppWindow key={w.id} win={w} visible={!w.background && isAppWindowVisible(w.projectId, { activeProject, activeIframeId, projects, stubProjects })} />)}
+      {windows.map((w) => {
+        const visible = !w.background && isAppWindowVisible(w.projectId, { activeProject, activeIframeId, projects, stubProjects });
+        return (
+          // §9 — 창 틀까지 죽었을 때의 경계. 다른 탭의 숨은 창이면 화면에 알리지 않는다.
+          <AreaErrorBoundary
+            key={w.id}
+            area={`app-window-frame:${w.appId}:${w.id}`}
+            resetKeys={[visible, w.focusAt]}
+            onClose={() => { void requestAppWindowClose(w.id, () => useAppWindowsStore.getState().close(w.id)); }}
+            fallback={(failure) => (visible ? <AreaFailurePanel failure={failure} layout="card" label={w.title?.trim() || getInternalApp(w.appId)?.name} /> : null)}
+          >
+            <AppWindow win={w} visible={visible} />
+          </AreaErrorBoundary>
+        );
+      })}
     </>
   );
 }
