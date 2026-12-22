@@ -3,6 +3,7 @@ import type { TaskEdge } from '@vibisual/shared';
 
 import { useGraphStore } from '../../stores/graphStore.js';
 import { isTaskEdgePopupOwnedByActiveProject } from './taskEdgePopupOwner.js';
+import { bubbleMapSource } from './bubbleMapSource.testHelpers.js';
 
 /**
  * §3.5 · §5.3 #12 — 태스크 엣지 설정창은 연 프로젝트에서만 뜬다. 엣지를 스토어에 남겨 둔 채(합집합 스냅샷) 탭을 옮긴다 — 빼면 옛 판정도 통과한다.
@@ -103,10 +104,6 @@ describe('편집창 — 프로젝트 전환', () => {
 });
 
 // ── BubbleMap 렌더 규약 ─────────────────────────────────────────────────────
-const bubbleMapSource = Object.values(
-  import.meta.glob('./BubbleMap.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>,
-)[0] ?? '';
-
 /** 산문(주석)에 적힌 이름에 걸리지 않도록 주석을 걷어낸 뒤 본다. */
 function stripComments(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');

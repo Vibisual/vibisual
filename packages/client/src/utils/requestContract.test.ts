@@ -97,7 +97,8 @@ const THROWS_TO_ITS_APP: Readonly<Record<string, number>> = {
 
 /** 사람이 누른 일이 아니다 — 목록이 길어 POST 로 묻는 조회, 스스로 다시 보내는 저장, 창이 닫힐 때의 마지막 저장. */
 const NOT_A_PRESSED_ACTION: Readonly<Record<string, number>> = {
-  'components/BubbleMap/BubbleMap.tsx': 2,
+  'components/BubbleMap/BubbleMap.tsx': 1,
+  'components/BubbleMap/canvas/useCanvasPhysics.ts': 1,
   'components/IDE/useCanvasMemoReturnAvailable.ts': 1,
   'hooks/useBundleFiles.ts': 1,
   'stores/codexInventoryClient.ts': 1,

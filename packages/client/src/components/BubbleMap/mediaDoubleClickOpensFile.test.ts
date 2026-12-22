@@ -5,8 +5,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { bubbleMapSource as source } from './bubbleMapSource.testHelpers.js';
 
-const source = readFileSync(fileURLToPath(new URL('./BubbleMap.tsx', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 const openSource = readFileSync(fileURLToPath(new URL('./fileBubbleOpen.ts', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 
 /** 여는 길 본문 — `openFileBubble` 시작부터 끝까지. */
@@ -20,7 +20,7 @@ function openFileBubbleBody(): string {
 function doubleClickHandler(): string {
   const at = source.indexOf('const handleNodeDoubleClick = useCallback(');
   expect(at).toBeGreaterThan(0);
-  const end = source.indexOf('}, [rememberViewport]);', at);
+  const end = source.indexOf('}, [rememberViewport, rfRef]);', at);
   expect(end).toBeGreaterThan(at);
   return source.slice(at, end);
 }

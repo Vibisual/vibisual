@@ -6,6 +6,7 @@ import {
   resolveCanvasSelectionConflict,
 } from './canvasSelectionChannel.js';
 import { useGraphStore } from '../../stores/graphStore.js';
+import { bubbleMapSource } from './bubbleMapSource.testHelpers.js';
 
 /**
  * 두 버블이 함께 끌리던 회귀 — RF 는 드래그 때 `selectable` 을 안 보고 `selected` draggable 을 다 집어,
@@ -102,11 +103,7 @@ describe('clearElementSelection', () => {
 
 /** 배선 가드 — 규칙 모듈만 맞고 캔버스가 안 부르면 버그는 그대로다(DOM 이 없어 소스 원문으로). */
 describe('BubbleMap 배선', () => {
-  const SOURCES = import.meta.glob<string>(
-    ['/src/components/BubbleMap/BubbleMap.tsx'],
-    { query: '?raw', import: 'default', eager: true },
-  );
-  const src = (): string => SOURCES['/src/components/BubbleMap/BubbleMap.tsx'] ?? '';
+  const src = (): string => bubbleMapSource;
 
   it('캔버스가 조정 규칙을 호출한다', () => {
     expect(src()).toContain('resolveCanvasSelectionConflict({');

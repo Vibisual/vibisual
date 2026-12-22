@@ -24,19 +24,10 @@ import { canvasHistory, type StepResult } from '../../stores/canvasHistory.js';
 import { FakeCanvasServer } from '../../stores/canvasHistoryFixture.js';
 import { performOp } from '../../stores/canvasHistoryOps.js';
 import { isCanvasSurfaceTarget } from './canvasSurface.js';
+import { bubbleMapSource } from './bubbleMapSource.testHelpers.js';
 
-const SOURCES = import.meta.glob('./*.tsx', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-}) as Record<string, string>;
-
-/** 주석을 걷어낸 소스 — 사고 경위를 적은 주석의 `Backspace` 가 검사를 붉히지 않게. */
-function codeOf(name: string): string {
-  const hit = Object.entries(SOURCES).find(([p]) => p.endsWith(`/${name}`));
-  if (!hit) throw new Error(`소스 ${name} 을 찾지 못했다`);
-  return hit[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-}
+/** 주석을 걷어낸 캔버스 소스 — 사고 경위를 적은 주석의 `Backspace` 가 검사를 붉히지 않게. */
+const canvasCode = bubbleMapSource.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
 const bubble = (b: Partial<DeletableBubble>): DeletableBubble =>
   ({ bubbleType: 'agent', ...b }) as DeletableBubble;
@@ -58,11 +49,11 @@ describe('지우기 키 배정 — Backspace 는 없다', () => {
   });
 
   it('소스를 실제로 읽어 왔다 — glob 이 비면 아래 검사가 헛통과한다', () => {
-    expect(Object.keys(SOURCES).length).toBeGreaterThan(5);
+    expect(canvasCode.length).toBeGreaterThan(5000);
   });
 
   it('캔버스가 `Backspace` 를 다시 지우기 키로 받지 않는다', () => {
-    expect(codeOf('BubbleMap.tsx')).not.toMatch(/Backspace/);
+    expect(canvasCode).not.toMatch(/Backspace/);
   });
 });
 

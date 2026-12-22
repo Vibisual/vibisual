@@ -1,5 +1,6 @@
 /** §6 다중 선택 한 규칙의 회귀 — store 노드도 박스에 든다 · 걸치기만 해도 고른다 · 버블 위 Shift 클릭이 박스 키에 안 먹힌다 · Ctrl 클릭은 넣고 빼기. */
 import { describe, expect, it } from 'vitest';
+import { bubbleMapSource } from './bubbleMapSource.testHelpers.js';
 // CSS 원문은 설정 파일이 넘겨 준다 — `?raw` 도 `import.meta.glob` 도 CSS 에서는 빈 문자열이 온다
 // (`vitest.config.ts` 의 `vibisual:css-source` 주석).
 import indexCss from 'virtual:vibisual-css-source/index';
@@ -104,39 +105,40 @@ describe('store 노드의 묶음 칸', () => {
 
 /** 배선 가드 — 판정만 맞고 캔버스가 안 부르면 증상은 그대로다(DOM 이 없어 소스로, glob 이 비면 헛통과하므로 "읽어 왔다"를 먼저). */
 describe('캔버스 배선', () => {
+  const CANVAS = 'BubbleMap';
   const SOURCES = import.meta.glob<string>(
     [
-      '/src/components/BubbleMap/BubbleMap.tsx',
       '/src/components/BubbleMap/SelectionFocusFlow.tsx',
       '/src/components/BubbleMap/useSelectionFocus.ts',
     ],
     { query: '?raw', import: 'default', eager: true },
   );
-  const src = (path: string): string => SOURCES[path] ?? '';
+  const src = (path: string): string => (path === CANVAS ? bubbleMapSource : SOURCES[path] ?? '');
   const code = (path: string): string => src(path).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
   const css = indexCss.replace(/\r\n/g, '\n');
 
   it('소스를 실제로 읽어 왔다', () => {
-    expect(Object.keys(SOURCES)).toHaveLength(3);
+    expect(Object.keys(SOURCES)).toHaveLength(2);
+    expect(bubbleMapSource.length).toBeGreaterThan(0);
     for (const text of Object.values(SOURCES)) expect(text.length).toBeGreaterThan(0);
     expect(css.length, 'index.css 를 못 읽었습니다').toBeGreaterThan(0);
   });
 
   it('박스 선택은 걸치기만 해도 든다(Partial) — 완전히 감싸야 들던 기본값이 "선택이 잘 안 된다"였다', () => {
-    expect(code('/src/components/BubbleMap/BubbleMap.tsx')).toContain('SelectionMode.Partial');
-    expect(code('/src/components/BubbleMap/BubbleMap.tsx')).toContain('selectionMode={SELECTION_MODE}');
+    expect(code(CANVAS)).toContain('SelectionMode.Partial');
+    expect(code(CANVAS)).toContain('selectionMode={SELECTION_MODE}');
   });
 
   it('노드 변경은 store 노드 묶음까지 받는 창구 하나로 흐른다', () => {
-    expect(code('/src/components/BubbleMap/BubbleMap.tsx')).toContain('onNodesChange={handleNodesChange}');
+    expect(code(CANVAS)).toContain('onNodesChange={handleNodesChange}');
   });
 
   it('React Flow 내장 지우기 키는 꺼져 있다(지우기는 `canvas.deleteSelection` 하나)', () => {
-    expect(code('/src/components/BubbleMap/BubbleMap.tsx')).toContain('deleteKeyCode={null}');
+    expect(code(CANVAS)).toContain('deleteKeyCode={null}');
   });
 
   it('버블 위 Shift 클릭은 캔버스 캡처 손잡이가 받는다(박스 선택 키와 겹쳐 버블에 닿지 않는 누름)', () => {
-    const c = code('/src/components/BubbleMap/BubbleMap.tsx');
+    const c = code(CANVAS);
     expect(c).toContain('onPointerDownCapture={handleShiftPressCapture}');
     expect(c).toContain('onPointerMoveCapture={handleShiftMoveCapture}');
     expect(c).toContain('onPointerUpCapture={handleShiftReleaseCapture}');
@@ -153,7 +155,7 @@ describe('캔버스 배선', () => {
     expect(css).toMatch(/\.vibisual-canvas \.react-flow__nodesselection\s*\{\s*display:\s*none;/);
     // §4 앱 테마 — 캔버스 바탕은 테마 토큰(`canvas.background` → `bg-vb-canvas`)이다. 이 검사가 지키는 것은
     //   위 CSS 규칙이 걸리는 `vibisual-canvas` 클래스가 캔버스에 붙어 있다는 사실이다.
-    expect(code('/src/components/BubbleMap/BubbleMap.tsx')).toContain('vibisual-canvas bg-vb-canvas');
+    expect(code(CANVAS)).toContain('vibisual-canvas bg-vb-canvas');
   });
 
   it('캔버스 노드에는 브라우저 포커스 사각 테두리를 그리지 않는다', () => {
@@ -161,7 +163,7 @@ describe('캔버스 배선', () => {
   });
 
   it('박스 선택이 도는 동안 메모 상자는 캔버스가 센다', () => {
-    const c = code('/src/components/BubbleMap/BubbleMap.tsx');
+    const c = code(CANVAS);
     expect(c).toContain('onSelectionStart={handleMarqueeStart}');
     expect(c).toContain('commentBoxesInMarquee(');
   });
