@@ -287,6 +287,7 @@ import { mountAppBodyParsers, mountAppRoutes, resolveAppAgentLink } from './serv
 import { AppLinkGate } from './services/appLinkGate.js';
 import { mountHookIngressBodyParser } from './services/hookIngressBody.js';
 import { sessionMemoBodyParser } from './services/sessionMemoBodyParser.js';
+import { mountLargeBodyParsers } from './services/largeBodyParsers.js';
 import { distillFeedbackToRules } from './services/feedbackDistillService.js';
 import { isPortAlive, killByPort, respawn, setVibisualOwnPorts } from './services/processChecker.js';
 // §5.14 — 플레이 버블(이 프로젝트를 켜는 버튼).
@@ -906,6 +907,7 @@ export async function runServer(): Promise<RunServerHandle> {
   // §3.7 「훅 입구의 본문 상한」 — 훅 본문은 CLI 가 도구 내용을 통째로 싣는다. 전역 파서의 기본 100KB 가 큰 파일을
   //   고친 신고를 413 으로 버렸다(3주 2,100건). 문이 받은 크기를 그대로 받도록 전역 파서보다 **앞에** 건다.
   mountHookIngressBodyParser(app);
+  mountLargeBodyParsers(app);
   app.use(express.json());
   // Task Edge dispatch raw-text 경로용 — instruction 원문을 손escape 없이 stdin 으로 받기 위함.
   // express.json() 은 application/json 만, express.text() 는 text/* 만 처리 → 상호 간섭 없음.

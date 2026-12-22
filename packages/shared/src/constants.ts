@@ -848,6 +848,8 @@ export const WORKSPACE_DIR_ENTRY_MAX = 500;
  * 잘린 본문을 저장하면 원본 뒷부분이 사라지기 때문이다.
  */
 export const WORKSPACE_FILE_MAX_BYTES = 2_000_000;
+/** 그 파일을 저장하는 요청 본문의 상한 — 따옴표·역슬래시·줄바꿈은 JSON 에서 두 글자가 되고, 나머지 칸(경로·지문)에 여유를 둔다. */
+export const WORKSPACE_FILE_JSON_MAX_BYTES = WORKSPACE_FILE_MAX_BYTES * 2 + 64 * 1024;
 
 /**
  * 편집창에 동시에 열어 두는 탭 상한.
