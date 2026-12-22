@@ -62,11 +62,13 @@ describe('모델 테이블 — 공개 가격표 대조', () => {
     ['claude-fable-5-2', 8, 40, 0.2, 10, 1_000_000], // 캐시 읽기만 0.025× (확인 2026-11-10) — 5.1 보다 싸졌다
     ['claude-fable-5-1', 10, 50, 0.25, 12.5, 1_000_000], // 캐시 읽기만 0.025× (이 세대 전용)
     ['claude-fable-5', 10, 50, 1, 12.5, 1_000_000],
-    ['claude-opus-5-5', 4, 20, 0.2, 5, 1_000_000], // 캐시 읽기만 0.05× (Opus 5.5 전용)
+    ['claude-opus-5-6', 4, 20, 0.2, 5, 1_000_000], // 캐시 읽기만 0.05× (확인 2026-12-22)
+    ['claude-opus-5-5', 4, 20, 0.2, 5, 1_000_000], // 캐시 읽기만 0.05×
     ['claude-opus-5', 5, 25, 0.5, 6.25, 1_000_000],
     ['claude-opus-4-8', 5, 25, 0.5, 6.25, 1_000_000],
     ['claude-opus-4-5', 5, 25, 0.5, 6.25, 200_000],
     ['claude-opus-4-1', 15, 75, 1.5, 18.75, 200_000],
+    ['claude-sonnet-5-6', 2, 10, 0.1, 2.5, 1_000_000], // 캐시 읽기만 0.05× (확인 2026-12-22)
     ['claude-sonnet-5-5', 2, 10, 0.1, 2.5, 1_000_000], // 캐시 읽기만 0.05× (확인 2026-10-15)
     ['claude-sonnet-5', 2, 10, 0.2, 2.5, 1_000_000],
     ['claude-sonnet-4-6', 3, 15, 0.3, 3.75, 1_000_000],
@@ -223,8 +225,8 @@ describe('모델 테이블 — 폴백', () => {
     expect(getModelPricing('claude-fable-9')).toEqual(MODEL_PRICING['claude-fable-5-2']);
     expect(getModelPricing('claude-fable-9').input).toBe(8);
     expect(getModelContextLimit('claude-fable-9')).toBe(1_000_000);
-    expect(getModelPricing('claude-opus-9')).toEqual(MODEL_PRICING['claude-opus-5-5']);
-    expect(getModelPricing('claude-sonnet-9')).toEqual(MODEL_PRICING['claude-sonnet-5-5']);
+    expect(getModelPricing('claude-opus-9')).toEqual(MODEL_PRICING['claude-opus-5-6']);
+    expect(getModelPricing('claude-sonnet-9')).toEqual(MODEL_PRICING['claude-sonnet-5-6']);
     // 종전 haiku 디폴트는 Haiku 4.5($1/$5·200K)라 시드가 놓친 Haiku 5.5 가 비용 10배·컨텍스트 5배 과소로 보였다.
     expect(getModelPricing('claude-haiku-9')).toEqual(MODEL_PRICING['claude-haiku-5-5']);
     expect(getModelContextLimit('claude-haiku-9')).toBe(1_000_000);
@@ -273,8 +275,8 @@ describe('alias 는 그 패밀리의 진짜 최신을 가리킨다', () => {
   });
 
   it('나머지 패밀리 최신도 고정', () => {
-    expect(newestSeedOf('opus')).toBe('claude-opus-5-5');
-    expect(newestSeedOf('sonnet')).toBe('claude-sonnet-5-5');
+    expect(newestSeedOf('opus')).toBe('claude-opus-5-6');
+    expect(newestSeedOf('sonnet')).toBe('claude-sonnet-5-6');
     expect(newestSeedOf('haiku')).toBe('claude-haiku-5-5');
   });
 });

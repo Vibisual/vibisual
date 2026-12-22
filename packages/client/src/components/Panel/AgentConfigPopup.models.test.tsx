@@ -73,3 +73,28 @@ it('labels the version row by model ID alone — no "Latest" word, no duplicate 
   expect(options.some((label) => /latest|최신/i.test(label))).toBe(false);
   expect(view.root.findAllByType('span').some((node) => typeof node.children[0] === 'string' && node.children[0].startsWith('→'))).toBe(false);
 });
+
+it.each([
+  ['a rejected save', async () => new Response('{}', { status: 500 })],
+  ['an unreachable server', async () => { throw new Error('offline'); }],
+])('stays open and says so after %s, then closes once the save goes through', async (_name, failingFetch) => {
+  const onClose = vi.fn();
+  await act(async () => {
+    view = create(<AgentConfigPopup agentId="agent" config={DEFAULT_AGENT_CONFIG} currentColor="#111" section="model" onClose={onClose} />);
+  });
+  const save = async (): Promise<void> => {
+    const button = view.root.findAllByType('button').find((node) => node.children[0] === i18n.t('panel.agentConfig.save'));
+    await act(async () => { await button!.props.onClick(); });
+  };
+  const alerts = (): number => view.root.findAll((node) => node.props.role === 'alert').length;
+
+  vi.stubGlobal('fetch', vi.fn(failingFetch));
+  await save();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(alerts()).toBe(1);
+
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+  await save();
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(alerts()).toBe(0);
+});

@@ -59,15 +59,16 @@ export function placeModelSectionCard(
 }
 
 /** 모델 목록이 실제로 싣고 있는 출처. 순서가 곧 표시 순서다. */
-export type ModelListSource = 'seed' | 'api' | 'observed';
+export type ModelListSource = 'seed' | 'cli' | 'api' | 'observed';
 
 /**
- * 레지스트리가 실제로 담은 출처(공개 문서 → 공식 API → 사용 기록). 시드는 늘 넣는다 — `source` 가 전부 `api` 여도 가격은 시드에서 온다.
- * 나머지 둘은 있을 때만 적는다(키 없는 PC 에 "공식 API" 라고 적으면 거짓이 된다).
+ * 레지스트리가 실제로 담은 출처(공개 문서 → 설치된 엔진 → 공식 API → 사용 기록). 시드는 늘 넣는다 — `source` 가 전부 `api` 여도 가격은 시드에서 온다.
+ * 나머지는 있을 때만 적는다 — 엔진은 답한 적이 있으면(`cliModelsAt`) 새 모델이 없어도 적는다(키 없는 PC 에 "공식 API" 라고 적으면 거짓이 된다).
  */
 export function modelListSourcesOf(registry: ModelRegistry | null | undefined): ModelListSource[] {
   if (!registry) return [];
   const out: ModelListSource[] = ['seed'];
+  if (registry.cliModelsAt) out.push('cli');
   if (registry.sourceMix === 'api-merged' || registry.entries.some((e) => e.source === 'api')) out.push('api');
   if (registry.entries.some((e) => e.source === 'observed')) out.push('observed');
   return out;
@@ -127,6 +128,7 @@ export function modelSectionApplyTiming(input: {
   isCmdAgent: boolean;
 }): ModelSectionApplyTiming {
   if (input.isLocal) return null;
-  if (input.isCodex) return 'codex';
-  return input.isCmdAgent ? 'newSession' : 'nextTurn';
+  // 떠 있는 터미널의 인자는 바꿀 수 없다 — Codex CMD 도 엔진이 아니라 여는 방식이 시점을 정한다.
+  if (input.isCmdAgent) return 'newSession';
+  return input.isCodex ? 'codex' : 'nextTurn';
 }

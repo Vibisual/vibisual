@@ -3,6 +3,7 @@
  * 캐시 `~/.vibisual/model-registry.json`(TTL 안이면 페치 생략). SDK 없이 raw `fetch`. 키가 없으면 sourceMix='seed-only'(시드+관측).
  * §4 (상태바 모델 칸 ③) — 목록은 저절로 최신이어야 한다(출처는 법적 안전선 안만 — HTML 긁기·실행본 문자열 ❌):
  * `refreshIfDue()` 20초 스윕 · `refreshNow()` 모델 창 열 때 · `noteObservedModel()` 대화록·훅 관측.
+ * §4 (상태바 모델 칸 ⑦) — 엔진에도 직접 묻는다(`cliModelListProbe`): 관측만으로는 키 없는 PC 가 새 모델을 한 번 써 본 뒤에야 안다.
  * §4 (상태바 모델 칸 ③⑤) — `claude --help` 한 번에서 `--effort` 등급과 `--model` 네이티브 별칭을 함께 읽어 레지스트리에 싣는다(치환 여부는 `buildConfigArgs` 가 `listNativeModelAliases` 로 가른다).
  * 콜사이트: `getSnapshot()` · `buildConfigArgs()`(alias 해소) · `readContextInfo()`·훅 라우트(관측) · `GET /api/models`·`POST /api/models/refresh`.
  */
@@ -13,6 +14,8 @@ import { spawn } from 'node:child_process';
 import {
   EFFORT_LEVEL_PROBE_CANDIDATES,
   MODEL_REGISTRY_API_TTL_MS,
+  MODEL_REGISTRY_CLI_MANUAL_FLOOR_MS,
+  MODEL_REGISTRY_CLI_TTL_MS,
   MODEL_REGISTRY_MANUAL_REFRESH_FLOOR_MS,
   MODEL_REGISTRY_OBSERVED_MAX,
   MODEL_REGISTRY_RETRY_MS,
@@ -33,6 +36,7 @@ import {
   mergeProbedEffortLevels,
   planEffortProbeCandidates,
 } from './effortLevelProbe.js';
+import { CLI_MODEL_LIST_ARGS, CLI_MODEL_LIST_REQUEST, parseCliModelList } from './cliModelListProbe.js';
 import { parseNativeModelAliasesFromHelp } from './modelAliasProbe.js';
 
 /** `claude --help` 한 번에서 함께 읽는 두 값. 못 읽은 쪽은 undefined(클라·스폰이 폴백). */
@@ -59,6 +63,8 @@ const FETCH_TIMEOUT_MS = 8_000;
  * `--help`(등급 목록 파싱)와 `--effort <값> --version`(값 수락 여부) 두 probe 가 함께 쓴다.
  */
 const HELP_PROBE_TIMEOUT_MS = 4_000;
+/** §4 (상태바 모델 칸 ⑦) — 모델 목록 질의 타임아웃(정상 응답 0.2초). 갱신 직후 첫 실행은 백신 검사로 수 초 늦어 넉넉히 둔다. */
+const CLI_MODEL_LIST_TIMEOUT_MS = 20_000;
 /**
  * §4 — `claude --help` 에서 `--effort <level>` 의 허용 등급을 뽑는 정규식.
  * 출력 예(줄바꿈됨):
@@ -145,7 +151,7 @@ export function normalizeObservedModelId(raw: unknown): string | null {
   return id;
 }
 
-/** §4 (상태바 모델 칸 ③(다)) — 관측분을 얹는다. 시드·API 가 아는 ID 는 건드리지 않는다(그쪽이 더 많이 안다). */
+/** §4 (상태바 모델 칸 ③(다)·⑦) — 엔진 목록·관측분을 얹는다. 앞이 아는 ID 는 건드리지 않는다(시드·API 가 더 많이 안다). */
 export function mergeObservedEntries(
   base: readonly ModelRegistryEntry[],
   observed: readonly ModelRegistryEntry[],
@@ -189,12 +195,51 @@ export function isApiRefreshDue(clock: ApiRefreshClock, mode: 'periodic' | 'manu
   return clock.now - clock.lastAttemptAt >= MODEL_REGISTRY_RETRY_MS;
 }
 
+/** §4 (상태바 모델 칸 ⑦) — 엔진에 모델 목록을 물을 차례인가를 가르는 값들. */
+export interface CliModelListClock {
+  now: number;
+  /** 지금 실행본의 정체(경로 + 수정 시각). 빈 문자열 = 엔진 없음. */
+  identity: string;
+  /** 마지막으로 **물어본** 실행본의 정체. 다르면 엔진이 갱신된 것이다. */
+  askedIdentity: string | null;
+  /** 마지막으로 **답을 받은** 시각(0 = 없음). */
+  answeredAt: number;
+  /** 마지막으로 **물어본** 시각(0 = 없음). */
+  lastAttemptAt: number;
+}
+
+/**
+ * §4 (상태바 모델 칸 ⑦) — 실행본이 바뀌었으면 시계와 무관하게 바로 묻는다(새 모델은 대개 새 엔진과 함께 온다).
+ * 그 밖에는 `periodic` 은 답이 TTL 보다 낡고 재시도 간격이 지났을 때, `manual`(모델 창)은 하한이 지났을 때.
+ */
+export function isCliModelListDue(clock: CliModelListClock, mode: 'periodic' | 'manual'): boolean {
+  if (!clock.identity) return false;
+  if (clock.identity !== clock.askedIdentity) return true;
+  const sinceAttempt = clock.now - clock.lastAttemptAt;
+  if (mode === 'manual') return sinceAttempt >= MODEL_REGISTRY_CLI_MANUAL_FLOOR_MS;
+  if (clock.answeredAt > 0 && clock.now - clock.answeredAt < MODEL_REGISTRY_CLI_TTL_MS) return false;
+  return sinceAttempt >= MODEL_REGISTRY_RETRY_MS;
+}
+
+/** §4 (상태바 모델 칸 ⑦) — 엔진이 준 ID 원문 → entry. 별칭·`default`·게이트웨이 ID 는 관측과 같은 모양 판정에서 떨어진다. */
+export function cliModelEntries(rawIds: readonly unknown[]): ModelRegistryEntry[] {
+  const out = new Map<string, ModelRegistryEntry>();
+  for (const raw of rawIds) {
+    const id = normalizeObservedModelId(raw);
+    const family = id ? parseFamilyFromFullId(id) : undefined;
+    if (id && family && !out.has(id)) out.set(id, { id, family, source: 'cli' });
+  }
+  return [...out.values()];
+}
+
 interface CachedRegistry {
   registry: ModelRegistry;
   /** 마지막으로 **성공한** `/v1/models` 조회 시각. 0 = 한 번도 없음(관측분만 저장된 파일). */
   fetchedAt: number;
   /** §4 (상태바 모델 칸 ③(다)) — 대화록에서 배운 모델. TTL 과 무관하게 부팅 때 되살린다. */
   observed?: ModelRegistryEntry[];
+  /** §4 (상태바 모델 칸 ⑦) — 엔진이 마지막으로 알려 준 모델 ID. 다음 부팅의 첫 화면이 답을 기다리지 않게 남긴다. */
+  cliModels?: string[];
 }
 
 class ModelRegistryService {
@@ -221,6 +266,11 @@ class ModelRegistryService {
   private lastApiAttemptAt = 0;
   /** 출처를 마지막으로 확인한 시각 — `ModelRegistry.checkedAt` 으로 나간다. */
   private checkedAt = 0;
+  /** §4 (상태바 모델 칸 ⑦) — 엔진이 마지막으로 알려 준 모델. 답이 올 때마다 통째로 갈아 끼운다(엔진이 뺀 모델이 남지 않게). */
+  private cliModels: ModelRegistryEntry[] = [];
+  private cliModelsAnsweredAt = 0;
+  private cliModelsAttemptAt = 0;
+  private cliModelsAskedIdentity: string | null = null;
   /** 대화록에서 배운 모델(id → entry). 상한은 `MODEL_REGISTRY_OBSERVED_MAX`. */
   private observed = new Map<string, ModelRegistryEntry>();
   /** 이미 판정한 원문 — 스냅샷마다 같은 문자열이 들어오므로 정규화를 한 번만 한다. */
@@ -308,8 +358,15 @@ class ModelRegistryService {
     return accepted;
   }
 
-  /** CLI 를 한 번 띄워 stdout+stderr 를 돌려준다(실패·타임아웃이면 빈 문자열). 두 probe 가 이 창구를 함께 쓴다 — 가르면 한쪽만 고쳐진다. */
-  private runCliCapture(binPath: string, args: readonly string[]): Promise<string> {
+  /**
+   * CLI 를 한 번 띄워 stdout+stderr 를 돌려준다(spawn 실패면 빈 문자열, 타임아웃이면 그때까지의 출력). 모든 probe 가 이 창구를 함께 쓴다 — 가르면 한쪽만 고쳐진다.
+   * `ask` 를 주면 stdin 에 `input` 을 쓰고 닫은 뒤 stdout 만 모으고, `until` 이 참이 되는 즉시 돌려준다(자식은 스스로 끝나고, 안 끝나면 타이머가 내린다).
+   */
+  private runCliCapture(
+    binPath: string,
+    args: readonly string[],
+    ask?: { input: string; until: (stdout: string) => boolean; timeoutMs: number },
+  ): Promise<string> {
     return new Promise<string>((resolve) => {
       let done = false;
       let out = '';
@@ -323,19 +380,67 @@ class ModelRegistryService {
         child = spawn(invocation.file, invocation.args, {
           shell: invocation.shell,
           windowsHide: true,
-          stdio: ['ignore', 'pipe', 'pipe'],
+          stdio: [ask ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+          // 앱의 작업 폴더에 딸린 프로젝트 설정·규칙을 읽지 않게 홈에서 묻는다.
+          ...(ask ? { cwd: os.homedir() } : {}),
           // §4 (앱 전용 엔진) ⑤ — 앱 전용 실행본이면 엔진 자체 갱신을 끈다.
           env: claudeSpawnEnv(process.env, binPath),
         });
       } catch {
         return finish('');
       }
-      const timer = setTimeout(() => { try { child.kill(); } catch { /* ignore */ } finish(out); }, HELP_PROBE_TIMEOUT_MS);
-      child.stdout?.on('data', (c) => { out += c.toString(); });
-      child.stderr?.on('data', (c) => { out += c.toString(); });
+      const timer = setTimeout(() => { try { child.kill(); } catch { /* ignore */ } finish(out); }, ask?.timeoutMs ?? HELP_PROBE_TIMEOUT_MS);
+      child.stdout?.on('data', (c) => {
+        if (done) return;
+        out += c.toString();
+        if (ask?.until(out)) finish(out);
+      });
+      // `ask` 는 stdout 을 줄 단위 JSON 으로 읽는다 — stderr 가 끼면 줄이 깨지므로 비우기만 한다.
+      child.stderr?.on('data', (c) => { if (!ask) out += c.toString(); });
       child.on('error', (err) => { clearTimeout(timer); noteClaudeSpawnFailure(err); finish(''); });
       child.on('close', () => { clearTimeout(timer); finish(out); });
+      if (ask) {
+        // 옛 판이 모르는 옵션으로 곧장 죽으면 파이프가 먼저 닫힌다 — 그 오류로 앱이 죽지 않게 받아 둔다(결과는 close 가 말한다).
+        child.stdin?.on('error', () => { /* closed early */ });
+        child.stdin?.end(ask.input);
+      }
     });
+  }
+
+  /**
+   * §4 (상태바 모델 칸 ⑦) — 엔진에 모델 목록을 묻는다. 목록이 달라졌으면 true. 답이 없으면 앞서 받은 목록을 그대로 둔다.
+   * 응답에는 계정 정보도 들어 있다 — 원문을 로그·캐시에 남기지 않는다.
+   */
+  private async askCliModels(identity: string): Promise<boolean> {
+    let binPath: string | undefined;
+    try {
+      binPath = getClaudeBin()?.binPath;
+    } catch { /* PATH 미발견 */ }
+    this.cliModelsAskedIdentity = identity;
+    this.cliModelsAttemptAt = Date.now();
+    if (!binPath) return false;
+
+    const out = await this.runCliCapture(binPath, CLI_MODEL_LIST_ARGS, {
+      input: CLI_MODEL_LIST_REQUEST,
+      until: (stdout) => parseCliModelList(stdout) !== null,
+      timeoutMs: CLI_MODEL_LIST_TIMEOUT_MS,
+    });
+    return this.applyCliModels(parseCliModelList(out));
+  }
+
+  private applyCliModels(rawIds: readonly string[] | null): boolean {
+    const next = cliModelEntries(rawIds ?? []);
+    if (next.length === 0) {
+      logger.info('[modelRegistry] engine did not report a model list — keeping current list');
+      return false;
+    }
+    this.cliModelsAnsweredAt = Date.now();
+    this.checkedAt = this.cliModelsAnsweredAt;
+    const idsOf = (list: readonly ModelRegistryEntry[]): string => list.map((e) => e.id).sort().join(',');
+    if (idsOf(next) === idsOf(this.cliModels)) return false;
+    this.cliModels = next;
+    logger.info(`[modelRegistry] engine model list: ${next.map((e) => e.id).join(', ')}`);
+    return true;
   }
 
   /**
@@ -379,11 +484,11 @@ class ModelRegistryService {
     return parseModelSemver(id);
   }
 
-  /** 패밀리별 latest — semver > createdAt > source(api > seed > observed) > id. 패밀리 목록은 entries 에서 모으고, 관측된 더 높은 판은 시드를 기다리지 않고 latest 가 된다. */
+  /** 패밀리별 latest — semver > createdAt > source(api > seed > cli > observed) > id. 패밀리 목록은 entries 에서 모으고, 관측된 더 높은 판은 시드를 기다리지 않고 latest 가 된다. */
   private markLatestOfFamily(entries: ModelRegistryEntry[]): void {
     const families = [...new Set(entries.map((e) => e.family).filter(Boolean))];
     for (const e of entries) e.isLatestOfFamily = false;
-    const sourceRank: Record<ModelRegistryEntry['source'], number> = { api: 3, seed: 2, observed: 1 };
+    const sourceRank: Record<ModelRegistryEntry['source'], number> = { api: 3, seed: 2, cli: 1, observed: 0 };
     for (const family of families) {
       const fams = entries.filter((e) => e.family === family);
       if (fams.length === 0) continue;
@@ -447,6 +552,7 @@ class ModelRegistryService {
       if (cached) {
         // §4 (상태바 모델 칸 ③(다)) — 관측분은 **TTL 과 무관하게** 되살린다(한 번 본 모델은 낡지 않는다).
         this.absorbObserved(cached.observed ?? []);
+        if (this.cliModels.length === 0) this.cliModels = cliModelEntries(cached.cliModels ?? []);
         if (cached.fetchedAt > 0 && Date.now() - cached.fetchedAt < MODEL_REGISTRY_API_TTL_MS) {
           cachedApiEntries = (cached.registry?.entries ?? [])
             .filter((e) => e?.source === 'api')
@@ -473,6 +579,12 @@ class ModelRegistryService {
     this.rebuild();
     this.emit();
     logger.info(`[modelRegistry] initial: seed=${MODEL_SEED_ENTRIES.length} cached-api=${cachedApiEntries.length} observed=${this.observed.size} total=${this.registry.entries.length} mix=${this.registry.sourceMix}`);
+
+    // §4 (상태바 모델 칸 ⑦) — 첫 목록을 이미 내보낸 뒤에 묻는다(엔진이 늦어도 화면이 기다리지 않는다).
+    const listChanged = await this.askCliModels(await this.currentBinIdentity());
+    this.rebuild();
+    this.emit();
+    if (listChanged) this.scheduleSave();
 
     // 캐시 fresh 면 API 재fetch 생략
     if (cachedApiEntries.length > 0) return;
@@ -551,6 +663,18 @@ class ModelRegistryService {
       if (await this.rescanCliHelp(identity)) changed = true;
     }
 
+    const cliDue = isCliModelListDue({
+      now: Date.now(),
+      identity,
+      askedIdentity: this.cliModelsAskedIdentity,
+      answeredAt: this.cliModelsAnsweredAt,
+      lastAttemptAt: this.cliModelsAttemptAt,
+    }, mode);
+    if (cliDue && await this.askCliModels(identity)) {
+      changed = true;
+      this.scheduleSave();
+    }
+
     const apiKey = process.env.ANTHROPIC_API_KEY;
     const due = isApiRefreshDue({
       now: Date.now(),
@@ -585,7 +709,8 @@ class ModelRegistryService {
 
     const id = normalizeObservedModelId(raw);
     if (!id || this.observed.has(id)) return;
-    if (this.registry.entries.some((e) => e.id === id && e.source !== 'observed')) return;
+    // 엔진 목록(`cli`)은 통째로 바뀐다 — 거기에만 있는 ID 는 관측으로도 남겨야 엔진이 뺀 뒤에 쓰던 모델이 사라지지 않는다.
+    if (this.registry.entries.some((e) => e.id === id && (e.source === 'seed' || e.source === 'api'))) return;
     const family = parseFamilyFromFullId(id);
     if (!family) return;
 
@@ -642,14 +767,15 @@ class ModelRegistryService {
     this.saveTimer.unref?.();
   }
 
-  /** 공개 문서 시드 + `/v1/models` API entries(+관측분) 머지 — 규칙은 순수 함수 둘(테스트됨). */
+  /** 공개 문서 시드 + `/v1/models` API entries(+엔진 목록·관측분) 머지 — 규칙은 순수 함수 둘(테스트됨). */
   private buildMerged(apiEntries: ModelRegistryEntry[]): ModelRegistry {
     const sourceMix: ModelRegistry['sourceMix'] =
       apiEntries.length > 0 ? 'api-merged' : 'seed-only';
     return {
-      entries: mergeObservedEntries(mergeSeedAndApiEntries(apiEntries), [...this.observed.values()]),
+      entries: mergeObservedEntries(mergeSeedAndApiEntries(apiEntries), [...this.cliModels, ...this.observed.values()]),
       updatedAt: Date.now(),
       ...(this.checkedAt > 0 ? { checkedAt: this.checkedAt } : {}),
+      ...(this.cliModelsAnsweredAt > 0 ? { cliModelsAt: this.cliModelsAnsweredAt } : {}),
       sourceMix,
       // §4 — CLI --help 에서 파싱한 effort 등급·네이티브 별칭을 registry 에 실어 같은 WS/REST 경로로 전파.
       effortLevels: this.cliEffortLevels,
@@ -697,6 +823,7 @@ class ModelRegistryService {
         registry: parsed.registry,
         fetchedAt,
         observed: Array.isArray(parsed.observed) ? parsed.observed : [],
+        cliModels: Array.isArray(parsed.cliModels) ? parsed.cliModels : [],
       };
     } catch {
       return null;
@@ -711,6 +838,7 @@ class ModelRegistryService {
         // 관측분 저장이 API 신선도를 늘리면 안 된다 — 성공한 조회 시각을 그대로 적는다.
         fetchedAt: this.apiFetchedAt,
         observed: capObservedEntries([...this.observed.values()], MODEL_REGISTRY_OBSERVED_MAX),
+        cliModels: this.cliModels.map((e) => e.id),
       };
       await fs.writeFile(CACHE_FILE, JSON.stringify(payload, null, 2), 'utf-8');
     } catch (err) {

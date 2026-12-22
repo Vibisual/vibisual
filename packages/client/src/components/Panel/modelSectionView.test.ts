@@ -75,6 +75,10 @@ describe('(나) 목록 출처·확인 시각', () => {
     expect(modelListSourcesOf(registry([entry('claude-fable-9', 'observed')]))).toEqual(['seed', 'observed']);
   });
 
+  it('엔진이 목록을 답한 적이 있으면 새 모델이 없어도 엔진을 적는다', () => {
+    expect(modelListSourcesOf(registry([entry('claude-opus-5', 'seed')], { cliModelsAt: 1 }))).toEqual(['seed', 'cli']);
+  });
+
   it('레지스트리가 아직 없으면 출처도 없다', () => {
     expect(modelListSourcesOf(null)).toEqual([]);
     expect(modelListSourcesOf(undefined)).toEqual([]);
@@ -118,6 +122,8 @@ describe('(다) 바꾼 값이 언제부터 먹는가', () => {
     expect(modelSectionApplyTiming({ isLocal: false, isCodex: false, isCmdAgent: false })).toBe('nextTurn');
     expect(modelSectionApplyTiming({ isLocal: false, isCodex: false, isCmdAgent: true })).toBe('newSession');
     expect(modelSectionApplyTiming({ isLocal: false, isCodex: true, isCmdAgent: false })).toBe('codex');
+    // Codex CMD — 떠 있는 터미널의 인자는 바뀌지 않는다.
+    expect(modelSectionApplyTiming({ isLocal: false, isCodex: true, isCmdAgent: true })).toBe('newSession');
   });
 
   it('로컬은 따로 적지 않는다 — 모델 칸 도움말이 이미 말한다', () => {
