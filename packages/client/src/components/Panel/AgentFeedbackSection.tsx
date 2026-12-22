@@ -1,9 +1,9 @@
 import { memo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_AGENT_CONFIG } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { ThumbsUpIcon, ThumbsDownIcon } from '../IDE/FeedbackButtons.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 import { requestNotify } from '../../utils/apiRequest.js';
 
 const API_BASE = '';
@@ -87,14 +87,15 @@ export const AgentFeedbackSection = memo(function AgentFeedbackSection({ agentId
       )}
 
       {/* 승인 모달 — 제안 미리보기(수정 가능) + 취소/추가. 승인 전엔 절대 rules 미변경. */}
-      {proposal !== null && createPortal(
-        <div className="fixed inset-0 z-overlay flex items-center justify-center bg-black/60 p-6 max-md:p-3">
+      {proposal !== null && (
+        <LayerRoot modal={{ labelledBy: 'feedback-proposal-title' }} className="fixed inset-0 z-overlay flex items-center justify-center bg-black/60 p-6 max-md:p-3">
           <div className="flex max-h-[80dvh] w-[520px] max-w-full flex-col rounded-lg border border-gray-700 bg-gray-900 shadow-2xl">
             <div className="border-b border-gray-800 px-4 py-3">
-              <h3 className="text-[13px] font-semibold text-gray-100">{t('panel.feedback.proposalTitle')}</h3>
+              <h3 id="feedback-proposal-title" className="text-[13px] font-semibold text-gray-100">{t('panel.feedback.proposalTitle')}</h3>
               <p className="mt-0.5 text-[12px] leading-relaxed text-gray-400">{t('panel.feedback.proposalHint')}</p>
             </div>
             <textarea
+              aria-label={t('panel.feedback.proposalTitle')}
               value={proposal}
               onChange={(e) => setProposal(e.target.value)}
               spellCheck={false}
@@ -119,8 +120,7 @@ export const AgentFeedbackSection = memo(function AgentFeedbackSection({ agentId
               </button>
             </div>
           </div>
-        </div>,
-        document.body,
+        </LayerRoot>
       )}
     </div>
   );

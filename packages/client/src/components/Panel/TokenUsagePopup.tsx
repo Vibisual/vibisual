@@ -373,6 +373,7 @@ export const TokenUsagePopup = memo(function TokenUsagePopup({
 
   return (
     <LayerRoot
+      modal={{ label: title }}
       className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 backdrop-blur-sm"
       {...backdrop}
     >

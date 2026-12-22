@@ -124,6 +124,7 @@ export function AppBubbleDetail({ bubble }: Props): React.JSX.Element {
       <section className="flex flex-col gap-2">
         <SectionLabel>{t('panel.apps.detail.bubble', { defaultValue: '이 버블' })}</SectionLabel>
         <input
+          aria-label={t('panel.apps.detail.bubble', { defaultValue: '이 버블' })}
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}

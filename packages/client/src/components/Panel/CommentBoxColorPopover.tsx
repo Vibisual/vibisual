@@ -481,6 +481,7 @@ export function CommentBoxColorPopover({ value, alpha, presets, onLive, onCommit
           />
         </div>
         <input
+          aria-label={t('panel.commentBox.color')}
           type="text"
           value={hexInput}
           onChange={(e) => handleHexChange(e.target.value)}

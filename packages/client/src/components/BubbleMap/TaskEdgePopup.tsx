@@ -457,7 +457,7 @@ export function TaskEdgePopup({ sourceAgentId, targetAgentId, screenX, screenY, 
   const targetLabel = agents.find((a) => a.id === targetAgentId)?.label ?? 'Agent';
 
   return (
-    <LayerRoot className="fixed inset-0 z-dialog" {...backdrop}>
+    <LayerRoot modal={{ label: `${sourceLabel} → ${targetLabel}` }} className="fixed inset-0 z-dialog" {...backdrop}>
       {/* 폰 폭(360px)에서는 `w-96` 이 화면보다 넓어 오른쪽 36px 와 주 버튼이 잘렸다 — 폭은 화면에서 양옆 여백을 뺀
           만큼까지만, 높이는 주소창이 오가도 맞는 `dvh` 로 잡는다(자리 잡기는 실제로 잰 폭을 쓴다). */}
       <div
@@ -495,6 +495,7 @@ export function TaskEdgePopup({ sourceAgentId, targetAgentId, screenX, screenY, 
           <InfoIcon title={t('bubbleMap.taskEdgePopup.splitCheckTooltip')} />
         </div>
         <select
+          aria-label={t('bubbleMap.taskEdgePopup.template')}
           className="mb-3 w-full rounded border border-gray-700 bg-gray-800 px-2 py-1.5 text-xs text-gray-200 focus:border-blue-500 focus:outline-none"
           value={selectedTemplate.id}
           onChange={(e) => handleTemplateSelect(e.target.value)}
@@ -513,6 +514,7 @@ export function TaskEdgePopup({ sourceAgentId, targetAgentId, screenX, screenY, 
           <InfoIcon title={t('bubbleMap.taskEdgePopup.messageTooltip')} />
         </div>
         <textarea
+          aria-label={t('bubbleMap.taskEdgePopup.message')}
           ref={inputRef}
           className="scrollbar-thin mb-3 w-full resize-none rounded border border-gray-700 bg-gray-800 p-2 text-sm text-gray-200 placeholder-gray-500 focus:border-blue-500 focus:outline-none"
           rows={3}
@@ -531,6 +533,7 @@ export function TaskEdgePopup({ sourceAgentId, targetAgentId, screenX, screenY, 
               <InfoIcon title={t('bubbleMap.taskEdgePopup.typeTooltip')} />
             </div>
             <select
+              aria-label={t('bubbleMap.taskEdgePopup.type')}
               className="w-full rounded border border-gray-700 bg-gray-800 px-2 py-1 text-xs text-gray-200 focus:border-blue-500 focus:outline-none"
               value={kind}
               onChange={(e) => setKind(e.target.value as TaskEdgeKind)}
@@ -741,6 +744,7 @@ export function TaskEdgePopup({ sourceAgentId, targetAgentId, screenX, screenY, 
                   <InfoIcon title={t('bubbleMap.taskEdgePopup.critiqueMaxReworkTip')} />
                 </div>
                 <input
+                  aria-label={t('bubbleMap.taskEdgePopup.critiqueMaxRework')}
                   type="number"
                   min={1}
                   max={TASK_EDGE_CRITIQUE_MAX_REWORK_LIMIT}
@@ -883,6 +887,7 @@ export function TaskEdgePopup({ sourceAgentId, targetAgentId, screenX, screenY, 
                   <InfoIcon title={t('bubbleMap.taskEdgePopup.timeoutTooltip')} />
                 </div>
                 <input
+                  aria-label={t('bubbleMap.taskEdgePopup.timeout')}
                   type="number"
                   min={0}
                   step={1000}
@@ -902,6 +907,7 @@ export function TaskEdgePopup({ sourceAgentId, targetAgentId, screenX, screenY, 
                 </div>
                 {/* TODO: retry runtime not implemented — disabled until the dispatch loop honors edge.retryCount. */}
                 <input
+                  aria-label={t('bubbleMap.taskEdgePopup.retry')}
                   type="number"
                   min={0}
                   max={10}
@@ -927,6 +933,7 @@ export function TaskEdgePopup({ sourceAgentId, targetAgentId, screenX, screenY, 
                 </div>
                 {/* TODO: priority scheduling not implemented — disabled until the dispatch scheduler honors edge.priority. */}
                 <select
+                  aria-label={t('bubbleMap.taskEdgePopup.priority')}
                   disabled
                   className="w-full cursor-not-allowed rounded border border-gray-800 bg-gray-900 px-2 py-1 text-xs text-gray-500 opacity-50"
                   value={priority}
@@ -1026,13 +1033,14 @@ export function TaskEdgePopup({ sourceAgentId, targetAgentId, screenX, screenY, 
       {/* Schema 편집 서브 팝업 — 메인 backdrop 으로 버블링을 끊고, 자체 닫기는 누른 곳·뗀 곳 둘 다 backdrop 일 때만(선택 드래그가 거기서 끝나도 안 닫히게). */}
       {schemaEditOpen && (
         <LayerRoot
+          modal={{ labelledBy: 'task-edge-schema-title' }}
           className="fixed inset-0 z-dialog-over flex items-center justify-center bg-black/40"
           onMouseDown={(e) => { e.stopPropagation(); schemaBackdrop.onMouseDown(e); }}
           onClick={(e) => { e.stopPropagation(); schemaBackdrop.onClick(e); }}
         >
           <div className="w-[520px] max-w-[92vw] rounded-md border border-gray-700 bg-gray-900 p-4 shadow-2xl">
             <div className="mb-2 flex items-center justify-between">
-              <div className="text-sm font-medium text-gray-100">
+              <div id="task-edge-schema-title" className="text-sm font-medium text-gray-100">
                 {t('bubbleMap.taskEdgePopup.schemaEditTitle')}
               </div>
               <button
@@ -1051,6 +1059,7 @@ export function TaskEdgePopup({ sourceAgentId, targetAgentId, screenX, screenY, 
               {t('bubbleMap.taskEdgePopup.schemaEditHint')}
             </div>
             <textarea
+              aria-label={t('bubbleMap.taskEdgePopup.schemaEditTitle')}
               value={schemaDraft}
               onChange={(e) => setSchemaDraft(e.target.value)}
               className="h-56 w-full resize-none rounded border border-gray-700 bg-gray-950 p-2 font-mono text-[12px] leading-relaxed text-gray-100 placeholder:text-gray-600 focus:border-blue-500 focus:outline-none"

@@ -13,6 +13,7 @@ import {
 import { LanguageSwitcher } from '../Layout/LanguageSwitcher.js';
 import { useOnboardingGate } from '../../stores/onboardingGates.js';
 import { Z_LAYER } from '../../theme/zLayers.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 /**
  * §4 (온보딩) ③ — 프로젝트 폴더 게이트 + 배너(마지막 칸). 폴더 없이 에이전트를 만들면 서버가 `process.cwd()`(Finder 로 띄운 mac 앱은 `/`)를 임시 프로젝트로
@@ -71,7 +72,7 @@ export function ProjectFolderGate(): React.JSX.Element | null {
   return createPortal(
     <>
       <div className="fixed inset-0 bg-black/70 backdrop-blur-[2px]" style={{ zIndex: Z - 1 }} {...backdrop} />
-      <div className="pointer-events-none fixed inset-0 flex items-center justify-center p-4" style={{ zIndex: Z }}>
+      <LayerRoot modal={{ labelledBy: 'project-folder-title' }} className="pointer-events-none fixed inset-0 flex items-center justify-center p-4" style={{ zIndex: Z }}>
         <div
           className="pointer-events-auto flex max-h-[90dvh] w-[560px] max-w-[94vw] flex-col overflow-hidden rounded-xl border border-sky-500/40 bg-gray-900 shadow-2xl"
           style={{ boxShadow: '0 0 0 1px rgba(56,189,248,0.2), 0 25px 50px -12px rgba(0,0,0,0.85), 0 0 40px -8px rgba(56,189,248,0.35)' }}
@@ -81,7 +82,7 @@ export function ProjectFolderGate(): React.JSX.Element | null {
             <svg viewBox="0 0 24 24" className="h-5 w-5 text-sky-400" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h3.7a1.5 1.5 0 0 1 1.2.6l1 1.4h7.1A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" />
             </svg>
-            <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-gray-100">
+            <h3 id="project-folder-title" className="min-w-0 flex-1 truncate text-sm font-bold text-gray-100">
               {t('panel.projectFolder.title', { defaultValue: 'Choose a project folder' })}
             </h3>
             {/* §4 (첫 실행 온보딩) — 설치·로그인 창과 같은 자리, 같은 규칙으로 **폰 전용**이다.
@@ -150,7 +151,7 @@ export function ProjectFolderGate(): React.JSX.Element | null {
             </button>
           </div>
         </div>
-      </div>
+      </LayerRoot>
     </>,
     document.body,
   );

@@ -70,6 +70,7 @@ export const OverlayBubbleContextMenu = memo(function OverlayBubbleContextMenu({
           <span className="ml-auto tabular-nums text-gray-300">{Math.round(opacity * 100)}%</span>
         </div>
         <input
+          aria-label={t('overlay.menu.opacity', { defaultValue: 'Opacity' })}
           type="range"
           min={OPACITY_MIN}
           max={OPACITY_MAX}

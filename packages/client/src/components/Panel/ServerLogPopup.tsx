@@ -257,6 +257,7 @@ export const ServerLogPopup = memo(function ServerLogPopup({
 
   return (
     <LayerRoot
+      modal={{ label: t('panel.serverLog.title') }}
       className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 backdrop-blur-sm"
       {...backdrop}
     >

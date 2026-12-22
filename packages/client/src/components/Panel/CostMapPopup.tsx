@@ -12,6 +12,7 @@ import { useGraphStore } from '../../stores/graphStore.js';
 import { costTextToneClass, findCostMap, toneOf } from '../../utils/costMap.js';
 import { ScrollFade } from '../ScrollFade.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 // SCENARIO.md §5.21 / §7.19 — 비용 지도. 서버 값을 그대로 그린다 — 세션 표의 `lastAt` 거르기는 고르기일 뿐 금액(세션 누적)은 다시 세지 않는다.
 
@@ -201,7 +202,8 @@ export function CostMapPopup({ onClose }: CostMapPopupProps): React.JSX.Element 
   const empty = !map || !map.measured;
 
   return (
-    <div
+    <LayerRoot
+      modal={{ label: t('panel.cost.title') }}
       className="fixed inset-0 z-usage-over flex items-center justify-center bg-black/60 backdrop-blur-sm"
       {...backdrop}
     >
@@ -339,6 +341,6 @@ export function CostMapPopup({ onClose }: CostMapPopupProps): React.JSX.Element 
           </div>
         </ScrollFade>
       </div>
-    </div>
+    </LayerRoot>
   );
 }

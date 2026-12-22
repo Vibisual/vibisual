@@ -48,13 +48,14 @@ export const TrashPurgeDialog = memo(function TrashPurgeDialog(): React.JSX.Elem
 
   return (
     <LayerRoot
+      modal={{ role: 'alertdialog', labelledBy: 'trash-purge-title' }}
       className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60"
       {...backdrop}
     >
       {/* 하한 20rem(320px)은 폰 폭에서 화면 양끝에 닿는다 — 화면 폭에서 여백만큼은 늘 남긴다. */}
       <div className="max-h-[calc(100dvh-2rem)] w-[clamp(20rem,34vw,28rem)] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-gray-700 bg-gray-900 shadow-xl shadow-black/40">
         <div className="border-b border-gray-800 px-5 py-3">
-          <div className="text-sm font-semibold text-gray-100">{t('trash.purge', { defaultValue: '영구 삭제' })}</div>
+          <div id="trash-purge-title" className="text-sm font-semibold text-gray-100">{t('trash.purge', { defaultValue: '영구 삭제' })}</div>
         </div>
         <div className="px-5 py-4">
           <div className="mb-3 text-sm text-red-300">

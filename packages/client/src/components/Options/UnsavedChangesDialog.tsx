@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 /**
  * §4 — 옵션창 미저장 이탈 확인 팝업. `window.confirm` ❌(OS 모양·소리, Electron 에서 앱 전체를 얼린다).
@@ -21,15 +21,11 @@ export function UnsavedChangesDialog({ open, onKeepEditing, onDiscard }: Unsaved
   const keepRef = useRef<HTMLButtonElement>(null);
   const backdrop = useBackdropDismiss(onKeepEditing);
 
-  // 뜨자마자 안전한 쪽(계속 편집)에 초점 — Enter 를 눌러도 편집분이 날아가지 않는다.
-  useEffect(() => {
-    if (open) keepRef.current?.focus();
-  }, [open]);
-
   if (!open) return null;
 
-  return createPortal(
-    <div className="fixed inset-0 z-dialog-over flex items-center justify-center bg-black/60" {...backdrop}>
+  return (
+    // 뜨자마자 안전한 쪽(계속 편집)에 초점 — Enter 를 눌러도 편집분이 날아가지 않는다.
+    <LayerRoot modal={{ role: 'alertdialog', labelledBy: 'unsaved-changes-title', initialFocus: keepRef }} className="fixed inset-0 z-dialog-over flex items-center justify-center bg-black/60" {...backdrop}>
       <div className="w-[clamp(20rem,32vw,26rem)] overflow-hidden rounded-lg border border-gray-700 bg-gray-900 shadow-xl shadow-black/40">
         <div className="flex items-center gap-2 border-b border-gray-800 px-5 py-3">
           <svg className="h-4 w-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -37,7 +33,7 @@ export function UnsavedChangesDialog({ open, onKeepEditing, onDiscard }: Unsaved
             <line x1="12" y1="9" x2="12" y2="13" />
             <line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
-          <span className="text-sm font-semibold text-gray-100">
+          <span id="unsaved-changes-title" className="text-sm font-semibold text-gray-100">
             {t('panel.options.discardTitle', { defaultValue: 'Unsaved changes' })}
           </span>
         </div>
@@ -69,7 +65,6 @@ export function UnsavedChangesDialog({ open, onKeepEditing, onDiscard }: Unsaved
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </LayerRoot>
   );
 }

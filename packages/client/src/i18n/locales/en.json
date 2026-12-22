@@ -69,7 +69,8 @@
       "confirmCloseForceAll": "Force-stop every agent",
       "confirmCloseForceAllHint": "Stops the agents in every open project, then closes.",
       "stopAgentsFailed": "The agents were not stopped. {{reason}}",
-      "reopenMissing": "The project folder is gone, so the tab cannot be reopened."
+      "reopenMissing": "The project folder is gone, so the tab cannot be reopened.",
+      "listLabel": "Project tabs"
     },
     "usage": {
       "tooltip": "{{percent}}% of your 5-hour limit used — click for details",
@@ -5371,7 +5372,8 @@
       "noSession": "No session to attach this image to.",
       "saveFailed": "Could not save the marked image.",
       "openLayersHint": "Continue in the layer editor — this picture, with your marks, becomes one layer you can add text and shapes to",
-      "openLayersFailed": "Could not open the layer editor."
+      "openLayersFailed": "Could not open the layer editor.",
+      "title": "Image viewer"
     },
     "overlay": {
       "closeLabel": "Close IDE",
@@ -5438,7 +5440,8 @@
       "sortByReviews": "Review cards",
       "sortByUserActions": "My to-dos",
       "sortByPinned": "Pinned",
-      "sortByRecent": "Most recent"
+      "sortByRecent": "Most recent",
+      "listLabel": "Session tabs"
     },
     "paneLauncher": {
       "button": "Show in the right pane",
@@ -9062,7 +9065,8 @@
       },
       "baseAgentLabel": "Base settings",
       "baseAgentNone": "(none — new card defaults)",
-      "baseAgentHint": "Settings the variants inherit, and the agent a promotion is saved to."
+      "baseAgentHint": "Settings the variants inherit, and the agent a promotion is saved to.",
+      "variantName": "Variant name"
     },
     "shelf": {
       "title": "Shelf",
@@ -9107,7 +9111,8 @@
       "statusRunning": "Running",
       "exitCode": "Exit code",
       "outputTruncated": "(beginning omitted)",
-      "openCard": "Open that card"
+      "openCard": "Open that card",
+      "targetLabel": "Agent that runs it"
     },
     "external": {
       "descendantFolders": "{{count}} places inside",
@@ -9572,7 +9577,9 @@
           "reopenClosedTab": "Reopen closed tab",
           "commandPalette": "Find a command",
           "toggleDebug": "Show or hide the debug panel",
-          "toggleDebugAlt": "Show or hide the debug panel (alternate)"
+          "toggleDebugAlt": "Show or hide the debug panel (alternate)",
+          "projectNext": "Next project",
+          "projectPrev": "Previous project"
         },
         "canvas": {
           "copy": "Copy selection",

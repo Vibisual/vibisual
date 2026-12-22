@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
   classifyModelFit,
@@ -20,6 +19,7 @@ import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { ScrollFade } from '../ScrollFade.js';
 import { isLocalModelReady } from './localModelEntry.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 /**
  * §5.19 (B) — All Model 설치 창: 이미 캔버스에 있는 버블의 준비 과정(엔진 받기 → 모델 받기 → 고르기), 끝나는 순간 그 버블의 IDE 가 열린다.
@@ -274,8 +274,9 @@ function LocalModelSetup(): React.JSX.Element | null {
     </span>
   );
 
-  return createPortal(
-    <div
+  return (
+    <LayerRoot
+      modal={{ labelledBy: 'local-model-title' }}
       className="fixed inset-0 z-dialog-over flex items-center justify-center bg-black/60"
       {...backdrop}
     >
@@ -292,7 +293,7 @@ function LocalModelSetup(): React.JSX.Element | null {
             <path d="M7.5 10h3l1.5-2.5L13.5 13l1-3h2" />
           </svg>
           <div className="flex min-w-0 flex-1 flex-col">
-            <span className="text-sm text-gray-100">{t('localModel.title', { defaultValue: 'All Model' })}</span>
+            <span id="local-model-title" className="text-sm text-gray-100">{t('localModel.title', { defaultValue: 'All Model' })}</span>
             <span className="truncate text-xs text-gray-500">
               {agentLabel
                 ? t('localModel.preparingFor', { name: agentLabel, defaultValue: `${agentLabel} 이(가) 쓸 모델을 준비합니다` })
@@ -395,6 +396,7 @@ function LocalModelSetup(): React.JSX.Element | null {
                   </span>
                   <div className="flex items-center gap-2 rounded border border-gray-800 bg-gray-950/40 px-3 py-2">
                     <input
+                      aria-label={t('localModel.contextTitle', { defaultValue: '대화 창 크기' })}
                       type="number"
                       min={LOCAL_CONTEXT_MIN}
                       max={LOCAL_CONTEXT_MAX}
@@ -764,7 +766,6 @@ function LocalModelSetup(): React.JSX.Element | null {
           </p>
         </div>
       </div>
-    </div>,
-    document.body,
+    </LayerRoot>
   );
 }

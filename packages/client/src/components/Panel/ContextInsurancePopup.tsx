@@ -199,7 +199,7 @@ export function ContextInsurancePopup({ onClose, agentId, scope, initialTab, onO
   }, [reload, agentId]);
 
   return (
-    <LayerRoot ref={rootRef} className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 backdrop-blur-sm" {...backdrop}>
+    <LayerRoot modal={{ label: t('panel.insurance.title') }} ref={rootRef} className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 backdrop-blur-sm" {...backdrop}>
       <div
         className="mx-4 flex max-h-[80dvh] w-full max-w-2xl flex-col rounded-lg border border-gray-700 bg-gray-900 shadow-2xl shadow-black/50"
         onClick={(e) => e.stopPropagation()}

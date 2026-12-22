@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import { releasesPageUrl } from '@vibisual/shared';
 import { useTranslation } from 'react-i18next';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
@@ -20,7 +20,7 @@ export function ReleaseNotesDialog({ version, text, onClose }: {
 }): React.JSX.Element {
   const { t } = useTranslation();
   const backdrop = useBackdropDismiss(onClose);
-  const panelRef = useRef<HTMLDivElement>(null);
+
   const [Notes, setNotes] = useState<NotesRenderer | null>(null);
 
   useEffect(() => {
@@ -34,7 +34,6 @@ export function ReleaseNotesDialog({ version, text, onClose }: {
 
   // 캡처 단계에서 끊는다 — 안 끊으면 뒤의 IDE 창까지 닫힌다.
   useEffect(() => {
-    panelRef.current?.focus();
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
@@ -46,15 +45,8 @@ export function ReleaseNotesDialog({ version, text, onClose }: {
   }, [onClose]);
 
   return (
-    <LayerRoot className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 p-4" {...backdrop}>
-      <div
-        ref={panelRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="release-notes-title"
-        className="flex max-h-[min(40rem,calc(100dvh-6rem))] w-full max-w-2xl flex-col rounded-lg border border-gray-700 bg-gray-900 shadow-2xl outline-none"
-      >
+    <LayerRoot modal={{ labelledBy: 'release-notes-title' }} className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 p-4" {...backdrop}>
+      <div className="flex max-h-[min(40rem,calc(100dvh-6rem))] w-full max-w-2xl flex-col rounded-lg border border-gray-700 bg-gray-900 shadow-2xl">
         <h2 id="release-notes-title" className="shrink-0 truncate border-b border-gray-800 px-4 py-3 text-sm font-semibold text-gray-100">
           {t('header.update.whatsNewTitle', { version })}
         </h2>

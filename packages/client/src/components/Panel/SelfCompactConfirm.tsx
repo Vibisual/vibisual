@@ -38,16 +38,13 @@ export function SelfCompactConfirm({ onCancel, onConfirm }: SelfCompactConfirmPr
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onCancel]);
 
-  useEffect(() => { confirmRef.current?.focus(); }, []);
-
   return (
     <LayerRoot
+      modal={{ role: 'alertdialog', labelledBy: 'self-compact-title', initialFocus: confirmRef }}
       className="fixed inset-0 z-dialog-over flex items-center justify-center bg-black/60 p-4"
       // `stopPropagation` 을 먼저 — 뒤 창의 백드롭까지 같은 클릭으로 닫히지 않게. 닫기 판정은 `useBackdropDismiss`(카드 안에서 시작한 드래그 ❌).
       onMouseDown={(e) => { e.stopPropagation(); backdrop.onMouseDown(e); }}
       onClick={(e) => { e.stopPropagation(); backdrop.onClick(e); }}
-      role="dialog"
-      aria-modal="true"
     >
       {/* 낮은 화면(폰 가로·작은 창)에서는 확인 단추가 화면 밖으로 밀려나지 않게 안에서 구른다. */}
       <div className="max-h-[calc(100dvh-2rem)] w-[560px] max-w-full overflow-y-auto rounded-md border border-gray-700 bg-gray-900 p-4 shadow-2xl">
@@ -68,7 +65,7 @@ export function SelfCompactConfirm({ onCancel, onConfirm }: SelfCompactConfirmPr
             <path d="M12 17h.01" />
           </svg>
           <div className="min-w-0">
-            <div className="text-sm font-medium text-gray-100">
+            <div id="self-compact-title" className="text-sm font-medium text-gray-100">
               {t('panel.agentConfig.agentCanCompact.confirm.titleSelf')}
             </div>
           </div>

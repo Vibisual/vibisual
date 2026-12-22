@@ -177,7 +177,7 @@ export const MediaConvertDialog = memo(function MediaConvertDialog(): React.JSX.
 
   return (
     // 키 작은 화면(가로로 든 폰)에서는 상자 안에서 스크롤한다 — 아래 단추 줄이 화면 밖으로 밀리지 않게.
-    <LayerRoot className="fixed inset-0 z-overlay flex items-center justify-center bg-black/60 p-6 max-md:p-3">
+    <LayerRoot modal={{ labelledBy: 'media-convert-title' }} className="fixed inset-0 z-overlay flex items-center justify-center bg-black/60 p-6 max-md:p-3">
       <div className="scrollbar-thin max-h-full w-full max-w-md overflow-y-auto rounded-xl border border-gray-700 bg-gray-900 p-5 shadow-2xl shadow-black/50">
         <div className="mb-3 flex items-start gap-3">
           <span className="mt-0.5 text-sky-300">
@@ -189,7 +189,7 @@ export const MediaConvertDialog = memo(function MediaConvertDialog(): React.JSX.
             </svg>
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-gray-100">{name}</p>
+            <p id="media-convert-title" className="truncate text-sm font-semibold text-gray-100">{name}</p>
             <p className="mt-1 text-[12px] leading-snug text-gray-400">
               {request.kind === 'video'
                 ? t('panel.mediaConvert.videoIntro', { defaultValue: '이 영상 형식은 앱 안에서 바로 열 수 없습니다. 포장만 바꾸면(화질 손실 없이) 우리 편집기에서 열립니다.' })

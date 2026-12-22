@@ -126,7 +126,7 @@ export function StyleDrawer(p: StyleDrawerProps): React.JSX.Element {
               ))}
               <div className="flex flex-col gap-1">
                 <span className="text-[12px] text-slate-400">{t('panel.videoStudio.style.font')}</span>
-                <select value={draft.fontFamily ?? ''} onChange={(e) => {
+                <select aria-label={t('panel.videoStudio.style.font')} value={draft.fontFamily ?? ''} onChange={(e) => {
                   const font = candidates.fonts.find((f) => f.family === e.target.value);
                   setDraft((d) => {
                     if (!d) return d;

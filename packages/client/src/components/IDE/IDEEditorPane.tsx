@@ -1136,6 +1136,7 @@ export const IDEEditorPane = memo(function IDEEditorPane({ runOutput }: {
           viewStateRef={editorViewStateRef}
           text={doc.draft}
           language={language}
+          label={activePath ?? undefined}
           wrap={wrapsByDefault(language)}
           readOnly={readOnly}
           onChange={handleChange}

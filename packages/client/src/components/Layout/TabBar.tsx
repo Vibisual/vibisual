@@ -9,7 +9,7 @@ import { useTabPushAnimation } from '../../hooks/useTabPushAnimation.js';
 // §5.4 #14 — 고른 탭이 커지는 움직임(FLIP · 합성 스레드 · 아이폰식 스프링).
 import { useTabSelectionMotion } from '../../hooks/useTabSelectionMotion.js';
 import { TAB_SELECTION_FLIP, tabSelectionKey } from '../../hooks/tabSelectionMotionGeom.js';
-import { useCommand } from '../../hooks/useCommand.js';
+import { isInvokedByName, useCommand } from '../../hooks/useCommand.js';
 import { applyLocalOrder } from '../../hooks/tabPushGeom.js';
 // §5.4 #14-2 — 집어 들어 옮기는 손짓 한 벌(활동바·IDE 세션 탭과 같은 훅 — 탭은 꾹 누르지 않고 끌어서 든다, (F-6)).
 import { usePointerDragReorder, type PointerDragGrab, type PointerDragPoint } from '../../hooks/usePointerDragReorder.js';
@@ -41,6 +41,10 @@ import { resolveHeaderAgentCounts } from './headerAgentCounts.js';
 import { SESSION_STATUS_DOT } from '../../utils/sessionStatus.js';
 import { resolveTabCloseIntent, stopTargetProjectIds, type TabCloseTarget } from './tabCloseConfirm.js';
 import { clientPathKey, clientPathPlatform } from '../../utils/platform.js';
+import { hasOpenModal } from '../../utils/modalFocus.js';
+import { LayerRoot } from './LayerRoot.js';
+import { neighborProjectTab } from './tabBarKeys.js';
+import { keepPressUnfocused, useTabBarKeys } from './useTabBarKeys.js';
 
 /** 서버 순서를 아직 모를 때(첫 스냅샷 전) — 한 배열을 돌려 써서 메모가 매 렌더 깨지지 않게. */
 const NO_PROJECT_ORDER: readonly string[] = [];
@@ -91,6 +95,8 @@ const TAB_PLATE = 'pointer-events-none absolute -top-0.5 -right-px bottom-0 left
 const TAB_PLATE_LAYER = 'absolute inset-0 border-r border-t-2 border-black/30 transition-[opacity,background-color] duration-[260ms] ease-out';
 const TAB_PLATE_IDLE = `${TAB_PLATE_LAYER} rounded-t border-t-transparent bg-black/25 group-hover:bg-black/40`;
 const TAB_PLATE_ACTIVE = `${TAB_PLATE_LAYER} rounded-t-md bg-gray-950`;
+/** 키보드 초점 표시 — 판 위에 선다. 본체에 걸면 판이 덮어 안 보인다. */
+const TAB_FOCUS_RING = 'absolute inset-0 rounded-t ring-1 ring-inset ring-blue-400 opacity-0 group-focus-visible:opacity-100';
 
 /**
  * projectId 정규화 — 서버 appState(경로키)와 동일 semantics.
@@ -882,6 +888,36 @@ export function TabBar(): React.JSX.Element | null {
   // 활성 탭이 뷰포트 밖이면 자동 가시화.
   const activeKey = useMemo(() => tabSelectionKey(activeIframeId, activeProject), [activeIframeId, activeProject]);
 
+  // §5.4 #14-2 (G) — 키보드로 옮기고·열고·순서를 바꾼다. 순서는 끌어 놓은 것과 같은 길로 저장된다.
+  const openTab = useCallback((key: string): void => {
+    const item = tabMap.get(key);
+    if (item?.kind === 'project') useGraphStore.getState().setActiveProject(item.name);
+    else if (item) useGraphStore.getState().setActiveIframeTab(item.tab.id);
+  }, [tabMap]);
+  const shownKeys = useMemo(() => shownTabs.map((item) => item.key), [shownTabs]);
+  const { rovingKey, listProps } = useTabBarKeys({
+    keys: shownKeys,
+    activeKey,
+    container: scrollEl,
+    dragging: tabDrag.dragKey !== null,
+    onOpen: openTab,
+    onMove: (next) => {
+      setTabOrder((prev) => applyVisibleOrder(prev, visibleKeys, next));
+      commitProjectOrder(next);
+    },
+  });
+  const projectStops = useMemo(() => orderedTabs.map((item) => ({ key: item.key, isProject: item.kind === 'project' })), [orderedTabs]);
+  const nextProjectKey = neighborProjectTab(projectStops, activeKey, 1);
+  const prevProjectKey = neighborProjectTab(projectStops, activeKey, -1);
+  /** 모달 뒤에서 프로젝트가 바뀌면 답을 기다리던 창의 대상이 사라진다 — 이름으로 고른 것(명령 찾기)만 지난다. */
+  const switchProject = (e: KeyboardEvent, key: string | null): boolean => {
+    if (key === null || (hasOpenModal() && !isInvokedByName(e))) return false;
+    openTab(key);
+    return true;
+  };
+  useCommand('global.projectNext', (e) => switchProject(e, nextProjectKey), { enabled: nextProjectKey !== null });
+  useCommand('global.projectPrev', (e) => switchProject(e, prevProjectKey), { enabled: prevProjectKey !== null });
+
   // §5.4 #14 — 고른 탭이 바뀌면 그 탭은 이름만큼 커지고 앞서 고른 탭은 한 칸으로 준다. 폭은 그 자리에서
   //   끝 값이 되고, 보이는 쪽만 옛 모양에서 새 모양으로 풀린다(아이폰식 스프링 · 이름은 커튼처럼 드러나며
   //   또렷해진다 · 움직임 줄이기에서는 튐과 흐림만 뺀다).
@@ -991,6 +1027,8 @@ export function TabBar(): React.JSX.Element | null {
       )}
       <div
         ref={setScrollEl}
+        {...listProps}
+        aria-label={t('header.tab.listLabel')}
         onWheel={handleWheel}
         className="scrollbar-overlay flex h-full min-w-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden"
       >
@@ -1008,19 +1046,26 @@ export function TabBar(): React.JSX.Element | null {
             <div
               key={item.key}
               data-tab-key={item.key}
+              role="presentation"
               className="relative flex flex-shrink-0 items-stretch"
             >
               {isDragging && (
                 <span className="pointer-events-none absolute inset-x-0 inset-y-[5px] rounded-t border border-dashed border-blue-400/60 bg-blue-400/10" />
               )}
             <div
+              role="tab"
+              aria-selected={isActive}
+              aria-label={item.name}
+              aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+              tabIndex={item.key === rovingKey ? 0 : -1}
               onPointerDown={(e) => { tabDrag.onPointerDown(e, item.key); }}
+              onMouseDown={keepPressUnfocused}
               onContextMenu={(e) => handleContextMenu(e, item, idx)}
               // 끄는 동안 브라우저가 스크롤·선택으로 가로채지 않게(터치·펜 포함).
               style={tabDrag.dragKey !== null ? { touchAction: 'none' } : undefined}
               data-tab-surface
               data-tab-active={isActive}
-              className={`group app-nodrag relative flex flex-shrink-0 items-center gap-1.5 border-r border-t-2 border-transparent px-2.5 text-[12px] font-medium ${TAB_SELECTION_MOTION} cursor-grab select-none ${
+              className={`group app-nodrag relative flex flex-shrink-0 items-center gap-1.5 border-r border-t-2 border-transparent px-2.5 outline-none text-[12px] font-medium ${TAB_SELECTION_MOTION} cursor-grab select-none ${
                 isDragging ? 'opacity-0' : ''
               } ${
                 isActive
@@ -1037,6 +1082,7 @@ export function TabBar(): React.JSX.Element | null {
               <span data-tab-part="plate" aria-hidden className={TAB_PLATE}>
                 <span className={`${TAB_PLATE_IDLE} ${isActive ? 'opacity-0' : 'opacity-100'}`} />
                 <span className={`${TAB_PLATE_ACTIVE} border-t-blue-400 ${isActive ? 'opacity-100' : 'opacity-0'}`} />
+                <span className={TAB_FOCUS_RING} />
               </span>
               {isPinned && (
                 <span className="relative flex-shrink-0 cursor-help" title={t('tabMenu.pinTooltip')}>
@@ -1103,7 +1149,8 @@ export function TabBar(): React.JSX.Element | null {
                 onClick={(e) => handleCloseTab(e, item)}
                 // 터치에서는 눈에 보이는 16px 은 그대로 두고 누르는 자리만 32px 로 넓힌다(투명 ::before) —
                 //   글리프를 키우면 128px 탭의 이름 칸이 그만큼 줄어든다.
-                className="relative ml-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded opacity-0 transition-opacity hover:bg-white/[0.1] group-hover:opacity-100 pointer-coarse:opacity-100 pointer-coarse:before:absolute pointer-coarse:before:-inset-2"
+                className="relative ml-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded opacity-0 transition-opacity hover:bg-white/[0.1] focus-visible:opacity-100 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100 pointer-coarse:before:absolute pointer-coarse:before:-inset-2"
+                tabIndex={item.key === rovingKey ? 0 : -1}
                 title={t('header.tab.closeProject')}
               >
                 <svg className="h-3 w-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
@@ -1122,18 +1169,25 @@ export function TabBar(): React.JSX.Element | null {
           <div
             key={item.key}
             data-tab-key={item.key}
+            role="presentation"
             className="relative flex flex-shrink-0 items-stretch"
           >
             {isDragging && (
               <span className="pointer-events-none absolute inset-x-0 inset-y-[5px] rounded-t border border-dashed border-sky-400/60 bg-sky-400/10" />
             )}
           <div
+            role="tab"
+            aria-selected={isActive}
+            aria-label={item.tab.label}
+            aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+            tabIndex={item.key === rovingKey ? 0 : -1}
             onPointerDown={(e) => { tabDrag.onPointerDown(e, item.key); }}
+            onMouseDown={keepPressUnfocused}
             onContextMenu={(e) => handleContextMenu(e, item, idx)}
             style={tabDrag.dragKey !== null ? { touchAction: 'none' } : undefined}
             data-tab-surface
             data-tab-active={isActive}
-            className={`group app-nodrag relative flex flex-shrink-0 items-center gap-1.5 border-r border-t-2 border-transparent px-2.5 text-[12px] font-medium ${TAB_SELECTION_MOTION} cursor-grab select-none ${
+            className={`group app-nodrag relative flex flex-shrink-0 items-center gap-1.5 border-r border-t-2 border-transparent px-2.5 outline-none text-[12px] font-medium ${TAB_SELECTION_MOTION} cursor-grab select-none ${
               isDragging ? 'opacity-0' : ''
             } ${
               isActive
@@ -1149,6 +1203,7 @@ export function TabBar(): React.JSX.Element | null {
             <span data-tab-part="plate" aria-hidden className={TAB_PLATE}>
               <span className={`${TAB_PLATE_IDLE} ${isActive ? 'opacity-0' : 'opacity-100'}`} />
               <span className={`${TAB_PLATE_ACTIVE} border-t-sky-400 ${isActive ? 'opacity-100' : 'opacity-0'}`} />
+              <span className={TAB_FOCUS_RING} />
             </span>
             {isPinned && (
               <span className="relative flex-shrink-0 cursor-help" title={t('tabMenu.pinTooltip')}>
@@ -1186,7 +1241,8 @@ export function TabBar(): React.JSX.Element | null {
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => handleCloseTab(e, item)}
-              className="relative ml-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded opacity-0 transition-opacity hover:bg-white/[0.1] group-hover:opacity-100 pointer-coarse:opacity-100 pointer-coarse:before:absolute pointer-coarse:before:-inset-2"
+              className="relative ml-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded opacity-0 transition-opacity hover:bg-white/[0.1] focus-visible:opacity-100 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100 pointer-coarse:before:absolute pointer-coarse:before:-inset-2"
+              tabIndex={item.key === rovingKey ? 0 : -1}
               title={t('header.tab.closeTab')}
             >
               <svg className="h-3 w-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
@@ -1234,8 +1290,9 @@ export function TabBar(): React.JSX.Element | null {
 
       {/* §5.4 #14-3 — 동작 중인 에이전트가 있는 탭을 닫을 때만 뜨는 확인 팝업.
           도는 게 없으면 이 자리는 아예 만들어지지 않고 탭이 즉시 닫힌다. */}
-      {pendingClose && createPortal(
-        <div
+      {pendingClose && (
+        <LayerRoot
+          modal={{ role: 'alertdialog', labelledBy: 'tab-close-title' }}
           className="fixed inset-0 z-dialog-over flex items-center justify-center bg-black/60"
           {...closeBackdrop}
         >
@@ -1246,7 +1303,7 @@ export function TabBar(): React.JSX.Element | null {
                 <path d="M12 9v4" />
                 <path d="M12 17h.01" />
               </svg>
-              <span className="min-w-0 truncate">{t('header.tab.confirmCloseTitle')}</span>
+              <span id="tab-close-title" className="min-w-0 truncate">{t('header.tab.confirmCloseTitle')}</span>
             </div>
             <div className="px-5 py-4">
               <p className="text-sm text-gray-300">
@@ -1309,8 +1366,7 @@ export function TabBar(): React.JSX.Element | null {
               </div>
             </div>
           </div>
-        </div>,
-        document.body,
+        </LayerRoot>
       )}
     </div>
   );

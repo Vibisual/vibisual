@@ -168,6 +168,7 @@ export function BgTaskProbeSection({ onDirtyChange }: BgTaskProbeSectionProps = 
           {t('panel.options.advanced.bgProbeModel', { defaultValue: 'Model that answers' })}
         </label>
         <select
+          aria-label={t('panel.options.advanced.bgProbeModel', { defaultValue: 'Model that answers' })}
           value={settings.model}
           disabled={off || busy !== null}
           onChange={(e) => patch({ model: e.target.value })}

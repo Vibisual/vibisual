@@ -420,12 +420,14 @@ function NoteEditor({ draft, left, top, flip, bounds, onCommit, onCancel }: {
 }
 
 function InlineEditor({ edit, scale, frameW, frameH }: { readonly edit: PreviewEdit; readonly scale: number; readonly frameW: number; readonly frameH: number }): React.JSX.Element {
+  const { t } = useTranslation();
   const [value, setValue] = useState(edit.value);
   // 칸 하한(80×28)이 작은 배율의 글 자리보다 크면 판 밖으로 나가 잘린다 — 칸만 판 안으로 민다(글 자리·문서 좌표는 그대로).
   const width = Math.max(80, edit.rect.width * scale);
   const height = Math.max(28, edit.rect.height * scale);
   return (
     <textarea
+      aria-label={t('panel.videoStudio.editor.props.text')}
       {...IME_ENTER_OWNER}
       autoFocus
       value={value}

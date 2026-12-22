@@ -6,6 +6,7 @@ import { serverRespawnGate } from './serverRespawnGate.js';
 import { controlServer } from './serverControlRefusal.js';
 import { serverBrowserUrl } from './serverBrowserUrl.js';
 import { useGraphStore } from '../../stores/graphStore.js';
+import { pressable } from '../../utils/pressable.js';
 
 interface ServerListProps {
   servers: ServerEntry[];
@@ -103,10 +104,8 @@ export const ServerList = memo(function ServerList({
         {uniqueServers.map((s) => (
           <li
             key={s.id}
-            role="button"
-            tabIndex={0}
+            {...pressable(s.port ? () => handleOpenBrowser(s) : undefined)}
             onClick={() => s.port && handleOpenBrowser(s)}
-            onKeyDown={(e) => e.key === 'Enter' && s.port && handleOpenBrowser(s)}
             className={`flex items-center justify-between rounded border border-gray-700/50 bg-gray-800/60 px-2.5 py-1.5 transition-colors ${s.port ? 'cursor-pointer hover:border-gray-600 hover:bg-gray-700/60' : ''}`}
             title={s.command}
           >

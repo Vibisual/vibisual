@@ -7,6 +7,7 @@ import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { Z_LAYER } from '../../theme/zLayers.js';
 import { ReleaseNotesDialog } from './ReleaseNotesDialog.js';
 import { offeredReleaseNotes } from './updateNotes.js';
+import { LayerRoot } from './LayerRoot.js';
 
 // §4 — 자동 업데이트 버튼(useAppUpdate phase): available·downloading 은 pill, downloaded 는 버튼 → 확인 모달 → install()(미저장 손실 경고, §3.2.1), 나머지는 숨김.
 // ⚠️ self-install(무서명 macOS)도 같은 흐름 — 받고 바꾸는 주체만 main 의 `macSelfInstall` 이다. 그 error(해시·아키텍처·마운트·쓰기 권한)는 `errorCode` 와 와서
@@ -134,7 +135,8 @@ function UpdateConfirmModal({
         style={{ zIndex: CONFIRM_Z - 1 }}
         {...backdrop}
       />
-      <div
+      <LayerRoot
+        modal={{ role: 'alertdialog', labelledBy: 'update-confirm-title' }}
         className="pointer-events-none fixed inset-0 flex items-center justify-center"
         style={{ zIndex: CONFIRM_Z }}
       >
@@ -145,7 +147,7 @@ function UpdateConfirmModal({
           {/* Header */}
           <div className="flex items-center gap-2 border-b border-gray-700 px-4 py-3">
             <WarningIcon className="h-5 w-5 text-amber-400" />
-            <h3 className="flex-1 text-sm font-bold text-gray-100">
+            <h3 id="update-confirm-title" className="flex-1 text-sm font-bold text-gray-100">
               {t('header.update.confirmTitle', { defaultValue: 'Restart to update?' })}
             </h3>
             <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[12px] font-semibold text-amber-300">
@@ -186,7 +188,7 @@ function UpdateConfirmModal({
             </button>
           </div>
         </div>
-      </div>
+      </LayerRoot>
     </>,
     document.body,
   );

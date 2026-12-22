@@ -69,7 +69,8 @@
       "confirmCloseForceAll": "Forza l’arresto di tutti gli agenti",
       "confirmCloseForceAllHint": "Interrompe gli agenti di tutti i progetti aperti e poi chiude.",
       "stopAgentsFailed": "Gli agenti non sono stati fermati. {{reason}}",
-      "reopenMissing": "La cartella del progetto non esiste più, quindi la scheda non può essere riaperta."
+      "reopenMissing": "La cartella del progetto non esiste più, quindi la scheda non può essere riaperta.",
+      "listLabel": "Schede dei progetti"
     },
     "usage": {
       "tooltip": "{{percent}}% del limite di 5 ore usato — clicca per i dettagli",
@@ -5371,7 +5372,8 @@
       "noSession": "Nessuna sessione a cui allegare questa immagine.",
       "saveFailed": "Impossibile salvare l'immagine annotata.",
       "openLayersHint": "Continua nell'editor di livelli — questa immagine, con le tue annotazioni, diventa un livello a cui puoi aggiungere testo e forme",
-      "openLayersFailed": "Impossibile aprire l'editor di livelli."
+      "openLayersFailed": "Impossibile aprire l'editor di livelli.",
+      "title": "Visualizzatore immagini"
     },
     "overlay": {
       "closeLabel": "Chiudi IDE",
@@ -5438,7 +5440,8 @@
       "sortByReviews": "Schede di verifica",
       "sortByUserActions": "Le tue attività",
       "sortByPinned": "Bloccate",
-      "sortByRecent": "Più recenti"
+      "sortByRecent": "Più recenti",
+      "listLabel": "Schede sessione"
     },
     "paneLauncher": {
       "button": "Mostra nel riquadro a destra",
@@ -9062,7 +9065,8 @@
       },
       "baseAgentLabel": "Impostazioni di base",
       "baseAgentNone": "(nessuna — valori predefiniti)",
-      "baseAgentHint": "Impostazioni ereditate dalle varianti e agente in cui viene salvata la promozione."
+      "baseAgentHint": "Impostazioni ereditate dalle varianti e agente in cui viene salvata la promozione.",
+      "variantName": "Nome variante"
     },
     "shelf": {
       "title": "Scaffale",
@@ -9107,7 +9111,8 @@
       "statusRunning": "In esecuzione",
       "exitCode": "Codice di uscita",
       "outputTruncated": "(inizio omesso)",
-      "openCard": "Apri quella scheda"
+      "openCard": "Apri quella scheda",
+      "targetLabel": "Agent che lo esegue"
     },
     "external": {
       "descendantFolders": "{{count}} luoghi all'interno",
@@ -9572,7 +9577,9 @@
           "reopenClosedTab": "Riapri scheda chiusa",
           "commandPalette": "Trova un comando",
           "toggleDebug": "Mostra o nascondi il pannello di debug",
-          "toggleDebugAlt": "Mostra o nascondi il pannello di debug (alternativa)"
+          "toggleDebugAlt": "Mostra o nascondi il pannello di debug (alternativa)",
+          "projectNext": "Progetto successivo",
+          "projectPrev": "Progetto precedente"
         },
         "canvas": {
           "copy": "Copia selezione",

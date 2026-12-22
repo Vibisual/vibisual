@@ -69,7 +69,8 @@
       "confirmCloseForceAll": "Forçar a parada de todos os agentes",
       "confirmCloseForceAllHint": "Para os agentes de todos os projetos abertos e depois fecha.",
       "stopAgentsFailed": "Os agentes não foram parados. {{reason}}",
-      "reopenMissing": "A pasta do projeto não existe mais, então a aba não pode ser reaberta."
+      "reopenMissing": "A pasta do projeto não existe mais, então a aba não pode ser reaberta.",
+      "listLabel": "Abas de projetos"
     },
     "usage": {
       "tooltip": "{{percent}}% do limite de 5 horas usado — clique para detalhes",
@@ -5371,7 +5372,8 @@
       "noSession": "Nenhuma sessão para anexar esta imagem.",
       "saveFailed": "Não foi possível salvar a imagem marcada.",
       "openLayersHint": "Continue no editor de camadas — esta imagem, com suas marcações, vira uma camada à qual você pode adicionar texto e formas",
-      "openLayersFailed": "Não foi possível abrir o editor de camadas."
+      "openLayersFailed": "Não foi possível abrir o editor de camadas.",
+      "title": "Visualizador de imagens"
     },
     "overlay": {
       "closeLabel": "Fechar IDE",
@@ -5438,7 +5440,8 @@
       "sortByReviews": "Cartões de verificação",
       "sortByUserActions": "Suas tarefas",
       "sortByPinned": "Fixadas",
-      "sortByRecent": "Mais recentes"
+      "sortByRecent": "Mais recentes",
+      "listLabel": "Abas de sessão"
     },
     "paneLauncher": {
       "button": "Mostrar no painel direito",
@@ -9062,7 +9065,8 @@
       },
       "baseAgentLabel": "Ajustes base",
       "baseAgentNone": "(nenhum — padrões do novo cartão)",
-      "baseAgentHint": "Ajustes herdados pelas variantes e agente onde a promoção é salva."
+      "baseAgentHint": "Ajustes herdados pelas variantes e agente onde a promoção é salva.",
+      "variantName": "Nome da variante"
     },
     "shelf": {
       "title": "Prateleira",
@@ -9107,7 +9111,8 @@
       "statusRunning": "Em execução",
       "exitCode": "Código de saída",
       "outputTruncated": "(início omitido)",
-      "openCard": "Abrir esse cartão"
+      "openCard": "Abrir esse cartão",
+      "targetLabel": "Agent que executa"
     },
     "external": {
       "descendantFolders": "{{count}} locais dentro",
@@ -9572,7 +9577,9 @@
           "reopenClosedTab": "Reabrir aba fechada",
           "commandPalette": "Buscar um comando",
           "toggleDebug": "Mostrar ou ocultar o painel de debug",
-          "toggleDebugAlt": "Mostrar ou ocultar o painel de debug (alternativo)"
+          "toggleDebugAlt": "Mostrar ou ocultar o painel de debug (alternativo)",
+          "projectNext": "Próximo projeto",
+          "projectPrev": "Projeto anterior"
         },
         "canvas": {
           "copy": "Copiar seleção",

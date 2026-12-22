@@ -83,6 +83,7 @@ export function VoiceInstallDialog(props: VoiceInstallDialogProps): JSX.Element 
 
   return (
     <LayerRoot
+      modal={{ labelledBy: 'voice-install-title' }}
       className="fixed inset-0 z-overlay flex items-center justify-center bg-black/60 p-4"
       {...backdrop}
     >
@@ -102,7 +103,7 @@ export function VoiceInstallDialog(props: VoiceInstallDialogProps): JSX.Element 
             <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
             <path d="M12 19v3" />
           </svg>
-          <h2 className="text-[13px] font-semibold text-gray-100">{t('ide.voiceInstall.title')}</h2>
+          <h2 id="voice-install-title" className="text-[13px] font-semibold text-gray-100">{t('ide.voiceInstall.title')}</h2>
         </div>
 
         <div className="max-h-[60vh] space-y-3 overflow-y-auto px-4 py-3 text-[12px] leading-relaxed text-gray-300">

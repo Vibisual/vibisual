@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useGraphStore } from '../../stores/graphStore.js';
@@ -22,6 +22,7 @@ import { detachedIDEAgentIds, isPermissionPopupWhenAway, resolvePermissionPlacem
 import { usePermissionViewers } from '../../stores/permissionViewers.js';
 import { AreaErrorBoundary } from '../Layout/AreaErrorBoundary.js';
 import { AreaFailurePanel } from '../Layout/AreaFailurePanel.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 import { requestNotify } from '../../utils/apiRequest.js';
 
 /** §5.3 #12-1 — 스택 모달 간 z-index 시작값. */
@@ -89,6 +90,26 @@ function PopupWhenAwayToggle(): React.JSX.Element {
       />
       <span className="min-w-0">{t('panel.permissionPrompt.popupWhenAway')}</span>
     </label>
+  );
+}
+
+/** 카드가 서는 틀 — 대화 안이면 그냥 한 칸, 팝업이면 맨 위 카드만 모달이다. 에이전트가 끼어든 창이라 치던 글의 초점은 빼앗지 않는다. */
+function PermissionFrame({ inline, isTop, zIndex, children }: {
+  inline: boolean;
+  isTop: boolean;
+  zIndex: number;
+  children: ReactNode;
+}): React.JSX.Element {
+  const { t } = useTranslation();
+  if (inline) return <div className="px-3 py-2">{children}</div>;
+  return (
+    <LayerRoot
+      modal={isTop ? { role: 'alertdialog', quiet: true, label: t('panel.permissionPrompt.title', { defaultValue: 'Permission required' }) } : undefined}
+      className="pointer-events-none fixed inset-0 flex items-center justify-center"
+      style={{ zIndex }}
+    >
+      {children}
+    </LayerRoot>
   );
 }
 
@@ -208,10 +229,7 @@ function PermissionModal({
   );
 
   return (
-    <div
-      className={inline ? 'px-3 py-2' : 'pointer-events-none fixed inset-0 flex items-center justify-center'}
-      style={inline ? undefined : { zIndex }}
-    >
+    <PermissionFrame inline={inline} isTop={isTop} zIndex={zIndex}>
       {/* 폰에서는 카드가 화면보다 길어진다(자물쇠·위험 띠 + 2×2 단추) — 머리줄과 [허용]/[거절]이 화면 밖으로
           잘리지 않게 카드 안에서 스크롤한다. 데스크톱은 종전 그대로(번쩍임 덮개가 카드 밖으로 커지는 연출 유지). */}
       <div
@@ -355,6 +373,7 @@ function PermissionModal({
             <span>{t('panel.permissionPrompt.denyReasonLabel', { defaultValue: 'Deny reason (optional)' })}</span>
           </label>
           <input
+            aria-label={t('panel.permissionPrompt.denyReasonLabel', { defaultValue: 'Deny reason (optional)' })}
             type="text"
             value={denyReason}
             onChange={(e) => setDenyReason(e.target.value)}
@@ -416,7 +435,7 @@ function PermissionModal({
 
         {flashOverlay}
       </div>
-    </div>
+    </PermissionFrame>
   );
 }
 

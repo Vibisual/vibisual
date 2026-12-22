@@ -49,6 +49,7 @@ import { DedicatedHubSection } from './DedicatedHubSection.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
 import { requestNotify } from '../../utils/apiRequest.js';
 import { OPENING } from '../../utils/appNotices.js';
+import { PRESS_RING, pressable } from '../../utils/pressable.js';
 
 /**
  * §5.5 #17-50 — 남의 판(IDE 세션 지도)이 고른 버블. 캔버스 전역 선택 대신 이것을 그 판 안 오른쪽에 그린다.
@@ -757,6 +758,7 @@ export function DetailPanel({
 
   const statusInfo = getStatusLabel(node.status);
   const color = BUBBLE_COLORS[node.bubbleType];
+  const titlePress = isAgent ? startEdit : isFile ? handleOpenFile : (isFolder || isRoot) ? handleOpenFolder : undefined;
 
   return (
     <aside
@@ -778,6 +780,7 @@ export function DetailPanel({
           />
           {editing ? (
             <input
+              aria-label={t('tabMenu.rename')}
               ref={inputRef}
               value={editValue}
               onChange={(e) => setEditValue(e.target.value)}
@@ -788,12 +791,14 @@ export function DetailPanel({
           ) : (
             <h2
               className={`truncate text-sm font-bold text-gray-100 ${isAgent ? 'cursor-pointer hover:text-blue-400' : ''} ${isFile ? 'cursor-pointer hover:text-violet-400' : ''} ${isFolder || isRoot ? 'cursor-pointer hover:text-amber-400' : ''}`}
-              onClick={isAgent ? startEdit : isFile ? handleOpenFile : (isFolder || isRoot) ? handleOpenFolder : undefined}
+              onClick={titlePress}
               title={isAgent ? t('panel.detailPanel.clickToRename') : isFile ? t('panel.detailPanel.clickToOpenFile') : (isFolder || isRoot) ? t('panel.detailPanel.clickToOpenFolder') : undefined}
             >
               {/* §5.23 웹 버블 묶기 — 접힌 웹 버블의 라벨 문자열은 최근 호스트 하나라, 캔버스와 같은 제목(사이트·종류·
                   그 밖의 웹·웹)을 같은 함수로 쓴다(§7.22). */}
-              {isRoot && currentFolder ? currentFolder.label : node.webFold ? webFoldTitle(node.webFold, t) : node.label}
+              <span {...pressable(titlePress)} className={`rounded-sm ${PRESS_RING}`}>
+                {isRoot && currentFolder ? currentFolder.label : node.webFold ? webFoldTitle(node.webFold, t) : node.label}
+              </span>
             </h2>
           )}
         </div>
@@ -843,7 +848,8 @@ export function DetailPanel({
             <div className="flex flex-col gap-0.5">
               <span className="text-xs text-gray-500">{t('panel.detailPanel.path')}</span>
               <p
-                className="cursor-pointer truncate rounded bg-gray-800/50 px-2 py-1 font-mono text-xs text-gray-300 hover:text-violet-400"
+                {...pressable(handleOpenFolder)}
+                className={`cursor-pointer truncate rounded bg-gray-800/50 px-2 py-1 font-mono text-xs text-gray-300 hover:text-violet-400 ${PRESS_RING}`}
                 onClick={handleOpenFolder}
                 title={t('panel.detailPanel.clickToOpenFolder')}
               >
@@ -965,7 +971,9 @@ export function DetailPanel({
                 <div className="flex items-start gap-2">
                   <span className="w-12 flex-shrink-0 pt-px text-xs text-gray-500">{t('panel.detailPanel.tools')}</span>
                   <div
-                    className={`min-w-0 flex-1 cursor-pointer break-words text-[12px] leading-relaxed ${toolsExpanded ? '' : 'line-clamp-2'}`}
+                    {...pressable(() => setToolsExpanded((v) => !v))}
+                    aria-expanded={toolsExpanded}
+                    className={`min-w-0 flex-1 cursor-pointer break-words rounded-sm text-[12px] leading-relaxed ${PRESS_RING} ${toolsExpanded ? '' : 'line-clamp-2'}`}
                     title={toolNames.join(', ')}
                     onClick={() => setToolsExpanded((v) => !v)}
                   >

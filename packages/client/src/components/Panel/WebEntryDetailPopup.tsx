@@ -56,11 +56,12 @@ export function WebEntryDetailPopup({ entry, host, onClose, onDelete }: Props): 
   }, []);
 
   return (
-    <LayerRoot className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60" {...backdrop}>
+    <LayerRoot modal={{ labelledBy: 'web-entry-kind' }} className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60" {...backdrop}>
       <div className="mx-4 flex max-h-[80dvh] w-full max-w-2xl flex-col rounded-lg border border-gray-700 bg-gray-900 shadow-2xl shadow-black/50">
         {/* ① 헤더 — 무엇을(종류) · 어디서(호스트) · 언제(전체 시각) */}
         <div className="flex items-center gap-2 border-b border-gray-700 px-4 py-2.5">
           <span
+            id="web-entry-kind"
             className={`flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[12px] font-medium ${
               isSearch ? 'bg-sky-900/60 text-sky-300' : 'bg-gray-800 text-gray-300'
             }`}

@@ -14,6 +14,7 @@ import { shortcutLabel } from '../../utils/platform.js';
 import { runEnterKey } from '../../hooks/useEnterSubmit.js';
 import { IME_ENTER_OWNER } from '../../utils/inputComposition.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
+import { PRESS_RING, pressable } from '../../utils/pressable.js';
 
 /** §5.3 #28 — 표준 16:9 스토리보드 viewBox. CONTI_DEFAULTS 와 맞출 것. */
 const VB_W = 320;
@@ -297,7 +298,14 @@ function FrameCard({
         className="-mx-1 flex cursor-grab items-center justify-between gap-2 rounded-md bg-gray-900/50 px-3 py-2 transition-colors hover:bg-gray-900/80 active:cursor-grabbing"
         title={t('panel.contiBoard.dragToReorder')}
       >
-        <span className="text-[12px] font-semibold uppercase tracking-wider text-gray-300">{t('panel.contiBoard.frameLabel', { n: index + 1 })}</span>
+        {/* 키보드로 프레임을 고르는 자리 — 고른 뒤 아래 도구줄의 지우기·글 고치기가 이 프레임을 다룬다. */}
+        <span
+          {...pressable(onSelect)}
+          aria-pressed={selected}
+          className={`rounded-sm text-[12px] font-semibold uppercase tracking-wider text-gray-300 ${PRESS_RING}`}
+        >
+          {t('panel.contiBoard.frameLabel', { n: index + 1 })}
+        </span>
         <svg className="h-5 w-5 text-gray-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="9" cy="6" r="1.4" /><circle cx="15" cy="6" r="1.4" />
           <circle cx="9" cy="12" r="1.4" /><circle cx="15" cy="12" r="1.4" />
@@ -306,6 +314,7 @@ function FrameCard({
       </div>
       {editing === 'title' ? (
         <input
+          aria-label={t('panel.contiBoard.frameLabel', { n: index + 1 })}
           autoFocus
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -352,6 +361,7 @@ function FrameCard({
       </div>
       {editing === 'action' ? (
         <textarea
+          aria-label={t('panel.contiBoard.frameLabel', { n: index + 1 })}
           autoFocus
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -733,6 +743,7 @@ export function ContiBoardPanel(): React.JSX.Element | null {
         <span className="font-mono text-xs text-gray-400">· {formatLocaleTime(conti.createdAt, 'monthDayYearClock')}</span>
         {agentContis.length > 1 && (
           <select
+            aria-label={t('panel.contiBoard.latest', { defaultValue: 'Latest Conti' })}
             value={conti.id}
             onChange={(e) => useGraphStore.getState().openContiBoard(open.agentId, e.target.value)}
             className="rounded border border-gray-700 bg-gray-800 px-2 py-1 text-xs text-gray-200"

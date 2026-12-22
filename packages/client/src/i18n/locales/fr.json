@@ -69,7 +69,8 @@
       "confirmCloseForceAll": "Forcer l’arrêt de tous les agents",
       "confirmCloseForceAllHint": "Arrête les agents de tous les projets ouverts, puis ferme.",
       "stopAgentsFailed": "Les agents n’ont pas été arrêtés. {{reason}}",
-      "reopenMissing": "Le dossier du projet n’existe plus, l’onglet ne peut pas être rouvert."
+      "reopenMissing": "Le dossier du projet n’existe plus, l’onglet ne peut pas être rouvert.",
+      "listLabel": "Onglets de projet"
     },
     "usage": {
       "tooltip": "{{percent}} % de la limite de 5 heures utilisée — cliquez pour les détails",
@@ -5371,7 +5372,8 @@
       "noSession": "Aucune session à laquelle joindre cette image.",
       "saveFailed": "Impossible d'enregistrer l'image annotée.",
       "openLayersHint": "Continuer dans l'éditeur de calques — cette image, avec vos annotations, devient un calque auquel vous pouvez ajouter du texte et des formes",
-      "openLayersFailed": "Impossible d'ouvrir l'éditeur de calques."
+      "openLayersFailed": "Impossible d'ouvrir l'éditeur de calques.",
+      "title": "Visionneuse d'image"
     },
     "overlay": {
       "closeLabel": "Fermer l'IDE",
@@ -5438,7 +5440,8 @@
       "sortByReviews": "Cartes de vérification",
       "sortByUserActions": "Vos tâches",
       "sortByPinned": "Épinglés",
-      "sortByRecent": "Plus récents"
+      "sortByRecent": "Plus récents",
+      "listLabel": "Onglets de session"
     },
     "paneLauncher": {
       "button": "Afficher dans le panneau de droite",
@@ -9062,7 +9065,8 @@
       },
       "baseAgentLabel": "Réglages de référence",
       "baseAgentNone": "(aucun — valeurs par défaut)",
-      "baseAgentHint": "Réglages hérités par les variantes, et agent où la promotion est enregistrée."
+      "baseAgentHint": "Réglages hérités par les variantes, et agent où la promotion est enregistrée.",
+      "variantName": "Nom de la variante"
     },
     "shelf": {
       "title": "Étagère",
@@ -9107,7 +9111,8 @@
       "statusRunning": "En cours",
       "exitCode": "Code de sortie",
       "outputTruncated": "(début omis)",
-      "openCard": "Ouvrir cette carte"
+      "openCard": "Ouvrir cette carte",
+      "targetLabel": "Agent qui l'exécute"
     },
     "external": {
       "descendantFolders": "{{count}} endroits à l'intérieur",
@@ -9572,7 +9577,9 @@
           "reopenClosedTab": "Rouvrir l'onglet fermé",
           "commandPalette": "Trouver une commande",
           "toggleDebug": "Afficher ou masquer le panneau de débogage",
-          "toggleDebugAlt": "Afficher ou masquer le panneau de débogage (alternatif)"
+          "toggleDebugAlt": "Afficher ou masquer le panneau de débogage (alternatif)",
+          "projectNext": "Projet suivant",
+          "projectPrev": "Projet précédent"
         },
         "canvas": {
           "copy": "Copier la sélection",

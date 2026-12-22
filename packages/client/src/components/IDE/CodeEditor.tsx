@@ -71,6 +71,8 @@ interface CodeEditorProps {
   text: string;
   /** 강조에 쓸 언어 id (`languageFromPath` 결과) */
   language: string;
+  /** 편집 칸의 이름 — 열린 파일의 경로. */
+  label?: string;
   /** §5.5 #17-27 ⑲ (i) — 긴 줄을 편집창 너비에서 접는다(문서). 기본은 접지 않는다(코드). */
   wrap?: boolean;
   readOnly: boolean;
@@ -246,6 +248,7 @@ const CodeLineRow = memo(
 export const CodeEditor = memo(function CodeEditor({
   text,
   language,
+  label,
   wrap = false,
   readOnly,
   onChange,
@@ -699,6 +702,7 @@ export const CodeEditor = memo(function CodeEditor({
             })}
           </pre>
           <textarea
+            aria-label={label}
             ref={textareaRef}
             value={text}
             readOnly={readOnly}

@@ -47,6 +47,7 @@ function BashDetailPopup({ entry, onClose }: BashDetailPopupProps): React.JSX.El
 
   return (
     <LayerRoot
+      modal={{ label: t('panel.bashHistory.bashCommand') }}
       className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 backdrop-blur-sm"
       {...backdrop}
     >

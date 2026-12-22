@@ -210,6 +210,7 @@ export function CaptureBubbleDetail({ bubble }: Props): React.JSX.Element {
               </span>
             </div>
             <input
+              aria-label={t('bubbleMap.capture.opacity', { defaultValue: '불투명도' })}
               type="range"
               min={30}
               max={100}
@@ -337,6 +338,7 @@ export function CaptureBubbleDetail({ bubble }: Props): React.JSX.Element {
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-gray-300">{t('bubbleMap.capture.controlTimeout', { defaultValue: '조작 자동해제' })}</span>
               <select
+                aria-label={t('bubbleMap.capture.controlTimeout', { defaultValue: '조작 자동해제' })}
                 value={prefs.controlTimeoutSec}
                 onChange={(e) => setPrefs({ controlTimeoutSec: Number(e.target.value) })}
                 className="rounded-md border border-white/[0.08] bg-gray-900 px-2 py-1 text-[12px] text-gray-200 outline-none transition-colors focus:border-emerald-400/60"

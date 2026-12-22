@@ -8,6 +8,7 @@ import { useOnboardingGate } from '../../stores/onboardingGates.js';
 import { isEngineChooserOpen, handoffForEngine } from './engineChoiceFlow.js';
 import { EngineIcon } from './engineIcons.js';
 import { Z_LAYER } from '../../theme/zLayers.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 /**
  * §5.25 (C) — 첫 진입 엔진 선택 관문. 고른 엔진은 새 에이전트의 **기본값**일 뿐 자물쇠가 아니다(나머지도 쓸 수 있다고 한 줄로 적는다).
@@ -100,7 +101,7 @@ export function EngineChooserGate(): React.JSX.Element | null {
       {/* 백드롭에 닫기를 달지 않는다 — 첫 질문이라 실수로 흘려보내면 아무 안내 없이 빈 캔버스가 된다.
           대신 아래 [나중에] 가 같은 일을 명시적으로 해 준다. */}
       <div className="fixed inset-0 bg-black/75 backdrop-blur-[2px]" style={{ zIndex: Z - 1 }} />
-      <div className="pointer-events-none fixed inset-0 flex items-center justify-center p-4" style={{ zIndex: Z }}>
+      <LayerRoot modal={{ labelledBy: 'engine-chooser-title' }} className="pointer-events-none fixed inset-0 flex items-center justify-center p-4" style={{ zIndex: Z }}>
         <div
           className="pointer-events-auto flex max-h-[92dvh] w-[720px] max-w-[95vw] flex-col overflow-hidden rounded-xl border border-gray-700 bg-gray-900 shadow-2xl"
           style={{ boxShadow: '0 0 0 1px rgba(148,163,184,0.15), 0 25px 50px -12px rgba(0,0,0,0.9)' }}
@@ -109,7 +110,7 @@ export function EngineChooserGate(): React.JSX.Element | null {
             <svg viewBox="0 0 24 24" className="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 2l3 6 6 .9-4.5 4.3 1.1 6.1L12 16.4 6.4 19.3l1.1-6.1L3 8.9 9 8z" />
             </svg>
-            <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-gray-100">
+            <h3 id="engine-chooser-title" className="min-w-0 flex-1 truncate text-sm font-bold text-gray-100">
               {t('panel.engineChooser.title', { defaultValue: 'Choose your agent engine' })}
             </h3>
             <div className="shrink-0 md:hidden"><LanguageSwitcher portalMenu menuZIndex={Z + 100} /></div>
@@ -190,7 +191,7 @@ export function EngineChooserGate(): React.JSX.Element | null {
             </button>
           </div>
         </div>
-      </div>
+      </LayerRoot>
     </>,
     document.body,
   );

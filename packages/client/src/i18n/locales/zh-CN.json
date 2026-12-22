@@ -69,7 +69,8 @@
       "confirmCloseForceAll": "强制停止所有代理",
       "confirmCloseForceAllHint": "停止所有已打开项目中的代理后再关闭。",
       "stopAgentsFailed": "未能停止智能体。{{reason}}",
-      "reopenMissing": "项目文件夹已不存在，无法重新打开该标签页。"
+      "reopenMissing": "项目文件夹已不存在，无法重新打开该标签页。",
+      "listLabel": "项目标签页"
     },
     "usage": {
       "tooltip": "已用 5 小时额度的 {{percent}}% — 点击查看详情",
@@ -5371,7 +5372,8 @@
       "noSession": "没有可附加此图片的 Session。",
       "saveFailed": "无法保存标记后的图片。",
       "openLayersHint": "在图层编辑器中继续：这张图片及其标注将成为一个图层，可继续添加文字和形状",
-      "openLayersFailed": "无法打开图层编辑器。"
+      "openLayersFailed": "无法打开图层编辑器。",
+      "title": "图片查看器"
     },
     "overlay": {
       "closeLabel": "关闭 IDE",
@@ -5438,7 +5440,8 @@
       "sortByReviews": "核实卡片",
       "sortByUserActions": "我的待办",
       "sortByPinned": "已固定",
-      "sortByRecent": "最近活动"
+      "sortByRecent": "最近活动",
+      "listLabel": "会话标签页"
     },
     "paneLauncher": {
       "button": "在右侧窗格中显示",
@@ -9062,7 +9065,8 @@
       },
       "baseAgentLabel": "基准设置",
       "baseAgentNone": "（未选择 — 新卡片默认值）",
-      "baseAgentHint": "变体继承的设置，也是提升时保存到的智能体。"
+      "baseAgentHint": "变体继承的设置，也是提升时保存到的智能体。",
+      "variantName": "变体名称"
     },
     "shelf": {
       "title": "搁板",
@@ -9107,7 +9111,8 @@
       "statusRunning": "运行中",
       "exitCode": "退出码",
       "outputTruncated": "（省略开头部分）",
-      "openCard": "打开该卡片"
+      "openCard": "打开该卡片",
+      "targetLabel": "执行它的 Agent"
     },
     "external": {
       "descendantFolders": "内含 {{count}} 个位置",
@@ -9572,7 +9577,9 @@
           "reopenClosedTab": "重新打开关闭的标签页",
           "commandPalette": "查找命令",
           "toggleDebug": "显示或隐藏调试面板",
-          "toggleDebugAlt": "显示或隐藏调试面板（备用）"
+          "toggleDebugAlt": "显示或隐藏调试面板（备用）",
+          "projectNext": "下一个项目",
+          "projectPrev": "上一个项目"
         },
         "canvas": {
           "copy": "复制所选内容",

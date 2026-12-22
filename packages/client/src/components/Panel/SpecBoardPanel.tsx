@@ -183,6 +183,7 @@ export function SpecBoardPanel(): React.JSX.Element | null {
           {t('canvas.spec.title', { defaultValue: '스펙' })}
         </span>
         <input
+          aria-label={t('canvas.spec.title', { defaultValue: '스펙' })}
           value={titleDraft}
           onChange={(e) => setTitleDraft(e.target.value)}
           onBlur={commitTitle}
@@ -214,6 +215,7 @@ export function SpecBoardPanel(): React.JSX.Element | null {
               {t('canvas.spec.bodyLabel', { defaultValue: '요구사항 본문 (마크다운)' })}
             </div>
             <textarea
+              aria-label={t('canvas.spec.bodyLabel', { defaultValue: '요구사항 본문 (마크다운)' })}
               value={bodyDraft}
               onChange={(e) => setBodyDraft(e.target.value)}
               onBlur={commitBody}
@@ -255,6 +257,7 @@ export function SpecBoardPanel(): React.JSX.Element | null {
                     >
                       <div className="flex items-start gap-2">
                         <input
+                          aria-label={item.text}
                           type="checkbox"
                           checked={item.done === true}
                           onChange={() => toggleDone(item.id)}
@@ -262,6 +265,7 @@ export function SpecBoardPanel(): React.JSX.Element | null {
                         />
                         {editingItemId === item.id ? (
                           <input
+                            aria-label={t('canvas.spec.criteria', { defaultValue: '수용 기준' })}
                             autoFocus
                             value={itemDraft}
                             maxLength={SPEC_ITEM_TEXT_MAX}

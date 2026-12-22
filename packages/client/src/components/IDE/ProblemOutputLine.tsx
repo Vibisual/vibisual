@@ -4,6 +4,7 @@
  */
 import React, { memo, useMemo } from 'react';
 import { matchProblemLine } from '@vibisual/shared';
+import { PRESS_RING, pressable } from '../../utils/pressable.js';
 import { toWorkspaceRelative } from './debugPaths.js';
 
 /** 심각도 → 색. 표에 안 걸린 줄은 색을 얻지 않는다(모르는 것을 아는 척 칠하지 않는다). */
@@ -34,10 +35,12 @@ export const ProblemOutputLine = memo(function ProblemOutputLine({
   const tone = problem ? SEVERITY_CLASS[problem.severity] : undefined;
 
   if (relPath) {
+    const open = (): void => onOpen(relPath, problem?.line);
     return (
       <div
-        onClick={() => onOpen(relPath, problem?.line)}
-        className={`cursor-pointer whitespace-pre-wrap break-all underline decoration-dotted underline-offset-2 hover:bg-gray-800/60 ${tone ?? ''}`}
+        {...pressable(open)}
+        onClick={open}
+        className={`cursor-pointer whitespace-pre-wrap break-all underline decoration-dotted underline-offset-2 hover:bg-gray-800/60 ${PRESS_RING} ${tone ?? ''}`}
       >
         {line}
       </div>

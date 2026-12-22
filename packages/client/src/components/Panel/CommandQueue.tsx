@@ -227,6 +227,7 @@ function CommandInputPopup({ agentId, onSubmit, onClose }: CommandInputPopupProp
 
   return (
     <LayerRoot
+      modal={{ labelledBy: 'command-queue-title' }}
       className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 backdrop-blur-sm"
       {...backdrop}
     >
@@ -236,7 +237,7 @@ function CommandInputPopup({ agentId, onSubmit, onClose }: CommandInputPopupProp
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-gray-700 px-4 py-3">
-          <span className="text-sm font-semibold text-gray-100">
+          <span id="command-queue-title" className="text-sm font-semibold text-gray-100">
             {step === 'select' ? t('panel.commandQueue.selectSession') : t('panel.commandQueue.newCommand')}
           </span>
           <button
@@ -345,7 +346,7 @@ function CommandInputPopup({ agentId, onSubmit, onClose }: CommandInputPopupProp
                     <button
                       type="button"
                       onClick={() => removeAttachment(a.tempId)}
-                      className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded bg-black/70 text-[12px] text-gray-200 opacity-0 transition-opacity hover:bg-red-600 group-hover:opacity-100 pointer-coarse:h-7 pointer-coarse:w-7 pointer-coarse:opacity-100"
+                      className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded bg-black/70 text-[12px] text-gray-200 opacity-0 transition-opacity hover:bg-red-600 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:h-7 pointer-coarse:w-7 pointer-coarse:opacity-100"
                       aria-label={t('panel.commandQueue.removeAttachment')}
                     >
                       <svg className="h-2.5 w-2.5 pointer-coarse:h-3.5 pointer-coarse:w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3}>
@@ -527,7 +528,7 @@ function DraggableItem({
           type="button"
           onClick={() => { if (!deliveryLocked) removeCommand(agentId, cmd.id); }}
           disabled={deliveryLocked}
-          className="flex-shrink-0 pt-0.5 text-[12px] text-gray-500 opacity-0 transition-opacity hover:text-red-400 group-hover:opacity-100 disabled:cursor-default disabled:opacity-40 pointer-coarse:min-h-7 pointer-coarse:px-2 pointer-coarse:pt-0 pointer-coarse:opacity-100"
+          className="flex-shrink-0 pt-0.5 text-[12px] text-gray-500 opacity-0 transition-opacity hover:text-red-400 group-hover:opacity-100 focus-visible:opacity-100 disabled:cursor-default disabled:opacity-40 pointer-coarse:min-h-7 pointer-coarse:px-2 pointer-coarse:pt-0 pointer-coarse:opacity-100"
         >
           {t('panel.commandQueue.delete')}
         </button>

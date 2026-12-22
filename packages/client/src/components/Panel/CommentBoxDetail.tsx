@@ -95,6 +95,7 @@ export function CommentBoxDetail({ box }: Props): React.JSX.Element {
       <div className="flex flex-col gap-1">
         <span className="text-xs text-gray-500">{t('panel.commentBox.text', 'Text')}</span>
         <textarea
+          aria-label={t('panel.commentBox.text', 'Text')}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onBlur={commitText}
@@ -187,6 +188,7 @@ export function CommentBoxDetail({ box }: Props): React.JSX.Element {
           <span className="font-mono text-xs text-gray-300">{fontSize}px</span>
         </div>
         <input
+          aria-label={t('panel.commentBox.fontSize', 'Font size')}
           type="range"
           min={10}
           max={28}
@@ -207,6 +209,7 @@ export function CommentBoxDetail({ box }: Props): React.JSX.Element {
           <span className="font-mono text-xs text-gray-300">{Math.round(opacity * 100)}%</span>
         </div>
         <input
+          aria-label={t('panel.commentBox.opacity', 'Opacity')}
           type="range"
           min={0}
           max={100}

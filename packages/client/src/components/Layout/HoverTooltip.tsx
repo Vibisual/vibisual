@@ -5,6 +5,7 @@ import type { CommandId } from '@vibisual/shared';
 // §6 — 툴팁의 단축키 표시는 레지스트리에서 나온다(문구에 키를 적지 않는다).
 import { KeyHint } from '../Shortcuts/KeyHint.js';
 import { overlayRoot } from '../../utils/overlayRoot.js';
+import type { pressable } from '../../utils/pressable.js';
 
 interface HoverTooltipProps {
   /** 표시할 풀 텍스트(= 잘리기 전 전체 라벨). */
@@ -27,6 +28,8 @@ interface HoverTooltipProps {
   title?: string;
   /** §6 단축키 명령 — 주면 라벨 오른쪽에 현재 배정된 키캡을 붙인다(레지스트리에서 읽어 재매핑을 따른다). */
   cmd?: CommandId;
+  /** 줄 전체를 누르는 자리에서 이 라벨이 그 줄의 키보드 버튼이 될 때(`pressable(…)`). */
+  press?: ReturnType<typeof pressable>;
 }
 
 /**
@@ -44,6 +47,7 @@ export function HoverTooltip({
   labelClassName,
   title,
   cmd,
+  press,
 }: HoverTooltipProps): React.JSX.Element {
   const ref = useRef<HTMLSpanElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -94,7 +98,7 @@ export function HoverTooltip({
   useEffect(() => clear, [clear]);
 
   return (
-    <span ref={ref} className={className} title={title} onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
+    <span ref={ref} {...press} className={className} title={title} onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
       {children ?? label}
       {anchor &&
         createPortal(

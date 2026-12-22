@@ -3,7 +3,6 @@
  * 파일은 같은 자리에 열고, 프로젝트 안 파일은 내장 편집창(#17-27)으로.
  */
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { ContextScopeLevel, ContextSourceItem, ContextSourcePreview } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
@@ -19,6 +18,7 @@ import { useContextAbout } from './useContextAbout.js';
 import { useIDEPaneActions } from './idePane.js';
 import { hasOwnOverride, lowerOverrideLevels, scopeStateOf } from './contextScopeView.js';
 import { clientPathKey } from '../../utils/platform.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 /** 본문 뷰어가 한 번에 그리는 줄 수 상한 — 그 위로는 브라우저가 아니라 사람이 못 읽는다. */
 const MAX_VIEWER_LINES = 4_000;
@@ -143,8 +143,8 @@ export function IDEContextSourceDialog({
   const files = preview?.files ?? [];
   const language = preview?.filePath ? languageFromPath(preview.filePath) : 'markdown';
 
-  return createPortal(
-    <div className="fixed inset-0 z-overlay flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" {...backdrop}>
+  return (
+    <LayerRoot modal={{ label: title }} className="fixed inset-0 z-overlay flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" {...backdrop}>
       <div
         className="flex h-[80vh] w-[980px] max-w-[96vw] flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-gray-900/95 shadow-2xl"
         onMouseDown={(e) => e.stopPropagation()}
@@ -270,7 +270,7 @@ export function IDEContextSourceDialog({
                               title={t(isInsideRoot(f.path, rootPath) ? 'ide.context.detail.openInEditor' : 'ide.context.detail.openOutside')}
                               aria-label={t(isInsideRoot(f.path, rootPath) ? 'ide.context.detail.openInEditor' : 'ide.context.detail.openOutside')}
                               // 터치에는 hover 가 없다 — 늘 보이고 손가락 크기로 키운다.
-                              className="flex-shrink-0 rounded p-0.5 text-gray-600 opacity-0 transition-colors hover:bg-white/[0.08] hover:text-gray-200 group-hover:opacity-100 pointer-coarse:p-2.5 pointer-coarse:opacity-100"
+                              className="flex-shrink-0 rounded p-0.5 text-gray-600 opacity-0 transition-colors hover:bg-white/[0.08] hover:text-gray-200 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:p-2.5 pointer-coarse:opacity-100"
                             >
                               <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5" />
@@ -334,7 +334,6 @@ export function IDEContextSourceDialog({
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </LayerRoot>
   );
 }

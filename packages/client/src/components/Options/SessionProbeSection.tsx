@@ -156,6 +156,7 @@ export function SessionProbeSection({ onDirtyChange }: SessionProbeSectionProps 
           {t('panel.options.advanced.sessionProbeModel', { defaultValue: 'Model that answers' })}
         </label>
         <select
+          aria-label={t('panel.options.advanced.sessionProbeModel', { defaultValue: 'Model that answers' })}
           value={settings.model}
           disabled={off || busy !== null}
           onChange={(e) => patch({ model: e.target.value })}

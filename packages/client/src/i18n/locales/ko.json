@@ -69,7 +69,8 @@
       "confirmCloseForceAll": "모든 에이전트 강제 종료",
       "confirmCloseForceAllHint": "열려 있는 모든 프로젝트의 에이전트를 멈춘 뒤 닫습니다.",
       "stopAgentsFailed": "에이전트를 멈추지 못했습니다. {{reason}}",
-      "reopenMissing": "프로젝트 폴더가 없어져 탭을 다시 열 수 없습니다."
+      "reopenMissing": "프로젝트 폴더가 없어져 탭을 다시 열 수 없습니다.",
+      "listLabel": "프로젝트 탭"
     },
     "usage": {
       "tooltip": "5시간 한도의 {{percent}}% 사용 — 클릭하면 상세",
@@ -5371,7 +5372,8 @@
       "noSession": "이 이미지를 붙일 세션을 찾지 못했습니다.",
       "saveFailed": "표시한 이미지를 저장하지 못했습니다.",
       "openLayersHint": "레이어 편집기에서 계속하기 — 표시한 내용이 담긴 이 그림이 하나의 레이어가 되어 텍스트와 도형을 추가할 수 있습니다",
-      "openLayersFailed": "레이어 편집기를 열 수 없습니다."
+      "openLayersFailed": "레이어 편집기를 열 수 없습니다.",
+      "title": "이미지 보기"
     },
     "overlay": {
       "closeLabel": "IDE 닫기",
@@ -5438,7 +5440,8 @@
       "sortByReviews": "검수 카드",
       "sortByUserActions": "내가 할 일",
       "sortByPinned": "고정",
-      "sortByRecent": "최신순"
+      "sortByRecent": "최신순",
+      "listLabel": "세션 탭"
     },
     "paneLauncher": {
       "button": "오른쪽 창에 표시",
@@ -9062,7 +9065,8 @@
       },
       "baseAgentLabel": "기준 설정",
       "baseAgentNone": "(고르지 않음 — 새 카드 기본 설정)",
-      "baseAgentHint": "변형이 물려받을 설정, 그리고 승격이 저장될 대상 에이전트입니다."
+      "baseAgentHint": "변형이 물려받을 설정, 그리고 승격이 저장될 대상 에이전트입니다.",
+      "variantName": "변형 이름"
     },
     "shelf": {
       "title": "선반",
@@ -9107,7 +9111,8 @@
       "statusRunning": "실행 중",
       "exitCode": "종료 코드",
       "outputTruncated": "(앞부분 생략)",
-      "openCard": "해당 카드 열기"
+      "openCard": "해당 카드 열기",
+      "targetLabel": "실행할 Agent"
     },
     "external": {
       "descendantFolders": "안에 {{count}}곳",
@@ -9572,7 +9577,9 @@
           "reopenClosedTab": "닫은 탭 다시 열기",
           "commandPalette": "명령 찾기",
           "toggleDebug": "디버그 패널 표시/숨기기",
-          "toggleDebugAlt": "디버그 패널 표시/숨기기 (대체)"
+          "toggleDebugAlt": "디버그 패널 표시/숨기기 (대체)",
+          "projectNext": "다음 프로젝트",
+          "projectPrev": "이전 프로젝트"
         },
         "canvas": {
           "copy": "선택 항목 복사",

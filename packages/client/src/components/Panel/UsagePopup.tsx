@@ -12,6 +12,7 @@ import { LocalResourceSection } from './LocalResourceSection.js';
 import { CreditPages } from './CreditPages.js';
 import { isSessionLimit, isWeeklyAllLimit } from '../../utils/usageLimits.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 // SCENARIO.md §4 — 사용량 팝업. 원천은 `claude -p "/usage"` probe 와 statusLine 수집기 — 서버가 더 최근 것을 골라 준다(팝업은 고르지 않는다). OAuth 직접 조회 ❌(약관).
 
@@ -252,7 +253,8 @@ export const UsagePopup = memo(function UsagePopup({ onClose }: UsagePopupProps)
   const backdrop = useBackdropDismiss(onClose);
 
   return (
-    <div
+    <LayerRoot
+      modal={{ labelledBy: 'usage-popup-title' }}
       className="fixed inset-0 z-usage flex items-center justify-center bg-black/60 backdrop-blur-sm"
       {...backdrop}
     >
@@ -267,7 +269,7 @@ export const UsagePopup = memo(function UsagePopup({ onClose }: UsagePopupProps)
             <path d="M6 20V10" />
             <path d="M18 20V4" />
           </svg>
-          <span className="min-w-0 truncate text-sm font-semibold text-gray-100">{t('providers.usage')} · {t(`providers.${engine}`)}</span>
+          <span id="usage-popup-title" className="min-w-0 truncate text-sm font-semibold text-gray-100">{t('providers.usage')} · {t(`providers.${engine}`)}</span>
           {engine === 'claude' && claudeUsage?.plan && (
             <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-[12px] font-semibold text-violet-300">
               {claudeUsage.plan}
@@ -411,6 +413,6 @@ export const UsagePopup = memo(function UsagePopup({ onClose }: UsagePopupProps)
             (아래로 내려야 보이는 입구는 없는 입구와 같다). 누르면 비용·토큰 지도가 이 위에 겹친다. */}
         <CostPill open={costOpen} onOpenChange={setCostOpen} />
       </div>
-    </div>
+    </LayerRoot>
   );
 });

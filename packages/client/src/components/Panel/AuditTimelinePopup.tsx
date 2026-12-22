@@ -21,6 +21,7 @@ import {
 import { ScrollFade } from '../ScrollFade.js';
 import { AuditShieldGlyph } from '../AuditShieldGlyph.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 import { requestNotify } from '../../utils/apiRequest.js';
 
 // SCENARIO.md §5.22 / §7.20 — 감사 타임라인 팝업. 서버가 접은 것을 그대로 그린다(§3.1). 경계 스위치는 묻기만 끈다(기록 끄기 ❌).
@@ -175,7 +176,8 @@ export function AuditTimelinePopup({ onClose }: AuditTimelinePopupProps): React.
   };
 
   return (
-    <div
+    <LayerRoot
+      modal={{ label: t('panel.audit.title') }}
       className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 backdrop-blur-sm"
       {...backdrop}
     >
@@ -378,6 +380,6 @@ export function AuditTimelinePopup({ onClose }: AuditTimelinePopupProps): React.
         </ScrollFade>
         </div>
       </div>
-    </div>
+    </LayerRoot>
   );
 }

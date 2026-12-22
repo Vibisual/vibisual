@@ -19,6 +19,7 @@ import { claudeGatesMayAutoOpen } from '../Engine/engineChoiceFlow.js';
 import { buildClaudeLoginCommand, claudeLoginPlatform, isClaudeLoginEmailValid } from './claudeLoginCommand.js';
 import { Z_LAYER } from '../../theme/zLayers.js';
 import { discardClaudeAccountSlotIfEmpty, refreshClaudeAccountStatus, selectClaudeAccount } from './claudeAccountsApi.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 const Z = Z_LAYER.GATE_LOGIN;
 
@@ -191,7 +192,7 @@ export function LoginWindow(): React.JSX.Element | null {
   return createPortal(
     <>
       <div className="fixed inset-0 bg-black/70 backdrop-blur-[2px]" style={{ zIndex: Z - 1 }} />
-      <div className="pointer-events-none fixed inset-0 flex items-center justify-center p-4" style={{ zIndex: Z }}>
+      <LayerRoot modal={{ labelledBy: 'claude-login-title' }} className="pointer-events-none fixed inset-0 flex items-center justify-center p-4" style={{ zIndex: Z }}>
         <div
           className="pointer-events-auto flex max-h-[90dvh] w-[600px] max-w-[94vw] flex-col overflow-hidden rounded-xl border border-violet-500/40 bg-gray-900 shadow-2xl"
           style={{ boxShadow: '0 0 0 1px rgba(139,92,246,0.2), 0 25px 50px -12px rgba(0,0,0,0.85), 0 0 40px -8px rgba(139,92,246,0.4)' }}
@@ -203,7 +204,7 @@ export function LoginWindow(): React.JSX.Element | null {
               <path d="M10 17l5-5-5-5" />
               <path d="M15 12H3" />
             </svg>
-            <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-gray-100">
+            <h3 id="claude-login-title" className="min-w-0 flex-1 truncate text-sm font-bold text-gray-100">
               {addAccountId !== null
                 ? t('panel.login.addTitle', { defaultValue: 'Add a Claude account' })
                 : t('panel.login.title', { defaultValue: 'Sign in to Claude' })}
@@ -362,6 +363,7 @@ export function LoginWindow(): React.JSX.Element | null {
                         </span>
                         <div className="flex items-center gap-2">
                           <input
+                            aria-label={t('panel.login.codePrompt', { defaultValue: 'Paste the code shown in your browser.' })}
                             value={code}
                             onChange={(e) => setCode(e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter') handleSendCode(); }}
@@ -470,7 +472,7 @@ export function LoginWindow(): React.JSX.Element | null {
             </div>
           )}
         </div>
-      </div>
+      </LayerRoot>
     </>,
     document.body,
   );

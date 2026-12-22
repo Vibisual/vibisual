@@ -138,6 +138,7 @@ export const IframeServerLogsPopup = memo(function IframeServerLogsPopup({
 
   return (
     <LayerRoot
+      modal={{ label: t('panel.iframeServerLog.title') }}
       className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 backdrop-blur-sm"
       {...backdrop}
     >

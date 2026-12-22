@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { ChatBridgeState, ChatChannelKind, MobileAccessState } from '@vibisual/shared';
 import { setCanvasCover } from '../../stores/canvasVisibility.js';
@@ -7,6 +6,7 @@ import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { WINDOW_NAV_BODY, WINDOW_NAV_LIST, WINDOW_NAV_PANE, windowNavItemClass } from '../Layout/windowNav.js';
 import { MobileAccessSection } from './MobileAccessSection';
 import { ChatChannelSection } from './ChatChannelSection';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 // §4 — 원격 접속 창: 이 PC 에 닿는 길 셋(폰 브라우저·텔레그램·디스코드)을 옵션 창 구조(좌측 카테고리 + 우측 패널)로. IPC 는 기존 `window.api.mobile` / `window.api.chat`.
 // 상태 구독은 셸이 한 번 — 칸마다 하면 안 보이는 칸의 사이드바 점이 회색으로 남는다.
@@ -121,15 +121,15 @@ export function RemoteAccessWindow({ open, onClose }: RemoteAccessWindowProps): 
 
   if (!open) return null;
 
-  return createPortal(
-    <div className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60" {...backdrop}>
+  return (
+    <LayerRoot modal={{ labelledBy: 'remote-access-title' }} className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60" {...backdrop}>
       <div
         className="flex h-[640px] max-h-[92dvh] w-[860px] max-w-[94vw] flex-col overflow-hidden rounded-lg border border-gray-700 bg-gray-900 shadow-2xl max-md:h-dvh max-md:max-h-dvh max-md:w-screen max-md:max-w-none max-md:rounded-none max-md:border-0"
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-700 px-4 py-3">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-gray-100">
+          <h3 id="remote-access-title" className="flex items-center gap-2 text-sm font-bold text-gray-100">
             <svg className="h-4 w-4 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 20h.01" />
               <path d="M8.5 16.4a5 5 0 0 1 7 0" />
@@ -175,7 +175,6 @@ export function RemoteAccessWindow({ open, onClose }: RemoteAccessWindowProps): 
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </LayerRoot>
   );
 }

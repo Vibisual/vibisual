@@ -253,6 +253,7 @@ export function LabPanel(): React.JSX.Element | null {
           {t('canvas.lab.title', { defaultValue: '랩' })}
         </span>
         <input
+          aria-label={t('canvas.lab.title', { defaultValue: '랩' })}
           value={titleDraft}
           onChange={(e) => setTitleDraft(e.target.value)}
           onBlur={commitTitle}
@@ -473,11 +474,13 @@ export function LabPanel(): React.JSX.Element | null {
             {run.variants.map((v) => (
               <div key={v.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-800 bg-gray-900/60 px-2 py-2">
                 <input
+                  aria-label={t('canvas.lab.variantName')}
                   value={v.label}
                   onChange={(e) => patchVariant(v.id, { label: e.target.value })}
                   className="w-28 rounded border border-gray-800 bg-gray-950 px-2 py-1 text-[13px] text-gray-200 outline-none focus:border-orange-700"
                 />
                 <select
+                  aria-label={t('panel.agentConfig.model.label')}
                   value={v.config.model ?? ''}
                   onChange={(e) => patchVariant(v.id, { model: e.target.value })}
                   className="rounded border border-gray-800 bg-gray-950 px-2 py-1 text-[13px] text-gray-200 outline-none focus:border-orange-700"
@@ -486,6 +489,7 @@ export function LabPanel(): React.JSX.Element | null {
                   {modelOptions.map((m) => <option key={m} value={m}>{m}</option>)}
                 </select>
                 <select
+                  aria-label={t('panel.agentConfig.effort.label')}
                   value={v.config.effort ?? ''}
                   onChange={(e) => patchVariant(v.id, { effort: e.target.value })}
                   className="rounded border border-gray-800 bg-gray-950 px-2 py-1 text-[13px] text-gray-200 outline-none focus:border-orange-700"
@@ -494,6 +498,7 @@ export function LabPanel(): React.JSX.Element | null {
                   {effortOptions.map((e) => <option key={e} value={e}>{e}</option>)}
                 </select>
                 <select
+                  aria-label={t('panel.agentConfig.permissionMode.label')}
                   value={v.config.permissionMode ?? ''}
                   onChange={(e) => patchVariant(v.id, { permissionMode: e.target.value })}
                   className="rounded border border-gray-800 bg-gray-950 px-2 py-1 text-[13px] text-gray-200 outline-none focus:border-orange-700"
@@ -502,6 +507,7 @@ export function LabPanel(): React.JSX.Element | null {
                   {AVAILABLE_PERMISSION_MODES.map((p) => <option key={p} value={p}>{p}</option>)}
                 </select>
                 <input
+                  aria-label={t('canvas.lab.maxTurns', { defaultValue: '최대 턴' })}
                   type="number"
                   min={1}
                   value={v.config.maxTurns ?? ''}

@@ -69,7 +69,8 @@
       "confirmCloseForceAll": "Alle Agenten zwangsweise beenden",
       "confirmCloseForceAllHint": "Stoppt die Agenten aller geöffneten Projekte und schließt dann.",
       "stopAgentsFailed": "Die Agenten wurden nicht gestoppt. {{reason}}",
-      "reopenMissing": "Der Projektordner existiert nicht mehr, daher lässt sich der Tab nicht wieder öffnen."
+      "reopenMissing": "Der Projektordner existiert nicht mehr, daher lässt sich der Tab nicht wieder öffnen.",
+      "listLabel": "Projekt-Tabs"
     },
     "usage": {
       "tooltip": "{{percent}} % des 5-Stunden-Limits verbraucht – für Details klicken",
@@ -5371,7 +5372,8 @@
       "noSession": "Keine Session vorhanden, um dieses Bild anzuhängen.",
       "saveFailed": "Markiertes Bild konnte nicht gespeichert werden.",
       "openLayersHint": "Im Ebeneneditor fortfahren – dieses Bild wird mit deinen Markierungen zu einer Ebene, der du Text und Formen hinzufügen kannst",
-      "openLayersFailed": "Der Ebeneneditor konnte nicht geöffnet werden."
+      "openLayersFailed": "Der Ebeneneditor konnte nicht geöffnet werden.",
+      "title": "Bildanzeige"
     },
     "overlay": {
       "closeLabel": "IDE schließen",
@@ -5438,7 +5440,8 @@
       "sortByReviews": "Prüfkarten",
       "sortByUserActions": "Ihre Aufgaben",
       "sortByPinned": "Angeheftet",
-      "sortByRecent": "Zuletzt aktiv"
+      "sortByRecent": "Zuletzt aktiv",
+      "listLabel": "Sitzungs-Tabs"
     },
     "paneLauncher": {
       "button": "Im rechten Bereich anzeigen",
@@ -9062,7 +9065,8 @@
       },
       "baseAgentLabel": "Basis-Einstellungen",
       "baseAgentNone": "(keine — Standard neuer Karten)",
-      "baseAgentHint": "Einstellungen, die die Varianten erben, und der Agent, in den eine Übernahme gespeichert wird."
+      "baseAgentHint": "Einstellungen, die die Varianten erben, und der Agent, in den eine Übernahme gespeichert wird.",
+      "variantName": "Name der Variante"
     },
     "shelf": {
       "title": "Ablage",
@@ -9107,7 +9111,8 @@
       "statusRunning": "Wird ausgeführt",
       "exitCode": "Exit-Code",
       "outputTruncated": "(Anfang ausgelassen)",
-      "openCard": "Diese Karte öffnen"
+      "openCard": "Diese Karte öffnen",
+      "targetLabel": "Ausführender Agent"
     },
     "external": {
       "descendantFolders": "{{count}} Orte darin",
@@ -9572,7 +9577,9 @@
           "reopenClosedTab": "Geschlossenen Tab wiederherstellen",
           "commandPalette": "Befehl suchen",
           "toggleDebug": "Debug-Panel ein- oder ausblenden",
-          "toggleDebugAlt": "Debug-Panel ein- oder ausblenden (alternativ)"
+          "toggleDebugAlt": "Debug-Panel ein- oder ausblenden (alternativ)",
+          "projectNext": "Nächstes Projekt",
+          "projectPrev": "Vorheriges Projekt"
         },
         "canvas": {
           "copy": "Auswahl kopieren",

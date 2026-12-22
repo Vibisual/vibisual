@@ -1,4 +1,5 @@
 import { HoverTooltip } from '../Layout/HoverTooltip.js';
+import { PRESS_RING, pressable } from '../../utils/pressable.js';
 
 interface IDESkillRowProps {
   /** 그 엔진의 호출 글자(`/이름`·`$이름`). */
@@ -42,7 +43,8 @@ export function IDESkillRow({
         {/* 사이드바 폭에 이름이 잘리기 쉽다 — 호버하면 풀 네임과 설명을 따로 띄운다(overflow 밖이라 portal).
             부모 li 의 네이티브 title 이 이 박스 위에 겹쳐 뜨지 않게 빈 title 로 누른다. */}
         <HoverTooltip
-          className={`min-w-0 truncate font-mono text-[12px] font-semibold ${accent}`}
+          press={pressable(onActivate)}
+          className={`min-w-0 truncate rounded-sm font-mono text-[12px] font-semibold ${PRESS_RING} ${accent}`}
           label={token}
           labelClassName={`font-mono font-semibold ${accent}`}
           detail={tooltip}

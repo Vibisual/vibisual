@@ -11,6 +11,8 @@ export const COMMAND_LABEL_EN: Record<CommandId, string> = {
   'global.commandPalette': 'Find a command',
   'global.projectImmersion': 'Project immersive mode',
   'global.reopenClosedTab': 'Reopen closed tab',
+  'global.projectNext': 'Next project',
+  'global.projectPrev': 'Previous project',
   'global.toggleDebug': 'Show or hide the debug panel',
   'global.toggleDebugAlt': 'Show or hide the debug panel (alternate)',
   'canvas.copy': 'Copy selection',

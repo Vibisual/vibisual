@@ -7,6 +7,7 @@ import { alertDialog, confirmDialog } from '../../utils/appDialog.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { buildMergeConflictPrompt } from './mergeConflictPrompt.js';
 import { LayerRoot } from '../Layout/LayerRoot.js';
+import { pressable } from '../../utils/pressable.js';
 
 interface GitError {
   title: string;
@@ -631,10 +632,8 @@ function WorktreeRow({
   return (
     <li>
       <div
-        role="button"
-        tabIndex={0}
+        {...pressable(handleFocus)}
         onClick={handleFocus}
-        onKeyDown={(e) => { if (e.key === 'Enter') handleFocus(); }}
         className="flex w-full cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-gray-800/40"
         title={t('panel.gitStatus.goToWorktree', { name: wt.name })}
       >
@@ -742,6 +741,7 @@ function GitErrorModal({
 
   return (
     <LayerRoot
+      modal={{ label: error.title }}
       className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60"
       {...backdrop}
     >

@@ -48,7 +48,7 @@ import { openWebSearch } from './webSearchUrl.js';
 import { StreamRenderer, StreamEndGap, type StreamRendererHandle } from './StreamRenderer.js';
 import { copyStreamSelection, streamSelectionClipboard, writeStreamClipboard, type StreamClipboard } from './streamClipboard.js';
 import { StreamImageThumb } from './StreamImageThumb.js';
-import { useAttachmentThumbs } from './attachmentThumb.js';
+import { basenameOf, useAttachmentThumbs } from './attachmentThumb.js';
 import { providerBadgeOf } from './ideProviderViews.js';
 import { ImageLightboxView } from './ImageAnnotator.js';
 import { observeStreamScrollIntent } from './followDecision.js';
@@ -121,6 +121,7 @@ import { ProcessGuardLine } from './ProcessGuardLine.js';
 import { parseProcessGuardNotice } from '@vibisual/shared';
 import { formatLocaleTime } from '../../utils/localeTime.js';
 import { requestQuiet } from '../../utils/apiRequest.js';
+import { pressable } from '../../utils/pressable.js';
 
 /** SDK 가 생각 중 반복 송출하는 system 펄스 subtype — 본문에 쌓이지 않게 라이브 1줄로 대체. */
 const THINKING_PULSE_SUBTYPE = 'thinking_tokens';
@@ -927,7 +928,7 @@ function CommandAttachments({ attachments }: { attachments?: string[] }): React.
     {thumbs.map((image) => <button key={image.basename} type="button"
       onClick={() => openImageLightbox(image.url, lightboxOrigin())}
       className="h-16 w-16 overflow-hidden rounded border border-gray-700 bg-gray-800 hover:opacity-80">
-      <img src={image.url} alt="" className="h-full w-full cursor-zoom-in object-cover" />
+      <img src={image.url} alt={image.basename} className="h-full w-full cursor-zoom-in object-cover" />
     </button>)}
   </div>;
 }
@@ -1635,10 +1636,6 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
     const submitted = pending.filter((a) => !a.uploading && a.serverPath && !a.error);
     const paths = submitted.map((a) => a.serverPath);
     // 제출한 첨부의 blob URL 은 스토어로 넘긴다(basename 키) — draft 에서 비우되 revoke ❌(소유권 이전, StreamStatusBar 가 읽는다).
-    const basenameOf = (p: string): string => {
-      const parts = p.split(/[/\\]/);
-      return parts[parts.length - 1] ?? '';
-    };
     for (const a of submitted) {
       if (a.previewUrl) registerAttachmentPreview(basenameOf(a.serverPath), a.previewUrl);
     }
@@ -2203,7 +2200,13 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
       {/* §5.5 #17-18 ⑤ — 대기 덧말의 상태·칩·삭제는 말풍선(CollapsiblePrompt) 안에 있다 — 여기 대기 줄을 다시 그리지 마라. */}
       {attachments.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {attachments.map((a) => (
+          {attachments.map((a) => {
+            // §5.5 #17-25 — 안 보낸 첨부는 자리를 넘겨, 라이트박스 주석 저장이 이 자리를 교체한다.
+            const openPreview = a.uploading || a.error ? undefined : (): void => {
+              const previewUrl = attachmentPreviewUrl(a);
+              if (previewUrl) openImageLightbox(previewUrl, lightboxOrigin(), { agentId, sessionId: activeSessionId, tempId: a.tempId });
+            };
+            return (
             <div
               key={a.tempId}
               className="group relative h-12 w-12 flex-shrink-0 overflow-hidden rounded border border-gray-700 bg-gray-800"
@@ -2212,14 +2215,10 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
             >
               <img
                 src={attachmentPreviewUrl(a) || undefined}
-                alt=""
-                // §5.5 #17-25 — 안 보낸 첨부는 자리를 넘겨, 라이트박스 주석 저장이 이 자리를 교체한다.
-                onClick={() => {
-                  if (a.uploading || a.error) return;
-                  const previewUrl = attachmentPreviewUrl(a);
-                  if (previewUrl) openImageLightbox(previewUrl, lightboxOrigin(), { agentId, sessionId: activeSessionId, tempId: a.tempId });
-                }}
-                className={`h-full w-full object-cover ${a.uploading || a.error ? 'opacity-40' : 'cursor-zoom-in'}`}
+                alt={basenameOf(a.serverPath) || t('panel.commandQueue.attached')}
+                {...pressable(openPreview)}
+                onClick={openPreview}
+                className={`h-full w-full object-cover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-400 ${openPreview ? 'cursor-zoom-in' : 'opacity-40'}`}
               />
               {a.uploading && (
                 <div className="absolute inset-0 flex items-center justify-center">
@@ -2234,7 +2233,7 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
               <button
                 type="button"
                 onClick={() => removeAttachment(a.tempId)}
-                className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded bg-black/70 text-[12px] text-gray-200 opacity-0 transition-opacity hover:bg-red-600 group-hover:opacity-100 pointer-coarse:h-6 pointer-coarse:w-6 pointer-coarse:opacity-100"
+                className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded bg-black/70 text-[12px] text-gray-200 opacity-0 transition-opacity hover:bg-red-600 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:h-6 pointer-coarse:w-6 pointer-coarse:opacity-100"
                 aria-label={t('panel.commandQueue.removeAttachment')}
               >
                 <svg className="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3}>
@@ -2243,7 +2242,8 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
                 </svg>
               </button>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
       {sessionDraft?.sendError && (
@@ -2968,7 +2968,7 @@ function StreamStatusBar({ commands, scrollRef, streamRef, onJump, events, sessi
                 onClick={(e) => { e.stopPropagation(); openImageLightbox(a.url, lightboxOrigin()); }}
                 className="h-5 w-5 flex-shrink-0 overflow-hidden rounded border border-gray-700"
               >
-                <img src={a.url} alt="" className="h-full w-full cursor-zoom-in object-cover" />
+                <img src={a.url} alt={a.basename} className="h-full w-full cursor-zoom-in object-cover" />
               </button>
             ))}
           </div>

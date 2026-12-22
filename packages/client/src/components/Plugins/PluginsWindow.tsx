@@ -3,7 +3,6 @@
  * SSOT 는 서버 `UserDefaults.enabledPluginsByProject`(PUT + 응답 전 낙관 반영). 켬/끔은 프로젝트별이라 창 머리에 대상 프로젝트를 늘 보이고, 없으면 토글을 막는다.
  */
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { PLUGIN_API_PREFIX } from '@vibisual/shared';
@@ -25,6 +24,7 @@ import { groupPlugins, isProjectEnforcing, resolveSelection } from '../../plugin
 import { PluginErrorBoundary } from '../../plugins/PluginErrorBoundary.js';
 import { PluginUsage } from './PluginUsage.js';
 import { tryBuild } from '../../plugins/isolate.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 import { requestNotify } from '../../utils/apiRequest.js';
 
 const API_BASE = '';
@@ -163,15 +163,16 @@ export function PluginsWindow({ open, onClose }: PluginsWindowProps): React.JSX.
   const settingsSection = selected ? getClientModule(selected.id)?.settingsSection : undefined;
   const unsupported = selected ? unsupportedContributions(selected) : [];
 
-  return createPortal(
-    <div
+  return (
+    <LayerRoot
+      modal={{ labelledBy: 'plugins-window-title' }}
       className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60"
       {...backdrop}
     >
       <div className="flex h-[640px] max-h-[92dvh] w-[860px] max-w-[94vw] flex-col overflow-hidden rounded-lg border border-gray-700 bg-gray-900 shadow-2xl max-md:h-dvh max-md:max-h-dvh max-md:w-screen max-md:max-w-none max-md:rounded-none max-md:border-0">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-700 px-4 py-3">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-gray-100">
+          <h3 id="plugins-window-title" className="flex items-center gap-2 text-sm font-bold text-gray-100">
             <svg className="h-4 w-4 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M6 3h4v3a2 2 0 1 0 4 0V3h4a1 1 0 0 1 1 1v4h-3a2 2 0 1 0 0 4h3v4a1 1 0 0 1-1 1h-4v-3a2 2 0 1 0-4 0v3H6a1 1 0 0 1-1-1v-4H2a2 2 0 1 0 0-4h3V4a1 1 0 0 1 1-1z" />
             </svg>
@@ -458,7 +459,6 @@ export function PluginsWindow({ open, onClose }: PluginsWindowProps): React.JSX.
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </LayerRoot>
   );
 }

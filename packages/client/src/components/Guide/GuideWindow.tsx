@@ -1,6 +1,5 @@
 /** Guide — 기능 안내 / 만든 기능 인벤토리(읽기 전용, OptionsWindow 와 같은 모달 셸). 새 기능은 SECTIONS 에 한 항목. */
 import { useState, useEffect, useMemo } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { WINDOW_NAV_BODY, WINDOW_NAV_LIST, WINDOW_NAV_PANE, windowNavItemClass } from '../Layout/windowNav.js';
@@ -9,6 +8,7 @@ import { WINDOW_NAV_BODY, WINDOW_NAV_LIST, WINDOW_NAV_PANE, windowNavItemClass }
 import { ShortcutList } from '../Shortcuts/ShortcutList.js';
 import { bindingLabel } from '../Shortcuts/bindingLabel.js';
 import { useKeymapStore } from '../../stores/keymap.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 export type CategoryKey =
   | 'start'
@@ -197,19 +197,20 @@ export function GuideWindow({ open, onClose, initialCategory }: GuideWindowProps
 
   const active = sections[category];
 
-  return createPortal(
-    <div
+  return (
+    <LayerRoot
+      modal={{ labelledBy: 'guide-window-title' }}
       className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60"
       {...backdrop}
     >
       <div className="flex h-[640px] max-h-[92dvh] w-[860px] max-w-[94vw] flex-col overflow-hidden rounded-lg border border-gray-700 bg-gray-900 shadow-2xl max-md:h-dvh max-md:max-h-dvh max-md:w-screen max-md:max-w-none max-md:rounded-none max-md:border-0">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-700 px-4 py-3">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-gray-100">
+          <h3 id="guide-window-title" className="flex items-center gap-2 text-sm font-bold text-gray-100">
             <svg className="h-4 w-4 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
             {t('panel.guide.title', { defaultValue: 'Guide' })}
           </h3>
-          <button type="button" onClick={onClose} className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 hover:bg-gray-800 hover:text-gray-200 pointer-coarse:h-9 pointer-coarse:w-9">
+          <button type="button" onClick={onClose} aria-label={t('common.close')} className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 hover:bg-gray-800 hover:text-gray-200 pointer-coarse:h-9 pointer-coarse:w-9">
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
           </button>
         </div>
@@ -268,7 +269,6 @@ export function GuideWindow({ open, onClose, initialCategory }: GuideWindowProps
           </p>
         </div>
       </div>
-    </div>,
-    document.body,
+    </LayerRoot>
   );
 }

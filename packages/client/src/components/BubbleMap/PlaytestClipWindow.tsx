@@ -479,6 +479,7 @@ export const PlaytestClipWindow = memo(function PlaytestClipWindow({
               {t('bubbleMap.capture.playtest.target', { defaultValue: '보낼 곳' })}
             </span>
             <select
+              aria-label={t('bubbleMap.capture.playtest.target', { defaultValue: '보낼 곳' })}
               value={agentId ?? ''}
               onChange={(e) => setAgentId(e.target.value === '' ? null : e.target.value)}
               disabled={targets.length === 0}

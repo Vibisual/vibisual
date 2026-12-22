@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { NodeResizer, useViewport, type NodeProps } from '@xyflow/react';
 import { COMMENT_BOX_DEFAULTS, COMMENT_BOX_LOD } from '@vibisual/shared';
 import { canvasHistory } from '../../stores/canvasHistory.js';
@@ -36,6 +37,7 @@ export const CommentBoxNode = memo(function CommentBoxNode({
   height: nodeHeight,
 }: NodeProps): React.JSX.Element {
   const d = data as unknown as CommentBoxNodeData;
+  const { t } = useTranslation();
   const updateCommentBox = useGraphStore((s) => s.updateCommentBox);
   const patchCommentBoxLocal = useGraphStore((s) => s.patchCommentBoxLocal);
   const selectCommentBox = useGraphStore((s) => s.selectCommentBox);
@@ -235,6 +237,7 @@ export const CommentBoxNode = memo(function CommentBoxNode({
         <svg width={fontSize - 2} height={fontSize - 2} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="opacity-80 flex-shrink-0"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
         {editing ? (
           <textarea
+            aria-label={t('panel.commentBox.text')}
             ref={textareaRef}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}

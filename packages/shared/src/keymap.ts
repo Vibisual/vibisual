@@ -392,6 +392,21 @@ export const COMMANDS = {
     defaultBinding: 'Ctrl+Shift+T',
     labelKey: 'common.shortcuts.cmd.global.reopenClosedTab',
   },
+  // §5.4 #14-2 (G) — 세션 탭(`Ctrl+PageDown`)의 한 단계 바깥. mac 노트북에는 PageDown 키가 없어 브라우저의 탭 전환 키를 쓴다.
+  'global.projectNext': {
+    scope: 'global',
+    defaultBinding: 'Ctrl+Shift+PageDown',
+    osBinding: { darwin: 'Ctrl+Shift+]' },
+    labelKey: 'common.shortcuts.cmd.global.projectNext',
+    typingSafe: true,
+  },
+  'global.projectPrev': {
+    scope: 'global',
+    defaultBinding: 'Ctrl+Shift+PageUp',
+    osBinding: { darwin: 'Ctrl+Shift+[' },
+    labelKey: 'common.shortcuts.cmd.global.projectPrev',
+    typingSafe: true,
+  },
   // 디버그 패널 — 같은 물리 키의 두 모양(`` ` `` · `~`)을 다 받는다.
   'global.toggleDebug': {
     scope: 'global',

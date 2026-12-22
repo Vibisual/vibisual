@@ -1,6 +1,5 @@
 /** §4 — 사용자 옵션창(File → Options). Apply/Cancel: dirty 일 때 Apply 만 서버 PUT, 응답 + WS `user_defaults_updated` 로 다른 창에도 반영된다. */
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { TERMINAL_SCROLLBACK_LINES, TERMINAL_SCROLLBACK_MIN, TERMINAL_SCROLLBACK_MAX, clampTerminalScrollback, isFolderContextMenuEnabled } from '@vibisual/shared';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
@@ -56,6 +55,7 @@ import { shortcutLabel } from '../../utils/platform.js';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog.js';
 import { SelfCompactConfirm } from '../Panel/SelfCompactConfirm.js';
 import { CreditVendorPages } from '../Panel/CreditPages.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 import { requestNotify } from '../../utils/apiRequest.js';
 
 const API_BASE = '';
@@ -533,20 +533,21 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
     ) },
   ];
 
-  return createPortal(
-    <div
+  return (
+    <LayerRoot
+      modal={{ labelledBy: 'options-window-title' }}
       className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60"
       {...backdrop}
     >
       <div className="flex h-[640px] max-h-[92dvh] w-[860px] max-w-[94vw] flex-col overflow-hidden rounded-lg border border-gray-700 bg-gray-900 shadow-2xl max-md:h-dvh max-md:max-h-dvh max-md:w-screen max-md:max-w-none max-md:rounded-none max-md:border-0">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-700 px-4 py-3">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-gray-100">
+          <h3 id="options-window-title" className="flex items-center gap-2 text-sm font-bold text-gray-100">
             <svg className="h-4 w-4 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
             {t('panel.options.title', { defaultValue: 'Options' })}
             {(dirty || mainDirty || providerDirty) && <span className="text-xs font-normal text-amber-400">• {t('panel.options.unsaved', { defaultValue: 'unsaved' })}</span>}
           </h3>
-          <button type="button" onClick={requestClose} className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 hover:bg-gray-800 hover:text-gray-200 pointer-coarse:h-9 pointer-coarse:w-9">
+          <button type="button" onClick={requestClose} aria-label={t('common.close')} className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 hover:bg-gray-800 hover:text-gray-200 pointer-coarse:h-9 pointer-coarse:w-9">
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
           </button>
         </div>
@@ -597,6 +598,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-medium text-gray-400">{t('panel.options.agent.model', { defaultValue: 'Model' })}</label>
                   <select
+                    aria-label={t('panel.options.agent.model', { defaultValue: 'Model' })}
                     value={model}
                     onChange={(e) => handleModelChange(e.target.value)}
                     className="rounded border border-gray-700 bg-gray-900 px-2 py-1.5 text-xs text-gray-200 outline-none hover:border-gray-600 focus:border-blue-500"
@@ -607,6 +609,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                   <div className="mt-0.5 flex items-center gap-1 text-[12px] text-gray-500 max-md:flex-wrap">
                     <span className="uppercase tracking-wider">{t('panel.options.version.versionLabel')}</span>
                     <select
+                      aria-label={t('panel.options.version.versionLabel')}
                       value={effectiveVersionValue}
                       onChange={(e) => handleVersionChange(e.target.value)}
                       className="max-w-full cursor-pointer rounded border border-gray-700/50 bg-gray-900/40 px-1 py-0 font-mono text-[12px] text-gray-300 outline-none hover:border-gray-600 focus:border-blue-500 pointer-coarse:py-1.5"
@@ -615,6 +618,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                     </select>
                     {isCustomVersion && (
                       <input
+                        aria-label={t('panel.options.version.versionLabel')}
                         type="text"
                         value={modelVersion ?? ''}
                         onChange={(e) => { setDirty(true); setModelVersion(e.target.value); }}
@@ -642,6 +646,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-medium text-gray-400">{t('panel.options.agent.permissionMode', { defaultValue: 'Permission Mode' })}</label>
                   <select
+                    aria-label={t('panel.options.agent.permissionMode', { defaultValue: 'Permission Mode' })}
                     value={permissionMode}
                     onChange={(e) => { setDirty(true); setPermissionMode(e.target.value); }}
                     className="rounded border border-gray-700 bg-gray-900 px-2 py-1.5 text-xs text-gray-200 outline-none hover:border-gray-600 focus:border-blue-500"
@@ -653,6 +658,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                     <div className="mt-1 flex items-center gap-2 rounded border border-gray-700/60 bg-gray-900/40 px-2.5 py-1.5">
                       <span className="text-[12px] text-gray-400">{t('panel.agentConfig.permissionTimeoutPolicy.label', { defaultValue: 'On no response (60s)' })}:</span>
                       <select
+                        aria-label={t('panel.agentConfig.permissionTimeoutPolicy.label', { defaultValue: 'On no response (60s)' })}
                         value={permissionTimeoutPolicy}
                         onChange={(e) => { setDirty(true); setPermissionTimeoutPolicy(e.target.value as 'allow' | 'deny'); }}
                         className="rounded border border-gray-700 bg-gray-900 px-1.5 py-0.5 text-[12px] text-gray-200 outline-none focus:border-blue-500 pointer-coarse:py-1.5"
@@ -669,6 +675,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                   <div className="flex flex-col gap-1">
                     <label className="text-xs font-medium text-gray-400">{t('panel.options.agent.effort', { defaultValue: 'Effort' })}</label>
                     <select
+                      aria-label={t('panel.options.agent.effort', { defaultValue: 'Effort' })}
                       value={effort}
                       onChange={(e) => { setDirty(true); setEffort(e.target.value); }}
                       className="rounded border border-gray-700 bg-gray-900 px-2 py-1.5 text-xs text-gray-200 outline-none hover:border-gray-600 focus:border-blue-500"
@@ -705,6 +712,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                   <div className="flex flex-1 flex-col gap-1">
                     <label className="text-xs font-medium text-gray-400">{t('panel.options.agent.isolation', { defaultValue: 'Isolation' })}</label>
                     <select
+                      aria-label={t('panel.options.agent.isolation', { defaultValue: 'Isolation' })}
                       value={isolation}
                       onChange={(e) => { setDirty(true); setIsolation(e.target.value); }}
                       className="rounded border border-gray-700 bg-gray-900 px-2 py-1.5 text-xs text-gray-200 outline-none hover:border-gray-600 focus:border-blue-500"
@@ -725,6 +733,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                           새 패밀리가 나오면 여기에도 저절로 들어온다(모델 이름 하드코딩 ❌).
                           맨 끝 '직접 입력'은 콤마 목록·정확한 버전 id 를 쓰던 길을 남겨 둔 자리다. */}
                       <select
+                        aria-label={t('panel.agentConfig.fallbackModel.label')}
                         value={fallbackCustom ? '__custom__' : fallbackModel.trim()}
                         onChange={(e) => {
                           setDirty(true);
@@ -740,6 +749,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                       </select>
                       {fallbackCustom && (
                         <input
+                          aria-label={t('panel.agentConfig.fallbackModel.label')}
                           type="text"
                           value={fallbackModel}
                           onChange={(e) => { setDirty(true); setFallbackModel(e.target.value); }}
@@ -843,6 +853,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                   <div className="flex flex-col gap-1">
                     <label className="text-[12px] font-medium text-gray-500">{t('panel.agentConfig.betas.label')}</label>
                     <input
+                      aria-label={t('panel.agentConfig.betas.label')}
                       type="text"
                       value={betas}
                       onChange={(e) => { setDirty(true); setBetas(e.target.value); }}
@@ -940,6 +951,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-medium text-gray-400">{t('panel.options.agent.rules', { defaultValue: 'Default Rules (markdown)' })}</label>
                   <textarea
+                    aria-label={t('panel.options.agent.rules', { defaultValue: 'Default Rules (markdown)' })}
                     value={rules}
                     onChange={(e) => { setDirty(true); setRules(e.target.value); }}
                     rows={4}
@@ -953,6 +965,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                   <label className="text-xs font-medium text-gray-400">{t('panel.options.agent.color', { defaultValue: 'Default Bubble Color (hex, optional)' })}</label>
                   <div className="flex items-center gap-2">
                     <input
+                      aria-label={t('panel.options.agent.color', { defaultValue: 'Default Bubble Color (hex, optional)' })}
                       type="text"
                       value={color}
                       onChange={(e) => { setDirty(true); setColor(e.target.value); }}
@@ -981,6 +994,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                     {t('panel.options.appearance.language', { defaultValue: 'Language' })}
                   </label>
                   <select
+                    aria-label={t('panel.options.appearance.language', { defaultValue: 'Language' })}
                     value={uiLocale}
                     onChange={(e) => { void setUiLocale(e.target.value as UiLocale); }}
                     className="rounded border border-gray-700 bg-gray-900 px-2 py-1.5 text-xs text-gray-200 outline-none hover:border-gray-600 focus:border-blue-500"
@@ -1046,6 +1060,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                     {t('panel.options.advanced.terminalScrollback', { defaultValue: 'Terminal scrollback (lines)' })}
                   </label>
                   <input
+                    aria-label={t('panel.options.advanced.terminalScrollback', { defaultValue: 'Terminal scrollback (lines)' })}
                     type="number"
                     min={TERMINAL_SCROLLBACK_MIN}
                     max={TERMINAL_SCROLLBACK_MAX}
@@ -1177,8 +1192,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
       {selfCompactConfirmOpen && (
         <SelfCompactConfirm onCancel={() => setSelfCompactConfirmOpen(false)} onConfirm={confirmSelfCompact} />
       )}
-    </div>,
-    document.body,
+    </LayerRoot>
   );
 }
 

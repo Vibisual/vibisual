@@ -51,7 +51,7 @@ export function HeaderLanguageSlot(): React.JSX.Element {
         <LanguageSwitcher />
       </div>
       {lifted && pos && createPortal(
-        <div className="app-nodrag fixed" style={{ top: pos.top, left: pos.left, zIndex: LIFTED_LANGUAGE_Z }}>
+        <div data-modal-companion className="app-nodrag fixed" style={{ top: pos.top, left: pos.left, zIndex: LIFTED_LANGUAGE_Z }}>
           <LanguageSwitcher portalMenu menuZIndex={LIFTED_LANGUAGE_MENU_Z} />
         </div>,
         document.body,

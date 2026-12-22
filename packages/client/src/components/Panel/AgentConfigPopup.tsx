@@ -88,6 +88,7 @@ import { requestJson, requestNotify, type RequestFailReason } from '../../utils/
 import { OPENING } from '../../utils/appNotices.js';
 import { AGENT_ROLLOVER_CHOICES, agentRolloverChoiceOf, agentRolloverValueOf, withAgentRolloverPayload, type AgentRolloverChoice } from './agentRolloverChoice.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 const API_BASE = '';
 
@@ -273,6 +274,7 @@ function CustomSelect({ value, onChange, options, disabled, compact, ariaLabel }
   ariaLabel?: string;
 }): React.JSX.Element {
   const { btnRef, panelRef, open, pos, toggle, close } = usePortalDropdown();
+  const current = options.find((o) => o.value === value)?.label ?? value;
 
   return (
     <>
@@ -281,10 +283,10 @@ function CustomSelect({ value, onChange, options, disabled, compact, ariaLabel }
         type="button"
         onClick={toggle}
         disabled={disabled}
-        aria-label={ariaLabel}
+        aria-label={ariaLabel ? `${ariaLabel}: ${current}` : undefined}
         className={`flex items-center justify-between rounded border border-gray-700 bg-gray-800 text-left outline-none hover:border-gray-600 focus:border-blue-500 disabled:cursor-not-allowed disabled:opacity-40 ${compact ? 'px-2 py-0.5 text-xs text-gray-300 pointer-coarse:min-h-8' : 'px-2.5 py-1.5 text-sm text-gray-200'}`}
       >
-        <span className="min-w-0 wrap-anywhere">{options.find((o) => o.value === value)?.label ?? value}</span>
+        <span className="min-w-0 wrap-anywhere">{current}</span>
         <svg className="ml-2 h-3 w-3 shrink-0 text-gray-500" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2}>
           <polyline points="2 4 6 8 10 4" />
         </svg>
@@ -359,7 +361,7 @@ function ToolChip({ tool, onRemove, variant, ask, onToggleAsk }: {
     <span className={`flex items-center gap-1 rounded-full ${bg} px-2.5 py-0.5 text-xs font-medium ${text}`}>
       {tool}
       {onToggleAsk && <AskToolToggle on={askOn} onToggle={onToggleAsk} label={askLabel} />}
-      <button type="button" onClick={onRemove} className={`ml-0.5 ${CHIP_HANDLE_TOUCH} ${colors.close}`}>×</button>
+      <button type="button" onClick={onRemove} aria-label={t('panel.agentConfig.tools.removeTool', { tool })} className={`ml-0.5 ${CHIP_HANDLE_TOUCH} ${colors.close}`}>×</button>
     </span>
   );
 
@@ -1414,7 +1416,7 @@ export function AgentConfigPopup({
         {t('panel.agentConfig.model.label')}
         <InfoTip text={t('panel.agentConfig.codex.modelTip')} />
       </label>
-      <CustomSelect value={codexModelId} onChange={handleCodexModelChange} options={[
+      <CustomSelect ariaLabel={t('panel.agentConfig.model.label')} value={codexModelId} onChange={handleCodexModelChange} options={[
         { value: '', ...(codexParentProvider?.modelId
           ? { label: t('panel.agentConfig.effective.resolved', { value: codexParentProvider.modelId, source: t('providers.inheritProject') }), description: t('providers.individualSettingsHint', { inherit: t('providers.inheritProject') }) }
           : { label: t('providers.codexModelInherited'), description: t('providers.codexModelInheritedHint') }) },
@@ -1443,6 +1445,7 @@ export function AgentConfigPopup({
             <InfoTip text={t('panel.agentConfig.codex.effortTip')} />
           </label>
           <CustomSelect
+            ariaLabel={t('panel.agentConfig.codex.effort', { defaultValue: '추론 강도' })}
             value={codexEffort}
             onChange={setCodexEffort}
             options={[
@@ -1458,13 +1461,14 @@ export function AgentConfigPopup({
   const claudeModelBlock = !isProviderAgent && !isShellOnly ? (
     <div className="flex flex-col gap-1">
       <label className="flex items-center text-xs font-medium text-gray-400">{t('panel.agentConfig.model.label')}<InfoTip text={FIELD_TIPS.model} />{diffDot('model')}</label>
-      <CustomSelect value={model} onChange={handleModelChange} options={MODEL_OPTIONS} />
+      <CustomSelect ariaLabel={t('panel.agentConfig.model.label')} value={model} onChange={handleModelChange} options={MODEL_OPTIONS} />
 
       {/* §4 — 인라인 버전 줄(native select, 별칭 추종 ID / 직전 / Custom…). 위 목록과 겹치는 인자 미리보기는 그리지 않는다. */}
       {/* 좁은 폭에서는 줄을 바꿔 쌓는다 — 한 줄로 못 박아 두면 긴 버전 이름과 인자 미리보기가 창 밖으로 나간다. */}
       <div className="mt-0.5 flex flex-wrap items-center gap-1 px-0.5 text-[12px] text-gray-500">
         <span className="uppercase tracking-wider">{t('panel.agentConfig.modelVersion.label', { defaultValue: 'Version' })}:</span>{diffDot('modelVersion')}
         <select
+          aria-label={t('panel.agentConfig.modelVersion.label', { defaultValue: 'Version' })}
           value={effectiveVersionValue}
           onChange={(e) => handleVersionChange(e.target.value)}
           className="min-w-0 max-w-full cursor-pointer rounded border border-gray-700/50 bg-gray-900/40 px-1 py-0 font-mono text-[12px] text-gray-300 outline-none hover:border-gray-600 focus:border-blue-500 pointer-coarse:py-1"
@@ -1475,6 +1479,7 @@ export function AgentConfigPopup({
         </select>
         {isCustomVersion && (
           <input
+            aria-label={t('panel.agentConfig.modelVersion.label', { defaultValue: 'Version' })}
             type="text"
             value={modelVersion ?? ''}
             onChange={(e) => setModelVersion(e.target.value)}
@@ -1541,7 +1546,7 @@ export function AgentConfigPopup({
   const effortField = (
     <div className="flex flex-col gap-1">
       <label className="flex items-center text-xs font-medium text-gray-400">{t('panel.agentConfig.effort.label')}<InfoTip text={FIELD_TIPS.effort} />{diffDot('effort')}</label>
-      <CustomSelect value={effortEnabled ? effort : 'default'} onChange={setEffort} options={EFFORT_OPTIONS} disabled={!effortEnabled} />
+      <CustomSelect ariaLabel={t('panel.agentConfig.effort.label')} value={effortEnabled ? effort : 'default'} onChange={setEffort} options={EFFORT_OPTIONS} disabled={!effortEnabled} />
     </div>
   );
 
@@ -1624,8 +1629,9 @@ export function AgentConfigPopup({
       ? placeModelSectionCard(anchorRect, { w: window.innerWidth, h: window.innerHeight })
       : null;
 
-    return createPortal(
-      <div
+    return (
+      <LayerRoot
+        modal={{ label: t('panel.agentConfig.model.label') }}
         className={`fixed inset-0 z-dialog-over ${
           narrowViewport
             ? 'flex items-end bg-black/60'
@@ -1634,8 +1640,6 @@ export function AgentConfigPopup({
         {...backdrop}
       >
         <div
-          role="dialog"
-          aria-label={t('panel.agentConfig.model.label')}
           className={narrowViewport
             ? 'flex max-h-[85dvh] w-screen flex-col rounded-t-lg border-t border-gray-700 bg-gray-900 shadow-2xl'
             : `flex flex-col rounded-lg border border-gray-700 bg-gray-900 shadow-2xl ${placement ? 'absolute' : 'max-h-[70dvh] w-[360px] max-w-[94vw]'}`}
@@ -1736,19 +1740,18 @@ export function AgentConfigPopup({
             </div>
           </div>
         </div>
-      </div>,
-      document.body,
+      </LayerRoot>
     );
   }
 
   // §5.5 #17-1 — body 포털. 부모 z-index 층에 갇히면 `z-50` 이어도 IDE 창 뒤로 깔린다 — 설정창은 늘 맨 위.
-  return createPortal(
-    <div className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60" {...backdrop}>
+  return (
+    <LayerRoot modal={{ labelledBy: 'agent-config-title' }} className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60" {...backdrop}>
       <div className="flex max-h-[80dvh] w-[420px] max-w-[94vw] flex-col rounded-lg border border-gray-700 bg-gray-900 shadow-2xl max-md:h-dvh max-md:max-h-dvh max-md:w-screen max-md:max-w-none max-md:rounded-none max-md:border-0">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-gray-700 px-4 py-3">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <h3 className="flex items-center gap-1.5 text-sm font-bold text-gray-100">
+            <h3 id="agent-config-title" className="flex items-center gap-1.5 text-sm font-bold text-gray-100">
               {t('panel.agentConfig.title')}
               <HoverTip text={t('panel.agentConfig.fieldTips.agentSettingsNote')} className="inline-flex cursor-help">
                 <svg className="h-3.5 w-3.5 text-yellow-500/70 hover:text-yellow-400" viewBox="0 0 16 16" fill="currentColor">
@@ -1812,6 +1815,7 @@ export function AgentConfigPopup({
                   <InfoTip text={t('panel.agentConfig.cliKind.tip', { defaultValue: '이 CMD 터미널이 띄울 에이전트 CLI 입니다. Claude Code 와 Codex 외에는 우리 훅의 자식이 아니라 대화 이어받기·규칙 주입이 붙지 않고, 상태는 터미널 출력에서 읽습니다.' })} />
                 </label>
                 <select
+                  aria-label={t('panel.agentConfig.cliKind.label', { defaultValue: 'CLI' })}
                   value={cliKind ?? 'claude'}
                   onChange={(e) => handleCliKindChange(e.target.value as CmdCliKind)}
                   className="w-full cursor-pointer rounded border border-gray-700 bg-gray-800 px-2 py-1.5 text-sm text-gray-200 outline-none focus:border-blue-500"
@@ -1850,7 +1854,7 @@ export function AgentConfigPopup({
             {/* Permission Mode */}
             <div className="flex flex-col gap-1">
               <label className="flex items-center text-xs font-medium text-gray-400">{t('panel.agentConfig.permissionMode.label')}<InfoTip text={isCodex && !isCodexCmd ? t('panel.agentConfig.codex.permissionTip') : FIELD_TIPS.permissionMode} />{diffDot('permissionMode')}</label>
-              <CustomSelect value={permissionMode} onChange={setPermissionMode} options={isCodex ? PERMISSION_OPTIONS.map((option) => ({ ...option, label: t(`panel.agentConfig.codex.permission.${option.value}`), description: `${resolveCodexPermission(option.value).sandbox} · ${resolveCodexPermission(option.value).approval}` })) : PERMISSION_OPTIONS} />
+              <CustomSelect ariaLabel={t('panel.agentConfig.permissionMode.label')} value={permissionMode} onChange={setPermissionMode} options={isCodex ? PERMISSION_OPTIONS.map((option) => ({ ...option, label: t(`panel.agentConfig.codex.permission.${option.value}`), description: `${resolveCodexPermission(option.value).sandbox} · ${resolveCodexPermission(option.value).approval}` })) : PERMISSION_OPTIONS} />
               {isCodex && !isCodexCmd && <p className="text-[12px] text-gray-500">{t('panel.agentConfig.codex.permissionTip')}</p>}
             </div>
 
@@ -1870,7 +1874,7 @@ export function AgentConfigPopup({
                       {t(`panel.agentConfig.codex.${key}.label`)}
                       <InfoTip text={t(`panel.agentConfig.codex.${key}.tip`)} />
                     </label>
-                    <CustomSelect value={value} onChange={onChange} options={[
+                    <CustomSelect ariaLabel={t(`panel.agentConfig.codex.${key}.label`)} value={value} onChange={onChange} options={[
                       { value: '', ...codexInheritedFor(field) },
                       ...values.map((v) => ({ value: v, label: t(`panel.agentConfig.codex.${key}.${v}`), description: '' })),
                     ]} />
@@ -1946,6 +1950,7 @@ export function AgentConfigPopup({
                 })} />
               </label>
               <CustomSelect
+                ariaLabel={t('panel.agentConfig.customMode.label', { defaultValue: 'Custom Mode' })}
                 value={customMode}
                 onChange={(v) => {
                   const next = v as 'none' | 'conti' | 'review' | 'debug';
@@ -2049,7 +2054,7 @@ export function AgentConfigPopup({
                         <span className="text-[12px] font-medium text-gray-300">{item.name}</span>
                         {/* File open + Folder open buttons */}
                         {item.path && (
-                          <span className="ml-auto flex items-center gap-1 opacity-0 transition-opacity group-hover/ctx:opacity-100 pointer-coarse:opacity-100">
+                          <span className="ml-auto flex items-center gap-1 opacity-0 transition-opacity group-hover/ctx:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
                             {item.lines != null && <span className="mr-1 text-[12px] text-gray-600">{item.lines}L</span>}
                             <HoverTip text={t('panel.fileEdit.openInEditor')} className="inline-flex">
                               <button type="button" aria-label={t('panel.fileEdit.openInEditor')} onClick={() => { void requestNotify(`${API_BASE}/api/open-context-path`, 'POST', { filePath: item.path, mode: 'file' }, OPENING); }} className="rounded p-0.5 text-gray-500 hover:bg-gray-700 hover:text-gray-300 pointer-coarse:p-2">
@@ -2320,33 +2325,34 @@ export function AgentConfigPopup({
               <div className="flex flex-col gap-1">
                 <label className="flex items-center text-xs font-medium text-gray-400">{t('panel.agentConfig.maxTurns')}<InfoTip text={FIELD_TIPS.maxTurns} />{diffDot('maxTurns')}</label>
                 <div className="flex items-stretch rounded border border-gray-700 bg-gray-800 focus-within:border-blue-500">
-                  <button type="button" onClick={() => setMaxTurns((v) => { const step = v <= 100 ? 10 : v <= 1000 ? 50 : 100; return Math.max(1, v - step); })} className="flex w-7 items-center justify-center text-gray-500 transition-colors hover:bg-gray-700 hover:text-gray-200 pointer-coarse:w-9">
+                  <button type="button" aria-label={`${t('panel.agentConfig.maxTurns')}: ${t('panel.folderFileTree.maxDecrease')}`} onClick={() => setMaxTurns((v) => { const step = v <= 100 ? 10 : v <= 1000 ? 50 : 100; return Math.max(1, v - step); })} className="flex w-7 items-center justify-center text-gray-500 transition-colors hover:bg-gray-700 hover:text-gray-200 pointer-coarse:w-9">
                     <svg className="h-3 w-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2}><line x1="2" y1="6" x2="10" y2="6" /></svg>
                   </button>
-                  <input type="number" min={1} max={10000} value={maxTurns} onChange={(e) => setMaxTurns(Number(e.target.value) || 3000)} className="w-full min-w-0 flex-1 border-x border-gray-700 bg-transparent px-2 py-1.5 text-center text-sm text-gray-200 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
-                  <button type="button" onClick={() => setMaxTurns((v) => { const step = v < 100 ? 10 : v < 1000 ? 50 : 100; return Math.min(10000, v + step); })} className="flex w-7 items-center justify-center text-gray-500 transition-colors hover:bg-gray-700 hover:text-gray-200 pointer-coarse:w-9">
+                  <input aria-label={t('panel.agentConfig.maxTurns')} type="number" min={1} max={10000} value={maxTurns} onChange={(e) => setMaxTurns(Number(e.target.value) || 3000)} className="w-full min-w-0 flex-1 border-x border-gray-700 bg-transparent px-2 py-1.5 text-center text-sm text-gray-200 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+                  <button type="button" aria-label={`${t('panel.agentConfig.maxTurns')}: ${t('panel.folderFileTree.maxIncrease')}`} onClick={() => setMaxTurns((v) => { const step = v < 100 ? 10 : v < 1000 ? 50 : 100; return Math.min(10000, v + step); })} className="flex w-7 items-center justify-center text-gray-500 transition-colors hover:bg-gray-700 hover:text-gray-200 pointer-coarse:w-9">
                     <svg className="h-3 w-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2}><line x1="2" y1="6" x2="10" y2="6" /><line x1="6" y1="2" x2="6" y2="10" /></svg>
                   </button>
                 </div>
               </div>
               <div className="flex flex-col gap-1">
                 <label className="flex items-center text-xs font-medium text-gray-400">{t('panel.agentConfig.isolation.label')}<InfoTip text={FIELD_TIPS.isolation} />{diffDot('isolation')}</label>
-                <CustomSelect value={isolation} onChange={setIsolation} options={ISOLATION_OPTIONS} />
+                <CustomSelect ariaLabel={t('panel.agentConfig.isolation.label')} value={isolation} onChange={setIsolation} options={ISOLATION_OPTIONS} />
               </div>
               {effortField}
               <div className="flex flex-col gap-1">
                 <label className="flex items-center text-xs font-medium text-gray-400">{t('panel.agentConfig.memory.label')}<InfoTip text={FIELD_TIPS.memory} />{diffDot('memory')}</label>
-                <CustomSelect value={memory} onChange={setMemory} options={MEMORY_OPTIONS} />
+                <CustomSelect ariaLabel={t('panel.agentConfig.memory.label')} value={memory} onChange={setMemory} options={MEMORY_OPTIONS} />
               </div>
               {/* §5.3 — 0 = 미지정(CLI 기본 3층). */}
               <div className="flex flex-col gap-1">
                 {/* §5.3 #10-6 (E) — 하위 에이전트를 늘리기 전 한 줄(두 번째 ⓘ — 종전 설명은 그대로). */}
                 <label className="flex items-center text-xs font-medium text-gray-400">{t('panel.agentConfig.subagentDepth.label')}<InfoTip text={FIELD_TIPS.subagentDepth} /><InfoTip text={t('panel.agentConfig.subagentDepth.splitHint')} />{diffDot('subagentDepth')}</label>
                 <div className="flex items-stretch rounded border border-gray-700 bg-gray-800 focus-within:border-blue-500">
-                  <button type="button" onClick={() => setSubagentDepth((v) => Math.max(0, v - 1))} className="flex w-7 items-center justify-center text-gray-500 transition-colors hover:bg-gray-700 hover:text-gray-200 pointer-coarse:w-9">
+                  <button type="button" aria-label={`${t('panel.agentConfig.subagentDepth.label')}: ${t('panel.folderFileTree.maxDecrease')}`} onClick={() => setSubagentDepth((v) => Math.max(0, v - 1))} className="flex w-7 items-center justify-center text-gray-500 transition-colors hover:bg-gray-700 hover:text-gray-200 pointer-coarse:w-9">
                     <svg className="h-3 w-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2}><line x1="2" y1="6" x2="10" y2="6" /></svg>
                   </button>
                   <input
+                    aria-label={t('panel.agentConfig.subagentDepth.label')}
                     type="number"
                     min={0}
                     max={SUBAGENT_DEPTH_MAX}
@@ -2354,7 +2360,7 @@ export function AgentConfigPopup({
                     onChange={(e) => setSubagentDepth(Math.max(0, Math.min(SUBAGENT_DEPTH_MAX, Number(e.target.value) || 0)))}
                     className="w-full min-w-0 flex-1 border-x border-gray-700 bg-transparent px-2 py-1.5 text-center text-sm text-gray-200 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                   />
-                  <button type="button" onClick={() => setSubagentDepth((v) => Math.min(SUBAGENT_DEPTH_MAX, v + 1))} className="flex w-7 items-center justify-center text-gray-500 transition-colors hover:bg-gray-700 hover:text-gray-200 pointer-coarse:w-9">
+                  <button type="button" aria-label={`${t('panel.agentConfig.subagentDepth.label')}: ${t('panel.folderFileTree.maxIncrease')}`} onClick={() => setSubagentDepth((v) => Math.min(SUBAGENT_DEPTH_MAX, v + 1))} className="flex w-7 items-center justify-center text-gray-500 transition-colors hover:bg-gray-700 hover:text-gray-200 pointer-coarse:w-9">
                     <svg className="h-3 w-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2}><line x1="2" y1="6" x2="10" y2="6" /><line x1="6" y1="2" x2="6" y2="10" /></svg>
                   </button>
                 </div>
@@ -2364,6 +2370,7 @@ export function AgentConfigPopup({
                 <div className="flex items-stretch rounded border border-gray-700 bg-gray-800 focus-within:border-blue-500">
                   <span className="flex w-7 items-center justify-center text-sm text-gray-500">$</span>
                   <input
+                    aria-label={t('panel.agentConfig.maxBudgetUsd', { defaultValue: 'Budget ($, 0=∞)' })}
                     type="number"
                     min={0}
                     step={1}
@@ -2394,9 +2401,10 @@ export function AgentConfigPopup({
                     {t('panel.agentConfig.fallbackModel.label')}{diffDot('fallbackModel')}
                     <InfoTip text={t('panel.agentConfig.fallbackModel.tip')} />
                   </label>
-                  <CustomSelect value={effectiveFallbackValue} onChange={handleFallbackChange} options={FALLBACK_MODEL_OPTIONS} />
+                  <CustomSelect ariaLabel={t('panel.agentConfig.fallbackModel.label')} value={effectiveFallbackValue} onChange={handleFallbackChange} options={FALLBACK_MODEL_OPTIONS} />
                   {fallbackCustom && (
                     <input
+                      aria-label={t('panel.agentConfig.fallbackModel.label')}
                       type="text"
                       value={fallbackModel}
                       onChange={(e) => setFallbackModel(e.target.value)}
@@ -2529,6 +2537,7 @@ export function AgentConfigPopup({
                   <InfoTip text={t('panel.agentConfig.betas.tip')} />
                 </label>
                 <input
+                  aria-label={t('panel.agentConfig.betas.label')}
                   type="text"
                   value={betas}
                   onChange={(e) => setBetas(e.target.value)}
@@ -2610,6 +2619,7 @@ export function AgentConfigPopup({
                   <InfoTip text={t('panel.agentConfig.pluginDirs.tip')} />
                 </label>
                 <textarea
+                  aria-label={t('panel.agentConfig.pluginDirs.label')}
                   value={pluginDirs}
                   onChange={(e) => setPluginDirs(e.target.value)}
                   placeholder={t('panel.agentConfig.pluginDirs.placeholder')}
@@ -2632,6 +2642,7 @@ export function AgentConfigPopup({
                     <label className="text-[12px] text-gray-500">{t('panel.agentConfig.bashTimeout.defaultLabelSec', { sec: BASH_DEFAULT_TIMEOUT_MS_CLI_DEFAULT / 1000 })}{diffDot('bashDefaultTimeoutMs')}</label>
                     <div className="flex items-stretch rounded border border-gray-700 bg-gray-800 focus-within:border-blue-500">
                       <input
+                        aria-label={t('panel.agentConfig.bashTimeout.defaultLabelSec', { sec: BASH_DEFAULT_TIMEOUT_MS_CLI_DEFAULT / 1000 })}
                         type="number"
                         min={0}
                         max={BASH_TIMEOUT_MS_MAX / 1000}
@@ -2646,6 +2657,7 @@ export function AgentConfigPopup({
                     <label className="text-[12px] text-gray-500">{t('panel.agentConfig.bashTimeout.maxLabelSec', { sec: BASH_MAX_TIMEOUT_MS_CLI_DEFAULT / 1000 })}{diffDot('bashMaxTimeoutMs')}</label>
                     <div className="flex items-stretch rounded border border-gray-700 bg-gray-800 focus-within:border-blue-500">
                       <input
+                        aria-label={t('panel.agentConfig.bashTimeout.maxLabelSec', { sec: BASH_MAX_TIMEOUT_MS_CLI_DEFAULT / 1000 })}
                         type="number"
                         min={0}
                         max={BASH_TIMEOUT_MS_MAX / 1000}
@@ -2675,6 +2687,7 @@ export function AgentConfigPopup({
                   <div className="flex flex-col gap-1">
                     <label className="text-[12px] text-gray-500">{t('panel.agentConfig.tokenSaver.bashOutput')}{diffDot('bashMaxOutputChars')}</label>
                     <input
+                      aria-label={t('panel.agentConfig.tokenSaver.bashOutput')}
                       type="number"
                       min={0}
                       max={TOKEN_SAVER_LIMITS.bashMaxOutputChars.max}
@@ -2686,6 +2699,7 @@ export function AgentConfigPopup({
                   <div className="flex flex-col gap-1">
                     <label className="text-[12px] text-gray-500">{t('panel.agentConfig.tokenSaver.mcpOutput')}{diffDot('mcpMaxOutputTokens')}</label>
                     <input
+                      aria-label={t('panel.agentConfig.tokenSaver.mcpOutput')}
                       type="number"
                       min={0}
                       max={TOKEN_SAVER_LIMITS.mcpMaxOutputTokens.max}
@@ -2697,6 +2711,7 @@ export function AgentConfigPopup({
                   <div className="flex flex-col gap-1">
                     <label className="text-[12px] text-gray-500">{t('panel.agentConfig.tokenSaver.output')}{diffDot('maxOutputTokens')}</label>
                     <input
+                      aria-label={t('panel.agentConfig.tokenSaver.output')}
                       type="number"
                       min={0}
                       max={TOKEN_SAVER_LIMITS.maxOutputTokens.max}
@@ -2708,6 +2723,7 @@ export function AgentConfigPopup({
                   <div className="flex flex-col gap-1">
                     <label className="text-[12px] text-gray-500">{t('panel.agentConfig.tokenSaver.thinking')}{diffDot('maxThinkingTokens')}</label>
                     <input
+                      aria-label={t('panel.agentConfig.tokenSaver.thinking')}
                       type="number"
                       min={0}
                       max={TOKEN_SAVER_LIMITS.maxThinkingTokens.max}
@@ -2791,7 +2807,7 @@ export function AgentConfigPopup({
                           onFix={(action) => { void activateSkill(info, action); }}
                         />
                       )}
-                      <button type="button" onClick={() => removeSkill(s)} className={`ml-0.5 ${CHIP_HANDLE_TOUCH} ${dormant ? 'text-amber-300/60' : xTone} hover:text-red-400`}>×</button>
+                      <button type="button" onClick={() => removeSkill(s)} aria-label={t('panel.agentConfig.tools.removeTool', { tool: s })} className={`ml-0.5 ${CHIP_HANDLE_TOUCH} ${dormant ? 'text-amber-300/60' : xTone} hover:text-red-400`}>×</button>
                     </span>
                   );
                   return info?.description ? <HoverTip key={s} text={info.description} className="inline-flex">{chip}</HoverTip> : chip;
@@ -2919,7 +2935,7 @@ export function AgentConfigPopup({
 
       {/* Rules 편집기 오버레이 — 좌 본문 + 우 히스토리(§5.3 #28 (K)). */}
       {showRulesEditor && (
-        <div className="fixed inset-0 z-dialog-over flex items-center justify-center bg-black/70" {...rulesBackdrop}>
+        <LayerRoot modal={{ label: t('panel.agentConfig.agentRules') }} className="fixed inset-0 z-dialog-over flex items-center justify-center bg-black/70" {...rulesBackdrop}>
           <div className="flex h-[82dvh] max-h-[92dvh] w-[960px] max-w-[94vw] flex-col rounded-lg border border-gray-700 bg-gray-900 shadow-2xl max-md:h-dvh max-md:max-h-dvh max-md:w-screen max-md:max-w-none max-md:rounded-none max-md:border-0">
             <div className="flex items-center justify-between border-b border-gray-700 px-4 py-3">
               <h3 className="text-sm font-bold text-gray-100">{t('panel.agentConfig.agentRules')}</h3>
@@ -2932,6 +2948,7 @@ export function AgentConfigPopup({
               <div className="flex flex-1 flex-col overflow-hidden">
                 <p className="px-4 pt-2 text-[12px] text-gray-600">{t('panel.agentConfig.rulesEditor.help', { defaultValue: 'Custom rules injected into the agent prompt on every run (Markdown)' })}</p>
                 <textarea
+                  aria-label={t('panel.agentConfig.agentRules')}
                   value={rules}
                   onChange={(e) => { setRules(e.target.value); setHistoryPreviewTs(null); }}
                   autoFocus
@@ -3044,14 +3061,13 @@ export function AgentConfigPopup({
               >{saving ? t('panel.agentConfig.saving') : t('panel.agentConfig.save')}</button>
             </div>
           </div>
-        </div>
+        </LayerRoot>
       )}
 
       {/* §4 (CLI 사양 추종) (6) — 자율 압축을 켜기 전 비용 확인. 취소하면 꺼진 채로 남는다. */}
       {selfCompactConfirmOpen && (
         <SelfCompactConfirm onCancel={() => setSelfCompactConfirmOpen(false)} onConfirm={confirmSelfCompact} />
       )}
-    </div>,
-    document.body,
+    </LayerRoot>
   );
 }

@@ -482,4 +482,19 @@ describe('표로 옮긴 단축키 (§5.4 #43 (H))', () => {
     }
   });
 
+  it('이전·다음 프로젝트는 글을 쓰는 중에도 듣고, 세 OS 의 기본 키가 다른 기본 키·OS 가 가져간 키와 겹치지 않는다', () => {
+    for (const id of ['global.projectNext', 'global.projectPrev'] as const) {
+      expect(commandDef(id).typingSafe).toBe(true);
+      for (const platform of ['win32', 'darwin', 'linux'] as const) {
+        const resolved = resolveKeymap({}, platform);
+        expect(inspectBinding(id, resolved[id] as string, resolved, platform)).toEqual([]);
+      }
+    }
+    expect(matchesBinding(ev('PageDown', { ctrlKey: true, shiftKey: true }), defaultBindingFor('global.projectNext', 'win32'))).toBe(true);
+    expect(matchesBinding(ev('PageUp', { ctrlKey: true, shiftKey: true }), defaultBindingFor('global.projectPrev', 'linux'))).toBe(true);
+    expect(matchesBinding(ev('BracketRight', { metaKey: true, shiftKey: true }), defaultBindingFor('global.projectNext', 'darwin'))).toBe(true);
+    // 세션 탭 전환(Shift 없는 같은 키)과는 서로 눌리지 않는다.
+    expect(matchesBinding(ev('PageDown', { ctrlKey: true }), defaultBindingFor('global.projectNext', 'win32'))).toBe(false);
+    expect(matchesBinding(ev('PageDown', { ctrlKey: true, shiftKey: true }), defaultBindingFor('ide.tabNextAlt', 'win32'))).toBe(false);
+  });
 });

@@ -205,6 +205,7 @@ export function ShelfPanel(): React.JSX.Element | null {
           {t('canvas.shelf.title', { defaultValue: '선반' })}
         </span>
         <input
+          aria-label={t('canvas.shelf.renamePrompt')}
           value={titleDraft}
           onChange={(e) => setTitleDraft(e.target.value)}
           onBlur={commitTitle}
@@ -337,6 +338,7 @@ export function ShelfPanel(): React.JSX.Element | null {
                     <div className="flex flex-col gap-2 border-t border-gray-800 px-3 py-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <input
+                          aria-label={t('canvas.shelf.labelPlaceholder', { defaultValue: '이름' })}
                           value={draftFor(item).label}
                           onChange={(e) => editDraft(item, { label: e.target.value })}
                           onBlur={() => { void saveDraft(); }}
@@ -344,6 +346,7 @@ export function ShelfPanel(): React.JSX.Element | null {
                           className="w-full rounded border border-gray-700 bg-gray-950 px-2 py-1 text-[13px] text-gray-100 outline-none focus:border-cyan-600 md:w-48"
                         />
                         <select
+                          aria-label={t('panel.detailPanel.type')}
                           value={item.kind}
                           onChange={(e) => { void updateShelfItem(shelf.id, item.id, { kind: e.target.value as ShelfItemKind }); }}
                           className="rounded border border-gray-700 bg-gray-950 px-2 py-1 text-[13px] text-gray-100 outline-none focus:border-cyan-600"
@@ -353,6 +356,7 @@ export function ShelfPanel(): React.JSX.Element | null {
                         </select>
                         {item.kind === 'prompt' ? (
                           <select
+                            aria-label={t('canvas.shelf.targetLabel')}
                             value={item.targetAgentId ?? ''}
                             onChange={(e) => { void updateShelfItem(shelf.id, item.id, { targetAgentId: e.target.value }); }}
                             className="min-w-0 max-w-56 rounded border border-gray-700 bg-gray-950 px-2 py-1 text-[13px] text-gray-100 outline-none focus:border-cyan-600"

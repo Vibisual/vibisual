@@ -69,7 +69,8 @@
       "confirmCloseForceAll": "すべてのエージェントを強制終了",
       "confirmCloseForceAllHint": "開いているすべてのプロジェクトのエージェントを停止してから閉じます。",
       "stopAgentsFailed": "エージェントを停止できませんでした。{{reason}}",
-      "reopenMissing": "プロジェクトのフォルダーが見つからないため、タブを開き直せません。"
+      "reopenMissing": "プロジェクトのフォルダーが見つからないため、タブを開き直せません。",
+      "listLabel": "プロジェクトタブ"
     },
     "usage": {
       "tooltip": "5時間の上限の{{percent}}%を使用 — クリックで詳細",
@@ -5371,7 +5372,8 @@
       "noSession": "この画像を添付できるセッションがありません。",
       "saveFailed": "マーク付き画像を保存できませんでした。",
       "openLayersHint": "レイヤーエディターで続行します。注釈を含むこの画像が 1 つのレイヤーになり、テキストや図形を追加できます",
-      "openLayersFailed": "レイヤーエディターを開けませんでした。"
+      "openLayersFailed": "レイヤーエディターを開けませんでした。",
+      "title": "画像ビューアー"
     },
     "overlay": {
       "closeLabel": "IDEを閉じる",
@@ -5438,7 +5440,8 @@
       "sortByReviews": "確認カード",
       "sortByUserActions": "あなたの対応",
       "sortByPinned": "ピン留め",
-      "sortByRecent": "最新順"
+      "sortByRecent": "最新順",
+      "listLabel": "セッションタブ"
     },
     "paneLauncher": {
       "button": "右ペインに表示",
@@ -9062,7 +9065,8 @@
       },
       "baseAgentLabel": "基準設定",
       "baseAgentNone": "（未選択 — 新規カードの既定値）",
-      "baseAgentHint": "バリアントが引き継ぐ設定であり、昇格の保存先エージェントです。"
+      "baseAgentHint": "バリアントが引き継ぐ設定であり、昇格の保存先エージェントです。",
+      "variantName": "バリアント名"
     },
     "shelf": {
       "title": "シェルフ",
@@ -9107,7 +9111,8 @@
       "statusRunning": "実行中",
       "exitCode": "終了コード",
       "outputTruncated": "（冒頭省略）",
-      "openCard": "そのカードを開く"
+      "openCard": "そのカードを開く",
+      "targetLabel": "実行するAgent"
     },
     "external": {
       "descendantFolders": "内部に{{count}}件の場所",
@@ -9572,7 +9577,9 @@
           "reopenClosedTab": "閉じたタブを再度開く",
           "commandPalette": "コマンドを探す",
           "toggleDebug": "デバッグパネルの表示/非表示",
-          "toggleDebugAlt": "デバッグパネルの表示/非表示（代替）"
+          "toggleDebugAlt": "デバッグパネルの表示/非表示（代替）",
+          "projectNext": "次のプロジェクト",
+          "projectPrev": "前のプロジェクト"
         },
         "canvas": {
           "copy": "選択範囲をコピー",

@@ -69,7 +69,8 @@
       "confirmCloseForceAll": "Hentikan paksa semua agen",
       "confirmCloseForceAllHint": "Menghentikan agen di semua proyek yang terbuka, lalu menutup.",
       "stopAgentsFailed": "Agen tidak berhasil dihentikan. {{reason}}",
-      "reopenMissing": "Folder proyek sudah tidak ada, jadi tab tidak dapat dibuka lagi."
+      "reopenMissing": "Folder proyek sudah tidak ada, jadi tab tidak dapat dibuka lagi.",
+      "listLabel": "Tab proyek"
     },
     "usage": {
       "tooltip": "{{percent}}% dari batas 5 jam terpakai — klik untuk detail",
@@ -5371,7 +5372,8 @@
       "noSession": "Tidak ada sesi untuk melampirkan gambar ini.",
       "saveFailed": "Tidak dapat menyimpan gambar yang ditandai.",
       "openLayersHint": "Lanjutkan di editor layer — gambar ini, beserta tanda Anda, menjadi satu layer yang bisa ditambahi teks dan bentuk",
-      "openLayersFailed": "Tidak dapat membuka editor layer."
+      "openLayersFailed": "Tidak dapat membuka editor layer.",
+      "title": "Penampil gambar"
     },
     "overlay": {
       "closeLabel": "Tutup IDE",
@@ -5438,7 +5440,8 @@
       "sortByReviews": "Kartu pemeriksaan",
       "sortByUserActions": "Tugas Anda",
       "sortByPinned": "Disematkan",
-      "sortByRecent": "Terbaru"
+      "sortByRecent": "Terbaru",
+      "listLabel": "Tab sesi"
     },
     "paneLauncher": {
       "button": "Tampilkan di panel kanan",
@@ -9062,7 +9065,8 @@
       },
       "baseAgentLabel": "Pengaturan dasar",
       "baseAgentNone": "(tidak ada — default kartu baru)",
-      "baseAgentHint": "Pengaturan yang diwarisi varian, dan agen tempat promosi disimpan."
+      "baseAgentHint": "Pengaturan yang diwarisi varian, dan agen tempat promosi disimpan.",
+      "variantName": "Nama varian"
     },
     "shelf": {
       "title": "Rak",
@@ -9107,7 +9111,8 @@
       "statusRunning": "Berjalan",
       "exitCode": "Exit code",
       "outputTruncated": "(bagian awal dipotong)",
-      "openCard": "Buka kartu itu"
+      "openCard": "Buka kartu itu",
+      "targetLabel": "Agent yang menjalankannya"
     },
     "external": {
       "descendantFolders": "{{count}} tempat di dalamnya",
@@ -9572,7 +9577,9 @@
           "reopenClosedTab": "Buka kembali tab yang ditutup",
           "commandPalette": "Cari perintah",
           "toggleDebug": "Tampilkan atau sembunyikan panel debug",
-          "toggleDebugAlt": "Tampilkan atau sembunyikan panel debug (alternatif)"
+          "toggleDebugAlt": "Tampilkan atau sembunyikan panel debug (alternatif)",
+          "projectNext": "Proyek berikutnya",
+          "projectPrev": "Proyek sebelumnya"
         },
         "canvas": {
           "copy": "Salin seleksi",

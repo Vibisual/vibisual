@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { shortcutLabel } from '../../utils/platform.js';
 import { useGraphStore, agentSessionInputKey, type ImageLightboxState } from '../../stores/graphStore.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
+import { useModalFocus } from '../../hooks/useModalFocus.js';
 import { useEnterSubmit } from '../../hooks/useEnterSubmit.js';
 import { IME_ENTER_OWNER } from '../../utils/inputComposition.js';
 import {
@@ -953,14 +954,8 @@ export function ImageLightboxView({
   }, [copied]);
 
   // 창이 뜨면 초점을 창으로 — 뒤에 깔린 입력창이 초점을 쥐고 있으면 Enter·Ctrl+Z 가 그 입력창의 것이 된다.
-  // 닫히면 초점을 원래 자리로 돌려준다.
-  useEffect(() => {
-    const prev = document.activeElement;
-    rootRef.current?.focus({ preventScroll: true });
-    return () => {
-      if (prev instanceof HTMLElement && prev.isConnected) prev.focus({ preventScroll: true });
-    };
-  }, []);
+  // 포털은 부르는 쪽이 하므로 `LayerRoot` 대신 배선만 쓴다.
+  useModalFocus(rootRef, { enabled: true });
 
   // 키는 창 전체에서 받는다 — 처리 내용은 렌더마다 새로 쓰는 keyHandlerRef 에 있다.
   useEffect(() => {
@@ -1059,6 +1054,7 @@ export function ImageLightboxView({
       style={zIndex !== undefined ? { zIndex } : undefined}
       role="dialog"
       aria-modal="true"
+      aria-label={t('ide.imageAnnotate.title')}
       // §5.24 단축키 스코프 — 이 창은 body 로 portal 되어 IDE 창(`data-ide-overlay`) 밖에 선다. 표식이 없으면 여기서 난 키가
       //   **캔버스 스코프**로 읽혀, 초점이 창에 있는 채로 누른 `Delete` 가 캔버스에서 골라 둔 버블을 지웠다.
       data-shortcut-scope="dialog"

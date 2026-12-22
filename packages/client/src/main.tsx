@@ -21,6 +21,7 @@ import { installRendererDiagnostics } from './utils/diagnostics.js';
 import { installPersistFlushBridge } from './utils/persistFlush.js';
 import { installTitlebarPressCatch } from './utils/titlebarPress.js';
 import { installInputCompositionGuard } from './utils/inputComposition.js';
+import { installModalFocus } from './utils/modalFocus.js';
 import { bootAppTheme } from './theme/appThemeEngine.js';
 import { AppThemeHost } from './components/Theme/AppThemeHost.js';
 // §5.5 — 읽기 설정 글꼴은 OS 설치에 기대지 않고 앱에 동봉해 싣는다(`scripts/fetch-reading-fonts.mjs`).
@@ -40,6 +41,8 @@ installRemoteAccessSignals();
 bootAppTheme();
 installInputCompositionGuard(window);
 installAppDialogKeyboardGuard(window);
+// 위 두 보호 뒤에 — 조합 중인 Tab 과 앱 공용 확인창의 Tab 은 그쪽이 먼저 걷는다.
+installModalFocus(window);
 
 // §3.2.1 — 종료 직전 main 의 "지금 초안을 밀어라"를 받는다(앱 종료는 `app.exit(0)` 이라 `pagehide`/`beforeunload` 가 안 뜬다).
 // 모든 창 종류에 입력칸이 있어 shell 안이 아니라 부팅 지점에 둔다.

@@ -439,7 +439,7 @@ export const IDEWindowsMenu = memo(function IDEWindowsMenu({
                 onClick={() => setConfigAgentId(agent.id)}
                 title={t('header.ideWindows.settings')}
                 aria-label={t('header.ideWindows.settings')}
-                className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-gray-500 opacity-0 transition-colors hover:bg-white/[0.08] hover:text-gray-200 group-hover:opacity-100 pointer-coarse:h-8 pointer-coarse:w-8 pointer-coarse:opacity-100"
+                className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-gray-500 opacity-0 transition-colors hover:bg-white/[0.08] hover:text-gray-200 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:h-8 pointer-coarse:w-8 pointer-coarse:opacity-100"
               >
                 <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                   <path d="M20 7h-9" />

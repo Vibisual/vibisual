@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { CaptureSourceInfo } from '@vibisual/shared';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 // §5.9 캡처 소스 선택 팝업 — `window.api.capture.listSources()`(desktopCapturer, main 전용)의 화면·창을 고른다.
 // 스트림은 캡처 버블이 그 id 로 getUserMedia 해서 붙인다(useCaptureStream). `window.api.capture` 가 없으면(packaged Electron 밖) 안내만.
@@ -81,8 +81,8 @@ export function CaptureSourcePicker({ open, onClose, onPick }: CaptureSourcePick
     </button>
   );
 
-  return createPortal(
-    <div className="fixed inset-0 z-overlay flex items-center justify-center bg-black/60 backdrop-blur-sm" {...backdrop}>
+  return (
+    <LayerRoot modal={{ labelledBy: 'capture-picker-title' }} className="fixed inset-0 z-overlay flex items-center justify-center bg-black/60 backdrop-blur-sm" {...backdrop}>
       {/* 높이는 주소창이 오가도 맞는 `dvh` 로(폰). 제목이 긴 언어에서도 두 단추는 줄지 않고 제목이 잘린다. */}
       <div
         className="flex max-h-[82dvh] w-[720px] max-w-[94vw] flex-col rounded-xl border border-white/[0.08] bg-gray-900/95 p-5 shadow-2xl"
@@ -93,7 +93,7 @@ export function CaptureSourcePicker({ open, onClose, onPick }: CaptureSourcePick
             <svg className="h-4.5 w-4.5 shrink-0 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <rect width="20" height="14" x="2" y="3" rx="2" /><path d="M8 21h8" /><path d="M12 17v4" />
             </svg>
-            <h2 className="truncate text-[15px] font-semibold text-white">
+            <h2 id="capture-picker-title" className="truncate text-[15px] font-semibold text-white">
               {t('bubbleMap.capture.pickerTitle', { defaultValue: '화면·프로그램 캡처' })}
             </h2>
           </div>
@@ -162,7 +162,6 @@ export function CaptureSourcePicker({ open, onClose, onPick }: CaptureSourcePick
           )}
         </div>
       </div>
-    </div>,
-    document.body,
+    </LayerRoot>
   );
 }

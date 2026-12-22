@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import {
@@ -20,6 +19,7 @@ import {
   scopeLabelKey,
   scopeDescKey,
 } from './commandLabels.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 /** 요청했을 때만 뜨는 단축키 판. 지금 화면에 등록된 것(`liveCommandIds`)만 보인다 — 누를 수 없는 키는 빼고, 줄마다 `KeyHint` 로 재매핑. */
 
@@ -68,15 +68,15 @@ export function ShortcutOverlay(): React.JSX.Element | null {
 
   if (!open) return null;
 
-  return createPortal(
-    <div
-      data-shortcut-scope="dialog"
+  return (
+    <LayerRoot
+      modal={{ labelledBy: 'shortcut-overlay-title' }}
       className="fixed inset-0 z-overlay flex items-center justify-center bg-black/60"
       {...backdrop}
     >
       <div className="flex max-h-[80dvh] w-[720px] max-w-[94vw] flex-col overflow-hidden rounded-lg border border-gray-700 bg-gray-900 shadow-2xl">
         <div className="flex items-center justify-between border-b border-gray-700 px-4 py-3">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-gray-100">
+          <h3 id="shortcut-overlay-title" className="flex items-center gap-2 text-sm font-bold text-gray-100">
             <svg className="h-4 w-4 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <rect x="2" y="6" width="20" height="12" rx="2" />
               <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
@@ -86,6 +86,7 @@ export function ShortcutOverlay(): React.JSX.Element | null {
           <button
             type="button"
             onClick={() => setOpen(false)}
+            aria-label={t('common.close')}
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 hover:bg-gray-800 hover:text-gray-200 pointer-coarse:h-9 pointer-coarse:w-9"
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
@@ -141,7 +142,6 @@ export function ShortcutOverlay(): React.JSX.Element | null {
           })}
         </div>
       </div>
-    </div>,
-    document.body,
+    </LayerRoot>
   );
 }

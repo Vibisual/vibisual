@@ -327,6 +327,7 @@ export const IDELoopView = memo(function IDELoopView({ agentId }: Props): React.
                 {t('ide.loop.modeCount')}
               </label>
               <input
+                aria-label={t('ide.loop.modeCount')}
                 type="number"
                 min={1}
                 max={SESSION_LOOP_MAX_ITERATIONS}
@@ -403,6 +404,7 @@ export const IDELoopView = memo(function IDELoopView({ agentId }: Props): React.
             </span>
             <div className="flex items-center gap-1.5">
               <input
+                aria-label={`${t('ide.loop.budgetLabel')}: ${t('ide.loop.budgetCostUnit')}`}
                 type="number"
                 min={0}
                 step={0.5}
@@ -415,6 +417,7 @@ export const IDELoopView = memo(function IDELoopView({ agentId }: Props): React.
             </div>
             <div className="flex items-center gap-1.5">
               <input
+                aria-label={`${t('ide.loop.budgetLabel')}: ${t('ide.loop.budgetTokenUnit')}`}
                 type="number"
                 min={0}
                 step={10}
@@ -427,6 +430,7 @@ export const IDELoopView = memo(function IDELoopView({ agentId }: Props): React.
             </div>
             <div className="flex items-center gap-1.5">
               <input
+                aria-label={`${t('ide.loop.budgetLabel')}: ${t('ide.loop.budgetTimeUnit')}`}
                 type="number"
                 min={0}
                 step={5}

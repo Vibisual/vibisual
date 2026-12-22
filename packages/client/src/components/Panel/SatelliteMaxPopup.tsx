@@ -128,6 +128,7 @@ export function SatelliteMaxPopup({
           </svg>
         </button>
         <input
+          aria-label={t(titleKey ?? 'panel.folderFileTree.maxTitle')}
           type="number"
           autoFocus
           min={MIN}
@@ -153,6 +154,7 @@ export function SatelliteMaxPopup({
 
       {/* 슬라이더 */}
       <input
+        aria-label={t(titleKey ?? 'panel.folderFileTree.maxTitle')}
         type="range"
         min={MIN}
         max={MAX}

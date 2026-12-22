@@ -131,12 +131,11 @@ export function AutoCompactCard({ handle, now, terminal, anchorRect, onClose }: 
 
   return (
     <LayerRoot
+      modal={{ label: t('ide.statusBar.autoCompact.label') }}
       className={`fixed inset-0 z-dialog-over ${narrow ? 'flex items-end bg-black/60' : 'bg-black/20'}`}
       {...backdrop}
     >
       <div
-        role="dialog"
-        aria-label={t('ide.statusBar.autoCompact.label')}
         className={narrow
           ? 'flex max-h-[85dvh] w-screen flex-col rounded-t-lg border-t border-gray-700 bg-gray-900 shadow-2xl'
           : 'absolute flex flex-col rounded-lg border border-gray-700 bg-gray-900 shadow-2xl'}

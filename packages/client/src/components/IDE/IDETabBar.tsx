@@ -13,6 +13,7 @@ import { closeTerminal } from './terminalPaneRegistry.js';
 import { cmdAttentionText, cmdBlockedText } from '../../utils/cmdSessionSignals.js';
 import { useIDEPaneValue, useIDEPaneActions } from './idePane.js';
 import { TabContextMenu } from '../Layout/TabContextMenu.js';
+import { keepPressUnfocused, useTabBarKeys } from '../Layout/useTabBarKeys.js';
 import { HoverTooltip } from '../Layout/HoverTooltip.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { useTabPushAnimation } from '../../hooks/useTabPushAnimation.js';
@@ -49,6 +50,7 @@ import { IDETabSortMenu } from './IDETabSortMenu.js';
 import { IDEPaneLauncherMenu } from './IDEPaneLauncherMenu.js';
 import { useActiveSessionTabScroll } from './useActiveSessionTabScroll.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 import { requestNotify } from '../../utils/apiRequest.js';
 import { ALREADY_GONE_IS_FINE } from '../../utils/appNotices.js';
 
@@ -232,6 +234,17 @@ export const IDETabBar = memo(function IDETabBar({
     () => (liveOrder ? applyLocalOrder(subAgents, liveOrder, (s) => s.id) : subAgents),
     [subAgents, liveOrder],
   );
+
+  // §5.4 #14-2 (G) — 프로젝트 탭과 같은 키로 옮기고·열고·순서를 바꾼다. 순서는 끌어 놓은 것과 같은 길로 저장된다.
+  const sessionKeys = useMemo(() => orderedSubs.map((sub) => sub.id), [orderedSubs]);
+  const { rovingKey, listProps } = useTabBarKeys({
+    keys: sessionKeys,
+    activeKey: activeSessionId,
+    container: scrollRef,
+    dragging: dragApi.dragKey !== null,
+    onOpen: selectSessionInSplit,
+    onMove: commitOrder,
+  });
 
   /** 고스트에 그릴 이름 — 메인 탭은 세션이 없으므로 그 라벨을 쓴다. */
   const ghostLabel = useMemo((): string => {
@@ -633,6 +646,8 @@ export const IDETabBar = memo(function IDETabBar({
       <div className="group/tabscroll relative flex min-w-0 flex-1 items-end">
         <div
           ref={scrollRef}
+          {...listProps}
+          aria-label={t('ide.tabbar.listLabel')}
           onWheel={handleWheel}
           className="scrollbar-overlay relative flex h-9 min-w-0 flex-1 items-end overflow-x-auto overflow-y-hidden"
         >
@@ -676,12 +691,21 @@ export const IDETabBar = memo(function IDETabBar({
           <div
             key={sub.id}
             data-tab-id={sub.id}
+            data-tab-key={sub.id}
+            role="presentation"
             className="relative flex flex-shrink-0 items-end"
           >
             {isDragging && (
               <span className="pointer-events-none absolute bottom-0 left-0 right-0 h-8 rounded-t border border-dashed border-blue-400/60 bg-blue-400/10" />
             )}
           <div
+            role="tab"
+            aria-selected={isActive}
+            aria-label={displayLabel(sub)}
+            aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+            tabIndex={sub.id === rovingKey ? 0 : -1}
+            data-tab-surface
+            onMouseDown={keepPressUnfocused}
             onPointerDown={(e) => { dragApi.onPointerDown(e, sub.id); }}
             onClick={() => {
               if (dragApi.consumeClick()) return;
@@ -691,7 +715,7 @@ export const IDETabBar = memo(function IDETabBar({
             onContextMenu={(e) => handleContextMenu(e, sub.id, index)}
             // 끄는 동안 브라우저가 스크롤·선택으로 가로채지 않게(터치·펜 포함).
             style={dragApi.dragKey !== null ? { touchAction: 'none' } : undefined}
-            className={`group relative flex h-8 flex-shrink-0 cursor-pointer select-none items-center gap-1.5 border-r border-gray-700 pl-3 pr-1.5 text-xs transition-colors ${
+            className={`group relative flex h-8 flex-shrink-0 cursor-pointer select-none items-center gap-1.5 border-r border-gray-700 pl-3 pr-1.5 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-blue-400 ${
               isActive
                 ? 'border-b-2 border-b-blue-400 bg-gray-800 text-white'
                 : inSplitCell
@@ -732,6 +756,7 @@ export const IDETabBar = memo(function IDETabBar({
             )}
             {editingId === sub.id ? (
               <input
+                aria-label={t('tabMenu.rename')}
                 autoFocus
                 value={editValue}
                 onChange={(e) => setEditValue(e.target.value)}
@@ -757,7 +782,8 @@ export const IDETabBar = memo(function IDETabBar({
             <button
               type="button"
               onClick={(e) => handleClose(e, sub.id)}
-              className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded text-gray-500 opacity-0 transition-all hover:bg-gray-600/50 hover:text-gray-200 group-hover:opacity-100 ${
+              tabIndex={sub.id === rovingKey ? 0 : -1}
+              className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded text-gray-500 opacity-0 transition-all hover:bg-gray-600/50 hover:text-gray-200 group-hover:opacity-100 focus-visible:opacity-100 ${
                 // 터치엔 hover 가 없다 — 폰에서 세션을 닫을 유일한 길. 좁은 탭이 X 로 덮이지 않게
                 // **지금 보고 있는 탭**에만 띄우고, 손가락 크기에 맞춰 조금 키운다.
                 isActive ? 'pointer-coarse:h-5 pointer-coarse:w-5 pointer-coarse:opacity-100' : ''
@@ -885,13 +911,14 @@ export const IDETabBar = memo(function IDETabBar({
       )}
 
       {/* 동작 중 세션 닫기 확인 팝업 — 대상에 active 세션이 있을 때만. IDE 모달 위(`z-dialog-over`)로 body 포털. */}
-      {pendingClose && createPortal(
-        <div
+      {pendingClose && (
+        <LayerRoot
+          modal={{ role: 'alertdialog', labelledBy: 'session-close-title' }}
           className="fixed inset-0 z-dialog-over flex items-center justify-center bg-black/60"
           {...confirmBackdrop}
         >
           <div className="mx-4 w-[clamp(20rem,34vw,28rem)] max-w-[calc(100vw-2rem)] rounded-lg border border-gray-700 bg-gray-900 shadow-xl shadow-black/40">
-            <div className="border-b border-gray-800 px-5 py-3 text-sm font-semibold text-gray-100">
+            <div id="session-close-title" className="border-b border-gray-800 px-5 py-3 text-sm font-semibold text-gray-100">
               {t('ide.tabbar.confirmCloseTitle')}
             </div>
             <div className="px-5 py-4">
@@ -925,8 +952,7 @@ export const IDETabBar = memo(function IDETabBar({
               </div>
             </div>
           </div>
-        </div>,
-        document.body,
+        </LayerRoot>
       )}
 
       {/* 손에 들린 탭은 `document.body` 로 포털한다 — IDE 창은 캔버스의 자식이라 React Flow `transform` 아래 `fixed` 가 어긋난다(§5.5 #17-6). 자리는 훅의 `transform`. */}
@@ -1041,7 +1067,8 @@ function HistoryButton(): React.JSX.Element | null {
       </button>
 
       {open && (
-        <div
+        <LayerRoot
+          modal={{ label: t('ide.tabbar.pastSessions') }}
           className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 backdrop-blur-sm"
           {...backdrop}
         >
@@ -1098,7 +1125,7 @@ function HistoryButton(): React.JSX.Element | null {
               )}
             </div>
           </div>
-        </div>
+        </LayerRoot>
       )}
     </>
   );

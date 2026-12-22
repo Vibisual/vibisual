@@ -795,7 +795,7 @@ function CommandBlock({ item, agentId }: { item: StreamCommand; agentId?: string
               onClick={() => openImageLightbox(a.url, lightboxOrigin())}
               className="h-16 w-16 flex-shrink-0 overflow-hidden rounded border border-gray-700 bg-gray-800 transition-opacity hover:opacity-80"
             >
-              <img src={a.url} alt="" className="h-full w-full cursor-zoom-in object-cover" />
+              <img src={a.url} alt={a.basename} className="h-full w-full cursor-zoom-in object-cover" />
             </button>
           ))}
         </div>

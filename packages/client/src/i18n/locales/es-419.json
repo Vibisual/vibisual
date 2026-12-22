@@ -69,7 +69,8 @@
       "confirmCloseForceAll": "Forzar la detención de todos los agentes",
       "confirmCloseForceAllHint": "Detiene los agentes de todos los proyectos abiertos y después cierra.",
       "stopAgentsFailed": "No se detuvieron los agentes. {{reason}}",
-      "reopenMissing": "La carpeta del proyecto ya no existe, por lo que no se puede reabrir la pestaña."
+      "reopenMissing": "La carpeta del proyecto ya no existe, por lo que no se puede reabrir la pestaña.",
+      "listLabel": "Pestañas de proyectos"
     },
     "usage": {
       "tooltip": "{{percent}}% del límite de 5 horas usado — haz clic para ver detalles",
@@ -5371,7 +5372,8 @@
       "noSession": "No hay ninguna sesión a la que adjuntar esta imagen.",
       "saveFailed": "No se pudo guardar la imagen marcada.",
       "openLayersHint": "Continúa en el editor de capas: esta imagen, con tus marcas, se convierte en una capa a la que puedes agregar texto y formas",
-      "openLayersFailed": "No se pudo abrir el editor de capas."
+      "openLayersFailed": "No se pudo abrir el editor de capas.",
+      "title": "Visor de imágenes"
     },
     "overlay": {
       "closeLabel": "Cerrar IDE",
@@ -5438,7 +5440,8 @@
       "sortByReviews": "Tarjetas de revisión",
       "sortByUserActions": "Tus tareas",
       "sortByPinned": "Fijadas",
-      "sortByRecent": "Más recientes"
+      "sortByRecent": "Más recientes",
+      "listLabel": "Pestañas de sesión"
     },
     "paneLauncher": {
       "button": "Mostrar en el panel derecho",
@@ -9062,7 +9065,8 @@
       },
       "baseAgentLabel": "Ajustes base",
       "baseAgentNone": "(ninguno — valores predeterminados)",
-      "baseAgentHint": "Ajustes que heredan las variantes y agente donde se guarda la promoción."
+      "baseAgentHint": "Ajustes que heredan las variantes y agente donde se guarda la promoción.",
+      "variantName": "Nombre de la variante"
     },
     "shelf": {
       "title": "Estante",
@@ -9107,7 +9111,8 @@
       "statusRunning": "En ejecución",
       "exitCode": "Código de salida",
       "outputTruncated": "(inicio omitido)",
-      "openCard": "Abrir esa tarjeta"
+      "openCard": "Abrir esa tarjeta",
+      "targetLabel": "Agent que lo ejecuta"
     },
     "external": {
       "descendantFolders": "{{count}} lugares dentro",
@@ -9572,7 +9577,9 @@
           "reopenClosedTab": "Volver a abrir pestaña cerrada",
           "commandPalette": "Buscar un comando",
           "toggleDebug": "Mostrar u ocultar el panel de depuración",
-          "toggleDebugAlt": "Mostrar u ocultar el panel de depuración (alterno)"
+          "toggleDebugAlt": "Mostrar u ocultar el panel de depuración (alterno)",
+          "projectNext": "Proyecto siguiente",
+          "projectPrev": "Proyecto anterior"
         },
         "canvas": {
           "copy": "Copiar selección",

@@ -14,6 +14,7 @@ import {
   useDebugSessions,
 } from '../../stores/debugSessions.js';
 import type { DebugControlActionWire } from '../../stores/debugSessionTypes.js';
+import { PRESS_RING, pressable } from '../../utils/pressable.js';
 import { toWorkspaceRelative } from './debugPaths.js';
 import { useIDEPaneActions } from './idePane.js';
 
@@ -81,10 +82,12 @@ const VariableRow = memo(function VariableRow({
   return (
     <>
       <div
+        {...pressable(expandable ? toggle : undefined)}
+        aria-expanded={expandable ? open : undefined}
         onClick={expandable ? toggle : undefined}
-        className={`flex items-start gap-1 py-0.5 text-[12px] ${expandable ? 'cursor-pointer hover:bg-gray-800/60' : ''}`}
+        className={`flex items-start gap-1 py-0.5 text-[12px] ${expandable ? `cursor-pointer hover:bg-gray-800/60 ${PRESS_RING}` : ''}`}
       >
-        <span className="w-3 flex-shrink-0 text-center text-gray-600">
+        <span className="w-3 flex-shrink-0 text-center text-gray-600" aria-hidden>
           {expandable ? (open ? '−' : '+') : ''}
         </span>
         <span className="min-w-0 flex-shrink-0 truncate text-sky-300" title={variable.name}>

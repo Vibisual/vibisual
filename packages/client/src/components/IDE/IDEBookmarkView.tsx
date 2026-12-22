@@ -74,7 +74,7 @@ const BookmarkRow = memo(function BookmarkRow({ bookmark }: { bookmark: IDEBookm
           {formatShort(bookmark.createdAt)}
         </span>
         {/* 터치에는 hover 가 없다 — 액션 묶음은 늘 보이고 단추는 손가락 크기로 선다. */}
-        <div className="ml-auto flex flex-shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100">
+        <div className="ml-auto flex flex-shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); handleCopy(); }}

@@ -431,7 +431,7 @@ export const CaptureNode = memo(function CaptureNode({
           클릭=선택(우측 설정 패널), 더블클릭=창으로 크게 보기. */}
       <div
         className={`capture-bubble-header absolute inset-x-0 top-0 z-[2] flex select-none items-center gap-1.5 px-2 transition-opacity duration-150 ${
-          seam ? 'opacity-0 group-hover/capture:opacity-100' : ''
+          seam ? 'opacity-0 group-hover/capture:opacity-100 focus-within:opacity-100' : ''
         }`}
         {...gesture.handlers}
         // 헤더에서 시작한 클릭이 캔버스까지 흘러가지 않게 한다(선택 자체는 위 제스처가 맡는다).
@@ -515,7 +515,7 @@ export const CaptureNode = memo(function CaptureNode({
 
         {/* 호버 툴바 — 자주 쓰는 조작을 버블 위에서 바로. 좁은 버블에선 접는다(제목 우선). */}
         {showToolbar && (
-          <span className="flex shrink-0 items-center gap-px opacity-0 transition-opacity duration-150 group-hover/capture:opacity-100">
+          <span className="flex shrink-0 items-center gap-px opacity-0 transition-opacity duration-150 group-hover/capture:opacity-100 focus-within:opacity-100">
             <HeaderButton
               label={frozen
                 ? t('bubbleMap.capture.resume', { defaultValue: '다시 재생' })

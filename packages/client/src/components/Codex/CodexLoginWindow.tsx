@@ -15,6 +15,7 @@ import { useOnboardingGate } from '../../stores/onboardingGates.js';
 import { isCodexLoginGateOpen } from './codexGateFlow.js';
 import { useCodexLoginSession } from './useCodexLoginSession.js';
 import { Z_LAYER } from '../../theme/zLayers.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 const Z = Z_LAYER.GATE_LOGIN;
 
@@ -137,14 +138,14 @@ export function CodexLoginWindow(): React.JSX.Element | null {
   return createPortal(
     <>
       <div className="fixed inset-0 bg-black/70 backdrop-blur-[2px]" style={{ zIndex: Z - 1 }} />
-      <div className="pointer-events-none fixed inset-0 flex items-center justify-center p-4" style={{ zIndex: Z }}>
+      <LayerRoot modal={{ labelledBy: 'codex-login-title' }} className="pointer-events-none fixed inset-0 flex items-center justify-center p-4" style={{ zIndex: Z }}>
         <div
           className="pointer-events-auto flex max-h-[90dvh] w-[600px] max-w-[94vw] flex-col overflow-hidden rounded-xl border border-emerald-500/40 bg-gray-900 shadow-2xl"
           style={{ boxShadow: '0 0 0 1px rgba(16,185,129,0.2), 0 25px 50px -12px rgba(0,0,0,0.85), 0 0 40px -8px rgba(16,185,129,0.4)' }}
         >
           <div className="flex items-center gap-2.5 border-b border-gray-800 px-4 py-3">
             <EngineIcon kind="codex" className="h-5 w-5 text-emerald-400" />
-            <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-gray-100">
+            <h3 id="codex-login-title" className="min-w-0 flex-1 truncate text-sm font-bold text-gray-100">
               {t('panel.codexLogin.title', { defaultValue: 'Sign in to Codex' })}
             </h3>
             {auth?.error && (
@@ -268,6 +269,7 @@ export function CodexLoginWindow(): React.JSX.Element | null {
                         </span>
                         <div className="flex items-center gap-2">
                           <input
+                            aria-label={t('panel.codexLogin.codePrompt', { defaultValue: 'Paste the code shown in your browser.' })}
                             value={code}
                             onChange={(e) => setCode(e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter') handleSendCode(); }}
@@ -371,7 +373,7 @@ export function CodexLoginWindow(): React.JSX.Element | null {
             </div>
           )}
         </div>
-      </div>
+      </LayerRoot>
     </>,
     document.body,
   );

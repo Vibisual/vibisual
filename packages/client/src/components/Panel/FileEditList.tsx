@@ -7,6 +7,7 @@ import { LayerRoot } from '../Layout/LayerRoot.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
 import { requestNotify } from '../../utils/apiRequest.js';
 import { OPENING } from '../../utils/appNotices.js';
+import { PRESS_RING, pressable } from '../../utils/pressable.js';
 
 interface FileEditListProps {
   edits: FileEdit[];
@@ -67,6 +68,7 @@ function EditDetailPopup({ edit, onClose }: EditDetailPopupProps): React.JSX.Ele
 
   return (
     <LayerRoot
+      modal={{ label: t('panel.fileEdit.edit') }}
       className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 backdrop-blur-sm"
       {...backdrop}
     >
@@ -173,12 +175,15 @@ export const FileEditList = memo(function FileEditList({
                   <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.5 font-mono text-[12px] text-emerald-400">
                     +{lineCount(edit.newString)}
                   </span>
-                  <code className="min-w-0 flex-1 truncate text-[12px] text-gray-400">
+                  <code
+                    {...pressable(() => setSelectedEdit(edit))}
+                    className={`min-w-0 flex-1 truncate rounded-sm text-[12px] text-gray-400 ${PRESS_RING}`}
+                  >
                     {editPreview(edit)}
                   </code>
                   <button
                     type="button"
-                    className="shrink-0 rounded p-0.5 text-gray-500 opacity-0 transition-all hover:bg-violet-500/20 hover:text-violet-400 group-hover/item:opacity-100 pointer-coarse:p-2 pointer-coarse:opacity-100"
+                    className="shrink-0 rounded p-0.5 text-gray-500 opacity-0 transition-all hover:bg-violet-500/20 hover:text-violet-400 group-hover/item:opacity-100 focus-visible:opacity-100 pointer-coarse:p-2 pointer-coarse:opacity-100"
                     aria-label={t('panel.fileEdit.openInEditor')}
                     title={t('panel.fileEdit.openInVSCode')}
                     onClick={(e) => {

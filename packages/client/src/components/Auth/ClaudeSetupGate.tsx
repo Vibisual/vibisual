@@ -9,6 +9,7 @@ import { hasProjectFolder } from './projectFolderGateFlow.js';
 import { LanguageSwitcher } from '../Layout/LanguageSwitcher.js';
 import { useOnboardingGate } from '../../stores/onboardingGates.js';
 import { Z_LAYER } from '../../theme/zLayers.js';
+import { LayerRoot } from '../Layout/LayerRoot.js';
 
 /**
  * §4 (첫 실행 설치 온보딩) — CLI 설치 게이트 + 배너. CLI 없음을 알리는 유일한 자리다(`LoginWindow` 는 `error` 면 안 뜬다).
@@ -140,7 +141,7 @@ export function ClaudeSetupGate(): React.JSX.Element | null {
     <>
       {/* 준비가 끝난 뒤에는 바깥을 눌러도 넘어간다 — 설치 중에 누르는 것은 무시(중단 아님). */}
       <div className="fixed inset-0 bg-black/70 backdrop-blur-[2px]" style={{ zIndex: Z - 1 }} {...backdrop} />
-      <div className="pointer-events-none fixed inset-0 flex items-center justify-center p-4" style={{ zIndex: Z }}>
+      <LayerRoot modal={{ labelledBy: 'claude-setup-title' }} className="pointer-events-none fixed inset-0 flex items-center justify-center p-4" style={{ zIndex: Z }}>
         <div
           className="pointer-events-auto flex max-h-[90dvh] w-[620px] max-w-[94vw] flex-col overflow-hidden rounded-xl border border-sky-500/40 bg-gray-900 shadow-2xl"
           style={{ boxShadow: '0 0 0 1px rgba(56,189,248,0.2), 0 25px 50px -12px rgba(0,0,0,0.85), 0 0 40px -8px rgba(56,189,248,0.35)' }}
@@ -152,7 +153,7 @@ export function ClaudeSetupGate(): React.JSX.Element | null {
               <path d="M7 10l5 5 5-5" />
               <path d="M12 15V3" />
             </svg>
-            <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-gray-100">
+            <h3 id="claude-setup-title" className="min-w-0 flex-1 truncate text-sm font-bold text-gray-100">
               {t('panel.setup.title', { defaultValue: 'Install Claude Code' })}
             </h3>
             {setup.version && (
@@ -317,7 +318,7 @@ export function ClaudeSetupGate(): React.JSX.Element | null {
             </div>
           )}
         </div>
-      </div>
+      </LayerRoot>
     </>,
     document.body,
   );
