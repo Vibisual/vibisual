@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { LOCAL_MODEL_SHARED_VRAM_RATIO } from '@vibisual/shared';
-import type { LocalDeviceInfo, LocalHardwareInfo } from '@vibisual/shared';
+import type { LocalDeviceInfo, LocalEngineState, LocalHardwareInfo } from '@vibisual/shared';
 import { logger } from '../logger.js';
 import { getEngineCandidates, getEngineState } from './localEngineService.js';
 
@@ -267,8 +267,7 @@ export async function getLocalHardware(): Promise<LocalHardwareInfo> {
  * 스냅샷처럼 **기다릴 수 없는 자리**의 동기 조회. 재 둔 값이 있으면 주고, 없거나 낡았으면 뒤에서 재도록 시켜 둔 뒤 아는 만큼만 답한다
  * (스냅샷 경로에서 프로세스를 띄우면 캔버스 전체가 그만큼 늦는다 — §5.19 스냅샷은 자주 돈다).
  */
-export function peekLocalHardware(): LocalHardwareInfo {
-  const engine = getEngineState();
+export function peekLocalHardware(engine: LocalEngineState = getEngineState()): LocalHardwareInfo {
   const key = engine.installed && engine.serverBin ? `${engine.build ?? ''}:${engine.serverBin}` : '';
   if (key !== engineKey) {
     invalidateLocalHardware();

@@ -76,6 +76,22 @@ describe('CheckpointCoalescer — 창 예약', () => {
     expect(c.nextDelayMs).toBe(MAX);
   });
 
+  it('다음 틱으로 넘긴 저장 비용도 다음 창에 보탠다', () => {
+    let clock = 0;
+    let deferred = 5_000; // 이 저장보다 앞선 몫 — 세지 않는다
+    const save = vi.fn(() => { clock += 300; deferred = 200; });
+    const c = new CheckpointCoalescer({
+      save, baseIntervalMs: BASE, maxIntervalMs: MAX, backoffFactor: FACTOR, now: () => clock,
+      takeDeferredCostMs: () => { const cost = deferred; deferred = 0; return cost; },
+    });
+    deferred = 0;
+    c.schedule();
+    deferred = 5_000;
+    vi.advanceTimersByTime(BASE);
+    c.schedule();
+    expect(c.nextDelayMs).toBe(Math.min(MAX, (300 + 200) * FACTOR));
+  });
+
   it('예약 발화 중 예외가 나도 창 상태가 망가지지 않는다', () => {
     const onError = vi.fn();
     const c = new CheckpointCoalescer({

@@ -20,6 +20,7 @@ export function isCaseInsensitiveFs(platform: PlatformName): boolean {
  * UNC 선행 `//`(축약하면 루트 절대경로와 같아진다) · 드라이브 루트 `C:/`(`C:` 는 "그 드라이브의 현재 디렉터리") · POSIX `/`.
  */
 export function normalizePathShape(p: string): string {
+  if (!/\\|\/\/|\/$/.test(p)) return p; // 고칠 모양이 없다 — 키 비교의 대부분이 이미 정규화된 경로다
   const unc = /^[\\/]{2}/.test(p);
   const body = p.replace(/[\\/]+/g, '/');
   const collapsed = unc ? `/${body}` : body; // 축약으로 잃은 선행 슬래시 하나를 되돌린다

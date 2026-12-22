@@ -1,7 +1,8 @@
 // SCENARIO.md §3.7 · §9 「창이 뜬 직후의 메인 스레드」 ④ — 메인 스레드 멈춤을 늘 기록한다.
 // 서버가 창 입력을 받는 메인 스레드에서 함께 돌아(§3.7), 멈춘 동안엔 OS 제목줄로도 로고 덮개로도 창이 따라오지 않는다.
 // 짧은 간격 시계가 늦게 깬 만큼이 멈춘 시간이고, 문턱을 넘으면 userData/logs/main-stall.log 에 한 줄 남긴다 — 창이 안 움직이는 증상은 이것부터 읽는다.
-// 원인은 말하지 않는다(시각을 다른 로그와 맞춰 본다). 판정·줄 모양은 순수 함수(`mainStallLog.test.ts`).
+// §9 「훅 입구를 메인 스레드에서 떼어 낸다」 (B) — 줄 끝에 그 사이 돈 일·힙·상태를 붙이고(`setStallAttribution`), 긴 멈춤은 이어지는 구간을
+// CPU 프로파일로 남긴다(`stallProfiler.ts`). 판정·줄 모양은 순수 함수(`mainStallLog.test.ts`).
 
 import { appendLogText } from './crashLog';
 
@@ -12,6 +13,13 @@ export const MAIN_STALL_PROBE_MS = 100;
 export const MAIN_STALL_LOG_MS = 200;
 
 export const MAIN_STALL_LOG_FILE = 'main-stall.log';
+
+/** 이만큼(ms) 넘게 멈추면 이어지는 구간을 CPU 프로파일로 남긴다(간격·개수 상한은 `stallProfiler.ts`). */
+export const MAIN_STALL_PROFILE_MS = 2000;
+
+const STALL_TASKS_MAX_CHARS = 600;
+const STALL_CONTEXT_MAX_FIELDS = 12;
+const STALL_CONTEXT_VALUE_MAX_CHARS = 80;
 
 /** 직전 시계가 깬 때부터 지금까지, 간격을 넘겨 늦은 만큼(ms). 늦지 않았으면 0. */
 export function stallLagMs(prevTickAt: number, now: number, intervalMs = MAIN_STALL_PROBE_MS): number {
@@ -29,11 +37,18 @@ export interface MainStallRecord {
   windowShownAt: number | null;
   /** §9 「시작 화면(스플래시)」 — 스플래시가 보인 시각(epoch ms). 없었거나 아직이면 null. */
   splashShownAt?: number | null;
+  /** 그 사이 메인에서 돈 일 요약(`tasks=[…]`). undefined 면(배선 전) 칸째 뺀다 — 빈 글이면 계측된 일이 없었다는 뜻. */
+  tasks?: string;
+  /** 힙 사용량(MB). */
+  heapMB?: number;
+  /** 줄 끝 `key=value` — 열린 프로젝트 수·일하는 세션 수·입구 줄 길이 등. */
+  context?: Readonly<Record<string, string | number>>;
 }
 
 /**
  * 로그 한 줄. 멈춤이 시작된 시각을 앞에 둔다(다른 로그와 맞춰 보는 기준).
  * 기준점은 본체 창이 뜬 뒤면 `window+`, 스플래시만 떠 있던 구간이면 `splash+`, 둘 다 없으면(부팅 동기 구간) `before-window`.
+ * 원인 칸은 `)` 뒤에 덧붙기만 한다 — 앞모양을 읽던 도구가 그대로 읽게.
  */
 export function formatStallLine(r: MainStallRecord): string {
   const startedAt = r.at - r.stallMs;
@@ -44,7 +59,31 @@ export function formatStallLine(r: MainStallRecord): string {
       ? `splash+${Math.max(0, Math.round(startedAt - splashAt))}ms`
       : 'before-window';
   return `[${new Date(startedAt).toISOString()}] main-thread stall ${Math.round(r.stallMs)}ms `
-    + `(${phase}, uptime ${Math.round(r.uptimeMs)}ms)\n`;
+    + `(${phase}, uptime ${Math.round(r.uptimeMs)}ms)${formatStallCause(r)}\n`;
+}
+
+function formatStallCause(r: MainStallRecord): string {
+  let out = '';
+  if (r.tasks !== undefined) {
+    const flat = r.tasks.replace(/[\r\n]+/g, ' ');
+    out += ` tasks=[${flat.length > STALL_TASKS_MAX_CHARS ? `${flat.slice(0, STALL_TASKS_MAX_CHARS)}…` : flat}]`;
+  }
+  if (r.heapMB !== undefined && Number.isFinite(r.heapMB)) out += ` heapMB=${Math.round(r.heapMB)}`;
+  let fields = 0;
+  for (const [rawKey, value] of Object.entries(r.context ?? {})) {
+    const key = rawKey.replace(/[^\w.-]/g, '_');
+    if (!key || key === 'tasks' || key === 'heapMB') continue;
+    if (fields >= STALL_CONTEXT_MAX_FIELDS) break;
+    out += ` ${key}=${formatContextValue(value)}`;
+    fields += 1;
+  }
+  return out;
+}
+
+function formatContextValue(value: string | number): string {
+  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  const flat = value.replace(/\s+/g, '_');
+  return flat.length > STALL_CONTEXT_VALUE_MAX_CHARS ? `${flat.slice(0, STALL_CONTEXT_VALUE_MAX_CHARS)}…` : flat;
 }
 
 /**
@@ -128,9 +167,60 @@ export function logPerfLine(text: string, write: (line: string) => void = writeS
   try { write(formatPerfLine(Date.now(), text)); } catch { /* 기록 실패가 앱을 멈추게 하면 안 된다 */ }
 }
 
+/** 멈춤 줄에 원인을 대 주는 쪽 — 서버 코어가 읽힌 뒤 본체가 건다(이 모듈은 서버 코어를 부를 수 없다). */
+export interface StallAttributionSource {
+  /** `performance.now()` 시계의 [t0, t1] 동안 메인에서 돈 일 요약 — 서버 `summarizeMainTasks` 를 그대로 넘긴다. */
+  tasksBetween?: (t0: number, t1: number) => string;
+  /** 줄 끝에 붙일 지금 상태(`projects`·`sessions`·`hookQueue` …). 문자열·수 값만 적힌다. */
+  context?: () => Readonly<Record<string, string | number>>;
+}
+
+let attribution: StallAttributionSource | null = null;
+
+/** 원인을 대 주는 쪽을 건다(null 이면 걷는다). 대 주는 쪽이 던져도 멈춤 줄은 남는다. */
+export function setStallAttribution(source: StallAttributionSource | null): void {
+  attribution = source;
+}
+
+/** 멈춘 창 [t0, t1](`performance.now()`)의 원인 칸. 칸마다 따로 삼킨다 — 원인 기록이 멈춤 줄을 막으면 안 된다. */
+function collectStallCause(t0: number, t1: number): Pick<MainStallRecord, 'tasks' | 'heapMB' | 'context'> {
+  const out: Pick<MainStallRecord, 'tasks' | 'heapMB' | 'context'> = {};
+  const source = attribution;
+  if (source?.tasksBetween) {
+    try {
+      const tasks = source.tasksBetween(t0, t1);
+      if (typeof tasks === 'string') out.tasks = tasks;
+    } catch { /* 칸만 뺀다 */ }
+  }
+  try {
+    out.heapMB = process.memoryUsage().heapUsed / 1048576;
+  } catch { /* 칸만 뺀다 */ }
+  if (source?.context) {
+    try {
+      const raw: unknown = source.context();
+      if (typeof raw === 'object' && raw !== null) {
+        // 문자열·수만 옮긴다 — 줄을 만들 때 이상한 값(getter·toString)이 던질 자리를 여기서 끊는다.
+        const context: Record<string, string | number> = {};
+        for (const [key, value] of Object.entries(raw)) {
+          if (typeof value === 'string' || typeof value === 'number') context[key] = value;
+        }
+        out.context = context;
+      }
+    } catch { /* 칸만 뺀다 */ }
+  }
+  return out;
+}
+
+/** 긴 멈춤 뒤 프로파일을 청한다. 정적으로 부르면 시작 진입점 청크에 실린다(`bootstrap.test.ts` 가 닿는 모듈을 고정한다). */
+function requestStallProfile(): void {
+  import('./stallProfiler')
+    .then((m) => { void m.startStallProfile(); })
+    .catch((err: unknown) => { console.warn('[main] stall profiler failed to load:', err); });
+}
+
 /**
  * 시계를 건다. 이미 돌고 있으면 아무것도 하지 않는다. 늦음은 단조 시계(`performance.now`)로 재고, 줄에는
- * 벽시계 시각을 적는다(벽시계가 바뀌어도 가짜 멈춤이 적히지 않게).
+ * 벽시계 시각을 적는다(벽시계가 바뀌어도 가짜 멈춤이 적히지 않게). 원인 창은 직전 틱부터 이번 틱까지 — 같은 단조 시계라 그대로 넘긴다.
  */
 export function startMainStallLog(write: (line: string) => void = writeStallLine): void {
   if (timer !== null) return;
@@ -138,11 +228,16 @@ export function startMainStallLog(write: (line: string) => void = writeStallLine
   timer = setInterval(() => {
     const now = performance.now();
     const lag = stallLagMs(prev, now);
+    const since = prev;
     prev = now;
     if (lag < MAIN_STALL_LOG_MS) return;
     try {
-      write(formatStallLine({ at: Date.now(), stallMs: lag, uptimeMs: process.uptime() * 1000, windowShownAt, splashShownAt }));
+      write(formatStallLine({
+        at: Date.now(), stallMs: lag, uptimeMs: process.uptime() * 1000, windowShownAt, splashShownAt,
+        ...collectStallCause(since, now),
+      }));
     } catch { /* 기록 실패가 앱을 멈추게 하면 안 된다 */ }
+    if (lag >= MAIN_STALL_PROFILE_MS) requestStallProfile();
   }, MAIN_STALL_PROBE_MS);
   // 이 시계 때문에 프로세스가 종료를 미루지 않게.
   timer.unref?.();
@@ -159,4 +254,5 @@ export function __resetMainStallLogForTest(): void {
   stopMainStallLog();
   windowShownAt = null;
   splashShownAt = null;
+  attribution = null;
 }

@@ -76,24 +76,36 @@ export function safeAutoGoalPath(root: string, relative: string, allowMissing = 
     return fail('unsafe-path', 'Traversal and ambiguous paths are not allowed.');
   }
   const base = rootKey(root);
+  const missing = (e: unknown): void => {
+    if (e instanceof AutoGoalLifecycleError) throw e;
+    if (allowMissing && (e as NodeJS.ErrnoException).code === 'ENOENT') return;
+    fail('missing-file', 'A required project file is missing.');
+  };
   let current = base;
+  let deepest = base;
   for (const piece of pieces) {
     current = path.join(current, piece);
     try {
       if (fs.lstatSync(current).isSymbolicLink()) fail('unsafe-path', 'Symlink evidence and skill paths are not allowed.');
-      const real = fs.realpathSync(current);
-      const rel = path.relative(base, real);
+      deepest = current;
+    } catch (e) { missing(e); }
+  }
+  // §9 (B) — 링크 거절은 조각마다의 lstat 이 하고, 실제 자리는 있는 것 중 가장 깊은 곳에서 한 번만 푼다(앞 조각을 전부 지나는 경로다).
+  if (deepest !== base) {
+    try {
+      const rel = path.relative(base, fs.realpathSync(deepest));
       if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
         fail('unsafe-path', 'Path escapes the project root.');
       }
-    } catch (e) {
-      if (e instanceof AutoGoalLifecycleError) throw e;
-      if (allowMissing && (e as NodeJS.ErrnoException).code === 'ENOENT') continue;
-      fail('missing-file', 'A required project file is missing.');
-    }
+    } catch (e) { missing(e); }
   }
   return current;
 }
+
+let diskRevision = 0;
+/** 절차 문서를 우리가 쓰거나 지울 때마다 오른다 — 디스크를 다시 읽을지 정하는 쪽(스냅샷 요약 메모)이 본다. */
+export function autoGoalDiskRevision(): number { return diskRevision; }
+export function noteAutoGoalDiskWrite(): void { diskRevision += 1; }
 export function autoGoalSkillRelativePath(id: string, directory: string = AUTO_GOAL_SKILL_DIRS[0]): string {
   if (!validId(id)) return fail('invalid-skill-id', 'Invalid procedure identifier.');
   return `${directory}/${id}/SKILL.md`;
@@ -205,6 +217,7 @@ export function patchAutoGoalDocument(root: string, doc: AutoGoalDocument, updat
   const text = serializeDocument(doc, fields, body);
   if (Buffer.byteLength(text) > AUTO_GOAL_EVIDENCE_FILE_BYTES) fail('skill-too-large', 'Procedure exceeds the file size limit.');
   atomicWriteFileSync(file, text);
+  noteAutoGoalDiskWrite();
   return parseAutoGoalDocument(text, doc.id, file, doc.relativePath) as AutoGoalDocument;
 }
 function saveLifecycle(root: string, doc: AutoGoalDocument, state: Lifecycle, body = doc.body, updates: Record<string, string> = {}): AutoGoalDocument {

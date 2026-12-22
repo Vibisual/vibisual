@@ -1,6 +1,7 @@
 /**
  * memoryMonitor.ts — §3.2.4 H·I축. 30초마다 힙 표본을 링버퍼에 남기고, `heapUsed / heap_size_limit` 이 임계를 넘으면 등록 캐시를 비운다(고=절반, 위험=전량).
- * `global.gc()` 를 부르지 않는다 — 강제 GC 는 메인을 수백 ms 멈춘다(서버가 메인과 한 몸이라 곧 UI 정지). 참조만 놓는다. 힙 상한도 올리지 않는다(§3.2.4).
+ * 여기서는 `global.gc()` 를 부르지 않는다 — 강제 GC 는 메인을 수백 ms 멈춘다(서버가 메인과 한 몸이라 곧 UI 정지). 참조만 놓는다. 힙 상한도 올리지 않는다(§3.2.4).
+ * 일도 입력도 없을 때의 메모리 축소 GC 는 J축 `quietPurge.ts` 몫이다.
  * 표본도 부하라 30초보다 잦게 재지 않는다.
  */
 import v8 from 'node:v8';
@@ -16,6 +17,7 @@ import {
   type MemoryDiagnosticsReport,
   type MemoryPressureLevel,
   type MemorySample,
+  type QuietPurgeStat,
 } from '@vibisual/shared';
 import { logger } from '../logger.js';
 
@@ -33,6 +35,7 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let lastReliefAt: number | null = null;
 let reliefCount = 0;
 let reliefFreedBytes = 0;
+let quietPurgeStatSource: (() => QuietPurgeStat) | null = null;
 
 function hasStats(value: unknown): value is StatProvider {
   return typeof (value as StatProvider | null)?.stats === 'function';
@@ -104,6 +107,25 @@ export function relieveMemoryPressure(level: MemoryPressureLevel, now: number = 
   return freed;
 }
 
+/** §3.2.4 J축 — 조용할 때 회수가 캐시를 덜어 낸다. 압력 대응 통계(`reliefCount`)와 섞지 않는다. 회수 바이트 반환. */
+export function trimEvictableCaches(fraction: number): number {
+  if (!(fraction > 0) || evictables.size === 0) return 0;
+  let freed = 0;
+  for (const cache of evictables.values()) {
+    try {
+      freed += fraction >= 1 ? cache.clear() : cache.evictFraction(fraction);
+    } catch (err) {
+      logger.warn(`memoryMonitor: trim failed (${cache.cacheName}): ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return freed;
+}
+
+/** J축 통계를 진단 리포트에 싣는 쪽을 건다(순환 import 를 피하려 주입한다). */
+export function setQuietPurgeStatSource(source: (() => QuietPurgeStat) | null): void {
+  quietPurgeStatSource = source;
+}
+
 /** 표본 한 장 + 필요하면 압력 대응. 시험이 타이머 없이 부르게 export 한다. */
 export function tickMemoryMonitor(now: number = Date.now()): MemorySample {
   const sample = sampleMemory(now);
@@ -170,6 +192,7 @@ export function getMemoryDiagnostics(): MemoryDiagnosticsReport {
     lastReliefAt,
     reliefFreedBytes,
     uptimeMs: Math.round(process.uptime() * 1000),
+    ...(quietPurgeStatSource ? { quietPurge: quietPurgeStatSource() } : {}),
   };
 }
 
@@ -182,4 +205,5 @@ export function __resetMemoryMonitorForTest(): void {
   lastReliefAt = null;
   reliefCount = 0;
   reliefFreedBytes = 0;
+  quietPurgeStatSource = null;
 }

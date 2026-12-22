@@ -10,6 +10,7 @@ import { FILE_EXISTENCE_MISS_THRESHOLD, type HookEventPayload } from '@vibisual/
 import { readCodexContext } from './codexContext.js';
 import { __resetSessionCachesForTest, readContextInfo, sessionPathRetryDelayMs } from './sessionDiscovery.js';
 import { ProjectGraph } from './projectGraph.js';
+import { resetTranscriptWatchForTest, transcriptWatchSettled } from './transcriptWatch.js';
 
 const tokenEvent = (used: number) => JSON.stringify({
   type: 'event_msg', payload: { type: 'token_count', info: {
@@ -95,6 +96,105 @@ describe('Claude 기록 탐색 — 거듭 없는 세션은 드물게, 새로 생
       __resetSessionCachesForTest();
       fs.rmSync(path.dirname(file), { recursive: true, force: true });
     }
+  });
+});
+
+describe('세션이 여럿 일하는 동안의 스냅샷 비용 — 답은 그대로, 덜 잰다', () => {
+  let root: string;
+  beforeEach(() => {
+    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vibisual-snapshot-cost-')));
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const hook = (sessionId: string, tool: string, file: string, cwd = root): HookEventPayload => (
+    { session_id: sessionId, hook_event_name: 'PostToolUse', tool_name: tool, tool_input: { file_path: file }, cwd } as HookEventPayload
+  );
+
+  it('권한 창구의 에이전트 조회는 전체 스냅샷의 첫 일치와 같은 답이다 — 숨긴 프로젝트면 둘 다 없다', () => {
+    const graph = new ProjectGraph();
+    const projectName = graph.registerProject(root).name;
+    const file = path.join(root, 'a.ts');
+    fs.writeFileSync(file, 'x');
+    graph.processHookEvent(hook('sess-lookup', 'Write', file));
+
+    const viaSnapshot = graph.getSnapshot().agents.find((a) => a.path === 'sess-lookup');
+    expect(viaSnapshot).toBeDefined();
+    const direct = graph.findSnapshotAgent(viaSnapshot!.id);
+    expect(direct?.id).toBe(viaSnapshot!.id);
+    expect(direct?.label).toBe(viaSnapshot!.label);
+    expect(direct?.customCreated).toBe(viaSnapshot!.customCreated);
+    expect(graph.findSnapshotAgent('no-such-agent')).toBeNull();
+
+    graph.hideProject(projectName);
+    vi.mocked(Date.now).mockReturnValue(1_001_000); // 스냅샷 캐시(200ms) 밖에서 비교한다
+    expect(graph.getSnapshot().agents.find((a) => a.id === viaSnapshot!.id)).toBeUndefined();
+    expect(graph.findSnapshotAgent(viaSnapshot!.id)).toBeNull();
+  });
+
+  it('스냅샷의 세션 문맥은 1초 안에는 다시 묻지 않고, 그 뒤 첫 스냅샷이 뒤에서 읽게 해 새 값이 실린다', async () => {
+    const sid = 'snapctx-0000-0000-0000-000000000001';
+    const graph = new ProjectGraph();
+    graph.registerProject(root);
+    const file = path.join(root, 'b.ts');
+    fs.writeFileSync(file, 'x');
+    const line = (used: number): string => `${JSON.stringify({
+      type: 'assistant',
+      message: { model: 'claude-opus-5', content: [], usage: { input_tokens: used, output_tokens: 1 } },
+    })}\n`;
+    const jsonl = path.join(os.homedir(), '.claude', 'projects', root.replace(/[/\\:._]/g, '-'), `${sid}.jsonl`);
+    __resetSessionCachesForTest();
+    resetTranscriptWatchForTest();
+    try {
+      fs.mkdirSync(path.dirname(jsonl), { recursive: true });
+      fs.writeFileSync(jsonl, line(42));
+      graph.processHookEvent(hook(sid, 'Write', file));
+      const used = (): number | undefined => graph.getSnapshot().agents.find((a) => a.path === sid)?.contextUsed;
+      expect(used()).toBe(42);
+      await transcriptWatchSettled();
+
+      fs.appendFileSync(jsonl, line(99));
+      vi.mocked(Date.now).mockReturnValue(1_000_500);
+      graph.processHookEvent(hook(sid, 'Read', file)); // 그래프가 바뀌어 스냅샷은 새로 짓는다
+      await transcriptWatchSettled();
+      graph.dropSnapshotCache();
+      expect(used()).toBe(42);
+
+      vi.mocked(Date.now).mockReturnValue(1_001_200);
+      graph.processHookEvent(hook(sid, 'Read', file));
+      expect(used()).toBe(42); // 방송은 기다리지 않는다
+      await transcriptWatchSettled();
+      graph.dropSnapshotCache();
+      expect(used()).toBe(99);
+    } finally {
+      __resetSessionCachesForTest();
+      resetTranscriptWatchForTest();
+      fs.rmSync(path.dirname(jsonl), { recursive: true, force: true });
+    }
+  });
+
+  it('파일 크기 척도는 그래프가 그대로면 앞 값을 쓰고, 파일을 만지면 다시 확인해 알린다', async () => {
+    const graph = new ProjectGraph();
+    graph.registerProject(root);
+    const file = path.join(root, 'size.txt');
+    fs.writeFileSync(file, 'x'.repeat(10));
+    graph.processHookEvent(hook('sess-size', 'Write', file));
+    expect(graph.getFileSizeExtent()).toEqual({ min: 10, max: 10 });
+
+    fs.writeFileSync(file, 'x'.repeat(1000));
+    vi.mocked(Date.now).mockReturnValue(1_004_000); // stat TTL(3초)은 지났지만 그래프는 그대로
+    expect(graph.getFileSizeExtent().max).toBe(10);
+
+    const changed = vi.fn();
+    graph.setOnAsyncChange(changed);
+    graph.processHookEvent(hook('sess-size', 'Read', file));
+    graph.getFileSizeExtent();
+    await graph.fileFactsSettled();
+    expect(changed).toHaveBeenCalled();
+    expect(graph.getFileSizeExtent().max).toBe(1000);
   });
 });
 

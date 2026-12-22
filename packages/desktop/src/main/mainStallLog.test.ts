@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // 기록 파일은 사용자 userData 에 쓴다 — 시험에서는 막는다(이 모듈은 electron 도 함께 끌고 온다).
 vi.mock('./crashLog', () => ({ appendLogText: vi.fn() }));
+// 긴 멈춤의 프로파일은 청하는지만 본다(실제 측정은 `stallProfiler.test.ts`).
+vi.mock('./stallProfiler', () => ({ startStallProfile: vi.fn(() => null) }));
 
 import {
   __resetMainStallLogForTest,
@@ -15,16 +17,37 @@ import {
   logStartupMilestone,
   MAIN_STALL_LOG_MS,
   MAIN_STALL_PROBE_MS,
+  MAIN_STALL_PROFILE_MS,
   markMainWindowShown,
   markSplashShown,
+  setStallAttribution,
   stallLagMs,
   startMainStallLog,
 } from './mainStallLog';
+import { startStallProfile } from './stallProfiler';
 
 afterEach(() => {
   __resetMainStallLogForTest();
   vi.useRealTimers();
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
+
+/** 단조 시계를 손으로 돌린다 — 가짜 타이머는 콜백을 제시각에 부르므로 "늦게 깬 시계"를 만들지 못한다. */
+function manualProbe(startAt = 0): { lines: string[]; tick: (lateByMs: number) => void } {
+  let monotonic = startAt;
+  vi.spyOn(performance, 'now').mockImplementation(() => monotonic);
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  const lines: string[] = [];
+  startMainStallLog((line) => { lines.push(line); });
+  return {
+    lines,
+    tick: (lateByMs) => {
+      monotonic += MAIN_STALL_PROBE_MS + lateByMs;
+      vi.advanceTimersByTime(MAIN_STALL_PROBE_MS);
+    },
+  };
+}
 
 describe('멈춤 판정', () => {
   it('제때 깬 시계는 멈춤이 아니다', () => {
@@ -100,7 +123,7 @@ describe('시계', () => {
     monotonic += MAIN_STALL_PROBE_MS + 600;
     vi.advanceTimersByTime(MAIN_STALL_PROBE_MS);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/main-thread stall 600ms \(splash\+\d+ms, uptime \d+ms\)\n$/);
+    expect(lines[0]).toMatch(/main-thread stall 600ms \(splash\+\d+ms, uptime \d+ms\) heapMB=\d+\n$/);
     lines.length = 0;
 
     markMainWindowShown();
@@ -108,7 +131,7 @@ describe('시계', () => {
     monotonic += MAIN_STALL_PROBE_MS + 900;
     vi.advanceTimersByTime(MAIN_STALL_PROBE_MS);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/main-thread stall 900ms \(window\+\d+ms, uptime \d+ms\)\n$/);
+    expect(lines[0]).toMatch(/main-thread stall 900ms \(window\+\d+ms, uptime \d+ms\) heapMB=\d+\n$/);
     now.mockRestore();
   });
 
@@ -118,6 +141,112 @@ describe('시계', () => {
     startMainStallLog(() => {});
     expect(spy).toHaveBeenCalledOnce();
     spy.mockRestore();
+  });
+});
+
+// §9 「훅 입구를 메인 스레드에서 떼어 낸다」 (B) — 오래 켠 탓인지 세션이 많은 탓인지를 줄만으로 가른다.
+describe('원인 칸', () => {
+  const at = Date.UTC(2026, 9, 12, 9, 0, 1, 500);
+  /** 원인 칸이 붙기 전부터 쓰던 앞모양. */
+  const LEGACY_PREFIX = /^\[([^\]]+)\] main-thread stall (\d+)ms \(([^,]+), uptime (\d+)ms\)/;
+
+  it('그 사이 돈 일 · 힙 · 지금 상태를 `)` 뒤에 덧붙인다', () => {
+    const line = formatStallLine({
+      at, stallMs: 2400, uptimeMs: 9000, windowShownAt: at - 5000,
+      tasks: 'snapshot 412ms×3, api:POST /api/hook-event 180ms×42, checkpoint 120ms×1',
+      heapMB: 812.4,
+      context: { projects: 9, sessions: 4, hookQueue: 12 },
+    });
+    expect(line).toBe('[2026-10-12T08:59:59.100Z] main-thread stall 2400ms (window+2600ms, uptime 9000ms) '
+      + 'tasks=[snapshot 412ms×3, api:POST /api/hook-event 180ms×42, checkpoint 120ms×1] heapMB=812 projects=9 sessions=4 hookQueue=12\n');
+  });
+
+  it('앞모양은 그대로다 — 원인 칸을 모르는 도구도 같은 값을 읽는다', () => {
+    const base = { at, stallMs: 700, uptimeMs: 5000, windowShownAt: at - 3000 };
+    const plain = LEGACY_PREFIX.exec(formatStallLine(base));
+    const withCause = LEGACY_PREFIX.exec(formatStallLine({ ...base, tasks: 'sweep 600ms×1', heapMB: 300, context: { projects: 2 } }));
+    expect(plain).not.toBeNull();
+    expect(withCause?.slice(1)).toEqual(plain?.slice(1));
+  });
+
+  it('배선 전이면 tasks 칸이 없고, 배선 뒤 계측된 일이 없었으면 빈 칸으로 남는다', () => {
+    const base = { at, stallMs: 300, uptimeMs: 1000, windowShownAt: null };
+    expect(formatStallLine(base)).not.toContain('tasks=');
+    expect(formatStallLine({ ...base, tasks: '' })).toBe('[2026-10-12T09:00:01.200Z] main-thread stall 300ms (before-window, uptime 1000ms) tasks=[]\n');
+  });
+
+  it('한 줄을 지킨다 — 줄바꿈·빈칸·이상한 이름은 접고, 앞의 두 칸 이름은 덮어쓰지 못한다', () => {
+    const line = formatStallLine({
+      at, stallMs: 300, uptimeMs: 1000, windowShownAt: null,
+      tasks: 'a 1ms×1,\r\nb 2ms×1',
+      context: { 'open projects': 'two words', tasks: 5, heapMB: 1, load: 0.456 },
+    });
+    expect(line).toBe('[2026-10-12T09:00:01.200Z] main-thread stall 300ms (before-window, uptime 1000ms) '
+      + 'tasks=[a 1ms×1, b 2ms×1] open_projects=two_words load=0.5\n');
+    const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`k${i}`, i]));
+    expect(formatStallLine({ at, stallMs: 300, uptimeMs: 1000, windowShownAt: null, context: many }).match(/ k\d+=/g)).toHaveLength(12);
+  });
+
+  it('원인은 직전 틱부터 이번 틱까지(같은 performance.now 시계)로 묻고, 줄을 쓸 때만 잰다', () => {
+    const windows: Array<[number, number]> = [];
+    const contextCalls = vi.fn(() => ({ projects: 9, sessions: 4, hookQueue: 12 }));
+    setStallAttribution({
+      tasksBetween: (t0, t1) => { windows.push([t0, t1]); return 'snapshot 600ms×1'; },
+      context: contextCalls,
+    });
+    const memory = vi.spyOn(process, 'memoryUsage');
+    const probe = manualProbe(1000);
+    probe.tick(0);
+    probe.tick(MAIN_STALL_LOG_MS - 1);
+    expect(probe.lines).toEqual([]);
+    expect(windows).toEqual([]);
+    expect(contextCalls).not.toHaveBeenCalled();
+    expect(memory).not.toHaveBeenCalled();
+
+    probe.tick(700);
+    const t0 = 1000 + MAIN_STALL_PROBE_MS * 2 + MAIN_STALL_LOG_MS - 1;
+    expect(windows).toEqual([[t0, t0 + MAIN_STALL_PROBE_MS + 700]]);
+    expect(probe.lines).toHaveLength(1);
+    expect(probe.lines[0]).toMatch(/main-thread stall 700ms \(before-window, uptime \d+ms\) tasks=\[snapshot 600ms×1\] heapMB=\d+ projects=9 sessions=4 hookQueue=12\n$/);
+    expect(memory).toHaveBeenCalledOnce();
+  });
+
+  it('대 주는 쪽이 던져도 멈춤 줄은 남는다 — 그 칸만 빠지고 시계는 계속 돈다', () => {
+    setStallAttribution({
+      tasksBetween: () => { throw new Error('ring unavailable'); },
+      context: () => { throw new Error('graph manager unavailable'); },
+    });
+    const probe = manualProbe();
+    probe.tick(500);
+    expect(probe.lines).toHaveLength(1);
+    expect(probe.lines[0]).toMatch(/main-thread stall 500ms \(before-window, uptime \d+ms\) heapMB=\d+\n$/);
+
+    // 값을 읽는 순간 던지는 상태도 줄을 막지 못한다.
+    setStallAttribution({ tasksBetween: () => 'sweep 250ms×1', context: () => ({ projects: 2, get sessions(): number { throw new Error('session table busy'); } }) });
+    probe.tick(300);
+    expect(probe.lines).toHaveLength(2);
+    expect(probe.lines[1]).toMatch(/main-thread stall 300ms \(before-window, uptime \d+ms\) tasks=\[sweep 250ms×1\] heapMB=\d+\n$/);
+
+    setStallAttribution(null);
+    probe.tick(250);
+    expect(probe.lines[2]).toMatch(/main-thread stall 250ms \(before-window, uptime \d+ms\) heapMB=\d+\n$/);
+  });
+});
+
+describe('긴 멈춤 프로파일', () => {
+  it(`${MAIN_STALL_PROFILE_MS}ms 넘게 멈춘 줄만 프로파일을 청한다 — 간격·동시 제한은 프로파일러 몫`, async () => {
+    const probe = manualProbe();
+    probe.tick(MAIN_STALL_PROFILE_MS - 1);
+    await vi.dynamicImportSettled();
+    expect(probe.lines).toHaveLength(1);
+    expect(startStallProfile).not.toHaveBeenCalled();
+
+    probe.tick(MAIN_STALL_PROFILE_MS);
+    await vi.waitFor(() => expect(startStallProfile).toHaveBeenCalledOnce());
+    expect(probe.lines).toHaveLength(2);
+
+    probe.tick(MAIN_STALL_PROFILE_MS + 5000);
+    await vi.waitFor(() => expect(startStallProfile).toHaveBeenCalledTimes(2));
   });
 });
 

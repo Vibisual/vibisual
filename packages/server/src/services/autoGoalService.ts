@@ -33,7 +33,7 @@ import { atomicWriteFileSync } from './statePersistence.js';
 import {
   AUTO_GOAL_SKILL_DIRS, autoGoalSkillRelativePath, safeAutoGoalPath,
   parseAutoGoalDocument, readAutoGoalDocument, readAutoGoalDocumentAt,
-  summarizeAutoGoalDocument, patchAutoGoalDocument, dropAutoGoalAssessments,
+  summarizeAutoGoalDocument, patchAutoGoalDocument, dropAutoGoalAssessments, noteAutoGoalDiskWrite,
 } from './autoGoalLifecycle.js';
 
 /** Authorship is provenance, never permission to overwrite edited instructions. */
@@ -177,6 +177,7 @@ export function writeAutoGoalSkill(
     fs.mkdirSync(dir, { recursive: true });
     safeAutoGoalPath(root, relative, true);
     atomicWriteFileSync(file, serializeAutoGoalSkill(summary, autoGoalSkillBody(candidate, now)));
+    noteAutoGoalDiskWrite();
     const saved = readAutoGoalDocument(root, id);
     return saved ? summarizeAutoGoalDocument(root, saved) : null;
   } catch (err) {
@@ -192,6 +193,7 @@ export function deleteAutoGoalSkill(root: string, id: string): boolean {
   const targets = AUTO_GOAL_SKILL_DIRS.map((dir) => safeAutoGoalPath(root, autoGoalSkillRelativePath(id, dir), true))
     .filter((file) => fs.existsSync(file)).map((file) => path.dirname(file));
   for (const target of targets) fs.rmSync(target, { recursive: true, force: true });
+  noteAutoGoalDiskWrite();
   return targets.length > 0;
 }
 

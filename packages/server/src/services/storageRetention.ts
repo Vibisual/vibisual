@@ -23,28 +23,69 @@ import { projectDirForInfo } from './statePersistence.js';
 import { CASE_INSENSITIVE_FS, pathKey } from './pathKey.js';
 import { logger } from '../logger.js';
 
-/** 재귀 용량 합산. 접근 못 하는 항목은 조용히 건너뛴다(실측이 목적이라 실패가 치명적이지 않다). */
-function measureDir(dir: string): { bytes: number; files: number } {
-  let bytes = 0;
-  let files = 0;
+/** 한 번에 물어보는 파일 수. */
+const STAT_BATCH = 32;
+/** 한 번에 이어서 옮기는 파일 수 — 이만큼 옮기면 메인 스레드를 한 번 놓아 준다. */
+const MOVE_BATCH = 25;
+
+interface FileFact {
+  path: string;
+  bytes: number;
+  mtimeMs: number;
+}
+
+function releaseThread(): Promise<void> {
+  return new Promise((resolve) => { setImmediate(resolve); });
+}
+
+/** 파일 크기·시각을 묶음으로 잰다. 사라졌거나 못 여는 것은 빠진다. */
+async function statFiles(paths: readonly string[]): Promise<FileFact[]> {
+  const out: FileFact[] = [];
+  for (let at = 0; at < paths.length; at += STAT_BATCH) {
+    const facts = await Promise.all(paths.slice(at, at + STAT_BATCH).map(async (fp): Promise<FileFact | null> => {
+      try {
+        const st = await fs.promises.stat(fp);
+        return { path: fp, bytes: st.size, mtimeMs: st.mtimeMs };
+      } catch {
+        return null;
+      }
+    }));
+    for (const fact of facts) if (fact) out.push(fact);
+  }
+  return out;
+}
+
+/**
+ * 하위 폴더까지 훑어 폴더마다 그 안의 파일을 준다(깊은 폴더 먼저).
+ * §9 (E) — 휴지통·저장고는 파일이 수천 개라 메인 스레드에서 하나씩 재면 식은 디스크에서 몇 초씩 창이 멈춘다.
+ */
+async function* walkFiles(dir: string): AsyncGenerator<{ dir: string; files: FileFact[] }> {
   let entries: fs.Dirent[];
   try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
+    entries = await fs.promises.readdir(dir, { withFileTypes: true });
   } catch {
-    return { bytes, files };
+    return;
   }
-  for (const e of entries) {
-    const p = path.join(dir, e.name);
-    try {
-      if (e.isDirectory()) {
-        const sub = measureDir(p);
-        bytes += sub.bytes;
-        files += sub.files;
-      } else if (e.isFile()) {
-        bytes += fs.statSync(p).size;
-        files += 1;
-      }
-    } catch { /* 사라졌거나 권한 없음 — 무시 */ }
+  for (const e of entries) if (e.isDirectory()) yield* walkFiles(path.join(dir, e.name));
+  yield { dir, files: await statFiles(entries.filter((e) => e.isFile()).map((e) => path.join(dir, e.name))) };
+}
+
+/** 옮기기 직전 확인 — 재고 나서 누가 다시 쓴 파일이면 이번 회차에서 뺀다. */
+function isUntouchedSince(fact: FileFact): boolean {
+  try {
+    return fs.statSync(fact.path).mtimeMs === fact.mtimeMs;
+  } catch {
+    return false;
+  }
+}
+
+/** 재귀 용량 합산. 접근 못 하는 항목은 조용히 건너뛴다(실측이 목적이라 실패가 치명적이지 않다). */
+async function measureDir(dir: string): Promise<{ bytes: number; files: number }> {
+  let bytes = 0;
+  let files = 0;
+  for await (const step of walkFiles(dir)) {
+    files += step.files.length;
+    for (const f of step.files) bytes += f.bytes;
   }
   return { bytes, files };
 }
@@ -149,7 +190,7 @@ function pruneEmptyDirsUpTo(startDir: string, stopAt: string): void {
 }
 
 /** 휴지통 목록 — 폴더를 훑어 만든다. `reason` 만 갈래로 추론(첨부 = 참조 0 + 나이, 스트림 = 나이), 나머지는 파일이 사실이다. */
-export function listTrash(projects: ProjectInfo[]): { entries: RetentionLogEntry[]; totalBytes: number } {
+export async function listTrash(projects: ProjectInfo[]): Promise<{ entries: RetentionLogEntry[]; totalBytes: number }> {
   const entries: RetentionLogEntry[] = [];
   let totalBytes = 0;
   for (const info of projects) {
@@ -160,37 +201,24 @@ export function listTrash(projects: ProjectInfo[]): { entries: RetentionLogEntry
       continue;
     }
     const root = path.join(saveDir, TRASH_SUBDIR);
-    const walk = (dir: string): void => {
-      let items: fs.Dirent[];
-      try {
-        items = fs.readdirSync(dir, { withFileTypes: true });
-      } catch {
-        return;
+    for await (const { files } of walkFiles(root)) {
+      for (const file of files) {
+        const trashRel = path.relative(root, file.path).replace(/\\/g, '/');
+        const kind = kindForTrashRel(trashRel);
+        if (!kind) continue;
+        totalBytes += file.bytes;
+        entries.push({
+          at: file.mtimeMs,
+          kind,
+          projectPath: info.path,
+          projectName: info.name,
+          trashRel,
+          originalPath: originalPathForTrashRel(info.path, saveDir, trashRel).replace(/\\/g, '/'),
+          bytes: file.bytes,
+          reason: kind === 'attachments' ? 'orphan-expired' : 'expired',
+        });
       }
-      for (const it of items) {
-        const p = path.join(dir, it.name);
-        if (it.isDirectory()) { walk(p); continue; }
-        if (!it.isFile()) continue;
-        try {
-          const st = fs.statSync(p);
-          const trashRel = path.relative(root, p).replace(/\\/g, '/');
-          const kind = kindForTrashRel(trashRel);
-          if (!kind) continue;
-          totalBytes += st.size;
-          entries.push({
-            at: st.mtimeMs,
-            kind,
-            projectPath: info.path,
-            projectName: info.name,
-            trashRel,
-            originalPath: originalPathForTrashRel(info.path, saveDir, trashRel).replace(/\\/g, '/'),
-            bytes: st.size,
-            reason: kind === 'attachments' ? 'orphan-expired' : 'expired',
-          });
-        } catch { /* 사라짐 — 무시 */ }
-      }
-    };
-    walk(root);
+    }
   }
   // 최근 것이 위로. 목록은 화면용이라 개수에 상한을 둔다(§3.2.3 — 값이 아니라 개수에도 캡).
   entries.sort((a, b) => b.at - a.at);
@@ -237,38 +265,28 @@ export function restoreFromTrash(info: ProjectInfo, trashRel: string): { ok: boo
  * 휴지통 만료분 **영구 삭제**. 여기가 유일하게 되돌릴 수 없는 자리라, 지운 양을 따로 돌려준다.
  * `days <= 0` 이면 영구 보관(지우지 않음).
  */
-export function pruneTrash(
+export async function pruneTrash(
   saveDirs: string[],
   days: number,
-): { purgedFiles: number; purgedBytes: number } {
+): Promise<{ purgedFiles: number; purgedBytes: number }> {
   let purgedFiles = 0;
   let purgedBytes = 0;
   if (days <= 0) return { purgedFiles, purgedBytes };
 
   for (const saveDir of saveDirs) {
     const root = path.join(saveDir, TRASH_SUBDIR);
-    const walk = (dir: string): void => {
-      let items: fs.Dirent[];
-      try {
-        items = fs.readdirSync(dir, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const it of items) {
-        const p = path.join(dir, it.name);
-        if (it.isDirectory()) { walk(p); continue; }
-        if (!it.isFile()) continue;
+    for await (const { dir, files } of walkFiles(root)) {
+      let kept = 0;
+      for (const file of files) {
+        if (!isExpiredByDays(file.mtimeMs, days)) { kept += 1; continue; }
         try {
-          const st = fs.statSync(p);
-          if (!isExpiredByDays(st.mtimeMs, days)) continue;
-          purgedBytes += st.size;
-          fs.unlinkSync(p);
+          await fs.promises.unlink(file.path);
+          purgedBytes += file.bytes;
           purgedFiles += 1;
-        } catch { /* 사라짐/잠김 — 다음 부팅에 다시 본다 */ }
+        } catch { kept += 1; /* 사라짐/잠김 — 다음 부팅에 다시 본다 */ }
       }
-      pruneEmptyDirsUpTo(dir, root);
-    };
-    walk(root);
+      if (kept === 0) pruneEmptyDirsUpTo(dir, root);
+    }
   }
   return { purgedFiles, purgedBytes };
 }
@@ -279,7 +297,7 @@ export function pruneTrash(
  * 아직 참조되는 첨부 파일명(못 읽으면 `null` → 정리 건너뜀). basename 인 이유: 상대·절대경로가 섞여 있고 이름은 업로드 UUID 라
  * 겹쳐도 더 남기는 쪽으로만 틀린다. 문자열 훑기 — 수 MB 파싱 피크를 만들지 않는다.
  */
-function collectReferencedAttachmentNames(saveDir: string): Set<string> | null {
+async function collectReferencedAttachmentNames(saveDir: string): Promise<Set<string> | null> {
   const names = new Set<string>();
   let readAny = false;
   for (const fname of ['checkpoint.json', 'activity.json']) {
@@ -287,7 +305,7 @@ function collectReferencedAttachmentNames(saveDir: string): Set<string> | null {
     if (!fs.existsSync(fp)) continue; // 없는 것은 정상(활동 분리 전 버전 등)
     let text: string;
     try {
-      text = fs.readFileSync(fp, 'utf8');
+      text = await fs.promises.readFile(fp, 'utf8');
     } catch {
       return null; // 있는데 못 읽었다 = 판단이 서지 않는다 → 정리 금지
     }
@@ -311,7 +329,7 @@ function foldAttachmentName(name: string): string {
 }
 
 /** 프로젝트 하나의 `.vibisual` 사용량을 갈래별로 실측. */
-export function scanProjectStorage(info: ProjectInfo): ProjectStorageUsage {
+export async function scanProjectStorage(info: ProjectInfo): Promise<ProjectStorageUsage> {
   const saveDir = projectDirForInfo(info);
   const vibiDir = path.join(info.path, '.vibisual');
   const add = (kind: StorageUsageKind, m: { bytes: number; files: number }): StorageUsageEntry =>
@@ -323,19 +341,19 @@ export function scanProjectStorage(info: ProjectInfo): ProjectStorageUsage {
   const activityBak = measureBackups(path.join(saveDir, 'activity.json'));
   const identity = measureFile(path.join(saveDir, 'identity.json'));
   const identityBak = measureBackups(path.join(saveDir, 'identity.json'));
-  const subStreams = measureDir(path.join(saveDir, 'sub-streams'));
-  const trash = measureDir(path.join(saveDir, TRASH_SUBDIR));
-  const attachments = measureDir(path.join(vibiDir, 'attachments'));
+  const subStreams = await measureDir(path.join(saveDir, 'sub-streams'));
+  const trash = await measureDir(path.join(saveDir, TRASH_SUBDIR));
+  const attachments = await measureDir(path.join(vibiDir, 'attachments'));
   /* 절차 저장고는 새 자리 + 옛 브레인 자리를 합쳐 센다(§5.10) — 옛 자리도 아직 읽히므로 빼면 지우지도 않았는데 총합이 줄어 표가 거짓이 된다. */
-  const newSkills = measureDir(path.join(vibiDir, 'skills'));
-  const legacySkills = measureDir(path.join(vibiDir, 'brain'));
+  const newSkills = await measureDir(path.join(vibiDir, 'skills'));
+  const legacySkills = await measureDir(path.join(vibiDir, 'brain'));
   const skills = {
     bytes: newSkills.bytes + legacySkills.bytes,
     files: newSkills.files + legacySkills.files,
   };
-  const logs = measureDir(path.join(vibiDir, 'logs'));
-  const video = measureDir(path.join(vibiDir, 'video'));
-  const insurance = measureDir(path.join(saveDir, INSURANCE_DIR));
+  const logs = await measureDir(path.join(vibiDir, 'logs'));
+  const video = await measureDir(path.join(vibiDir, 'video'));
+  const insurance = await measureDir(path.join(saveDir, INSURANCE_DIR));
 
   const entries: StorageUsageEntry[] = [
     add('checkpoint', cp),
@@ -364,7 +382,7 @@ export function scanProjectStorage(info: ProjectInfo): ProjectStorageUsage {
  * `<project>/.claude/worktrees/*` 실측. **삭제하지 않는다** — 사용자 산출물이 섞일 수 있어
  * §3.2.3 대로 화면에 보여 주고 사용자가 고른다.
  */
-export function scanWorktrees(projectPaths: string[]): WorktreeStorageUsage[] {
+export async function scanWorktrees(projectPaths: string[]): Promise<WorktreeStorageUsage[]> {
   const out: WorktreeStorageUsage[] = [];
   const seen = new Set<string>();
   for (const root of projectPaths) {
@@ -384,7 +402,7 @@ export function scanWorktrees(projectPaths: string[]): WorktreeStorageUsage[] {
       try {
         const st = fs.statSync(p);
         if (!st.isDirectory()) continue;
-        const m = measureDir(p);
+        const m = await measureDir(p);
         out.push({
           path: p.replace(/\\/g, '/'),
           name,
@@ -399,7 +417,7 @@ export function scanWorktrees(projectPaths: string[]): WorktreeStorageUsage[] {
 }
 
 /** 전체 사용량 보고 — `GET /api/storage-usage`. */
-export function scanStorageUsage(projects: ProjectInfo[]): StorageUsageReport {
+export async function scanStorageUsage(projects: ProjectInfo[]): Promise<StorageUsageReport> {
   const seen = new Set<string>();
   const uniq = projects.filter((p) => {
     // 중복 제거 키 — linux 에서 접으면 케이스만 다른 두 프로젝트 중 하나가 사용량 보고에서 빠진다.
@@ -408,9 +426,11 @@ export function scanStorageUsage(projects: ProjectInfo[]): StorageUsageReport {
     seen.add(k);
     return true;
   });
-  const projectUsages = uniq.map(scanProjectStorage).sort((a, b) => b.totalBytes - a.totalBytes);
+  const projectUsages: ProjectStorageUsage[] = [];
+  for (const info of uniq) projectUsages.push(await scanProjectStorage(info));
+  projectUsages.sort((a, b) => b.totalBytes - a.totalBytes);
   // 워크트리는 부모 프로젝트에만 있다(워크트리 안의 `.claude/worktrees` 는 보지 않는다).
-  const worktrees = scanWorktrees(uniq.filter((p) => !p.parentProjectPath).map((p) => p.path));
+  const worktrees = await scanWorktrees(uniq.filter((p) => !p.parentProjectPath).map((p) => p.path));
   const totalBytes =
     projectUsages.reduce((s, p) => s + p.totalBytes, 0) + worktrees.reduce((s, w) => s + w.bytes, 0);
   return { projects: projectUsages, worktrees, totalBytes, scannedAt: Date.now() };
@@ -425,22 +445,33 @@ function isLiveStreamFileFresh(liveFile: string, days: number): boolean {
   }
 }
 
-/** 만료 `sub-streams/<agentId>/<subId>.jsonl` 정리. ⚠ `liveSubAgentIds` 는 나이 무관 보존(지우면 IDE 재오픈이 빈 화면 — §3.2.3 ①). */
-export function pruneSubStreams(
+/** 나이와 무관하게 지키는 서브에이전트 id. 훑는 동안에도 탭이 열리고 닫히므로 옮기기 직전에 다시 묻는다. */
+export type ProtectedSubAgentIds = () => ReadonlySet<string>;
+
+/** 만료 `sub-streams/<agentId>/<subId>.jsonl` 정리. ⚠ 보호 목록은 나이 무관 보존(지우면 IDE 재오픈이 빈 화면 — §3.2.3 ①). */
+export async function pruneSubStreams(
   saveDirs: string[],
-  protectedSubAgentIds: Set<string>,
+  protectedSubAgentIds: ProtectedSubAgentIds,
   days: number,
-): { removedFiles: number; freedBytes: number; skipped: number } {
+): Promise<{ removedFiles: number; freedBytes: number; skipped: number }> {
   let removedFiles = 0;
   let freedBytes = 0;
   let skipped = 0;
   if (days <= 0) return { removedFiles, freedBytes, skipped }; // 0 = 무제한
 
+  // §3.2.3 — 컴팩션 보관 파일(`<subId>.archive.jsonl`)은 그 세션의 **앞부분**이다. 주인 id 로 보존을
+  //   판정하고, 주인 본 파일이 아직 보존 기간 안이면 함께 남긴다. 따로 늙게 두면 보관 파일은 한 번
+  //   쓰인 뒤 mtime 이 멈추므로 먼저 버려지고, 다시 열었을 때 대화 앞부분만 사라진다.
+  const ownerOf = (name: string): { subId: string; isArchive: boolean } => {
+    const isArchive = name.endsWith(SUB_STREAM_ARCHIVE_SUFFIX);
+    return { isArchive, subId: name.slice(0, -(isArchive ? SUB_STREAM_ARCHIVE_SUFFIX : '.jsonl').length) };
+  };
+
   for (const saveDir of saveDirs) {
     const root = path.join(saveDir, 'sub-streams');
     let agentDirs: string[];
     try {
-      agentDirs = fs.readdirSync(root);
+      agentDirs = await fs.promises.readdir(root);
     } catch {
       continue;
     }
@@ -448,35 +479,38 @@ export function pruneSubStreams(
       const dir = path.join(root, agentDir);
       let files: string[];
       try {
-        files = fs.readdirSync(dir);
+        files = await fs.promises.readdir(dir);
       } catch {
         continue;
       }
-      for (const f of files) {
-        if (!f.endsWith('.jsonl')) continue;
-        // §3.2.3 — 컴팩션 보관 파일(`<subId>.archive.jsonl`)은 그 세션의 **앞부분**이다. 주인 id 로 보존을
-        //   판정하고, 주인 본 파일이 아직 보존 기간 안이면 함께 남긴다. 따로 늙게 두면 보관 파일은 한 번
-        //   쓰인 뒤 mtime 이 멈추므로 먼저 버려지고, 다시 열었을 때 대화 앞부분만 사라진다.
-        const isArchive = f.endsWith(SUB_STREAM_ARCHIVE_SUFFIX);
-        const subId = isArchive ? f.slice(0, -SUB_STREAM_ARCHIVE_SUFFIX.length) : f.slice(0, -'.jsonl'.length);
-        // 규칙 1 — 살아있는 것 + **아카이브(다시 열기 목록)** 는 나이와 무관하게 보존.
-        if (protectedSubAgentIds.has(subId)) { skipped += 1; continue; }
-        const fp = path.join(dir, f);
-        try {
-          const st = fs.statSync(fp);
-          if (!isExpiredByDays(st.mtimeMs, days)) continue;
-          if (isArchive && isLiveStreamFileFresh(path.join(dir, `${subId}.jsonl`), days)) continue;
-          const size = st.size;
-          // 규칙 3 — 지우지 않고 휴지통으로. 실패하면 원본을 그대로 두고 넘어간다.
-          if (!moveToTrash(saveDir, `sub-streams/${agentDir}/${f}`, fp)) continue;
-          freedBytes += size;
-          removedFiles += 1;
-        } catch { /* 사라짐/잠김 — 다음 부팅에 다시 본다 */ }
+      const streams = files.filter((f) => f.endsWith('.jsonl'));
+      // 규칙 1 — 살아있는 것 + **아카이브(다시 열기 목록)** 는 나이와 무관하게 보존.
+      const keep = protectedSubAgentIds();
+      const candidates = streams.filter((f) => !keep.has(ownerOf(f).subId));
+      skipped += streams.length - candidates.length;
+      const expired = (await statFiles(candidates.map((f) => path.join(dir, f))))
+        .filter((fact) => isExpiredByDays(fact.mtimeMs, days));
+
+      let moved = 0;
+      const keepNow = expired.length > 0 ? protectedSubAgentIds() : keep;
+      for (const fact of expired) {
+        const name = path.basename(fact.path);
+        const { subId, isArchive } = ownerOf(name);
+        if (keepNow.has(subId)) { skipped += 1; continue; }
+        if (isArchive && isLiveStreamFileFresh(path.join(dir, `${subId}.jsonl`), days)) continue;
+        if (!isUntouchedSince(fact)) continue;
+        // 규칙 3 — 지우지 않고 휴지통으로. 실패하면 원본을 그대로 두고 넘어간다.
+        if (!moveToTrash(saveDir, `sub-streams/${agentDir}/${name}`, fact.path)) continue;
+        freedBytes += fact.bytes;
+        removedFiles += 1;
+        moved += 1;
       }
       // 비었으면 폴더도 접는다(고아 폴더가 쌓이면 목록만 길어진다).
-      try {
-        if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
-      } catch { /* noop */ }
+      if (files.length === moved) {
+        try {
+          if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
+        } catch { /* noop */ }
+      }
     }
   }
   return { removedFiles, freedBytes, skipped };
@@ -487,11 +521,11 @@ export function pruneSubStreams(
  * 판정은 파일 mtime — 폴더 mtime 은 손자 추가를 모르고 폴더째 지우면 참조 파일까지 날아간다(실측 2026-08-19 손실 직전).
  * 클라 썸네일은 실패를 조용히 걸러 사라짐이 안 보이고, 붙여넣은 스크린샷은 이 파일이 유일본이다.
  */
-export function pruneAttachments(
+export async function pruneAttachments(
   projects: ProjectInfo[],
-  protectedSubAgentIds: Set<string>,
+  protectedSubAgentIds: ProtectedSubAgentIds,
   days: number,
-): { removedFiles: number; freedBytes: number; keptReferenced: number; skippedProjects: number } {
+): Promise<{ removedFiles: number; freedBytes: number; keptReferenced: number; skippedProjects: number }> {
   let removedFiles = 0;
   let freedBytes = 0;
   let keptReferenced = 0;
@@ -506,42 +540,27 @@ export function pruneAttachments(
       continue;
     }
     const attachRoot = path.join(info.path, '.vibisual', 'attachments');
-    if (!fs.existsSync(attachRoot)) continue;
 
     // ① 파일 단위 mtime 으로 후보를 모은다 — 부모 폴더 mtime 은 직속 자식만 반영한다(`<세션>/<서브>/<파일>` 은 늘 손자).
-    const candidates: { fp: string; rel: string; size: number; subId: string; name: string }[] = [];
-    const walk = (dir: string): void => {
-      let items: fs.Dirent[];
-      try {
-        items = fs.readdirSync(dir, { withFileTypes: true });
-      } catch {
-        return;
+    const candidates: { fact: FileFact; rel: string; subId: string; name: string }[] = [];
+    for await (const { files } of walkFiles(attachRoot)) {
+      for (const fact of files) {
+        if (!isExpiredByDays(fact.mtimeMs, days)) continue;
+        const rel = path.relative(attachRoot, fact.path).replace(/\\/g, '/');
+        const seg = rel.split('/');
+        candidates.push({
+          fact,
+          rel,
+          // `<세션키>/<서브에이전트id>/<파일>` — 서브가 없는 옛 구조면 빈 문자열.
+          subId: seg.length >= 3 ? (seg[seg.length - 2] ?? '') : '',
+          name: foldAttachmentName(seg[seg.length - 1] ?? ''),
+        });
       }
-      for (const it of items) {
-        const p = path.join(dir, it.name);
-        if (it.isDirectory()) { walk(p); continue; }
-        if (!it.isFile()) continue;
-        try {
-          const st = fs.statSync(p);
-          if (!isExpiredByDays(st.mtimeMs, days)) continue;
-          const rel = path.relative(attachRoot, p).replace(/\\/g, '/');
-          const seg = rel.split('/');
-          candidates.push({
-            fp: p,
-            rel,
-            size: st.size,
-            // `<세션키>/<서브에이전트id>/<파일>` — 서브가 없는 옛 구조면 빈 문자열.
-            subId: seg.length >= 3 ? (seg[seg.length - 2] ?? '') : '',
-            name: foldAttachmentName(seg[seg.length - 1] ?? ''),
-          });
-        } catch { /* 사라짐 — 무시 */ }
-      }
-    };
-    walk(attachRoot);
+    }
     if (candidates.length === 0) continue; // 후보가 없으면 참조 목록도 읽지 않는다(부팅 비용 0)
 
     // ② 참조 목록. 못 읽었으면 이 프로젝트는 아예 건드리지 않는다("판단이 서지 않으면 지우지 않는다").
-    const referenced = collectReferencedAttachmentNames(saveDir);
+    const referenced = await collectReferencedAttachmentNames(saveDir);
     if (!referenced) {
       skippedProjects += 1;
       logger.warn(
@@ -551,32 +570,41 @@ export function pruneAttachments(
       continue;
     }
 
+    let keep = protectedSubAgentIds();
+    let sinceRelease = 0;
     for (const c of candidates) {
       // 규칙 2 — 아직 가리켜지고 있으면 나이와 무관하게 남긴다.
       //   (a) 체크포인트·활동 이력에 이름이 남아 있다(위성 파일 노드 · 완료 명령 썸네일).
       //   (b) 그 대화 자체를 보존 중이다 — 살아있거나 "다시 열기" 목록에 있는 서브에이전트의 첨부.
-      if (referenced.has(c.name) || (c.subId && protectedSubAgentIds.has(c.subId))) {
+      if (referenced.has(c.name) || (c.subId && keep.has(c.subId))) {
         keptReferenced += 1;
         continue;
       }
-      if (!moveToTrash(saveDir, `attachments/${c.rel}`, c.fp)) continue;
+      if (!isUntouchedSince(c.fact)) continue;
+      if (!moveToTrash(saveDir, `attachments/${c.rel}`, c.fact.path)) continue;
       removedFiles += 1;
-      freedBytes += c.size;
-      pruneEmptyDirsUpTo(path.dirname(c.fp), attachRoot);
+      freedBytes += c.fact.bytes;
+      pruneEmptyDirsUpTo(path.dirname(c.fact.path), attachRoot);
+      sinceRelease += 1;
+      if (sinceRelease >= MOVE_BATCH) {
+        sinceRelease = 0;
+        await releaseThread();
+        keep = protectedSubAgentIds();
+      }
     }
   }
   return { removedFiles, freedBytes, keptReferenced, skippedProjects };
 }
 
 /** 파일 쪽 정리 한 번(부팅 1회 + [정리]) — 결과는 그대로 보여 준다(조용히 지우지 않는다). */
-export function runStorageCleanup(opts: {
+export async function runStorageCleanup(opts: {
   projects: ProjectInfo[];
   /**
    * 나이와 무관하게 지키는 서브에이전트 id — **registry(살아있는 것) + archive(다시 열기 목록)** 합집합.
    * 호출부에서 합쳐 넘긴다(여기서 `getSnapshot()` 만 보면 아카이브가 새어 나간다).
    */
-  protectedSubAgentIds: Set<string>;
-}): StorageCleanupResult {
+  protectedSubAgentIds: ProtectedSubAgentIds;
+}): Promise<StorageCleanupResult> {
   const retention = appStateGetRetention();
   const saveDirs: string[] = [];
   for (const p of opts.projects) {
@@ -585,11 +613,11 @@ export function runStorageCleanup(opts: {
     } catch { /* path 빈 ghost meta — 건너뛴다 */ }
   }
 
-  const streams = pruneSubStreams(saveDirs, opts.protectedSubAgentIds, retention.subStreamRetentionDays);
-  const attachments = pruneAttachments(opts.projects, opts.protectedSubAgentIds, retention.attachmentRetentionDays);
+  const streams = await pruneSubStreams(saveDirs, opts.protectedSubAgentIds, retention.subStreamRetentionDays);
+  const attachments = await pruneAttachments(opts.projects, opts.protectedSubAgentIds, retention.attachmentRetentionDays);
   // 휴지통 만료분은 **마지막에** 지운다 — 방금 옮긴 것이 같은 회차에 사라지지 않게(mtime 이 지금이라 안전하지만
   // 순서를 뒤집으면 "옮겼다가 곧 지웠다"는 흐름이 로그에서 뒤바뀌어 읽힌다).
-  const trash = pruneTrash(saveDirs, retention.trashRetentionDays);
+  const trash = await pruneTrash(saveDirs, retention.trashRetentionDays);
 
   const skipped: string[] = [];
   if (streams.skipped > 0) skipped.push(`protected-sub-streams:${streams.skipped}`);

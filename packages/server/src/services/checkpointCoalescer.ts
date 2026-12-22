@@ -18,6 +18,8 @@ export interface CheckpointCoalescerOptions {
   maxIntervalMs: number;
   /** 다음 창 = 직전 실측 저장 비용 × 이 배수 — `WS_BATCH_BACKOFF_FACTOR`. */
   backoffFactor: number;
+  /** 저장 호출이 끝난 뒤 다음 틱에서 더 쓴 비용(ms) — 창을 정할 때 직전 비용에 보탠다. 읽으면 비워진다. */
+  takeDeferredCostMs?: () => number;
   /** 저장 비용 실측용 시계(ms). 테스트에서 주입한다. 기본은 `performance.now`. */
   now?: () => number;
   /** 저장 실패 보고(로그). 던지지 않는다. */
@@ -27,6 +29,7 @@ export interface CheckpointCoalescerOptions {
 export class CheckpointCoalescer {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private delayMs: number;
+  private lastCostMs = 0;
   private readonly now: () => number;
 
   constructor(private readonly opts: CheckpointCoalescerOptions) {
@@ -50,8 +53,11 @@ export class CheckpointCoalescer {
    */
   schedule(): void {
     if (this.timer !== null) return;
+    const deferred = this.opts.takeDeferredCostMs?.() ?? 0;
+    if (deferred > 0) this.adaptTo(this.lastCostMs + deferred);
     this.timer = setTimeout(() => {
       this.timer = null;
+      this.opts.takeDeferredCostMs?.(); // 이 저장보다 앞선 직접 저장의 몫은 세지 않는다
       const t0 = this.now();
       try {
         // §9 "저장은 바뀐 프로젝트만" — 이 경로(훅 도구 이벤트)에서만 좁힌다.
@@ -60,12 +66,16 @@ export class CheckpointCoalescer {
       } catch (err) {
         this.opts.onError?.(err, 'scheduled');
       }
-      const cost = this.now() - t0;
-      this.delayMs = Math.min(
-        Math.max(this.opts.baseIntervalMs, cost * this.opts.backoffFactor),
-        this.opts.maxIntervalMs,
-      );
+      this.adaptTo(this.now() - t0);
     }, this.delayMs);
+  }
+
+  private adaptTo(costMs: number): void {
+    this.lastCostMs = costMs;
+    this.delayMs = Math.min(
+      Math.max(this.opts.baseIntervalMs, costMs * this.opts.backoffFactor),
+      this.opts.maxIntervalMs,
+    );
   }
 
   /**

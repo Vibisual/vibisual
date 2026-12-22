@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import {
   archToken, engineDir, getEngineCandidates, getEngineState, getInflightEngineInstall,
-  installEngine, platformToken, uninstallEngine,
+  installEngine, peekEngineState, platformToken, uninstallEngine,
 } from './localEngineService.js';
 
 vi.mock('node:child_process', () => ({ spawn: vi.fn() }));
@@ -86,7 +86,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await vi.waitFor(() => {
-    expect(['done', 'error']).toContain(getInflightEngineInstall()?.status);
+    expect([undefined, 'done', 'error']).toContain(getInflightEngineInstall()?.status);
   });
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -136,5 +136,37 @@ describe('엔진 설치 — 모의 다운로드/실행본으로 전체 흐름 �
     await expect(uninstallEngine()).rejects.toThrow('installation is in progress');
     await finished();
     expect(getEngineState().build).toBe('new-build');
+  });
+});
+
+describe('방송이 싣는 엔진 상태 — 디스크를 기다리지 않는다', () => {
+  it('지난 답을 주고, 밖에서 달라지면 한 번 알린 뒤 새 답을 준다', async () => {
+    previousInstall();
+    const changed = vi.fn();
+    const asked = Date.now();
+    const at = (ms: number): void => { vi.spyOn(Date, 'now').mockReturnValue(asked + ms); };
+    expect(peekEngineState(changed)).toEqual(getEngineState());
+
+    const stat = vi.spyOn(fs, 'statSync');
+    const read = vi.spyOn(fs, 'readFileSync');
+    for (let i = 0; i < 20; i++) peekEngineState(changed);
+    expect(stat).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    stat.mockRestore();
+    read.mockRestore();
+
+    fs.rmSync(path.join(engineDir(), binName));
+    at(3_000);
+    expect(peekEngineState(changed).installed).toBe(true);
+    await vi.waitFor(() => { expect(changed).toHaveBeenCalledTimes(1); });
+    expect(peekEngineState(changed).installed).toBe(false);
+  });
+
+  it('앱에서 지우면 다음 물음이 곧바로 새 답이다', async () => {
+    previousInstall();
+    const changed = vi.fn();
+    expect(peekEngineState(changed).installed).toBe(true);
+    await uninstallEngine();
+    expect(peekEngineState(changed).installed).toBe(false);
   });
 });

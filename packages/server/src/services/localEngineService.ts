@@ -345,20 +345,68 @@ function pushProgress(): void {
  * 직후에도 화면이 맞아야 한다). 파일 몇 개 stat 이라 비용이 문제되지 않는다.
  */
 export function getEngineState(): LocalEngineState {
+  return withProgress(readInstalledEngine());
+}
+
+type InstalledEngine = Omit<LocalEngineState, 'progress'>;
+
+function withProgress(engine: InstalledEngine): LocalEngineState {
+  const p = inflight ?? lastProgress;
+  return p ? { ...engine, progress: { ...p } } : { ...engine };
+}
+
+/** 방송이 엔진 폴더를 다시 확인하는 간격(ms). */
+const ENGINE_PEEK_MS = 2_000;
+let peeked: { engine: InstalledEngine; evidence: string | null; at: number } | null = null;
+let peeking = false;
+
+/**
+ * §9 (D-1) — 스냅샷처럼 기다릴 수 없는 자리의 답. 지난 답을 주고 폴더 확인은 뒤에서 한다. 달라졌으면 `onChange` 를 부른다.
+ * 엔진을 띄우거나 재는 자리는 `getEngineState` 를 쓴다.
+ */
+export function peekEngineState(onChange: () => void): LocalEngineState {
+  const now = Date.now();
+  if (peeked?.engine.dir !== engineDir()) peeked = { engine: readInstalledEngine(), evidence: null, at: now };
+  else if (!peeking && Math.abs(now - peeked.at) >= ENGINE_PEEK_MS) {
+    peeking = true;
+    peeked.at = now;
+    void recheckPeeked(peeked, onChange)
+      .catch((err: unknown) => logger.debug('[localEngine] recheck failed', err))
+      .finally(() => { peeking = false; });
+  }
+  return withProgress(peeked.engine);
+}
+
+async function recheckPeeked(asked: NonNullable<typeof peeked>, onChange: () => void): Promise<void> {
+  const evidence = await engineEvidence(asked.engine);
+  if (peeked !== asked || evidence === asked.evidence) return;
+  asked.evidence = evidence;
+  const engine = readInstalledEngine();
+  if (JSON.stringify(engine) === JSON.stringify(asked.engine)) return;
+  asked.engine = engine;
+  onChange();
+}
+
+/** 설치 모양이 달라지면 함께 달라지는 것들의 크기·시각. 실행본이 한 겹 아래 있어도 그 파일 자체를 함께 본다. */
+async function engineEvidence({ dir, serverBin }: InstalledEngine): Promise<string> {
+  const paths = [dir, path.join(dir, META_NAME), ...ENGINE_BACKEND_ORDER.map((backend) => path.join(dir, backend))];
+  if (serverBin) paths.push(serverBin);
+  const facts = await Promise.all(paths.map((p) => fsp.stat(p).then((st) => `${st.mtimeMs}:${st.size}`, () => '-')));
+  return facts.join('|');
+}
+
+function readInstalledEngine(): InstalledEngine {
   const dir = engineDir();
   const candidates = getEngineCandidates(dir);
   const serverBin = candidates[0]?.serverBin ?? null;
   const meta = readMeta(dir);
-  const state: LocalEngineState = {
+  return {
     installed: serverBin !== null,
     build: meta?.build ?? null,
     backends: [...new Set(candidates.map((candidate) => candidate.backend))],
     serverBin,
     dir,
   };
-  const p = inflight ?? lastProgress;
-  if (p) state.progress = { ...p };
-  return state;
 }
 
 /** 진행 중인 설치가 있으면 그 상태(없으면 마지막 결과, 그것도 없으면 null). */
@@ -726,6 +774,7 @@ export function installEngine(backends?: readonly LocalEngineBackend[]): LocalEn
     } finally {
       lastProgress = { ...session };
       inflight = null;
+      peeked = null;
       pushProgress();
       if (tmpDir) await fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
       if (stagedDir) await fsp.rm(stagedDir, { recursive: true, force: true }).catch(() => undefined);
@@ -744,5 +793,6 @@ export async function uninstallEngine(): Promise<void> {
   const dir = engineDir();
   await fsp.rm(dir, { recursive: true, force: true });
   lastProgress = null;
+  peeked = null;
   logger.info('[localEngine] uninstalled');
 }

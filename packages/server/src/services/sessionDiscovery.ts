@@ -7,7 +7,7 @@ import {
   TOKEN_BYTES_RATIO, TOKEN_FIXED_CATEGORIES,
   ByteBudgetCache, approximateStringBytes,
   SESSION_CACHE_BYTE_BUDGET, SESSION_CACHE_MAX_ENTRIES,
-  entrypointFromConfigHome, isInteractiveEntrypoint, parseSessionEntrypoint, realModelName,
+  entrypointFromConfigHome, isInteractiveEntrypoint, isPlaceholderModelId, parseSessionEntrypoint,
 } from '@vibisual/shared';
 // §5.7 #24 — 설정 홈은 하나가 아니다(호스트 + Cowork 세션별). 목록의 정본은 이 모듈.
 import { listClaudeConfigHomes, listCoworkConfigHomes } from './claudeConfigHomes.js';
@@ -18,6 +18,7 @@ import { dbgOnChange } from './debugLog.js';
 import { claudeSpawnEnv, getClaudeBin, noteClaudeSpawnFailure } from './claudeBin.js';
 import { spawnEngineProcess } from './claudeCliRun.js';
 import { scanFileLines, scanWholeFileLines } from './jsonlChunkReader.js';
+import { createTranscriptFeeders, type ContextCounts, type SessionMeta } from './transcriptScanCore.js';
 import { stripTranscriptMarkdown, stripTranscriptTags } from './transcriptPlainText.js';
 import { registerEvictableCache } from './memoryMonitor.js';
 import { killTree, processGroupSpawnOptions } from './processTree.js';
@@ -76,7 +77,9 @@ export function parseEntrypoint(raw: unknown): SessionEntrypoint {
   return parseSessionEntrypoint(raw);
 }
 
-const PROJECTS_DIR = path.join(os.homedir(), '.claude', 'projects');
+export const PROJECTS_DIR = path.join(os.homedir(), '.claude', 'projects');
+/** 줄 파서는 워커(`transcriptWorker`)와 한 벌이다. */
+const { createSessionMeta, feedContextLine, feedTokenLine } = createTranscriptFeeders(isPlaceholderModelId);
 const MAX_TITLE_LENGTH = 40;
 
 /** 한 설정 홈의 세션 디렉터리. */
@@ -424,6 +427,13 @@ function listProjectDirs(now: number = Date.now()): string[] {
 
 /** CLI 의 실제 폴더명과 맞추려고 디렉토리를 찾고, 없으면 단순 변환. */
 function cwdToSlug(cwd: string): string {
+  let dirs: readonly string[] = [];
+  try { dirs = listProjectDirs(); } catch { /* PROJECTS_DIR 없음 — 단순 변환 */ }
+  return matchProjectSlug(cwd, dirs);
+}
+
+/** `cwdToSlug` 의 판정만 — 폴더 목록을 이미 든 호출자(`transcriptIndex`)가 디스크 없이 쓴다. */
+export function matchProjectSlug(cwd: string, dirs: readonly string[]): string {
   // 단순 변환 (: \ / _ . → -)
   // `.` 변환은 worktree 경로(`.claude/worktrees/…`)를 Claude Code JSONL 디렉토리
   // (`--claude-worktrees-…`)에 매칭시키기 위해 필요.
@@ -437,19 +447,16 @@ function cwdToSlug(cwd: string): string {
   // PROJECTS_DIR 에서 매칭 — **정확 일치 먼저**, 대소문자 무시 매칭은 그 다음이다.
   // slug 는 cwd 에서 만들어지므로 linux 에서 `Feature-X` 와 `feature-x` 는 서로 다른 슬러그를 낳는데,
   // 곧바로 대소문자를 무시하면 두 프로젝트가 남의 세션 JSONL 폴더를 집어 든다.
-  try {
-    const dirs = listProjectDirs();
+  for (const slug of simpleSlugs) {
+    const exact = dirs.find((d) => d === slug);
+    if (exact) return exact;
+  }
+  if (CASE_INSENSITIVE_FS) {
     for (const slug of simpleSlugs) {
-      const exact = dirs.find((d) => d === slug);
-      if (exact) return exact;
+      const match = dirs.find((d) => d.toLowerCase() === slug.toLowerCase());
+      if (match) return match;
     }
-    if (CASE_INSENSITIVE_FS) {
-      for (const slug of simpleSlugs) {
-        const match = dirs.find((d) => d.toLowerCase() === slug.toLowerCase());
-        if (match) return match;
-      }
-    }
-  } catch { /* PROJECTS_DIR 없음 — fallback */ }
+  }
 
   return simpleSlugs[0]!;
 }
@@ -652,7 +659,7 @@ export function sessionPathRetryDelayMs(sessionId: string, misses: number): numb
  * 트랜스크립트가 살 수 있는 `projects` 루트 — 호스트 + Cowork 세션 홈(Cowork 는 세션마다 설정 홈이 따로라 그 안에 쓴다 — 호스트만 보면 내용이 `(new)` 로 남는다).
  * 호스트가 먼저, 찾은 자리는 `sessionDirCache` 가 기억한다.
  */
-function transcriptRootsToScan(): string[] {
+export function transcriptRootsToScan(): string[] {
   const roots = [PROJECTS_DIR];
   for (const home of listCoworkConfigHomes()) roots.push(path.join(home.dir, 'projects'));
   return roots;
@@ -713,6 +720,27 @@ export function carrySessionJsonl(fromCwd: string, toCwd: string, sessionId: str
   const src = path.join(PROJECTS_DIR, cwdToSlug(fromCwd), `${sessionId}.jsonl`);
   const dst = path.join(PROJECTS_DIR, cwdToSlug(toCwd), `${sessionId}.jsonl`);
   if (src === dst || !fs.existsSync(src) || fs.existsSync(dst)) return false;
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  fs.copyFileSync(src, dst);
+  return true;
+}
+
+/** 이 cwd 에서 `--resume` 이 찾는 자리(모든 기록 뿌리의 그 cwd 슬러그)에 세션 기록이 있는가. 다른 슬러그는 보지 않는다. */
+export function hasSessionJsonlAt(cwd: string, sessionId: string): boolean {
+  const slug = cwdToSlug(cwd);
+  return transcriptRootsToScan().some((root) => fs.existsSync(path.join(root, slug, `${sessionId}.jsonl`)));
+}
+
+/**
+ * 어느 슬러그에 있든 세션 기록을 `toCwd` 자리로 복사한다(원본 유지·덮어쓰기 ❌). 이주가 겹친 세션은 직전 cwd 를 몰라 `carrySessionJsonl` 을 못 쓴다.
+ * 기록이 있던 뿌리 안에서 옮긴다 — 다른 설정 홈으로 건너가면 그 홈으로 도는 `--resume` 이 못 찾는다.
+ */
+export function carrySessionJsonlTo(toCwd: string, sessionId: string): boolean {
+  if (hasSessionJsonlAt(toCwd, sessionId)) return false;
+  const src = resolveSessionJsonlPath(toCwd, sessionId);
+  if (!src) return false;
+  const dst = path.join(path.dirname(path.dirname(src)), cwdToSlug(toCwd), `${sessionId}.jsonl`);
+  if (dst === src || fs.existsSync(dst)) return false;
   fs.mkdirSync(path.dirname(dst), { recursive: true });
   fs.copyFileSync(src, dst);
   return true;
@@ -905,6 +933,60 @@ function feedUserMessagesRange(
   return nextOffset;
 }
 
+/** 지금까지 읽은 데까지의 이벤트(최신순). 미완결 꼬리 + 아직 안 끝난 턴은 **결과에만** 반영한다 — 누적 상태는 건드리지 않는다. */
+function userMessagesView(state: UserMessagesState): AgentEvent[] {
+  const view: UserMessagesState = {
+    ...state,
+    events: state.events.slice(),
+    parts: state.parts.slice(),
+    pendingUser: state.pendingUser ? { ...state.pendingUser } : null,
+  };
+  if (state.pendingTail) feedUserMessageLine(view, state.pendingTail);
+  commitUserTurn(view);
+
+  view.events.reverse();
+  return cloneAgentEvents(view.events);
+}
+
+/** 한 번에 메인 스레드를 잡는 양 — 읽기와 파싱을 합쳐 몇 ms 다. */
+const USER_MESSAGES_SLICE_BYTES = 256 * 1024;
+
+/**
+ * §9 (D) — `readUserMessagesByPath` 와 같은 답을, 조각마다 이벤트 루프에 자리를 내주며 읽는다.
+ * `have` 와 크기·시각이 같으면 `null`, 파일이 없으면 크기 -1 로 답한다. 도는 사이 동기 읽기가 끼어들어도 같은 상태를 이어 간다.
+ */
+export async function followUserMessages(
+  jsonlPath: string,
+  have: { size: number; mtimeMs: number },
+): Promise<{ size: number; mtimeMs: number; events: AgentEvent[] } | null> {
+  const stat = await fs.promises.stat(jsonlPath).catch(() => null);
+  if (!stat) return have.size < 0 ? null : { size: -1, mtimeMs: -1, events: [] };
+  if (stat.size === have.size && stat.mtimeMs === have.mtimeMs) return null;
+
+  let state = userMessagesCache.get(jsonlPath);
+  if (!state || stat.size < state.parsedBytes) {
+    state = freshUserMessagesState(-1, -1);
+    userMessagesCache.set(jsonlPath, state);
+  }
+  let slice = USER_MESSAGES_SLICE_BYTES;
+  for (;;) {
+    const from = state.parsedBytes;
+    const end = Math.min(from + slice, stat.size);
+    state.parsedBytes = feedUserMessagesRange(state, jsonlPath, from, end);
+    if (end >= stat.size) break;
+    // 한 줄이 조각보다 길면 나아가지 못한다 — 그 줄이 들어올 때까지 넓힌다.
+    slice = state.parsedBytes === from ? slice * 2 : USER_MESSAGES_SLICE_BYTES;
+    await new Promise<void>((resolve) => { setImmediate(resolve); });
+  }
+  // 도는 사이 동기 읽기가 더 최근 크기까지 갔으면 그 표시를 되돌리지 않는다.
+  if (state.fileSize <= stat.size) {
+    state.fileSize = stat.size;
+    state.mtimeMs = stat.mtimeMs;
+  }
+  userMessagesCache.set(jsonlPath, state);
+  return { size: stat.size, mtimeMs: stat.mtimeMs, events: userMessagesView(state) };
+}
+
 /** 경로로 직접 읽는 핵심(증분 상태 관리 전부). 세션 해석을 껍데기에 둬야 등가성 시험이 임시 파일만으로 돈다(사용자 홈 불가침). */
 export function readUserMessagesByPath(jsonlPath: string): AgentEvent[] {
   try {
@@ -930,18 +1012,7 @@ export function readUserMessagesByPath(jsonlPath: string): AgentEvent[] {
       userMessagesCache.set(jsonlPath, state);
     }
 
-    // 미완결 꼬리 + 아직 안 끝난 턴은 **결과에만** 반영한다 — 누적 상태는 건드리지 않는다.
-    const view: UserMessagesState = {
-      ...state,
-      events: state.events.slice(),
-      parts: state.parts.slice(),
-      pendingUser: state.pendingUser ? { ...state.pendingUser } : null,
-    };
-    if (state.pendingTail) feedUserMessageLine(view, state.pendingTail);
-    commitUserTurn(view);
-
-    view.events.reverse();
-    return cloneAgentEvents(view.events);
+    return userMessagesView(state);
   } catch {
     return [];
   }
@@ -1158,10 +1229,7 @@ export interface AgentContextInfo {
   cumulativeInputTokens: number;
   /** 누적 출력 토큰 (전체 턴 합산) */
   cumulativeOutputTokens: number;
-  /**
-   * §4 (CLI 사양 추종) (5) 창 하한 — 첫 응답의 문맥 크기(시작 문맥 + 첫 프롬프트). 압축은 시작 문맥을 못 줄여
-   * 창이 이보다 작으면 압축이 일보다 잦다(`applyAutoCompactFloor`). 응답 전이면 0.
-   */
+  /** §4 (CLI 사양 추종) (5) — 첫 응답의 문맥 크기(시작 문맥 + 첫 프롬프트). 크면 CLI 가 자동 압축 창을 스스로 올린다(`cliAutoCompactWindow`). 응답 전이면 0. */
   firstContextUsed: number;
 }
 
@@ -1169,19 +1237,13 @@ export interface AgentContextInfo {
  * §9 — `readContextInfo` 파일별 증분 상태. 에이전트·sub 마다 불리므로 전체 파싱이면 메인 스레드가 점유된다(실측 2.6MB 1회 15ms).
  * 크기·mtime 그대로면 열지 않고, 붙었으면 붙은 바이트만, 줄었으면 전체 재파싱 — 결과는 전체 재파싱과 바이트 단위로 같다.
  */
-interface ContextScanState {
+interface ContextScanState extends ContextCounts {
   /** 마지막으로 본 파일 크기(바이트). */
   fileSize: number;
   /** 마지막으로 본 mtime(ms). */
   mtimeMs: number;
   /** 완결된 줄까지 파싱을 마친 오프셋(다음 읽기 시작점). 잘린 마지막 줄은 포함하지 않는다. */
   parsedBytes: number;
-  cumIn: number;
-  cumOut: number;
-  lastModel: string | null;
-  lastContextUsed: number;
-  /** 첫 assistant 엔트리의 문맥 크기 — 한 번 정해지면 바뀌지 않는다(append-only 라 첫 줄은 그대로다). */
-  firstContextUsed: number;
   /** 개행 없는 미완결 꼬리 — 전체 재파싱과 같은 값이 나오게 결과에만 반영하고 상태엔 커밋하지 않는다(더 붙으면 온전한 줄로 한 번만 먹는다). */
   pendingTail: string;
 }
@@ -1199,43 +1261,6 @@ const contextScanCache = new ByteBudgetCache<string, ContextScanState>({
 export function __resetSessionCachesForTest(): void {
   for (const cache of EVICTABLE_SESSION_CACHES) cache.clear();
   projectDirsListing = null;
-}
-
-/** 한 줄(assistant 엔트리)을 누적 상태에 반영. 전체/증분 경로가 공유하는 유일한 파싱 지점. */
-function feedContextLine(state: ContextScanState, line: string): void {
-  if (!line) return;
-  try {
-    const entry: unknown = JSON.parse(line);
-    if (typeof entry !== 'object' || entry === null) return;
-    const d = entry as Record<string, unknown>;
-    if (d['type'] !== 'assistant') return;
-
-    const msg = d['message'] as Record<string, unknown> | undefined;
-    if (!msg) return;
-
-    const usage = msg['usage'] as Record<string, unknown> | undefined;
-    if (!usage) return;
-
-    const inputTokens = typeof usage['input_tokens'] === 'number' ? usage['input_tokens'] : 0;
-    const outputTokens = typeof usage['output_tokens'] === 'number' ? usage['output_tokens'] : 0;
-    const cacheRead = typeof usage['cache_read_input_tokens'] === 'number' ? usage['cache_read_input_tokens'] : 0;
-    const cacheCreation = typeof usage['cache_creation_input_tokens'] === 'number' ? usage['cache_creation_input_tokens'] : 0;
-
-    // 누적 합산
-    state.cumIn += inputTokens + cacheRead + cacheCreation;
-    state.cumOut += outputTokens;
-
-    // 마지막 컨텍스트 (덮어쓰기 — 마지막 턴이 최종값). `<synthetic>` 합성 줄(한도·빈 턴, 토큰 0)은 모델도 문맥도 아니라 직전 값을 둔다.
-    const model = realModelName(msg['model']);
-    if (model) {
-      state.lastModel = model;
-      state.lastContextUsed = inputTokens + cacheRead + cacheCreation;
-      // §4 (CLI 사양 추종) (5) 창 하한 — 첫 응답이 실은 문맥이 곧 시작 문맥이다(첫 프롬프트 몫이 섞인다).
-      if (state.firstContextUsed <= 0 && state.lastContextUsed > 0) state.firstContextUsed = state.lastContextUsed;
-    }
-  } catch {
-    // skip parse error
-  }
 }
 
 /** [start, end) 의 완결된 줄만 먹이고 다음 오프셋을 돌려준다 — 잘린 꼬리는 다음 호출로 미뤄 반쯤 쓰인 줄을 두 번 세거나 놓치지 않는다. */
@@ -1301,25 +1326,30 @@ export function readContextInfo(cwd: string, sessionId: string): AgentContextInf
       feedContextLine(view, state.pendingTail);
     }
 
-    if (!view.lastModel) return null;
-    // §4 (상태바 모델 칸 ③(다)) — 레지스트리에 이 모델의 한도를 묻는 바로 이 자리가 **그 모델을 배우는** 자리다.
-    //   대화록의 `message.model` 은 이 PC 에서 실제 API 응답으로 돌아온 이름이라, 키가 없는 사용자도
-    //   새 판이 나온 뒤 한 번 쓰면 목록이 따라온다. 이미 본 이름은 Set 조회 한 번으로 끝난다.
-    modelRegistryService.noteObservedModel(view.lastModel);
-    // contextMax 는 모델 레지스트리(런타임 갱신)에 의존하므로 캐시하지 않고 매번 계산한다.
-    const contextMax = getModelContextLimit(view.lastModel, modelRegistryService.getRegistry());
-
-    return {
-      modelName: view.lastModel,
-      contextUsed: view.lastContextUsed,
-      contextMax,
-      cumulativeInputTokens: view.cumIn,
-      cumulativeOutputTokens: view.cumOut,
-      firstContextUsed: view.firstContextUsed,
-    };
+    return contextInfoOf(view);
   } catch {
     return null;
   }
+}
+
+/** 누적 상태 → 게이지 정보. 모델을 아직 못 봤으면 `null`. */
+export function contextInfoOf(view: ContextCounts): AgentContextInfo | null {
+  if (!view.lastModel) return null;
+  // §4 (상태바 모델 칸 ③(다)) — 레지스트리에 이 모델의 한도를 묻는 바로 이 자리가 **그 모델을 배우는** 자리다.
+  //   대화록의 `message.model` 은 이 PC 에서 실제 API 응답으로 돌아온 이름이라, 키가 없는 사용자도
+  //   새 판이 나온 뒤 한 번 쓰면 목록이 따라온다. 이미 본 이름은 Set 조회 한 번으로 끝난다.
+  modelRegistryService.noteObservedModel(view.lastModel);
+  // contextMax 는 모델 레지스트리(런타임 갱신)에 의존하므로 캐시하지 않고 매번 계산한다.
+  const contextMax = getModelContextLimit(view.lastModel, modelRegistryService.getRegistry());
+
+  return {
+    modelName: view.lastModel,
+    contextUsed: view.lastContextUsed,
+    contextMax,
+    cumulativeInputTokens: view.cumIn,
+    cumulativeOutputTokens: view.cumOut,
+    firstContextUsed: view.firstContextUsed,
+  };
 }
 
 /** 바이트 수 → 토큰 추정 */
@@ -1389,57 +1419,6 @@ function detectTokenSourcesUncached(cwd: string): { key: string; label: string; 
   } catch { /* skip */ }
 
   return sources;
-}
-
-/** JSONL 엔트리에서 상세 메타 수집 (도구 호출 수, 시스템 이벤트 등) */
-interface SessionMeta {
-  toolCalls: Record<string, number>;
-  hookCount: number;
-  attachmentCount: number;
-  systemEventCount: number;
-  userMessageCount: number;
-  thinkingTurnCount: number;
-}
-
-function createSessionMeta(): SessionMeta {
-  return {
-    toolCalls: {},
-    hookCount: 0,
-    attachmentCount: 0,
-    systemEventCount: 0,
-    userMessageCount: 0,
-    thinkingTurnCount: 0,
-  };
-}
-
-/** 파싱된 엔트리 1건을 메타 누산기에 반영. 전 필드가 단조 누적이라 증분 스캔에 그대로 쓸 수 있다. */
-function feedSessionMeta(meta: SessionMeta, d: Record<string, unknown>): void {
-  const type = d['type'];
-
-  if (type === 'user') {
-    meta.userMessageCount++;
-  } else if (type === 'system') {
-    meta.systemEventCount++;
-    const hc = d['hookCount'];
-    if (typeof hc === 'number') meta.hookCount += hc;
-  } else if (type === 'attachment') {
-    meta.attachmentCount++;
-  } else if (type === 'assistant') {
-    const msg = d['message'] as Record<string, unknown> | undefined;
-    if (!msg) return;
-    const content = msg['content'];
-    if (!Array.isArray(content)) return;
-    for (const block of content as unknown[]) {
-      if (typeof block !== 'object' || block === null) continue;
-      const b = block as Record<string, unknown>;
-      if (b['type'] === 'tool_use' && typeof b['name'] === 'string') {
-        meta.toolCalls[b['name']] = (meta.toolCalls[b['name']] ?? 0) + 1;
-      }
-      if (b['type'] === 'thinking') {
-        meta.thinkingTurnCount++;
-      }
-    }
-  }
 }
 
 /** 메타 정보를 카테고리 detail 문자열로 변환 */
@@ -1515,60 +1494,6 @@ const EVICTABLE_SESSION_CACHES = [
 
 for (const cache of EVICTABLE_SESSION_CACHES) {
   registerEvictableCache(cache);
-}
-
-/** 한 줄(JSONL 엔트리)을 turns + meta 양쪽에 반영. 라인당 JSON.parse 1회. */
-function feedTokenLine(state: TokenScanState, line: string): void {
-  if (!line) return;
-  let d: Record<string, unknown>;
-  try {
-    const entry: unknown = JSON.parse(line);
-    if (typeof entry !== 'object' || entry === null) return;
-    d = entry as Record<string, unknown>;
-  } catch {
-    return; // 손상 라인 skip
-  }
-
-  feedSessionMeta(state.meta, d);
-
-  if (d['type'] !== 'assistant') return;
-  const msg = d['message'] as Record<string, unknown> | undefined;
-  if (!msg) return;
-  const usage = msg['usage'] as Record<string, unknown> | undefined;
-  if (!usage) return;
-
-  const inputTokens = typeof usage['input_tokens'] === 'number' ? usage['input_tokens'] : 0;
-  const outputTokens = typeof usage['output_tokens'] === 'number' ? usage['output_tokens'] : 0;
-  const cacheReadTokens = typeof usage['cache_read_input_tokens'] === 'number' ? usage['cache_read_input_tokens'] : 0;
-  const cacheCreateTokens = typeof usage['cache_creation_input_tokens'] === 'number' ? usage['cache_creation_input_tokens'] : 0;
-
-  const ts = typeof d['timestamp'] === 'string'
-    ? new Date(d['timestamp']).getTime()
-    : Date.now();
-
-  const tools: string[] = [];
-  const msgContent = msg['content'];
-  if (Array.isArray(msgContent)) {
-    for (const block of msgContent as unknown[]) {
-      if (typeof block !== 'object' || block === null) continue;
-      const b = block as Record<string, unknown>;
-      if (b['type'] === 'tool_use' && typeof b['name'] === 'string') {
-        if (!tools.includes(b['name'])) tools.push(b['name']);
-      }
-    }
-  }
-
-  state.turns.push({
-    turnIndex: state.turns.length,
-    timestamp: ts,
-    inputTokens,
-    outputTokens,
-    cacheReadTokens,
-    cacheCreateTokens,
-    totalContext: inputTokens + cacheReadTokens + cacheCreateTokens,
-    model: realModelName(msg['model']),
-    tools,
-  });
 }
 
 /** feedRange 와 같은 규약(완결된 줄만, 다음 오프셋 반환). */

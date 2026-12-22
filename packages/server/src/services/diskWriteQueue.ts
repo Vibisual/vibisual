@@ -90,6 +90,33 @@ const failedPaths = new Set<string>();
 const stats = { queued: 0, written: 0, failed: 0, syncFallback: 0, flushedSync: 0 };
 
 /**
+ * flush 직전에 메인이 돌리는 일 — 아직 "쓸지 말지"가 정해지지 않은 저장(체크포인트 지문 대기)을 먼저 판정해 큐에 앉힌다.
+ * 판정은 등록한 쪽(메인)이 한다 — 이 큐와 워커는 여전히 무엇을 쓸지 판단하지 않는다.
+ */
+const preFlushHooks = new Set<() => void>();
+let runningPreFlushHooks = false;
+
+/** @returns 등록 해제 함수 */
+export function registerPreFlushHook(hook: () => void): () => void {
+  preFlushHooks.add(hook);
+  return () => { preFlushHooks.delete(hook); };
+}
+
+function runPreFlushHooks(): void {
+  // 훅 안의 저장이 다시 flush 를 부르면(가드의 읽기 등) 쓰기 큐만 비운다 — 훅을 겹쳐 돌리지 않는다.
+  if (runningPreFlushHooks || preFlushHooks.size === 0) return;
+  runningPreFlushHooks = true;
+  try {
+    for (const hook of [...preFlushHooks]) {
+      // 종료 flush 를 끊지 않는다 — 훅 하나가 실패해도 이미 큐에 있는 쓰기는 앉힌다.
+      try { hook(); } catch (err) { logger.error('diskWriteQueue: pre-flush hook failed', err); }
+    }
+  } finally {
+    runningPreFlushHooks = false;
+  }
+}
+
+/**
  * 원자적 쓰기의 유일한 동기 구현 — `statePersistence.atomicWriteFileSync`(가드 담당)와 큐의 폴백·종료 flush 가 모두 이것을 쓴다(절차가 두 벌로 갈라지지 않게).
  * @param tmpSuffix 임시 파일 접미사. 워커와 동시에 같은 파일을 쓸 수 있는 종료 flush 는 다른 접미사로 tmp 충돌을 피한다.
  * @param mode 비밀(토큰) 파일용 권한. 남은 옛 tmp 는 open 의 mode 가 안 먹으므로 내용을 쓰기 전에 fchmod 로 좁힌다.
@@ -266,10 +293,11 @@ export function queueAtomicWrite(filePath: string, data: string): boolean {
 
 /**
  * 아직 기록되지 않은 작업을 동기로 마무리한다(§3.2.1 — `process 'exit'` 는 동기만 허용).
- * 먼저 세대를 올리고 commit 잠금을 잡아 진행 중인 옛 건이 rename 하지 못하게 한 뒤, 남은 것을 도착 순서대로 쓴다 — 같은 파일에 여러 건이어도 마지막 내용이 남는다.
+ * 판정을 기다리는 저장부터 큐에 앉힌 뒤(`registerPreFlushHook`), 세대를 올리고 commit 잠금을 잡아 진행 중인 옛 건이 rename 하지 못하게 하고, 남은 것을 도착 순서대로 쓴다 — 같은 파일에 여러 건이어도 마지막 내용이 남는다.
  * @returns 동기로 마무리한 건수
  */
 export function flushPendingDiskWritesSync(): number {
+  runPreFlushHooks();
   if (pending.size === 0) return 0;
   const control = commitControl;
   if (control) {

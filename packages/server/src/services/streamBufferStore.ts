@@ -31,16 +31,17 @@ function archivePathOf(fp: string): string {
   return `${fp.slice(0, -'.jsonl'.length)}${SUB_STREAM_ARCHIVE_SUFFIX}`;
 }
 
-function ensureDir(dir: string): void {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-}
-
 // append 배칭 — 이벤트마다 동기 append 면 초당 수천 이벤트에 이벤트 루프가 막힌다. 250ms·100줄 초과·load/delete 직전·종료 중 먼저 오는 때 한꺼번에 쓴다(순서 보존).
 const FLUSH_INTERVAL_MS = 250;
 const FLUSH_MAX_LINES = 100;
 /** filePath → 아직 디스크에 안 쓴 직렬화 줄들(도착 순서). */
 const pending = new Map<string, { lines: string[]; rollbackOffset?: number }>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * §9 (G) — 우리가 적은 뒤의 파일 길이. 이 파일들은 쓰는 쪽이 하나라, 알고 있으면 붙이기 한 번이 디스크 호출 한 번이다.
+ * 컴팩션 판정과 되돌릴 자리에만 쓴다 — 실제로 줄이거나 자르기 전에는 디스크의 길이를 다시 본다.
+ */
+const writtenSize = new Map<string, number>();
 
 function scheduleFlush(): void {
   if (flushTimer !== null) return;
@@ -49,12 +50,28 @@ function scheduleFlush(): void {
   if (typeof flushTimer.unref === 'function') flushTimer.unref();
 }
 
+/** 디스크의 길이. 파일이 없으면 0(다른 실패는 던진다 — 길이를 모르는 채로 붙이면 되돌릴 자리가 틀린다). */
+function sizeOnDisk(fp: string): number {
+  return fs.statSync(fp, { throwIfNoEntry: false })?.size ?? 0;
+}
+
+/** 붙인다. 폴더가 없을 때만 만든다 — 붙일 때마다 폴더를 확인하던 값이 붙이기보다 컸다. */
+function appendCreatingDir(fp: string, body: Buffer): void {
+  try {
+    fs.appendFileSync(fp, body);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    fs.mkdirSync(path.dirname(fp), { recursive: true });
+    fs.appendFileSync(fp, body);
+  }
+}
+
 /** 단일 파일의 pending 을 디스크에 기록하고 큐에서 제거. */
 function flushFile(fp: string): void {
   const batch = pending.get(fp);
   const arr = batch?.lines;
   if (!batch || !arr || arr.length === 0) return;
-  // 죽은 워크트리엔 기록하지 않는다 — ensureDir 이 지운 폴더를 되살린다.
+  // 죽은 워크트리엔 기록하지 않는다 — 붙이기가 지운 폴더를 되살린다.
   if (isUnderDeadWorktree(fp)) {
     pending.delete(fp);
     if (shouldReportDeadWorktree(`stream:${path.dirname(fp)}`)) {
@@ -63,19 +80,25 @@ function flushFile(fp: string): void {
     return;
   }
   try {
-    ensureDir(path.dirname(fp));
     // appendFileSync can write a prefix before throwing. This file has one writer;
     // roll that attempt back before replaying the retained batch, including when
     // truncation itself failed on the previous retry.
-    if (batch.rollbackOffset !== undefined && fs.existsSync(fp)) {
-      fs.truncateSync(fp, batch.rollbackOffset);
+    if (batch.rollbackOffset !== undefined) {
+      if (sizeOnDisk(fp) > batch.rollbackOffset) fs.truncateSync(fp, batch.rollbackOffset);
+      writtenSize.delete(fp);
     }
-    batch.rollbackOffset = fs.existsSync(fp) ? fs.statSync(fp).size : 0;
-    fs.appendFileSync(fp, arr.join('\n') + '\n', 'utf8');
+    const before = writtenSize.get(fp) ?? sizeOnDisk(fp);
+    batch.rollbackOffset = before;
+    const body = Buffer.from(arr.join('\n') + '\n', 'utf8');
+    appendCreatingDir(fp, body);
     // A temporary write failure must leave the batch available for the next
     // append, read, or shutdown flush. Explicit deletion still clears pending.
     pending.delete(fp);
-    compactIfNeeded(fp);
+    writtenSize.set(fp, before + body.length);
+    if (before + body.length > COMPACT_TRIGGER_BYTES) {
+      compactIfNeeded(fp);
+      writtenSize.delete(fp); // 길이가 바뀌었을 수 있다 — 다음 붙이기가 다시 본다.
+    }
   } catch (err) {
     logger.warn(`streamBufferStore flush failed (${path.basename(fp)}): ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -403,6 +426,9 @@ export function deleteAgentStreams(dir: string): void {
     for (const fp of Array.from(pending.keys())) {
       if (path.resolve(path.dirname(fp)) === target) pending.delete(fp);
     }
+    for (const fp of Array.from(writtenSize.keys())) {
+      if (path.resolve(path.dirname(fp)) === target) writtenSize.delete(fp);
+    }
     fs.rmSync(dir, { recursive: true, force: true });
   } catch (err) {
     logger.warn(`streamBufferStore purge failed (${path.basename(dir)}): ${err instanceof Error ? err.message : String(err)}`);
@@ -414,6 +440,7 @@ export function deleteBuffer(dir: string, subAgentId: string): void {
     const fp = subFile(dir, subAgentId);
     // pending 을 버려 삭제 직후 재기록으로 파일이 되살아나지 않게.
     pending.delete(fp);
+    writtenSize.delete(fp);
     if (fs.existsSync(fp)) fs.unlinkSync(fp);
     // 보관 파일은 그 세션의 앞부분이다 — 세션을 지우는 호출이면 함께 지운다(남기면 주인 없는 고아가 된다).
     const archive = archivePathOf(fp);

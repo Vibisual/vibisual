@@ -35,8 +35,13 @@ const FAMILY_BY_EXT: ReadonlyMap<string, FileFaceFamily> = (() => {
 
 /** 경로의 마지막 조각(파일 이름). 구분자는 `/`·`\` 둘 다. 끝 구분자는 무시한다. */
 export function fileBaseName(filePath: string): string {
-  const parts = filePath.split(/[/\\]/).filter((p) => p !== '');
-  return parts[parts.length - 1] ?? '';
+  // 스냅샷마다 노드 수의 몇 배로 불린다 — 조각 배열을 만들지 않고 끝에서만 훑는다.
+  const isSep = (i: number): boolean => filePath[i] === '/' || filePath[i] === '\\';
+  let end = filePath.length;
+  while (end > 0 && isSep(end - 1)) end -= 1;
+  let start = end;
+  while (start > 0 && !isSep(start - 1)) start -= 1;
+  return filePath.slice(start, end);
 }
 
 /** 소문자 확장자(마침표 포함, 없으면 ''). `.env` 처럼 점 하나로 시작하는 이름은 이름 전체가 확장자다(열기용 `workspaceFileExt` 와 일부러 다르다). */
