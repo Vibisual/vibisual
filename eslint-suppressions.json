@@ -230,11 +230,6 @@
       "count": 3
     }
   },
-  "packages/client/src/components/Panel/WorktreeDeleteDialog.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "packages/client/src/components/PermissionPrompt/PermissionPromptStack.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1

@@ -49,7 +49,10 @@ describe('명령 줄 — 정본은 등록부 (§5.4 #43 (A))', () => {
 
   it('단축키 표기로도 찾히고, 해제한 명령은 키 없이 선다', () => {
     const lines = linesIn('en', EVERY, resolveKeymap({ 'canvas.copy': null }, 'win32'));
-    expect(search(lines, 'ctrl+shift+a').some((r) => r.command === 'canvas.createAgent')).toBe(true);
+    // 표기는 도는 OS 를 따른다(Windows·Linux `Ctrl+Shift+A`, mac `⌘⇧A`).
+    const create = lines.find((l) => l.command === 'canvas.createAgent')!;
+    expect(create.keys).not.toBe('');
+    expect(search(lines, create.keys.toLowerCase()).some((r) => r.command === create.command)).toBe(true);
     expect(lines.find((l) => l.command === 'canvas.copy')?.keys).toBe('');
   });
 
