@@ -42,6 +42,7 @@ import {
   classifyStopResponse, stoppedCount, sessionStopUrl, sessionForceStopUrl,
 } from '../hooks/useSessionStop.js';
 import { turnStopLabelKey } from '../components/IDE/turnStopLabel.js';
+import { mainAreaSource } from '../components/IDE/mainAreaSource.testHelpers.js';
 import en from '../i18n/locales/en.json';
 import ko from '../i18n/locales/ko.json';
 
@@ -151,7 +152,7 @@ describe('(A) 배선 — 생존 판정 자리에 손글씨 술어가 없다', ()
   });
 
   it('메인 탭 라이브 1줄·스트림 바닥은 공유 훅을 본다', () => {
-    const src = readSource('../components/IDE/IDEMainArea.tsx');
+    const src = mainAreaSource;
     // 종전의 손글씨가 되살아나면 이 검사가 잡는다.
     expect(src).not.toMatch(/commands\.some\(\(c\) => c\.status === 'executing' \|\| c\.status === 'queued'\)/);
     expect(src).toMatch(/useSessionWork\(agentId, activeSessionId\)/);
@@ -362,7 +363,7 @@ describe('(I) 라이브 1줄 — 대기는 "작업 중"이 아니다', () => {
   });
 
   it('배선 — 메인 탭도 같은 축을 본다(탭을 옮기면 말이 바뀌는 일 ❌)', () => {
-    const src = readSource('../components/IDE/IDEMainArea.tsx');
+    const src = mainAreaSource;
     expect(src).toMatch(/waiting: sessionWaiting/);
     expect(src).toMatch(/sessionWaiting=\{sessionWaiting\}/);
     expect(src).toMatch(/MAIN_LIVE_LABEL_KEY/);
@@ -455,7 +456,7 @@ describe('(D) 배선 — stopping 이 응답으로 풀리고, 결과가 화면�
   });
 
   it('IDEMainArea 가 nothing / failed 를 그리고 강제 마감 손잡이를 연다', () => {
-    const src = readSource('../components/IDE/IDEMainArea.tsx');
+    const src = mainAreaSource;
     expect(src).toMatch(/stopOutcome\.kind === 'nothing'/);
     expect(src).toMatch(/stopOutcome\.kind === 'failed'/);
     expect(src).toMatch(/onClick=\{forceStop\}/);
@@ -525,7 +526,7 @@ describe('(G) 배선 — 무응답 문턱은 한 값, 시간을 말하는 자리
   // 입력창 위 무응답 띠(경과 안내 · [더 기다리기] · [중지])는 두지 않는다 — 그 [중지]는 입력줄 [중지](같은 handleStop)와 같은 기능 두 벌이었다.
   //   빠져나갈 길은 입력줄 [중지]가 맡는다 — 그것까지 사라지면 안 된다.
   it('입력창 위에는 무응답 띠를 두지 않는다 — [중지]는 입력줄 하나다', () => {
-    const src = readSource('../components/IDE/IDEMainArea.tsx');
+    const src = mainAreaSource;
     expect(src).not.toMatch(/ide\.mainArea\.stallNotice/);
     expect(src).not.toMatch(/ide\.mainArea\.stallKeepWaiting/);
     expect(src).not.toMatch(/setStallSnoozeMs/);
@@ -538,7 +539,7 @@ describe('(K) 입력창 위에 백단 셸 띠를 두지 않는다 — 턴이 도
   // §5.5 #17-9 ⑰(c-1) — 셸 띠는 셸 개수만 보고 떠서 턴이 도는 중에도 "계속 입력하셔도 됩니다"라고 적었고, 그 말을 믿고 보낸 말은 #17-18 대로 줄에 섰다.
   //   [보기]는 활동바 항목과 같은 뷰를 여는 두 번째 손잡이였다. 판정은 코드 모양으로만 한다 — 왜 뺐는지 적은 주석이 낱말을 품고 있다.
   it('입력창은 셸 개수를 구독하지도, 띠 문구를 그리지도 않는다', () => {
-    const src = readSource('../components/IDE/IDEMainArea.tsx');
+    const src = mainAreaSource;
     expect(src).not.toMatch(/useBackgroundShellCount/);
     expect(src).not.toMatch(/t\('ide\.mainArea\.backgroundShells/);
     expect(src).not.toMatch(/openBackgroundShells/);
@@ -663,7 +664,7 @@ describe('(J) 조용한 사전 압축 뒤 — 막 나간 명령이 "마지막 �
   });
 
   it('배선 — 메인 탭·Sub 탭이 같은 함수·같은 사실을 쓴다', () => {
-    const main = readSource('../components/IDE/IDEMainArea.tsx');
+    const main = mainAreaSource;
     expect(main).toMatch(/hiddenTurn: sessionHiddenTurn/);
     expect(main).toMatch(/liveLineActivityAt\(latest\?\.timestamp, sessionLastActivityAt\)/);
     expect(main).toMatch(/\.\.\.\(sessionHiddenTurn \? \{ hiddenTurn: true as const \} : \{\}\)/);
@@ -800,7 +801,7 @@ describe('(L) 턴 시계 — 라이브 1줄 경과가 줄마다 0 으로 되감�
     expect(line).toMatch(/liveLineClockFrom\(stalled, turnStartedAt, lastActivityAt, now, phaseStartedAt\)/);
     expect(line).not.toMatch(/formatElapsed\(lastActivityAt/);
     expect(line).toMatch(/useNowTick\(lastActivityAt !== null \|\| turnStartedAt !== null \|\| phaseStartedAt !== null\)/);
-    const main = readSource('../components/IDE/IDEMainArea.tsx');
+    const main = mainAreaSource;
     expect(main).toMatch(/turnStartedAt: sessionTurnStartedAt, compactingSince: sessionCompactingSince,\s*waitingForAgentsSince: sessionWaitingForAgentsSince,\s*\}\s*=\s*useSessionLivenessFacts\(agentId, activeSessionId\)/);
     // 구조분해 한 번 + 메인 탭 라이브 항목 한 번.
     expect(main.match(/turnStartedAt: sessionTurnStartedAt,/g)).toHaveLength(2);

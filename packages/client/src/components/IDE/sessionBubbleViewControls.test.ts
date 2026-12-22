@@ -5,10 +5,11 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { mainAreaSource } from './mainAreaSource.testHelpers.js';
 
 const read = (name: string): string =>
   readFileSync(fileURLToPath(new URL(name, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
-const mainArea = read('./IDEMainArea.tsx');
+const mainArea = mainAreaSource;
 const mapView = read('./SessionBubbleView.tsx');
 
 /** `from` 부터 `until` 직전까지. 둘 다 있어야 한다. */

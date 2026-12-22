@@ -214,7 +214,7 @@ describe('⑯ 추종은 하나다 — 무대 머리에 두 번째 [추종] 이 �
   });
 
   it('그 하나는 대화 툴바에 남는다 — 무대가 열려도 자리가 바뀌지 않는 그 자리다', () => {
-    expect(source('IDEMainArea.tsx')).toContain('function StreamFollowToggle');
+    expect(source('StreamStatusBar.tsx')).toContain('function StreamFollowToggle');
   });
 
   it('로케일에 죽은 무대 추종 문자열이 남지 않았다', () => {

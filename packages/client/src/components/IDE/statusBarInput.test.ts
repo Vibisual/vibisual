@@ -11,6 +11,7 @@ import { buildBaseItems, mergeCardsIntoItems, type StreamItemFull } from './stre
 import { owningCommandId } from './streamViewedCommand.js';
 vi.mock('./IDETerminalPanes.js', () => ({ IDETerminalPanes: () => null }));
 import { buildEntries } from './IDEMainArea.js';
+import { mainAreaSource } from './mainAreaSource.testHelpers.js';
 
 const turn = (over: Partial<QueuedCommand> = {}): QueuedCommand => ({
   id: 'base', text: 'Render the episode again', subAgentId: 'S', status: 'completed', timestamp: 1, startedAt: 2, ...over,
@@ -131,7 +132,7 @@ describe('두 탭의 실제 항목 모양에서 같은 답', () => {
 describe('배선 — 상태바와 두 렌더러가 같은 판정을 쓴다', () => {
   const read = (name: string): string =>
     readFileSync(fileURLToPath(new URL(name, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
-  const mainArea = read('./IDEMainArea.tsx');
+  const mainArea = mainAreaSource;
   const renderer = read('./StreamRenderer.tsx');
   const at = mainArea.indexOf('function StreamStatusBar(');
   const bar = mainArea.slice(at, mainArea.indexOf('\n}\n', at));

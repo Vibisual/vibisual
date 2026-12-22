@@ -24,7 +24,7 @@ const SHOWN_IN_PLACE: Readonly<Record<string, number>> = {
   'components/IDE/IDEConfigTrimView.tsx': 1,
   'components/IDE/IDEDebugView.tsx': 1,
   'components/IDE/IDEHooksView.tsx': 1,
-  'components/IDE/IDEMainArea.tsx': 1,
+  'components/IDE/TerminalInput.tsx': 1,
   'components/IDE/IDEMcpView.tsx': 2,
   'components/IDE/IDEOrchestraView.tsx': 2,
   'components/IDE/IDEPluginsView.tsx': 2,

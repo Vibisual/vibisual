@@ -8,7 +8,10 @@ const SOURCES = import.meta.glob<string>(
   [
     '/src/components/IDE/AgentIDEOverlay.tsx',
     '/src/components/IDE/ImageAnnotator.tsx',
-    '/src/components/IDE/IDEMainArea.tsx',
+    '/src/components/IDE/ImageLightboxHost.tsx',
+    '/src/components/IDE/StreamStatusBar.tsx',
+    '/src/components/IDE/TerminalInput.tsx',
+    '/src/components/IDE/mainAreaLines.tsx',
     '/src/components/IDE/IDEEditorPane.tsx',
     '/src/components/IDE/StreamImageThumb.tsx',
     '/src/components/IDE/StreamRenderer.tsx',
@@ -85,7 +88,7 @@ describe('① Esc 는 라이트박스의 것', () => {
 
 describe('② 라이트박스는 연 자리 하나에만', () => {
   it('호스트는 연 자리와 맞을 때만 그린다', () => {
-    const host = slice(read('IDEMainArea.tsx'), 'function ImageLightboxHost(', 'createPortal(');
+    const host = slice(read('ImageLightboxHost.tsx'), 'function ImageLightboxHost(', 'createPortal(');
     expect(host).toContain('const spot = useImageLightboxHostSpot();');
     expect(host).toContain('if (!lightbox || !lightboxHostMatches(lightbox.origin, spot)) return null;');
   });
@@ -93,7 +96,9 @@ describe('② 라이트박스는 연 자리 하나에만', () => {
   it('여는 곳은 전부 누른 자리를 함께 적는다', () => {
     const OPENERS: Array<{ file: string; call: string; count: number }> = [
       { file: 'IDEEditorPane.tsx', call: 'openImageLightbox', count: 1 },
-      { file: 'IDEMainArea.tsx', call: 'openImageLightbox', count: 3 },
+      { file: 'StreamStatusBar.tsx', call: 'openImageLightbox', count: 1 },
+      { file: 'TerminalInput.tsx', call: 'openImageLightbox', count: 1 },
+      { file: 'mainAreaLines.tsx', call: 'openImageLightbox', count: 1 },
       { file: 'StreamImageThumb.tsx', call: 'openImageLightbox', count: 1 },
       { file: 'StreamRenderer.tsx', call: 'openImageLightbox', count: 1 },
       { file: 'VerifyRunEvidence.tsx', call: 'openImage', count: 2 },
