@@ -34,4 +34,4 @@ export function MemoIconButton({ label, pressed, tone = 'default', className = '
 export function memoTitle(note: Pick<MemoNote, 'title' | 'body'>, fallback: string): string {
   return note.title || memoBodyDisplayText(note.body).split('\n').find(line => line.trim())?.slice(0, 80) || fallback;
 }
-export function memoDate(at: number): string { return new Date(at).toLocaleString(); }
+export function memoDate(at: number, locale?: string): string { return new Date(at).toLocaleString(locale); }

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { WebEntry } from '@vibisual/shared';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { LayerRoot } from '../Layout/LayerRoot.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 interface Props {
   entry: WebEntry;
@@ -14,11 +15,9 @@ interface Props {
   onDelete: () => void;
 }
 
-/** 팝업은 전체 시각을 적는다 — 목록의 `HH:MM` 은 훑기용이고, "언제였나"는 여기서 답한다. */
+/** 팝업은 전체 시각을 적는다 — 목록의 시:분은 훑기용이고, "언제였나"는 여기서 답한다. */
 function formatFullTime(ms: number): string {
-  const d = new Date(ms);
-  const p = (n: number): string => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  return formatLocaleTime(ms, 'dateTime');
 }
 
 /** 밖 브라우저로 넘긴다. 창이 막히면 조용히 넘어간다(오류창이 더 나쁘다 — `webSearchUrl` 과 같은 판단). */

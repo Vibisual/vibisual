@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 
+import i18n from 'i18next';
 import { useGraphStore, agentSessionInputKey } from '../stores/graphStore.js';
 import type { PlaytestClip } from '../stores/capturePlaytest.js';
 import { frameFileName, frameTimesFor, type ClipRange } from '../components/BubbleMap/playtestClip.js';
@@ -111,7 +112,7 @@ export function useCapturePlaytestAttach(): PlaytestAttach {
             prev.map((a) => (a.tempId === entry.tempId ? { ...a, serverPath: path, uploading: false } : a)),
           );
         } catch (e) {
-          const msg = e instanceof Error ? e.message : 'upload failed';
+          const msg = e instanceof Error ? e.message : i18n.t('common.requestFailed.failed');
           setError(msg);
           // 조용히 사라지면 왜 없는지 알 수 없다 — 그 항목에 사유를 남긴다.
           updateAttachments(agentId, DRAFT_SESSION, (prev) =>
@@ -122,7 +123,7 @@ export function useCapturePlaytestAttach(): PlaytestAttach {
       if (attached > 0) setResult({ attached, agentId, at: Date.now() });
       return attached;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'attach failed');
+      setError(e instanceof Error ? e.message : 'failed');
       return 0;
     } finally {
       setBusy(false);

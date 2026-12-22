@@ -10,6 +10,7 @@ import type {
 } from '@vibisual/shared';
 import { isShellToolName } from '@vibisual/shared';
 import { scopedLedgerEntryCount } from './sessionLedgerView.js';
+import { formatLocaleTime } from './localeTime.js';
 
 /** §7.23 — 팝업의 다섯 갈피(⑤ 장부는 §5.26 (K)·(P)). */
 export type InsuranceTab = 'compacts' | 'notCarried' | 'preimages' | 'resurrect' | 'ledger';
@@ -150,9 +151,7 @@ export function formatBytes(bytes: number): string {
 /** 시각 표기 — 감사 타임라인과 같은 모양(두 화면이 다르게 적으면 같은 사건이 달라 보인다). */
 export function formatInsuranceTime(at: number): string {
   if (!at) return '—';
-  const d = new Date(at);
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return formatLocaleTime(at, 'monthDayClock');
 }
 
 /**
@@ -318,15 +317,16 @@ export function shortSessionId(sessionId: string): string {
 /**
  * 압축 한 줄이 무엇을 하던 중이었나 — 시각·트리거·바이트만으로는 이력 줄이 서로 구별되지 않는다.
  * 목표 한 줄이 있으면 그것, 없으면 만지던 파일 이름. 둘 다 없으면 `null`(모른다 — 비워 둔다).
+ * 파일이 여럿일 때의 글은 언어마다 달라 부르는 쪽이 준다(`panel.insurance.moreFiles`).
  */
-export function markerSubject(m: CompactMarker): string | null {
+export function markerSubject(m: CompactMarker, moreFiles: (name: string, count: number) => string): string | null {
   const goal = m.workingSet.goal?.trim();
   // 슬래시 명령 자체(`/compact`)는 "무엇을 하던 중"이 아니라 "무엇을 눌렀나"라 설명이 못 된다.
   if (goal && !/^\/\w+$/.test(goal)) return goal;
   const files = [...m.workingSet.recentEdits, ...m.workingSet.openFiles];
   if (files.length > 0) {
     const first = baseName(files[0] ?? '');
-    return files.length > 1 ? `${first} 외 ${files.length - 1}` : first;
+    return files.length > 1 ? moreFiles(first, files.length - 1) : first;
   }
   const task = m.workingSet.runningTasks[0]?.trim();
   if (task) return task;

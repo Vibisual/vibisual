@@ -11,6 +11,7 @@ import { IME_ENTER_OWNER } from '../../utils/inputComposition.js';
 import { followUpDeliveryOf, isFollowUpDeliveryLocked } from '../IDE/followUpDelivery.js';
 import { FollowUpDeliveryNotice } from '../IDE/FollowUpDeliveryNotice.js';
 import { LayerRoot } from '../Layout/LayerRoot.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 const EMPTY_COMMANDS: QueuedCommand[] = [];
 const API_BASE = '';
@@ -115,13 +116,13 @@ function CommandInputPopup({ agentId, onSubmit, onClose }: CommandInputPopupProp
           ),
         );
       } catch (e) {
-        const msg = e instanceof Error ? e.message : 'upload failed';
+        const msg = e instanceof Error ? e.message : t('common.requestFailed.failed');
         setAttachments((prev) =>
           prev.map((a) => (a.tempId === tempId ? { ...a, uploading: false, error: msg } : a)),
         );
       }
     },
-    [],
+    [t],
   );
 
   const handlePaste = useCallback(
@@ -278,7 +279,7 @@ function CommandInputPopup({ agentId, onSubmit, onClose }: CommandInputPopupProp
                       )}
                     </div>
                     <span className="flex-shrink-0 whitespace-nowrap text-[12px] text-gray-500">
-                      {new Date(sub.lastActivityAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                      {formatLocaleTime(sub.lastActivityAt, 'monthDay')}
                     </span>
                   </button>
                 ))}

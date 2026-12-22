@@ -5,6 +5,7 @@ import type { HistoryEntry } from '@vibisual/video';
 import { ScrollFade } from '../ScrollFade.js';
 import { StudioIcon } from './studioIcons.js';
 import { StudioIconButton } from './StudioIconButton.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 /** §5.13 (V) 37-3 — 판 기록 서랍(나 = 실버 테, AI = 앱 색 테). 되돌림도 새 판이고, 지우기는 사람만(자동 삭제 ❌). */
 export interface HistoryPanelProps {
@@ -72,7 +73,7 @@ export function HistoryPanel(p: HistoryPanelProps): React.JSX.Element {
                   <p className="line-clamp-2 text-[12px] leading-snug text-slate-400">
                     {e.label === 'before-restore' ? t('panel.videoStudio.history.beforeRestore') : e.summary ?? e.label ?? e.request ?? ''}
                   </p>
-                  <p className="text-[12px] tabular-nums text-slate-500">{new Date(e.createdAt).toLocaleString()} · v{e.docVersion}</p>
+                  <p className="text-[12px] tabular-nums text-slate-500">{formatLocaleTime(e.createdAt, 'dateTime')} · v{e.docVersion}</p>
                   <div className="mt-1 flex flex-wrap gap-1 opacity-70 group-hover:opacity-100 pointer-coarse:opacity-100">
                     <button type="button" disabled={p.busy} onClick={() => p.onRestore(e.id)} className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] text-slate-300 hover:bg-white/10 disabled:opacity-40 pointer-coarse:px-2.5 pointer-coarse:py-1.5">
                       <StudioIcon name="restore" className="h-3.5 w-3.5" />{t('panel.videoStudio.history.restore')}

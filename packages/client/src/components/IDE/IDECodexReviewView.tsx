@@ -8,6 +8,7 @@ import type { CodexReviewMode, CodexReviewRun } from '@vibisual/shared';
 
 import { useGraphStore } from '../../stores/graphStore.js';
 import { ScrollFade } from '../ScrollFade.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 /** 고를 수 있는 대상 셋 — 코덱스가 실제로 받는 플래그와 하나씩 짝이다. */
 const MODES: readonly { mode: CodexReviewMode; labelKey: string; needsTarget: boolean }[] = [
@@ -106,7 +107,7 @@ export const IDECodexReviewView = memo(function IDECodexReviewView({ agentId }: 
                       : `${t(r.mode === 'base' ? 'ide.codex.review.modeBase' : 'ide.codex.review.modeCommit')} ${r.target ?? ''}`}
                   </span>
                   <span className="ml-auto flex-shrink-0 text-[12px] text-gray-600">
-                    {new Date(r.startedAt).toLocaleTimeString()}
+                    {formatLocaleTime(r.startedAt, 'time')}
                   </span>
                 </div>
                 {r.error && <p className="mt-0.5 text-[12px] text-rose-400">{r.error}</p>}

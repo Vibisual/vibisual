@@ -108,7 +108,7 @@ export const IframeServerCard = memo(function IframeServerCard({
               alive ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-500/20 text-slate-400'
             }`}
           >
-            {alive ? 'running' : 'stopped'}
+            {alive ? t('panel.serverList.running') : t('ide.debug.stoppedReason.other')}
           </span>
         </div>
       </div>

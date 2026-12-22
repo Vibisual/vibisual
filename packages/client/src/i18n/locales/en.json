@@ -38,7 +38,10 @@
         "not-writable": "Vibisual does not have permission to replace itself where it is installed.",
         "install-failed": "The app could not be replaced.",
         "checksum-missing": "This release has no published checksum to verify the download against, so nothing was installed."
-      }
+      },
+      "whatsNew": "What's new",
+      "whatsNewTitle": "What's new in {{version}}",
+      "viewOnGitHub": "View on GitHub"
     },
     "agentStatus": {
       "waiting": "Waiting for agent",
@@ -137,7 +140,8 @@
       "options": "Options…",
       "guide": "Guide",
       "plugins": "Plugins…",
-      "remoteAccess": "Remote Access…"
+      "remoteAccess": "Remote Access…",
+      "findCommand": "Find a command…"
     },
     "mobileAccess": {
       "title": "Mobile Access",
@@ -149,7 +153,7 @@
       "url": "Open on your phone",
       "noNetwork": "No local network address detected — check your Wi-Fi or network adapter.",
       "pairingCode": "Pairing code",
-      "pairingHint": "Your phone asks for this code the first time it connects. Paired devices stay connected.",
+      "pairingHint": "Your phone asks for this code the first time it connects. A paired device stays connected for 30 days, and you can disconnect it at any time in the list below.",
       "regen": "New code",
       "locked": "Too many failed attempts — pairing is locked. Generate a new code to unlock.",
       "clients": "Connected devices: {{count}}",
@@ -210,7 +214,21 @@
       "certFingerprintNote": "When your phone shows the security warning, open the certificate details and check that the fingerprint matches this value. If it differs, someone is intercepting the connection — do not continue.",
       "forwardCleanupTitle": "A rule may still be open in your router",
       "forwardCleanupBody": "{{external}} is off now, but Vibisual cannot remove a port-forwarding rule you created by hand — delete it in your router's admin page. If you leave it, whatever program uses that port later is exposed to the internet.",
-      "forwardCleanupDone": "I deleted it"
+      "forwardCleanupDone": "I deleted it",
+      "externalLimits": "From outside you can give agents work, answer them and stop them. Choosing or running commands on this computer, opening new project folders, and changing permissions or accounts are blocked.",
+      "devices": {
+        "title": "Paired devices",
+        "hint": "Disconnect a phone here if you lost it or no longer use it. It has to pair again to get back in.",
+        "unknownName": "Unknown device",
+        "unknownTime": "unknown",
+        "connected": "Connected now",
+        "first": "First connected: {{time}}",
+        "last": "Last used: {{time}}",
+        "revoke": "Disconnect",
+        "revokeAll": "Disconnect all",
+        "confirmAll": "This disconnects all {{count}} devices. Each one has to pair again before it can be used.",
+        "revokeFailed": "The device is disconnected for now, but this could not be saved, so it may get back in after the app restarts. Check your disk space, then turn mobile access off and on again."
+      }
     },
     "remoteControl": {
       "subtitle": "Drive Vibisual from a messenger. The app dials out, so there is no port to open and no certificate to trust — it works behind CGNAT too.",
@@ -308,7 +326,7 @@
       "agents": {
         "intro": "Beyond passive tracking, you can create and orchestrate your own agents from the canvas.",
         "customT": "Custom Agent",
-        "customD": "Right-click the canvas to spawn your own agent bubble and give it a command.",
+        "customD": "Press [{{create}}] at the bottom left of the canvas, or right-click the canvas, to add your own agent bubble and give it a command.",
         "autoT": "Auto Agent",
         "autoD": "Describe what you want in plain language; a builder agent designs and wires up a whole team for you.",
         "configT": "Agent settings",
@@ -345,7 +363,9 @@
         "inspectorT": "Inspector",
         "inspectorD": "Hold Alt to highlight elements and click to copy; Shift-drag to select a region.",
         "copyT": "Copy & paste",
-        "copyD": "Select custom agents and edges, then {{copy}} / {{paste}} to clone them into another project."
+        "copyD": "Select custom agents and edges, then {{copy}} / {{paste}} to clone them into another project.",
+        "findT": "Find a command",
+        "findD": "Press {{key}} or choose {{file}} › {{item}}, then type part of a name — every command, window, project and agent is in one list. Commands that can’t run right now are dimmed, with the reason."
       },
       "history": {
         "intro": "Vibisual remembers your projects between runs.",
@@ -392,8 +412,6 @@
       "cancel": "Cancel",
       "saving": "Saving…",
       "saveFailed": "Could not save — your changes are still here.",
-      "comingSoon": "Coming soon",
-      "comingSoonDesc": "This category is reserved for future settings.",
       "categories": {
         "agent": "Agent Defaults",
         "appearance": "Appearance",
@@ -1765,24 +1783,6 @@
       "popupWhenAway": "Show as a popup when I’m looking at another session or agent",
       "popupWhenAwayTitle": "On: requests from agents you are not looking at pop up over the app. Off: they wait inside that agent’s IDE window and appear only when you open it."
     },
-    "claudeVersionGate": {
-      "title": "Claude Code update available",
-      "current": "Current",
-      "latest": "Latest",
-      "binPath": "Binary",
-      "vscodeNotice": "This binary comes from the VS Code extension and cannot be auto-updated. Open the Marketplace to update.",
-      "openMarketplace": "Open VS Code Marketplace",
-      "unknownNotice": "Could not detect a working `claude` binary. Install Claude Code manually before continuing.",
-      "installing": "Installing…",
-      "installDone": "Installed",
-      "installFailed": "Install failed",
-      "registryError": "npm registry check failed",
-      "skip": "Skip this session",
-      "keep": "Keep current",
-      "update": "Update",
-      "updating": "Updating…",
-      "cannotAutoInstall": "Auto-update unavailable for this install method"
-    },
     "iframeServerLog": {
       "openButton": "View server logs",
       "buttonHint": "Opens a popup that live-tails this dev server's stdout/stderr. No data streams until opened.",
@@ -2835,9 +2835,6 @@
           "voice": "Narration",
           "sfx": "Sound effect"
         },
-        "library": "Library",
-        "importMedia": "Import media / SRT",
-        "scenes": "Motion scenes",
         "scene_title": "Title",
         "scene_lowerThird": "Lower third",
         "scene_bulletList": "Bullet list",
@@ -2846,9 +2843,6 @@
         "scene_solid": "Solid background",
         "addText": "Text",
         "addShape": "Shape",
-        "assets": "Project media",
-        "searchMedia": "Search media",
-        "mediaHint": "Import video, images, audio, or SRT captions. Files are copied into this project.",
         "media_video": "Video",
         "media_audio": "Audio",
         "media_image": "Image",
@@ -2948,14 +2942,7 @@
         "box-prop-unknown": "An element names position or size values that are not declared as numbers, so it can't be dragged in the preview."
       },
       "agent": {
-        "placeholder": "Tell the AI what to change — e.g. make the title bigger around 2s",
-        "pick": "AI agent",
-        "pickPlaceholder": "Choose an agent…",
-        "linkedLabel": "{{name}} (linked)",
-        "removeAttachment": "Remove {{name}}",
-        "attach": "Attach images, video or audio (added to this video's media)",
         "send": "Ask AI",
-        "working": "AI is editing…",
         "reloaded": "Loaded the latest changes (v{{version}}).",
         "useAttachments": "Use the attached media in this video.",
         "sent": "Sent to the AI. Its changes will appear here by themselves."
@@ -3859,7 +3846,8 @@
         "layout_lowContrast": "{{count}} texts have low contrast. Make them easier to read.",
         "refineScene": "Polish scene {{n}} ({{title}}) a little more.",
         "buildScene": "Build scene {{n}} ({{title}}) from the plan."
-      }
+      },
+      "stageBlocked": "External address blocked: {{url}}"
     },
     "cost": {
       "codexEstimateNote": "Codex costs use standard API token prices. They are estimates, not ChatGPT subscription charges or credit usage; Fast/Ultrafast modes and long-context surcharges are not included.",
@@ -4089,7 +4077,8 @@
           "retry": "Retry"
         },
         "removeTrack": "Remove track",
-        "memoryLimit": "This audio exceeds the editing memory limit. Use a shorter source."
+        "memoryLimit": "This audio exceeds the editing memory limit. Use a shorter source.",
+        "emptyRange": "There is no audio in this range."
       }
     },
     "vibi3d": {
@@ -4662,6 +4651,13 @@
         "outputHint": "Output first saves this document. Portrait stills are 1080 × 1920; video uses the same look and sky. Export the video from its editor.",
         "videoReady": "The saved scene is ready in the video editor.",
         "stillsSaved": "Saved {{count}} final still(s). First file: {{path}}"
+      },
+      "objectList": {
+        "searchObjects": "Search objects",
+        "clearSelection": "Clear selection",
+        "noObjects": "No matching objects",
+        "objectCount_one": "{{count}} object",
+        "objectCount_other": "{{count}} objects"
       }
     },
     "mediaConvert": {
@@ -4952,7 +4948,8 @@
         "scheduled": "Will compact right before your next command.",
         "elsewhere": "It cannot be compacted from here. Type {{command}} in the terminal running that session.",
         "sendFailed": "The compaction was not scheduled. {{reason}}"
-      }
+      },
+      "moreFiles": "{{name}} and {{count}} more"
     },
     "remoteAccess": {
       "title": "Remote Access",
@@ -5547,7 +5544,8 @@
       "splitDown": "Split down",
       "zoom": "Zoom pane",
       "unzoom": "Restore layout",
-      "closePane": "Close pane"
+      "closePane": "Close pane",
+      "paneNumber": "Pane {{id}}"
     },
     "mainArea": {
       "scrollPrompt": "Scroll to prompt",
@@ -5816,7 +5814,10 @@
           "uncertain": "This message will not be resent automatically. Changing or deleting it is locked to avoid duplicate delivery; you can still copy the text."
         },
         "retry": "Retry"
-      }
+      },
+      "toolFallback": "Tool",
+      "toolResults_one": "{{count}} result",
+      "toolResults_other": "{{count}} results"
     },
     "voiceInstall": {
       "title": "Set up voice input",
@@ -6960,7 +6961,8 @@
       "autoMobileOn": "Adapt automatically",
       "autoMobileNote": "Below 768px the width limit is released (it would only eat margins) and line height is raised slightly.",
       "mobileActive": "Narrow window — the width limit is released automatically.",
-      "rationale": "Letting readers adjust type instead of fixing one value raises reading speed by more than 25 words per minute on average (The Readability Consortium)."
+      "rationale": "Letting readers adjust type instead of fixing one value raises reading speed by more than 25 words per minute on average (The Readability Consortium).",
+      "fontDefault": "Vibisual Default"
     },
     "card": {
       "showDetails": "Details ({{count}})",
@@ -7692,7 +7694,10 @@
           "network": "Could not reach the server.",
           "failed": "Could not save the demo.",
           "projectNotFound": "That project could not be found.",
-          "framesFull": "This demo already has the maximum number of frames."
+          "framesFull": "This demo already has the maximum number of frames.",
+          "unsupported": "Recording is not available in this environment.",
+          "recorderError": "The recorder stopped because of an error.",
+          "emptyClip": "Nothing was recorded. Record again."
         },
         "browserEvidenceOnly": "Screen evidence is saved automatically. Video recording is unavailable for the verifier’s private browser.",
         "recordRunNeedsMatchingTarget": "Video requires the same desktop window or screen as the execution target."
@@ -8478,6 +8483,11 @@
       "clear": "Clear formatting",
       "limit": "This session has too many formatted spans. Clear some formatting first.",
       "saveFailed": "Could not save the formatting. It will be sent again with your next change."
+    },
+    "streamItemError": {
+      "message": "This item couldn't be displayed",
+      "showRaw": "Show raw text",
+      "hideRaw": "Hide raw text"
     }
   },
   "bubbleMap": {
@@ -8812,7 +8822,8 @@
       "heatmap": "Heatmap",
       "heatmapOff": "Turn off heatmap",
       "tidy": "Tidy bubbles",
-      "tidyUnavailable": "Tidying is unavailable here"
+      "tidyUnavailable": "Tidying is unavailable here",
+      "createAgent": "Create agent"
     },
     "heatmap": {
       "title": "Reads",
@@ -9388,6 +9399,11 @@
         "other": "Other",
         "web": "Web"
       }
+    },
+    "startGuide": {
+      "lead": "Create an agent and give it a task. You can watch what it does right here on the canvas.",
+      "hintMouse": "You can also right-click the canvas.",
+      "hintTouch": "You can also press and hold the canvas."
     }
   },
   "common": {
@@ -9426,7 +9442,12 @@
         "openIDE": "Double-click to open IDE",
         "goBack": "Double-click to go back",
         "expand": "Double-click to expand"
-      }
+      },
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files",
+      "active": "Active",
+      "disappearing": "Disappearing",
+      "conti": "Conti"
     },
     "preview": {
       "deviceAuto": "Auto",
@@ -9504,7 +9525,8 @@
         "ide": "IDE window",
         "editor": "Code editor",
         "terminal": "Terminal",
-        "dialog": "Dialogs"
+        "dialog": "Dialogs",
+        "board": "Command Center"
       },
       "scopeDesc": {
         "global": "Works everywhere, including while typing.",
@@ -9512,17 +9534,23 @@
         "ide": "Works while an IDE window is in front.",
         "editor": "Works in the file editor.",
         "terminal": "Works in the terminal.",
-        "dialog": "Works while a dialog is open."
+        "dialog": "Works while a dialog is open.",
+        "board": "Works in the Command Center window."
       },
       "cmd": {
         "global": {
           "shortcutOverlay": "Show keyboard shortcuts",
-          "reopenClosedTab": "Reopen closed tab"
+          "reopenClosedTab": "Reopen closed tab",
+          "commandPalette": "Find a command",
+          "toggleDebug": "Show or hide the debug panel",
+          "toggleDebugAlt": "Show or hide the debug panel (alternate)"
         },
         "canvas": {
           "copy": "Copy selection",
           "paste": "Paste",
-          "deleteSelection": "Delete selection"
+          "deleteSelection": "Delete selection",
+          "createAgent": "Create agent",
+          "createCommentBox": "Add a comment box"
         },
         "bookmark": {
           "assign": "Assign bookmark slot",
@@ -9544,7 +9572,14 @@
           "dockBottom": "Dock window to the bottom",
           "toggleMaximize": "Maximize or restore window",
           "undock": "Undock window",
-          "nextWindow": "Bring next window to the front"
+          "nextWindow": "Bring next window to the front",
+          "find": "Find in conversation",
+          "textZoomIn": "Larger conversation text",
+          "textZoomInAlt": "Larger conversation text (alternate)",
+          "textZoomOut": "Smaller conversation text",
+          "textZoomOutAlt": "Smaller conversation text (alternate)",
+          "textZoomReset": "Reset conversation text size",
+          "voiceToggle": "Start or stop voice input"
         },
         "editor": {
           "save": "Save file",
@@ -9585,6 +9620,16 @@
           "fontIncrease": "Larger terminal text",
           "fontDecrease": "Smaller terminal text",
           "fontReset": "Reset terminal text size"
+        },
+        "board": {
+          "search": "Search sessions",
+          "searchAlt": "Search sessions (alternate)",
+          "next": "Next session",
+          "prev": "Previous session",
+          "reply": "Write to the selected session",
+          "lane": "Show only one group",
+          "laneHint": "Press the same number again to show everything.",
+          "allLanes": "Show all groups"
         }
       }
     },
@@ -9613,7 +9658,33 @@
       "tooLarge": "The content is too large.",
       "invalid": "The server did not accept the value. Check what you entered.",
       "failed": "The request could not be completed. Try again.",
-      "notSaved": "Not saved. Your changes are still here. {{reason}}"
+      "notSaved": "Not saved. Your changes are still here. {{reason}}",
+      "external": "This is not available outside your home network. Connect to the same network as this computer, or do it on the computer itself."
+    },
+    "palette": {
+      "title": "Find a command",
+      "placeholder": "Search commands, windows, agents…",
+      "back": "Back",
+      "current": "Current",
+      "empty": "Nothing matches “{{query}}”.",
+      "nothing": "Nothing to choose from right now.",
+      "footer": "{{move}} to move · {{run}} to run · {{close}} to close",
+      "group": {
+        "recent": "Recent",
+        "command": "Commands",
+        "window": "Open a window",
+        "project": "Go to a project",
+        "agent": "Go to an agent",
+        "unavailable": "Not available right now"
+      },
+      "unavailableHere": "Can't be used in this window.",
+      "nothingToDo": "“{{name}}” has nothing to act on right now."
+    },
+    "areaError": {
+      "title": "This area couldn't be displayed",
+      "description": "Only this area stopped. Everything else keeps working.",
+      "repeated": "It stopped again just now. Close it and reopen it later.",
+      "denyAndClose": "Deny and close"
     }
   },
   "commandCenter": {

@@ -7,6 +7,7 @@ import { useCaptureRuntime } from '../../stores/captureBubbleRuntime.js';
 import { CAPTURE_FIT_EVENT, CAPTURE_RECORD_EVENT, CAPTURE_REPICK_EVENT, CAPTURE_SNAPSHOT_EVENT } from '../BubbleMap/CaptureNode.js';
 import { useCapturePlaytest, useCapturePlaytestStore } from '../../stores/capturePlaytest.js';
 import { formatClipDuration } from '../BubbleMap/playtestClip.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 interface Props {
   bubble: CaptureBubble;
@@ -151,7 +152,7 @@ export function CaptureBubbleDetail({ bubble }: Props): React.JSX.Element {
                   >
                     <span className="font-semibold tabular-nums">{formatClipDuration(clip.durationMs)}</span>
                     <span className="min-w-0 flex-1 truncate text-left text-[12px] text-gray-500">
-                      {new Date(clip.at).toLocaleTimeString()}
+                      {formatLocaleTime(clip.at, 'time')}
                     </span>
                   </button>
                   <button

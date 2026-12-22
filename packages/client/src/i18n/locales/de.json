@@ -38,7 +38,10 @@
         "not-writable": "Vibisual hat keine Berechtigung, sich an seinem Installationsort selbst zu ersetzen.",
         "install-failed": "Die App konnte nicht ersetzt werden.",
         "checksum-missing": "Für diese Version ist keine Prüfsumme veröffentlicht, mit der sich der Download prüfen lässt. Es wurde nichts installiert."
-      }
+      },
+      "whatsNew": "Neuerungen",
+      "whatsNewTitle": "Neuerungen in Version {{version}}",
+      "viewOnGitHub": "Auf GitHub ansehen"
     },
     "agentStatus": {
       "waiting": "Warte auf Agent",
@@ -137,7 +140,8 @@
       "options": "Optionen…",
       "guide": "Anleitung",
       "plugins": "Plugins…",
-      "remoteAccess": "Fernzugriff…"
+      "remoteAccess": "Fernzugriff…",
+      "findCommand": "Befehl suchen…"
     },
     "mobileAccess": {
       "title": "Mobiler Zugriff",
@@ -149,7 +153,7 @@
       "url": "Auf dem Telefon öffnen",
       "noNetwork": "Keine lokale Netzwerkadresse erkannt — WLAN oder Netzwerkadapter prüfen.",
       "pairingCode": "Kopplungscode",
-      "pairingHint": "Ihr Telefon fragt diesen Code beim ersten Verbinden ab. Gekoppelte Geräte bleiben verbunden.",
+      "pairingHint": "Ihr Telefon fragt diesen Code beim ersten Verbinden ab. Gekoppelte Geräte bleiben 30 Tage verbunden und lassen sich unten in der Liste jederzeit trennen.",
       "regen": "Neuer Code",
       "locked": "Zu viele fehlgeschlagene Versuche — Kopplung gesperrt. Neuen Code erzeugen, um zu entsperren.",
       "clients": "Verbundene Geräte: {{count}}",
@@ -210,7 +214,21 @@
       "certFingerprintNote": "Wenn Ihr Telefon die Sicherheitswarnung zeigt, öffnen Sie die Zertifikatsdetails und prüfen Sie, ob der Fingerabdruck mit diesem Wert übereinstimmt. Weicht er ab, greift jemand in die Verbindung ein — brechen Sie ab.",
       "forwardCleanupTitle": "Im Router ist möglicherweise noch eine Regel offen",
       "forwardCleanupBody": "{{external}} ist jetzt aus, aber eine von Hand angelegte Portweiterleitung kann Vibisual nicht entfernen — löschen Sie sie in der Router-Oberfläche. Bleibt sie bestehen, ist später jedes Programm auf diesem Port aus dem Internet erreichbar.",
-      "forwardCleanupDone": "Ich habe sie gelöscht"
+      "forwardCleanupDone": "Ich habe sie gelöscht",
+      "externalLimits": "Von außerhalb können Sie Agenten Aufgaben geben, ihnen antworten und sie stoppen. Befehle auf diesem PC festlegen oder ausführen, neue Projektordner öffnen sowie Berechtigungen oder Konten ändern ist gesperrt.",
+      "devices": {
+        "title": "Gekoppelte Geräte",
+        "hint": "Trennen Sie hier ein Telefon, das Sie verloren haben oder nicht mehr benutzen. Für den nächsten Zugriff muss es neu gekoppelt werden.",
+        "unknownName": "Unbekanntes Gerät",
+        "unknownTime": "unbekannt",
+        "connected": "Jetzt verbunden",
+        "first": "Erste Verbindung: {{time}}",
+        "last": "Zuletzt verwendet: {{time}}",
+        "revoke": "Trennen",
+        "revokeAll": "Alle trennen",
+        "confirmAll": "Damit werden alle {{count}} Geräte getrennt. Jedes muss neu gekoppelt werden, bevor es wieder benutzt werden kann.",
+        "revokeFailed": "Das Gerät ist vorerst getrennt, das konnte aber nicht gespeichert werden. Nach einem Neustart der App könnte es wieder Zugriff bekommen. Prüfen Sie den Speicherplatz und schalten Sie den mobilen Zugriff dann aus und wieder ein."
+      }
     },
     "remoteControl": {
       "subtitle": "Steuere Vibisual über einen Messenger. Die App baut die Verbindung selbst auf, daher muss kein Port geöffnet und keinem Zertifikat vertraut werden – das funktioniert auch hinter CGNAT.",
@@ -308,7 +326,7 @@
       "agents": {
         "intro": "Über passives Verfolgen hinaus können Sie eigene Agenten direkt auf der Arbeitsfläche erstellen und orchestrieren.",
         "customT": "Custom Agent",
-        "customD": "Rechtsklick auf die Arbeitsfläche, um eine eigene Agent-Bubble zu starten und ihr einen Befehl zu geben.",
+        "customD": "Klicke unten links auf der Arbeitsfläche auf [{{create}}] oder mit der rechten Maustaste auf die Arbeitsfläche, um eine eigene Agent-Bubble anzulegen und ihr einen Befehl zu geben.",
         "autoT": "Auto Agent",
         "autoD": "Beschreiben Sie in normaler Sprache, was Sie möchten — ein Builder-Agent entwirft und verdrahtet ein ganzes Team für Sie.",
         "configT": "Agent-Einstellungen",
@@ -345,7 +363,9 @@
         "inspectorT": "Inspector",
         "inspectorD": "Alt gedrückt halten, um Elemente hervorzuheben, und klicken zum Kopieren; Shift-Ziehen zum Auswählen eines Bereichs.",
         "copyT": "Kopieren & Einfügen",
-        "copyD": "Benutzerdefinierte Agenten und Kanten auswählen, dann mit {{copy}} / {{paste}} in ein anderes Projekt klonen."
+        "copyD": "Benutzerdefinierte Agenten und Kanten auswählen, dann mit {{copy}} / {{paste}} in ein anderes Projekt klonen.",
+        "findT": "Befehl suchen",
+        "findD": "{{key}} drücken oder {{file}} › {{item}} wählen und einen Teil des Namens eingeben – alle Befehle, Fenster, Projekte und Agenten stehen in einer Liste. Befehle, die gerade nicht gehen, sind mit Begründung ausgegraut."
       },
       "history": {
         "intro": "Vibisual merkt sich Ihre Projekte über mehrere Sitzungen hinweg.",
@@ -392,8 +412,6 @@
       "cancel": "Abbrechen",
       "saving": "Wird gespeichert…",
       "saveFailed": "Konnte nicht gespeichert werden — deine Änderungen sind noch da.",
-      "comingSoon": "Demnächst",
-      "comingSoonDesc": "Diese Kategorie ist für zukünftige Einstellungen reserviert.",
       "categories": {
         "agent": "Agent-Standardwerte",
         "appearance": "Darstellung",
@@ -1765,24 +1783,6 @@
       "popupWhenAway": "Als Pop-up anzeigen, wenn ich eine andere Sitzung oder einen anderen Agenten ansehe",
       "popupWhenAwayTitle": "An: Anfragen von Agenten, die du gerade nicht ansiehst, erscheinen als Pop-up über der App. Aus: Sie warten im IDE-Fenster des Agenten und erscheinen erst, wenn du es öffnest."
     },
-    "claudeVersionGate": {
-      "title": "Claude Code-Update verfügbar",
-      "current": "Aktuell",
-      "latest": "Neueste",
-      "binPath": "Binär",
-      "vscodeNotice": "Diese Binärdatei stammt aus der VS Code-Erweiterung und kann nicht automatisch aktualisiert werden. Marketplace öffnen zum Aktualisieren.",
-      "openMarketplace": "VS Code Marketplace öffnen",
-      "unknownNotice": "Es konnte keine funktionierende `claude`-Binärdatei gefunden werden. Claude Code manuell installieren, bevor Sie fortfahren.",
-      "installing": "Wird installiert…",
-      "installDone": "Installiert",
-      "installFailed": "Installation fehlgeschlagen",
-      "registryError": "npm-Registry-Prüfung fehlgeschlagen",
-      "skip": "Diese Session überspringen",
-      "keep": "Aktuelle Version behalten",
-      "update": "Aktualisieren",
-      "updating": "Wird aktualisiert…",
-      "cannotAutoInstall": "Automatische Aktualisierung für diese Installationsmethode nicht verfügbar"
-    },
     "iframeServerLog": {
       "openButton": "Server-Logs anzeigen",
       "buttonHint": "Öffnet ein Popup, das den stdout/stderr dieses Dev-Servers live mitverfolgt. Kein Datenstrom bis zum Öffnen.",
@@ -2835,9 +2835,6 @@
           "voice": "Sprecherstimme",
           "sfx": "Soundeffekt"
         },
-        "library": "Bibliothek",
-        "importMedia": "Medien / SRT importieren",
-        "scenes": "Animierte Szenen",
         "scene_title": "Titel",
         "scene_lowerThird": "Bauchbinde",
         "scene_bulletList": "Aufzählung",
@@ -2846,9 +2843,6 @@
         "scene_solid": "Einfarbiger Hintergrund",
         "addText": "Text",
         "addShape": "Form",
-        "assets": "Projektmedien",
-        "searchMedia": "Medien suchen",
-        "mediaHint": "Importieren Sie Videos, Bilder, Audio oder SRT-Untertitel. Die Dateien werden in dieses Projekt kopiert.",
         "media_video": "Video",
         "media_audio": "Audio",
         "media_image": "Bild",
@@ -2948,14 +2942,7 @@
         "box-prop-unknown": "Ein Element verweist auf Positions- oder Größenwerte, die nicht als Zahlen deklariert sind, und lässt sich daher in der Vorschau nicht ziehen."
       },
       "agent": {
-        "placeholder": "Sag der KI, was sie ändern soll — z. B. den Titel bei etwa 2 s größer machen",
-        "pick": "KI-Agent",
-        "pickPlaceholder": "Agent auswählen…",
-        "linkedLabel": "{{name}} (verknüpft)",
-        "removeAttachment": "{{name}} entfernen",
-        "attach": "Bilder, Video oder Audio anhängen (werden den Medien dieses Videos hinzugefügt)",
         "send": "KI fragen",
-        "working": "Die KI bearbeitet…",
         "reloaded": "Neueste Änderungen geladen (v{{version}}).",
         "useAttachments": "Verwende die angehängten Medien in diesem Video.",
         "sent": "An die KI gesendet. Änderungen erscheinen hier automatisch."
@@ -3859,7 +3846,8 @@
         "layout_lowContrast": "{{count}} Texte haben zu wenig Kontrast. Mache sie bitte besser lesbar.",
         "refineScene": "Feile bitte noch etwas an Szene {{n}} ({{title}}).",
         "buildScene": "Baue bitte Szene {{n}} ({{title}}) nach dem Plan."
-      }
+      },
+      "stageBlocked": "Externe Adresse blockiert: {{url}}"
     },
     "cost": {
       "codexEstimateNote": "Codex-Kosten werden anhand der Standard-API-Tokenpreise geschätzt. Sie entsprechen weder ChatGPT-Abogebühren noch dem Credit-Verbrauch; Aufschläge für den Fast/Ultrafast-Modus und lange Kontexte sind nicht enthalten.",
@@ -4089,7 +4077,8 @@
           "retry": "Erneut versuchen"
         },
         "removeTrack": "Spur entfernen",
-        "memoryLimit": "Diese Audiodatei überschreitet das Speicherlimit für die Bearbeitung. Verwende eine kürzere Quelle."
+        "memoryLimit": "Diese Audiodatei überschreitet das Speicherlimit für die Bearbeitung. Verwende eine kürzere Quelle.",
+        "emptyRange": "In diesem Bereich gibt es kein Audio."
       }
     },
     "vibi3d": {
@@ -4662,6 +4651,13 @@
         "outputHint": "Vor der Ausgabe wird dieses Dokument gespeichert. Hochformat-Standbilder haben 1080 × 1920 Pixel; das Video verwendet denselben Look und Himmel. Exportieren Sie das Video aus seinem Editor.",
         "videoReady": "Die gespeicherte Szene ist im Videoeditor bereit.",
         "stillsSaved": "{{count}} finale Standbilder gespeichert. Erste Datei: {{path}}"
+      },
+      "objectList": {
+        "searchObjects": "Objekte durchsuchen",
+        "clearSelection": "Auswahl aufheben",
+        "noObjects": "Keine passenden Objekte",
+        "objectCount_one": "{{count}} Objekt",
+        "objectCount_other": "{{count}} Objekte"
       }
     },
     "mediaConvert": {
@@ -4952,7 +4948,8 @@
         "scheduled": "Wird direkt vor dem nächsten Befehl verdichtet.",
         "elsewhere": "Von hier aus lässt sich nicht verdichten. {{command}} im Terminal dieser Sitzung eingeben.",
         "sendFailed": "Die Verdichtung wurde nicht eingeplant. {{reason}}"
-      }
+      },
+      "moreFiles": "{{name}} und {{count}} weitere"
     },
     "remoteAccess": {
       "title": "Fernzugriff",
@@ -5547,7 +5544,8 @@
       "splitDown": "Unten teilen",
       "zoom": "Bereich maximieren",
       "unzoom": "Layout wiederherstellen",
-      "closePane": "Bereich schließen"
+      "closePane": "Bereich schließen",
+      "paneNumber": "Bereich {{id}}"
     },
     "mainArea": {
       "scrollPrompt": "Zum Prompt scrollen",
@@ -5816,7 +5814,10 @@
           "uncertain": "Die Nachricht wird nicht automatisch erneut gesendet. Änderungen und Löschen sind zum Schutz vor doppelter Zustellung gesperrt; der Text kann weiterhin kopiert werden."
         },
         "retry": "Erneut versuchen"
-      }
+      },
+      "toolFallback": "Tool",
+      "toolResults_one": "{{count}} Ergebnis",
+      "toolResults_other": "{{count}} Ergebnisse"
     },
     "voiceInstall": {
       "title": "Spracheingabe einrichten",
@@ -6960,7 +6961,8 @@
       "autoMobileOn": "Automatisch anpassen",
       "autoMobileNote": "Unter 768 px wird die Breitenbegrenzung aufgehoben (sie würde nur Rand fressen) und die Zeilenhöhe leicht erhöht.",
       "mobileActive": "Schmales Fenster — die Breitenbegrenzung wird automatisch aufgehoben.",
-      "rationale": "Lesern die Anpassung der Schrift statt eines festen Werts zu erlauben, erhöht die Lesegeschwindigkeit im Schnitt um mehr als 25 Wörter pro Minute (The Readability Consortium)."
+      "rationale": "Lesern die Anpassung der Schrift statt eines festen Werts zu erlauben, erhöht die Lesegeschwindigkeit im Schnitt um mehr als 25 Wörter pro Minute (The Readability Consortium).",
+      "fontDefault": "Vibisual-Standard"
     },
     "card": {
       "showDetails": "Details ({{count}})",
@@ -7692,7 +7694,10 @@
           "network": "Der Server war nicht erreichbar.",
           "failed": "Die Vorführung konnte nicht gespeichert werden.",
           "projectNotFound": "Dieses Projekt wurde nicht gefunden.",
-          "framesFull": "Diese Vorführung hat bereits die maximale Bildanzahl."
+          "framesFull": "Diese Vorführung hat bereits die maximale Bildanzahl.",
+          "unsupported": "In dieser Umgebung ist keine Aufnahme möglich.",
+          "recorderError": "Die Aufnahme wurde wegen eines Fehlers beendet.",
+          "emptyClip": "Es wurde nichts aufgenommen. Nimm erneut auf."
         },
         "browserEvidenceOnly": "Bildschirmnachweise werden automatisch gespeichert. Im privaten Prüfungsbrowser ist keine Videoaufnahme verfügbar.",
         "recordRunNeedsMatchingTarget": "Für Videoaufnahmen muss dasselbe Desktop-Fenster oder derselbe Bildschirm wie als Ausführungsziel ausgewählt sein."
@@ -8478,6 +8483,11 @@
       "clear": "Formatierung entfernen",
       "limit": "Diese Sitzung enthält zu viele formatierte Stellen. Entfernen Sie zuerst einen Teil der Formatierung.",
       "saveFailed": "Die Formatierung konnte nicht gespeichert werden. Sie wird mit Ihrer nächsten Änderung erneut gesendet."
+    },
+    "streamItemError": {
+      "message": "Dieser Eintrag konnte nicht angezeigt werden",
+      "showRaw": "Rohtext anzeigen",
+      "hideRaw": "Rohtext ausblenden"
     }
   },
   "bubbleMap": {
@@ -8812,7 +8822,8 @@
       "heatmap": "Heatmap",
       "heatmapOff": "Heatmap ausschalten",
       "tidy": "Bubbles aufräumen",
-      "tidyUnavailable": "Hier ist Aufräumen nicht möglich"
+      "tidyUnavailable": "Hier ist Aufräumen nicht möglich",
+      "createAgent": "Agent erstellen"
     },
     "heatmap": {
       "title": "Lesevorgänge",
@@ -9388,6 +9399,11 @@
         "other": "Sonstiges",
         "web": "Web"
       }
+    },
+    "startGuide": {
+      "lead": "Erstelle einen Agent und gib ihm eine Aufgabe. Was er tut, siehst du direkt hier auf der Arbeitsfläche.",
+      "hintMouse": "Ein Rechtsklick auf die Arbeitsfläche geht auch.",
+      "hintTouch": "Du kannst auch lange auf die Arbeitsfläche drücken."
     }
   },
   "common": {
@@ -9426,7 +9442,12 @@
         "openIDE": "Doppelklick zum Öffnen der IDE",
         "goBack": "Doppelklick zum Zurückgehen",
         "expand": "Doppelklick zum Aufklappen"
-      }
+      },
+      "files_one": "{{count}} Datei",
+      "files_other": "{{count}} Dateien",
+      "active": "Aktiv",
+      "disappearing": "Verschwindet",
+      "conti": "Conti"
     },
     "preview": {
       "deviceAuto": "Auto",
@@ -9504,7 +9525,8 @@
         "ide": "IDE-Fenster",
         "editor": "Code-Editor",
         "terminal": "Terminal",
-        "dialog": "Dialoge"
+        "dialog": "Dialoge",
+        "board": "Kommandozentrale"
       },
       "scopeDesc": {
         "global": "Funktioniert überall, auch beim Tippen.",
@@ -9512,17 +9534,23 @@
         "ide": "Funktioniert, wenn ein IDE-Fenster im Vordergrund ist.",
         "editor": "Funktioniert im Datei-Editor.",
         "terminal": "Funktioniert im Terminal.",
-        "dialog": "Funktioniert, während ein Dialog geöffnet ist."
+        "dialog": "Funktioniert, während ein Dialog geöffnet ist.",
+        "board": "Funktioniert im Fenster der Kommandozentrale."
       },
       "cmd": {
         "global": {
           "shortcutOverlay": "Tastenkürzel anzeigen",
-          "reopenClosedTab": "Geschlossenen Tab wiederherstellen"
+          "reopenClosedTab": "Geschlossenen Tab wiederherstellen",
+          "commandPalette": "Befehl suchen",
+          "toggleDebug": "Debug-Panel ein- oder ausblenden",
+          "toggleDebugAlt": "Debug-Panel ein- oder ausblenden (alternativ)"
         },
         "canvas": {
           "copy": "Auswahl kopieren",
           "paste": "Einfügen",
-          "deleteSelection": "Auswahl löschen"
+          "deleteSelection": "Auswahl löschen",
+          "createAgent": "Agent erstellen",
+          "createCommentBox": "Kommentarfeld hinzufügen"
         },
         "bookmark": {
           "assign": "Lesezeichenplatz zuweisen",
@@ -9544,7 +9572,14 @@
           "dockBottom": "Fenster unten andocken",
           "toggleMaximize": "Fenster maximieren oder wiederherstellen",
           "undock": "Fenster lösen",
-          "nextWindow": "Nächstes Fenster in den Vordergrund holen"
+          "nextWindow": "Nächstes Fenster in den Vordergrund holen",
+          "find": "Im Gespräch suchen",
+          "textZoomIn": "Gesprächstext vergrößern",
+          "textZoomInAlt": "Gesprächstext vergrößern (alternativ)",
+          "textZoomOut": "Gesprächstext verkleinern",
+          "textZoomOutAlt": "Gesprächstext verkleinern (alternativ)",
+          "textZoomReset": "Textgröße im Gespräch zurücksetzen",
+          "voiceToggle": "Spracheingabe starten oder beenden"
         },
         "editor": {
           "save": "Datei speichern",
@@ -9585,6 +9620,16 @@
           "fontIncrease": "Terminal-Text vergrößern",
           "fontDecrease": "Terminal-Text verkleinern",
           "fontReset": "Terminal-Textgröße zurücksetzen"
+        },
+        "board": {
+          "search": "Sitzungen suchen",
+          "searchAlt": "Sitzungen suchen (alternativ)",
+          "next": "Nächste Sitzung",
+          "prev": "Vorherige Sitzung",
+          "reply": "An die ausgewählte Sitzung schreiben",
+          "lane": "Nur eine Gruppe anzeigen",
+          "laneHint": "Dieselbe Zahl erneut drücken, um alles anzuzeigen.",
+          "allLanes": "Alle Gruppen anzeigen"
         }
       }
     },
@@ -9613,7 +9658,33 @@
       "tooLarge": "Der Inhalt ist zu groß.",
       "invalid": "Der Server hat den Wert nicht angenommen. Prüfe deine Eingabe.",
       "failed": "Die Anfrage konnte nicht abgeschlossen werden. Versuche es noch einmal.",
-      "notSaved": "Nicht gespeichert. Deine Änderungen bleiben erhalten. {{reason}}"
+      "notSaved": "Nicht gespeichert. Deine Änderungen bleiben erhalten. {{reason}}",
+      "external": "Außerhalb deines Heimnetzwerks ist das nicht möglich. Verbinde dich mit demselben Netzwerk wie dieser PC oder erledige es direkt am PC."
+    },
+    "palette": {
+      "title": "Befehl suchen",
+      "placeholder": "Befehle, Fenster, Agenten suchen…",
+      "back": "Zurück",
+      "current": "Aktuell",
+      "empty": "Nichts passt zu „{{query}}“.",
+      "nothing": "Im Moment gibt es nichts zur Auswahl.",
+      "footer": "{{move}} zum Navigieren · {{run}} zum Ausführen · {{close}} zum Schließen",
+      "group": {
+        "recent": "Zuletzt verwendet",
+        "command": "Befehle",
+        "window": "Fenster öffnen",
+        "project": "Zu einem Projekt",
+        "agent": "Zu einem Agenten",
+        "unavailable": "Gerade nicht verfügbar"
+      },
+      "unavailableHere": "In diesem Fenster nicht verfügbar.",
+      "nothingToDo": "Für „{{name}}“ gibt es gerade nichts zu tun."
+    },
+    "areaError": {
+      "title": "Dieser Bereich konnte nicht angezeigt werden",
+      "description": "Nur dieser Bereich ist ausgefallen. Alles andere funktioniert weiter.",
+      "repeated": "Er ist gerade erneut ausgefallen. Schließe ihn und öffne ihn später wieder.",
+      "denyAndClose": "Ablehnen und schließen"
     }
   },
   "commandCenter": {

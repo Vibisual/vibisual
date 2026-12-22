@@ -115,6 +115,7 @@ import { TransportRecoveryAccumulator, type StreamTransportRecovery } from './st
 import { TransportRecoveryLine } from './TransportRecoveryLine.js';
 import { ProcessGuardLine } from './ProcessGuardLine.js';
 import { parseProcessGuardNotice } from '@vibisual/shared';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 /** SDK 가 생각 중 반복 송출하는 system 펄스 subtype — 본문에 쌓이지 않게 라이브 1줄로 대체. */
 const THINKING_PULSE_SUBTYPE = 'thinking_tokens';
@@ -171,15 +172,6 @@ function dragHasFiles(e: React.DragEvent): boolean {
   const types = e.dataTransfer?.types;
   if (!types) return false;
   return Array.from(types).includes('Files');
-}
-
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
 }
 
 /**
@@ -1049,7 +1041,7 @@ export function TerminalLine({ entry, density, run, agentId }: { entry: Terminal
 
   return (
     <div className="group flex gap-2 px-3 py-1 max-md:px-1.5 hover:bg-gray-800/40">
-      <span className="flex-shrink-0 select-none pt-px text-[12px] text-gray-500">{formatTime(entry.timestamp)}</span>
+      <span className="flex-shrink-0 select-none pt-px text-[12px] text-gray-500">{formatLocaleTime(entry.timestamp, 'clockSeconds')}</span>
       <span className={`w-3 flex-shrink-0 select-none text-center font-mono text-[13px] ${style.color}`}>{style.prefix}</span>
       <div className="min-w-0 flex-1">
         {entry.sessionLabel && (
@@ -1093,6 +1085,7 @@ const TOOL_GROUP_NAME_CHIPS = 3;
 
 /** §5.5 #17-16 — 접힌 묶음이 그리는 최근 도구 한 줄(Sub 탭 ToolGroupLatestLine 과 같은 규칙·같은 높이). */
 function TerminalRunLatestLine({ entry, active }: { entry: TerminalEntry; active: boolean }): React.JSX.Element {
+  const { t } = useTranslation();
   return (
     // 이 줄은 항상 헤더 아래에 붙는다(§5.5 #17-24 ① 로 헤더 없는 `bare` 자리는 사라졌다).
     <div className="flex items-center gap-2 border-t border-gray-800/40 px-2.5 py-1">
@@ -1104,7 +1097,7 @@ function TerminalRunLatestLine({ entry, active }: { entry: TerminalEntry; active
         )}
       </span>
       <span className={`flex-shrink-0 rounded px-1 py-0.5 text-[12px] font-semibold ${active ? 'bg-blue-500/15 text-blue-300' : 'bg-amber-500/10 text-amber-400/70'}`}>
-        {entry.toolName ?? 'Tool'}
+        {entry.toolName ?? t('ide.mainArea.toolFallback')}
       </span>
       <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-gray-500">{toolInputPreview(entry)}</span>
     </div>
@@ -1163,7 +1156,7 @@ function TerminalGroupLine({ group, density }: { group: TerminalGroup; density?:
       >
         {/* 시간 */}
         <span className="flex-shrink-0 select-none text-[12px] text-gray-500">
-          {formatTime(group.timestamp)}
+          {formatLocaleTime(group.timestamp, 'clockSeconds')}
         </span>
 
         {/* 셰브론 — hover 시 강조 */}
@@ -1231,12 +1224,12 @@ function TerminalGroupLine({ group, density }: { group: TerminalGroup; density?:
           {group.isActive && !isRun && <Spinner />}
           {!group.isActive && isTool && !isRun && group.entries.length > 1 && (
             <span className="rounded bg-gray-700/50 px-1.5 py-0.5 text-[12px] text-gray-400">
-              {group.entries.length - 1} result{group.entries.length > 2 ? 's' : ''}
+              {t('ide.mainArea.toolResults', { count: group.entries.length - 1 })}
             </span>
           )}
           {/* hover 힌트 */}
           <span className="hidden text-[12px] text-gray-500 group-hover/hdr:inline">
-            {open ? 'collapse' : 'expand'}
+            {open ? t('ide.streamRenderer.collapse') : t('ide.streamRenderer.expand')}
           </span>
         </div>
       </button>
@@ -1559,12 +1552,12 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
         prev.map((a) => (a.tempId === tempId ? { ...a, serverPath: data.path, uploading: false } : a)),
       );
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'upload failed';
+      const msg = e instanceof Error ? e.message : t('common.requestFailed.failed');
       updateAgentSessionInputAttachments(agentId, targetSessionId, (prev) =>
         prev.map((a) => (a.tempId === tempId ? { ...a, uploading: false, error: msg } : a)),
       );
     }
-  }, [agentId, updateAgentSessionInputAttachments]);
+  }, [agentId, updateAgentSessionInputAttachments, t]);
 
   const handlePaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const items = e.clipboardData?.items;

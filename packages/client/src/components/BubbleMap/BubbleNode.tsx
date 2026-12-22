@@ -1022,7 +1022,7 @@ export const BubbleNode = memo(function BubbleNode({
       const count = isExternalFolder
         ? (satCount > 0 ? satCount : (descFiles > 0 ? descFiles : (data.childCount ?? 0)))
         : (data.childCount ?? 0);
-      lines.push({ key: 'files', text: `${count} files`, fontSize: px(10, 6), cls: 'text-white/60', priority: 100 });
+      lines.push({ key: 'files', text: t('common.bubble.files', { count }), fontSize: px(10, 6), cls: 'text-white/60', priority: 100 });
       if (isExternalFolder && descFolders > 0) {
         // "그 안에 몇 곳이 있나" — 접합이 자기 크기를 말하는 유일한 숫자.
         lines.push({
@@ -1097,6 +1097,7 @@ export const BubbleNode = memo(function BubbleNode({
   /** §2.1 (D) — 알려진 자리면 경로 대신 그 이름을 보인다(서버는 i18n 키만 보낸다). 번역이 없으면 원래 라벨 — 경로·열기 동작은 그대로. */
   const displayLabel = useMemo(() => {
     if (data.commandApp) return data.commandApp.name;
+    if (data.bubbleType === 'back') return `← ${t('panel.videoStudio.palette.back')}`;
     // §5.1 #2-1 (F) ⑦ — 연속 번호 묶음의 대표 위성은 묶음 이름과 개수로 말한다(`frame_####.exr ×240`).
     const seqWork = constellationTag?.work;
     if (seqWork?.sequenceLabel) return `${seqWork.sequenceLabel} ×${seqWork.sequenceCount ?? 0}`;
@@ -1114,7 +1115,7 @@ export const BubbleNode = memo(function BubbleNode({
     //   잘라 버린다. 남는 글자가 없으면 종전 라벨이 더 정확하다.
     const cleaned = hint ? named : named.replace(/[\s·・:：|/,、\-–—]+$/u, '');
     return cleaned.trim() || data.label;
-  }, [data.commandApp, data.webFold, data.externalPlaceKey, data.absolutePath, data.path, data.label, t, constellationTag]);
+  }, [data.commandApp, data.bubbleType, data.webFold, data.externalPlaceKey, data.absolutePath, data.path, data.label, t, constellationTag]);
 
   /**
    * §2.4 오토핏 — 중앙 아이콘. 종류와 px 를 **여기 한 곳에서** 정하고 예약(`iconPx`)과 실제 렌더가
@@ -1486,10 +1487,10 @@ export const BubbleNode = memo(function BubbleNode({
           )}
           {fit.showBadge && showHookLabel && (
             <span
-              className="font-medium tracking-widest text-white/45"
+              className="font-medium uppercase tracking-widest text-white/45"
               style={{ fontSize: Math.max(4, Math.round(6 * ts)) }}
             >
-              HOOK
+              {t('ide.overlay.hookLabel')}
             </span>
           )}
           {data.lastTool && isActive && size >= 55 && (
@@ -1649,8 +1650,8 @@ export const BubbleNode = memo(function BubbleNode({
       {isDisappearing && (
         <div className="pointer-events-none absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-gray-700/80 px-2 py-0.5 text-[12px] text-gray-400">
           {isGhost && data.ghostInfo
-            ? (data.ghostInfo.changeType === 'deleted' ? 'Deleted' : `Renamed → ${data.ghostInfo.toPath?.split('/').pop() ?? '?'}`)
-            : 'Disappearing'}
+            ? (data.ghostInfo.changeType === 'deleted' ? t('panel.detailPanel.deleted') : `${t('panel.detailPanel.renamed')} → ${data.ghostInfo.toPath?.split('/').pop() ?? '?'}`)
+            : t('common.bubble.disappearing')}
         </div>
       )}
 

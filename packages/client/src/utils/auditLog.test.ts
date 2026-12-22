@@ -103,6 +103,6 @@ describe('시각 표기', () => {
     const now = new Date(2026, 7, 20, 15, 4, 5).getTime();
     expect(formatAuditTime(now, now)).toBe('15:04:05');
     const yesterday = new Date(2026, 7, 19, 9, 7, 0).getTime();
-    expect(formatAuditTime(yesterday, now)).toBe('08-19 09:07');
+    expect(formatAuditTime(yesterday, now)).toBe('Aug 19, 09:07');
   });
 });

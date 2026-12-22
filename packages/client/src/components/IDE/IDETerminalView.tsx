@@ -732,7 +732,7 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
   const showPaneChrome = paneCount > 1;
   // 이름표는 그 창에서 실제로 도는 프로그램 이름. 아직 표본되지 않았으면(모바일 브리지엔 info 가
   //   없다) 창 번호로 대신한다 — 빈 라벨을 그려 놓고 이름인 척하지 않는다.
-  const paneLabel = fgProcess ?? `pane ${paneId}`;
+  const paneLabel = fgProcess ?? t('ide.terminal.paneNumber', { id: paneId });
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-vb-terminal">

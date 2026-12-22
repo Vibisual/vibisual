@@ -3,21 +3,14 @@ import { useTranslation } from 'react-i18next';
 import type { TaskEdge } from '@vibisual/shared';
 import { TASK_EDGE_STYLES, TASK_EDGE_TEMPLATES, TASK_EDGE_KIND_STYLES, TASK_EDGE_DEFAULTS, BUBBLE_COLORS } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 interface TaskEdgeDetailProps {
   edge: TaskEdge;
 }
 
 function fmtTime(ts: number | undefined): string {
-  if (!ts) return '-';
-  const d = new Date(ts);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  const ss = String(d.getSeconds()).padStart(2, '0');
-  return `${y}-${m}-${day} ${hh}:${mm}:${ss}`;
+  return ts ? formatLocaleTime(ts, 'dateTime') : '-';
 }
 
 export function TaskEdgeDetail({ edge }: TaskEdgeDetailProps): React.JSX.Element {
@@ -145,8 +138,8 @@ export function TaskEdgeDetail({ edge }: TaskEdgeDetailProps): React.JSX.Element
         <div className="flex flex-col gap-1.5 rounded border border-gray-800 bg-gray-950/40 px-2 py-1.5">
           <span className="text-[12px] uppercase tracking-wider text-gray-500">{t('panel.taskEdgeDetail.advanced')}</span>
           <div className="flex flex-wrap gap-2 text-[12px] text-gray-300">
-            {edge.messageFormat && <span>{t('panel.taskEdgeDetail.format')}: <span className="text-gray-200">{edge.messageFormat}</span></span>}
-            {edge.returnFormat && <span>{t('panel.taskEdgeDetail.return')}: <span className="text-gray-200">{edge.returnFormat}</span></span>}
+            {edge.messageFormat && <span>{t('panel.taskEdgeDetail.format')}: <span className="text-gray-200">{t(edge.messageFormat === 'schema' ? 'bubbleMap.taskEdgePopup.schema' : 'bubbleMap.taskEdgePopup.freeText')}</span></span>}
+            {edge.returnFormat && <span>{t('panel.taskEdgeDetail.return')}: <span className="text-gray-200">{t(`bubbleMap.taskEdgePopup.${edge.returnFormat}`)}</span></span>}
             {edge.timeoutMs !== undefined && <span>{t('panel.taskEdgeDetail.timeout')}: <span className="text-gray-200">{edge.timeoutMs}ms</span></span>}
             {/* TODO: retry/cache/priority are stored but not honored at runtime — shown with "(coming soon)". */}
             {edge.retryCount !== undefined && edge.retryCount > 0 && (
@@ -163,7 +156,7 @@ export function TaskEdgeDetail({ edge }: TaskEdgeDetailProps): React.JSX.Element
             )}
             {edge.priority && edge.priority !== 'normal' && (
               <span className="text-gray-500">
-                {t('panel.taskEdgeDetail.priority')}: <span className="text-gray-400">{edge.priority}</span>
+                {t('panel.taskEdgeDetail.priority')}: <span className="text-gray-400">{t(edge.priority === 'high' ? 'bubbleMap.taskEdgePopup.priorityHigh' : 'bubbleMap.taskEdgePopup.priorityLow')}</span>
                 <span className="ml-1 text-[12px] text-amber-400/60">{t('panel.taskEdgeDetail.comingSoonSuffix')}</span>
               </span>
             )}

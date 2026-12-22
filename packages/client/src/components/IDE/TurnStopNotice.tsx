@@ -8,7 +8,7 @@ export function TurnStopNotice({ labelKey, sessionLabel }: { labelKey: string; s
     return (
       <div role="separator" aria-label={label} title={label} className="mx-4 my-3 flex items-center gap-3 text-[12px] leading-4 text-gray-500 max-md:mx-2.5">
         <span aria-hidden="true" className="h-px min-w-0 flex-1 bg-gray-700/60" />
-        <span aria-hidden="true" className="shrink-0 font-medium tracking-wide">stop</span>
+        <span aria-hidden="true" className="shrink-0 font-medium tracking-wide">{t('ide.debug.stoppedReason.other')}</span>
         <span aria-hidden="true" className="h-px min-w-0 flex-1 bg-gray-700/60" />
       </div>
     );

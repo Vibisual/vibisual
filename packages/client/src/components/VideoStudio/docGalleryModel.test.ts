@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  GALLERY_PAGE, docLabel, docRatioLabel, formatDocLength, formatEditedAt, galleryKeyAction, galleryLayout, galleryRows, searchKey,
+  GALLERY_PAGE, docLabel, docRatioLabel, formatDocLength, formatEditedAt, galleryKeyAction, galleryLayout, galleryRows,
 } from './docGalleryModel.js';
+import { searchKey } from '../../utils/searchKey.js';
 import type { DocSummary } from './videoApi.js';
 
 const doc = (id: string, title: string, updatedAt: number, extra: Partial<DocSummary> = {}): DocSummary => ({ id, title, updatedAt, version: 1, ...extra });

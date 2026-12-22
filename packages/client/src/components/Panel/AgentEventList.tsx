@@ -4,6 +4,7 @@ import type { AgentEvent, SubAgent, QueuedCommand } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { formatSince } from '../../formatSince.js';
 import { pickLatestAgentResult } from './latestAgentResult.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 interface AgentEventListProps {
   /** 이 패널의 에이전트 — 칸을 누르면 이 에이전트의 IDE 가 열린다. */
@@ -56,7 +57,7 @@ export const AgentEventList = memo(function AgentEventList({
         <span className="text-xs text-gray-500">{t('panel.taskEdgeDetail.lastResult')}</span>
         <span
           className="flex-shrink-0 whitespace-nowrap text-[12px] text-gray-600"
-          title={new Date(latest.at).toLocaleString()}
+          title={formatLocaleTime(latest.at, 'dateTime')}
         >
           {formatSince(latest.at, t)}
         </span>

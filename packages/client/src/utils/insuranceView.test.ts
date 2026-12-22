@@ -261,9 +261,9 @@ describe('§7.23 formatInsuranceTime', () => {
     expect(formatInsuranceTime(0)).toBe('—');
   });
 
-  it('MM-DD HH:mm 로 적는다(감사 타임라인과 같은 모양)', () => {
+  it('화면 언어의 월·일과 24시간제 시각으로 적는다(감사 타임라인과 같은 모양)', () => {
     const at = new Date(2026, 8, 7, 3, 5).getTime();
-    expect(formatInsuranceTime(at)).toBe('09-07 03:05');
+    expect(formatInsuranceTime(at)).toBe('Sep 7, 03:05');
   });
 });
 
@@ -616,42 +616,44 @@ describe('§7.23 shortSessionId — 제목 자리를 뺏지 않는 보조 표기
 });
 
 describe('§7.23 markerSubject — 압축 줄이 서로 구별된다', () => {
+  const moreFiles = (name: string, count: number): string => `${name} +${count}`;
+  const markerSubjectOf = (m: CompactMarker): string | null => markerSubject(m, moreFiles);
   const ws = (over: Partial<CompactMarker['workingSet']> = {}): CompactMarker['workingSet'] => ({
     openFiles: [], recentEdits: [], runningTasks: [], goalSteps: [], teammates: [], queuedCommands: 0, ...over,
   });
 
   it('세션 목표가 있으면 그것이 가장 좋은 설명이다', () => {
-    expect(markerSubject(marker({ workingSet: ws({ goal: '보험 팝업을 세 눈금으로 나눈다' }) })))
+    expect(markerSubjectOf(marker({ workingSet: ws({ goal: '보험 팝업을 세 눈금으로 나눈다' }) })))
       .toBe('보험 팝업을 세 눈금으로 나눈다');
   });
 
   it('슬래시 명령 자체는 설명이 못 된다 — "무엇을 눌렀나"이지 "무엇을 하던 중"이 아니다', () => {
     // 실제 원장에 `goal: "/compact"` 로 앉아 있던 줄이 있었다.
-    expect(markerSubject(marker({ workingSet: ws({ goal: '/compact' }) }))).toBe('/compact');
-    expect(markerSubject(marker({ workingSet: ws({ goal: '/compact', recentEdits: ['C:/p/src/a.ts'] }) })))
+    expect(markerSubjectOf(marker({ workingSet: ws({ goal: '/compact' }) }))).toBe('/compact');
+    expect(markerSubjectOf(marker({ workingSet: ws({ goal: '/compact', recentEdits: ['C:/p/src/a.ts'] }) })))
       .toBe('a.ts');
   });
 
   it('목표가 없으면 만지던 파일 이름으로', () => {
-    expect(markerSubject(marker({ workingSet: ws({ recentEdits: ['C:/proj/src/projectGraph.ts'] }) })))
+    expect(markerSubjectOf(marker({ workingSet: ws({ recentEdits: ['C:/proj/src/projectGraph.ts'] }) })))
       .toBe('projectGraph.ts');
   });
 
-  it('파일이 여럿이면 "외 N" 으로 접는다 — 한 줄에 다 적으면 못 읽는다', () => {
-    expect(markerSubject(marker({ workingSet: ws({ recentEdits: ['a/x.ts', 'b/y.ts', 'c/z.ts'] }) })))
-      .toBe('x.ts 외 2');
+  it('파일이 여럿이면 첫 이름과 나머지 수로 접는다 — 글은 부르는 쪽이 화면 언어로 준다', () => {
+    expect(markerSubjectOf(marker({ workingSet: ws({ recentEdits: ['a/x.ts', 'b/y.ts', 'c/z.ts'] }) })))
+      .toBe('x.ts +2');
   });
 
   it('윈도우 역슬래시 경로에서도 파일명을 뽑는다', () => {
-    expect(markerSubject(marker({ workingSet: ws({ openFiles: ['C:\\proj\\src\\a.ts'] }) }))).toBe('a.ts');
+    expect(markerSubjectOf(marker({ workingSet: ws({ openFiles: ['C:\\proj\\src\\a.ts'] }) }))).toBe('a.ts');
   });
 
   it('파일도 없으면 진행 중 작업으로', () => {
-    expect(markerSubject(marker({ workingSet: ws({ runningTasks: ['빌드 돌리는 중'] }) }))).toBe('빌드 돌리는 중');
+    expect(markerSubjectOf(marker({ workingSet: ws({ runningTasks: ['빌드 돌리는 중'] }) }))).toBe('빌드 돌리는 중');
   });
 
   it('아무것도 모르면 null — 지어내지 않는다(화면은 종전대로 시각·트리거만 적는다)', () => {
-    expect(markerSubject(marker({ workingSet: ws() }))).toBeNull();
+    expect(markerSubjectOf(marker({ workingSet: ws() }))).toBeNull();
   });
 });
 

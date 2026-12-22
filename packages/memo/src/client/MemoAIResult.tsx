@@ -1,4 +1,5 @@
 import { useState, type JSX } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { MemoAIJob, MemoCitation } from '../types.js';
 import { MemoButton, memoDate, memoTitle, type MemoText } from './ui.js';
 
@@ -8,13 +9,14 @@ interface MemoAIResultProps {
 }
 const CHIP = 'rounded-full border border-gray-700 px-2 py-0.5 text-xs text-gray-300 transition-colors hover:bg-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400';
 export function MemoAIResult({ job, noteId, version, busy, tr, source, apply }: MemoAIResultProps): JSX.Element {
+  const { i18n } = useTranslation();
   const [fields, setFields] = useState(['title', 'body', 'tags', 'tasks']);
   const result = job.result;
   const changed = job.mode === 'organize' && (job.sources[0]?.version !== version || job.sources[0]?.id !== noteId);
   return <section className="space-y-3 border-t border-gray-800 pt-3" aria-label={tr('result')}>
-    <div className="flex flex-wrap items-center gap-2"><strong className={`rounded-full border px-2 py-0.5 text-xs font-medium ${job.state === 'failed' ? 'border-rose-500/30 bg-rose-500/15 text-rose-200' : 'border-gray-700 bg-gray-800 text-gray-200'}`}>{tr(`state.${job.state}`)}</strong><span className="text-xs text-gray-500">{memoDate(job.createdAt)}</span></div>
+    <div className="flex flex-wrap items-center gap-2"><strong className={`rounded-full border px-2 py-0.5 text-xs font-medium ${job.state === 'failed' ? 'border-rose-500/30 bg-rose-500/15 text-rose-200' : 'border-gray-700 bg-gray-800 text-gray-200'}`}>{tr(`state.${job.state}`)}</strong><span className="text-xs text-gray-500">{memoDate(job.createdAt, i18n?.language)}</span></div>
     {job.error && <p role="alert" className="text-sm text-rose-300">{tr(`errors.${job.error}`)}</p>}
-    {job.sources.map(note => <p key={note.id} className="break-words text-xs text-gray-400">{memoTitle(note, tr('untitled'))} · {tr('version', { version: note.version })} · {memoDate(note.updatedAt)}</p>)}
+    {job.sources.map(note => <p key={note.id} className="break-words text-xs text-gray-400">{memoTitle(note, tr('untitled'))} · {tr('version', { version: note.version })} · {memoDate(note.updatedAt, i18n?.language)}</p>)}
     {result && <>
       {result.title && <h3 className="break-words text-sm font-semibold">{result.title}</h3>}
       {result.claims.map((claim, index) => <div key={index} className="space-y-2 rounded-xl border border-gray-800 bg-gray-950/40 p-3">

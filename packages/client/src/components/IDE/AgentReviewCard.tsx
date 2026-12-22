@@ -8,19 +8,12 @@ import { FailedCheckList, latestFailedChecks, ReviewEvidenceBody, useReviewLane 
 import { ReviewLaneSection } from './ReviewLaneSection.js';
 import { CardPathText } from './CardPathText.js';
 import { ReviewPrCopyButton } from './ReviewPrCopyButton.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 interface AgentReviewCardProps {
   review: AgentReview;
   /** §5.5 #17-18 ⑦-2 — 이 카드가 속한 턴이 아직 도는 중(헤더에 `작업 중` 배지). */
   live?: boolean;
-}
-
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
 }
 
 /** 검수(돋보기 + 체크) — 헤더 글리프. 신고 카드가 검수를 흡수할 때도 같은 글리프를 쓴다(DRY). */
@@ -101,7 +94,7 @@ export const AgentReviewCard = memo(function AgentReviewCard({ review, live }: A
           {t('ide.review.title')}
         </span>
         {live && <CardLiveBadge />}
-        <span className="select-none text-[12px] text-gray-500">{formatTime(review.createdAt)}</span>
+        <span className="select-none text-[12px] text-gray-500">{formatLocaleTime(review.createdAt, 'clock')}</span>
       </div>
 
       <div className="px-3 py-2">

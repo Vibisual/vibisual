@@ -56,7 +56,7 @@ export const WorktreeDeleteDialog = memo(function WorktreeDeleteDialog(): React.
       };
       if (!res.ok || !body.ok) {
         const message = [
-          body.step === 'merge' ? t('panel.worktreeDelete.mergeFailedLine', { branch: status?.branch ?? '' }) : (body.error ?? 'delete failed'),
+          body.step === 'merge' ? t('panel.worktreeDelete.mergeFailedLine', { branch: status?.branch ?? '' }) : (body.error ?? t('common.requestFailed.failed')),
           '',
           body.stderr ?? '',
         ].join('\n').trim();
@@ -92,7 +92,7 @@ export const WorktreeDeleteDialog = memo(function WorktreeDeleteDialog(): React.
         ok?: boolean; error?: string; partial?: boolean; remainingPath?: string; remaining?: string[]; cleanupError?: string;
       };
       if (!res.ok || !body.ok) {
-        setErrText(body.error ?? 'cleanup failed');
+        setErrText(body.error ?? t('common.requestFailed.failed'));
         setPhase('error');
         return;
       }

@@ -6,6 +6,7 @@ import { mapWithConcurrency } from '../../utils/tokenFanout.js';
 import { ScrollFade } from '../ScrollFade.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { LayerRoot } from '../Layout/LayerRoot.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 const API_BASE = '';
 
@@ -24,14 +25,6 @@ interface TokenUsagePopupProps {
 
 function formatNumber(n: number): string {
   return n.toLocaleString();
-}
-
-function formatDate(ts: number): string {
-  const d = new Date(ts);
-  const hh = d.getHours().toString().padStart(2, '0');
-  const mm = d.getMinutes().toString().padStart(2, '0');
-  const ss = d.getSeconds().toString().padStart(2, '0');
-  return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}:${ss}`;
 }
 
 function findClosestTurn(turns: TurnTokenUsage[], targetTs: number): TurnTokenUsage | null {
@@ -196,7 +189,7 @@ function TokenLogSection({ turns }: { turns: TurnTokenUsage[] }): React.JSX.Elem
               <span className="w-6 shrink-0 text-right font-mono text-gray-600">
                 {t.turnIndex + 1}
               </span>
-              <span className="w-20 shrink-0 text-gray-500">{formatDate(t.timestamp)}</span>
+              <span className="min-w-20 shrink-0 whitespace-nowrap text-gray-500">{formatLocaleTime(t.timestamp, 'monthDayClockSeconds')}</span>
               <span className="flex-1 font-mono text-gray-300">{formatNumber(t.totalContext)}</span>
               <span className="font-mono text-emerald-400/70">+{formatNumber(t.outputTokens)}</span>
             </div>

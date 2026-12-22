@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AUDIO_LIMITS, renderAudioDoc, type AudioClip, type AudioDoc } from '@vibisual/audio';
 import { useTranslation } from 'react-i18next';
-import { SoundEngine } from './soundEngine.js';
+import { EMPTY_AUDIO_RANGE, SoundEngine } from './soundEngine.js';
 import { soundAssetUrl } from './soundApi.js';
 import type { SoundRange } from './soundConfig.js';
 import { sourceAuditionDoc } from './soundModel.js';
@@ -37,7 +37,7 @@ export function useSoundAudio(project: string, doc: AudioDoc | null, sourceClipI
         let samples = 0;
         for (const id of ids) {
           const asset = doc.assets[id];
-          if (!asset) throw new Error('Missing audio source');
+          if (!asset) throw new Error(t('panel.creation.errors.sourceNotFound'));
           samples += asset.duration * Math.max(asset.sampleRate, 48000) * asset.channels;
         }
         if (samples > AUDIO_LIMITS.maxDecodedSamples) throw new Error(t('panel.vibisound.workbench.memoryLimit'));
@@ -48,7 +48,7 @@ export function useSoundAudio(project: string, doc: AudioDoc | null, sourceClipI
           const asset = doc.assets[id];
           if (!asset) continue;
           const res = await fetch(soundAssetUrl(project, asset.path));
-          if (!res.ok) throw new Error(`Audio source: HTTP ${res.status}`);
+          if (!res.ok) throw new Error(t('common.msg.requestFailed', { status: res.status }));
           let decoded: AudioClip;
           try { decoded = await instance.decode(await res.arrayBuffer()); }
           catch { throw new Error(t('panel.vibisound.workbench.decodeError')); }
@@ -82,8 +82,11 @@ export function useSoundAudio(project: string, doc: AudioDoc | null, sourceClipI
         setPlayhead(Math.min(position, state.end)); raf.current = requestAnimationFrame(tick);
       };
       raf.current = requestAnimationFrame(tick);
-    } catch (err) { if (tag === request.current) setError(err instanceof Error ? err.message : String(err)); }
-  }, [pcm, playhead]);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      if (tag === request.current) setError(reason === EMPTY_AUDIO_RANGE ? t('panel.vibisound.workbench.emptyRange') : reason);
+    }
+  }, [pcm, playhead, t]);
   const seek = useCallback((value: number): void => { stop(); setPlayhead(value); }, [stop]);
   return { pcm, mix, sourceDurations, loading, error, playing, playhead, play, stop, seek };
 }

@@ -31,13 +31,10 @@ import { GoalActivationRules } from './GoalActivationRules.js';
 // §5.3 #10-4 — 오케스트라(지휘 모드). 스위치·세부 설정·방안 표·런 기록이 제 뷰에 산다.
 import { IDEOrchestraView } from './IDEOrchestraView.js';
 import { IDEConfigTrimView } from './IDEConfigTrimView.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 interface IDESidebarProps {
   agentId: string;
-}
-
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
 // §5.5 #17-31 — 종전 이 자리의 `TerminalView`(세션 목록)는 **MCP 인벤토리**(`IDEMcpView`)로
@@ -238,7 +235,7 @@ function GoalView({ agentId }: { agentId: string }): React.JSX.Element {
                       <li key={`${h.at}-${i}`} className="flex items-start gap-1.5 px-1 text-[12px]">
                         <span className="w-7 flex-shrink-0 text-right font-bold tabular-nums text-emerald-400/80">{h.percent}%</span>
                         <span className="min-w-0 flex-1 break-words text-gray-400">{h.note ?? t(`ide.goal.source.${h.source}`)}</span>
-                        <span className="flex-shrink-0 tabular-nums text-gray-600">{formatTime(h.at)}</span>
+                        <span className="flex-shrink-0 tabular-nums text-gray-600">{formatLocaleTime(h.at, 'clock')}</span>
                       </li>
                     ))}
                   </ul>

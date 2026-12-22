@@ -32,6 +32,7 @@ import {
   scopeStateOf,
   sumTokensAtScope,
 } from './contextScopeView.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 const SORT_KEYS: { key: ContextSortKey; labelKey: string }[] = [
   { key: 'category', labelKey: 'ide.context.sort.category' },
@@ -47,11 +48,6 @@ const CONTROL_STYLE: Record<string, string> = {
   external: 'bg-amber-500/15 text-amber-300/90',
   none: 'bg-gray-600/25 text-gray-400',
 };
-
-function formatDay(ts?: number): string {
-  if (!ts) return '';
-  return new Date(ts).toLocaleDateString('en-CA'); // YYYY-MM-DD — 정렬 감각과 같은 표기.
-}
 
 /** 한 줄 — 제목·토큰·통제 배지·토글 + (있으면) 펼쳐지는 내역. */
 const SourceRow = memo(function SourceRow({
@@ -165,7 +161,7 @@ const SourceRow = memo(function SourceRow({
               </span>
             )}
             {item.updatedAt && (
-              <span className="text-[12px] text-gray-600">{formatDay(item.updatedAt)}</span>
+              <span className="text-[12px] text-gray-600">{item.updatedAt ? formatLocaleTime(item.updatedAt, 'date') : ''}</span>
             )}
             {children.length > 0 && (
               <button

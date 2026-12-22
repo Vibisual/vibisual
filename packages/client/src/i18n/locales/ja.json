@@ -38,7 +38,10 @@
         "not-writable": "Vibisual にはインストール先で自身を置き換える権限がありません。",
         "install-failed": "アプリを置き換えられませんでした。",
         "checksum-missing": "このリリースにはダウンロードを照合するチェックサムがないため、インストールしませんでした。"
-      }
+      },
+      "whatsNew": "変更点",
+      "whatsNewTitle": "バージョン {{version}} の変更点",
+      "viewOnGitHub": "GitHub で見る"
     },
     "agentStatus": {
       "waiting": "エージェント待機中",
@@ -137,7 +140,8 @@
       "options": "オプション…",
       "guide": "ガイド",
       "plugins": "プラグイン…",
-      "remoteAccess": "リモートアクセス…"
+      "remoteAccess": "リモートアクセス…",
+      "findCommand": "コマンドを探す…"
     },
     "mobileAccess": {
       "title": "モバイルアクセス",
@@ -149,7 +153,7 @@
       "url": "スマートフォンで開く",
       "noNetwork": "ローカルネットワークのアドレスが検出されません — Wi-Fiまたはネットワークアダプターを確認してください。",
       "pairingCode": "ペアリングコード",
-      "pairingHint": "初回接続時にスマートフォンでこのコードの入力が求められます。ペアリング済みのデバイスは接続が維持されます。",
+      "pairingHint": "初回接続時にスマートフォンでこのコードの入力が求められます。ペアリング済みのデバイスは30日間接続が維持され、下の一覧からいつでも切断できます。",
       "regen": "新しいコード",
       "locked": "試行回数が多すぎるため、ペアリングがロックされました。新しいコードを生成すると解除されます。",
       "clients": "接続中のデバイス: {{count}}",
@@ -210,7 +214,21 @@
       "certFingerprintNote": "スマートフォンにセキュリティ警告が出たら、証明書の詳細を開いてフィンガープリントがこの値と一致するか確認してください。異なる場合は通信が傍受されています — 接続しないでください。",
       "forwardCleanupTitle": "ルーターにルールが残っている可能性があります",
       "forwardCleanupBody": "{{external}} はオフになりましたが、手動で追加したポート転送のルールは Vibisual からは削除できません — ルーターの管理画面で削除してください。残したままにすると、後で別のプログラムがそのポートを使ったときにインターネットへ公開されます。",
-      "forwardCleanupDone": "削除しました"
+      "forwardCleanupDone": "削除しました",
+      "externalLimits": "自宅の外からでもAgentに作業を頼み、返答し、停止できます。このPCで実行するコマンドの指定や実行、新しいプロジェクトフォルダーを開くこと、権限やアカウントの変更はブロックされます。",
+      "devices": {
+        "title": "ペアリング済みデバイス",
+        "hint": "スマートフォンを紛失した、またはもう使わない場合はここで切断してください。切断したデバイスは、もう一度ペアリングしないと接続できません。",
+        "unknownName": "名前不明のデバイス",
+        "unknownTime": "不明",
+        "connected": "接続中",
+        "first": "初回接続: {{time}}",
+        "last": "最終使用: {{time}}",
+        "revoke": "切断",
+        "revokeAll": "すべて切断",
+        "confirmAll": "{{count}}台のデバイスをすべて切断します。再び使うには、デバイスごとにペアリングし直す必要があります。",
+        "revokeFailed": "今は切断されましたが、保存できませんでした。このままアプリを再起動すると、そのデバイスが再び接続できる可能性があります。ディスクの空き容量を確認してから、モバイルアクセスをオフにして、もう一度オンにしてください。"
+      }
     },
     "remoteControl": {
       "subtitle": "メッセンジャーからVibisualを操作します。アプリ側から接続を発信するため、開放するポートも信頼する証明書も必要ありません。CGNAT環境でも動作します。",
@@ -308,7 +326,7 @@
       "agents": {
         "intro": "受動的な追跡だけでなく、キャンバスから独自のエージェントを作成しオーケストレーションできます。",
         "customT": "Custom Agent",
-        "customD": "キャンバスを右クリックすると、独自のエージェントバブルを起動しコマンドを与えられます。",
+        "customD": "キャンバス左下の［{{create}}］を押すか、キャンバスを右クリックすると、独自のエージェントバブルを作成してコマンドを与えられます。",
         "autoT": "Auto Agent",
         "autoD": "やりたいことを普通の言葉で説明するだけで、ビルダーエージェントがチーム全体を設計・構築します。",
         "configT": "Agent設定",
@@ -345,7 +363,9 @@
         "inspectorT": "インスペクター",
         "inspectorD": "Altキーを押しながら要素をハイライトし、クリックでコピーできます。Shift+ドラッグで範囲選択できます。",
         "copyT": "コピー＆ペースト",
-        "copyD": "カスタムエージェントとエッジを選択し、{{copy}} / {{paste}}で別のプロジェクトに複製できます。"
+        "copyD": "カスタムエージェントとエッジを選択し、{{copy}} / {{paste}}で別のプロジェクトに複製できます。",
+        "findT": "コマンドを探す",
+        "findD": "{{key}}を押すか{{file}} › {{item}}を選び、名前の一部を入力すると、すべてのコマンド・ウィンドウ・プロジェクト・エージェントを1つの一覧から探せます。今は実行できないコマンドは理由付きで薄く表示されます。"
       },
       "history": {
         "intro": "Vibisualは起動のたびにプロジェクトを記憶します。",
@@ -392,8 +412,6 @@
       "cancel": "キャンセル",
       "saving": "保存中…",
       "saveFailed": "保存できませんでした — 変更はそのまま残っています。",
-      "comingSoon": "近日対応",
-      "comingSoonDesc": "このカテゴリは今後の設定用に予約されています。",
       "categories": {
         "agent": "Agentのデフォルト",
         "appearance": "表示",
@@ -1765,24 +1783,6 @@
       "popupWhenAway": "別のセッションやエージェントを見ているときはポップアップで表示",
       "popupWhenAwayTitle": "オン: 見ていないエージェントからの要求がアプリ上にポップアップします。オフ: そのエージェントの IDE ウィンドウ内で待機し、開いたときだけ表示されます。"
     },
-    "claudeVersionGate": {
-      "title": "Claude Code アップデートあり",
-      "current": "現在",
-      "latest": "最新",
-      "binPath": "バイナリ",
-      "vscodeNotice": "このバイナリはVS Code拡張機能から提供されており、自動更新できません。Marketplaceを開いて更新してください。",
-      "openMarketplace": "VS Code Marketplaceを開く",
-      "unknownNotice": "動作する`claude`バイナリを検出できませんでした。続行前にClaude Codeを手動でインストールしてください。",
-      "installing": "インストール中…",
-      "installDone": "インストール完了",
-      "installFailed": "インストール失敗",
-      "registryError": "npmレジストリの確認に失敗",
-      "skip": "このセッションはスキップ",
-      "keep": "現在のまま維持",
-      "update": "更新",
-      "updating": "更新中…",
-      "cannotAutoInstall": "このインストール方法では自動更新は利用できません"
-    },
     "iframeServerLog": {
       "openButton": "サーバーログを表示",
       "buttonHint": "この開発サーバーのstdout/stderrをライブ表示するポップアップを開きます。開くまでデータは流れません。",
@@ -2835,9 +2835,6 @@
           "voice": "ナレーション",
           "sfx": "効果音"
         },
-        "library": "ライブラリ",
-        "importMedia": "メディア / SRTを読み込む",
-        "scenes": "モーションシーン",
         "scene_title": "タイトル",
         "scene_lowerThird": "名前テロップ",
         "scene_bulletList": "箇条書き",
@@ -2846,9 +2843,6 @@
         "scene_solid": "単色背景",
         "addText": "テキスト",
         "addShape": "図形",
-        "assets": "プロジェクトのメディア",
-        "searchMedia": "メディアを検索",
-        "mediaHint": "動画、画像、音声、SRT字幕を読み込みます。ファイルはこのプロジェクトにコピーされます。",
         "media_video": "動画",
         "media_audio": "音声",
         "media_image": "画像",
@@ -2948,14 +2942,7 @@
         "box-prop-unknown": "要素が指す位置・サイズの値が数値として宣言されていないため、プレビューでドラッグできません。"
       },
       "agent": {
-        "placeholder": "AIに変更内容を伝えてください（例：2秒あたりでタイトルを大きくして）",
-        "pick": "AI agent",
-        "pickPlaceholder": "agentを選択…",
-        "linkedLabel": "{{name}}（リンク済み）",
-        "removeAttachment": "{{name}}を削除",
-        "attach": "画像・動画・音声を添付（この動画のメディアに追加されます）",
         "send": "AIに依頼",
-        "working": "AIが編集中…",
         "reloaded": "最新の変更を読み込みました（v{{version}}）。",
         "useAttachments": "添付したメディアをこの動画で使ってください。",
         "sent": "AIに送信しました。変更は自動的にここに表示されます。"
@@ -3859,7 +3846,8 @@
         "layout_lowContrast": "{{count}}個のテキストのコントラストが低いです。読みやすくしてください。",
         "refineScene": "シーン{{n}}({{title}})をもう少し磨き込んでください。",
         "buildScene": "企画に沿ってシーン{{n}}({{title}})を作成してください。"
-      }
+      },
+      "stageBlocked": "外部アドレスをブロックしました：{{url}}"
     },
     "cost": {
       "codexEstimateNote": "Codex の費用は標準 API トークン単価による概算です。ChatGPT のサブスクリプション請求額やクレジット使用量ではなく、Fast/Ultrafast モードや長いコンテキストの割増料金は含みません。",
@@ -4089,7 +4077,8 @@
           "retry": "再試行"
         },
         "removeTrack": "トラックを削除",
-        "memoryLimit": "この音声は編集用メモリの上限を超えています。短い素材を使ってください。"
+        "memoryLimit": "この音声は編集用メモリの上限を超えています。短い素材を使ってください。",
+        "emptyRange": "この範囲には音声がありません。"
       }
     },
     "vibi3d": {
@@ -4662,6 +4651,13 @@
         "outputHint": "出力前にこの文書を保存します。縦向きスチルは 1080 × 1920 で、動画にも同じルックと空を使います。動画は動画エディターから書き出してください。",
         "videoReady": "保存したシーンを動画エディターで開きました。",
         "stillsSaved": "最終スチルを {{count}} 枚保存しました。最初のファイル: {{path}}"
+      },
+      "objectList": {
+        "searchObjects": "オブジェクトを検索",
+        "clearSelection": "選択を解除",
+        "noObjects": "一致するオブジェクトなし",
+        "objectCount_one": "オブジェクト {{count}}個",
+        "objectCount_other": "オブジェクト {{count}}個"
       }
     },
     "mediaConvert": {
@@ -4952,7 +4948,8 @@
         "scheduled": "次のコマンドの直前に圧縮します。",
         "elsewhere": "ここからは圧縮を送れません。そのセッションを開いているターミナルで {{command}} と入力してください。",
         "sendFailed": "圧縮を予約できませんでした。{{reason}}"
-      }
+      },
+      "moreFiles": "{{name}} ほか{{count}}件"
     },
     "remoteAccess": {
       "title": "リモートアクセス",
@@ -5547,7 +5544,8 @@
       "splitDown": "下に分割",
       "zoom": "ペインを最大化",
       "unzoom": "レイアウトを復元",
-      "closePane": "ペインを閉じる"
+      "closePane": "ペインを閉じる",
+      "paneNumber": "ペイン {{id}}"
     },
     "mainArea": {
       "scrollPrompt": "プロンプトへスクロール",
@@ -5816,7 +5814,10 @@
           "uncertain": "自動で再送しません。重複配信を防ぐため変更・削除はロックされていますが、本文はコピーできます。"
         },
         "retry": "再送する"
-      }
+      },
+      "toolFallback": "ツール",
+      "toolResults_one": "結果 {{count}}件",
+      "toolResults_other": "結果 {{count}}件"
     },
     "voiceInstall": {
       "title": "音声入力の準備",
@@ -6960,7 +6961,8 @@
       "autoMobileOn": "自動調整",
       "autoMobileNote": "768px未満では幅の制限が解除され（余白を消費するだけになるため）、行の高さがわずかに広がります。",
       "mobileActive": "狭いウィンドウ — 幅の制限が自動的に解除されます。",
-      "rationale": "1つの値に固定せず読者自身が調整できるようにすると、平均で毎分25語以上読書速度が向上します (The Readability Consortium)。"
+      "rationale": "1つの値に固定せず読者自身が調整できるようにすると、平均で毎分25語以上読書速度が向上します (The Readability Consortium)。",
+      "fontDefault": "Vibisual 標準"
     },
     "card": {
       "showDetails": "詳細 ({{count}})",
@@ -7692,7 +7694,10 @@
           "network": "サーバーに接続できませんでした。",
           "failed": "デモを保存できませんでした。",
           "projectNotFound": "そのプロジェクトが見つかりません。",
-          "framesFull": "このデモの画像は既に上限に達しています。"
+          "framesFull": "このデモの画像は既に上限に達しています。",
+          "unsupported": "この環境では録画を利用できません。",
+          "recorderError": "エラーにより録画が停止しました。",
+          "emptyClip": "何も録画されませんでした。もう一度録画してください。"
         },
         "browserEvidenceOnly": "画面の証拠は自動保存されます。検証専用ブラウザーの動画は録画できません。",
         "recordRunNeedsMatchingTarget": "動画の録画には、実行対象と同じデスクトップのウィンドウまたは画面を選択してください。"
@@ -8478,6 +8483,11 @@
       "clear": "書式をクリア",
       "limit": "このセッションの書式設定が多すぎます。先に一部の書式をクリアしてください。",
       "saveFailed": "書式を保存できませんでした。次の変更時に再送します。"
+    },
+    "streamItemError": {
+      "message": "この項目を表示できませんでした",
+      "showRaw": "原文を表示",
+      "hideRaw": "原文を隠す"
     }
   },
   "bubbleMap": {
@@ -8812,7 +8822,8 @@
       "heatmap": "ヒートマップ",
       "heatmapOff": "ヒートマップ解除",
       "tidy": "バブルを整列",
-      "tidyUnavailable": "ここでは整列できません"
+      "tidyUnavailable": "ここでは整列できません",
+      "createAgent": "エージェントを作成"
     },
     "heatmap": {
       "title": "読み取り回数",
@@ -9388,6 +9399,11 @@
         "other": "その他",
         "web": "ウェブ"
       }
+    },
+    "startGuide": {
+      "lead": "エージェントを作成して作業を任せてみましょう。エージェントの動きがこのキャンバスに表示されます。",
+      "hintMouse": "キャンバスを右クリックしても作成できます。",
+      "hintTouch": "キャンバスを長押ししても作成できます。"
     }
   },
   "common": {
@@ -9426,7 +9442,12 @@
         "openIDE": "ダブルクリックでIDEを開く",
         "goBack": "ダブルクリックで戻る",
         "expand": "ダブルクリックで展開"
-      }
+      },
+      "files_one": "{{count}}件のファイル",
+      "files_other": "{{count}}件のファイル",
+      "active": "稼働中",
+      "disappearing": "消えていきます",
+      "conti": "コンティ"
     },
     "preview": {
       "deviceAuto": "自動",
@@ -9504,7 +9525,8 @@
         "ide": "IDEウィンドウ",
         "editor": "コードエディタ",
         "terminal": "ターミナル",
-        "dialog": "ダイアログ"
+        "dialog": "ダイアログ",
+        "board": "コマンドセンター"
       },
       "scopeDesc": {
         "global": "入力中を含め、どこでも使えます。",
@@ -9512,17 +9534,23 @@
         "ide": "IDEウィンドウが最前面にあるときに使えます。",
         "editor": "コードエディタで使えます。",
         "terminal": "ターミナルで使えます。",
-        "dialog": "ダイアログが開いているときに使えます。"
+        "dialog": "ダイアログが開いているときに使えます。",
+        "board": "コマンドセンターのウィンドウで使えます。"
       },
       "cmd": {
         "global": {
           "shortcutOverlay": "キーボードショートカットを表示",
-          "reopenClosedTab": "閉じたタブを再度開く"
+          "reopenClosedTab": "閉じたタブを再度開く",
+          "commandPalette": "コマンドを探す",
+          "toggleDebug": "デバッグパネルの表示/非表示",
+          "toggleDebugAlt": "デバッグパネルの表示/非表示（代替）"
         },
         "canvas": {
           "copy": "選択範囲をコピー",
           "paste": "貼り付け",
-          "deleteSelection": "選択項目を削除"
+          "deleteSelection": "選択項目を削除",
+          "createAgent": "エージェントを作成",
+          "createCommentBox": "コメントボックスを追加"
         },
         "bookmark": {
           "assign": "ブックマークスロットに割り当て",
@@ -9544,7 +9572,14 @@
           "dockBottom": "ウィンドウを下にドッキング",
           "toggleMaximize": "ウィンドウを最大化／復元",
           "undock": "ウィンドウのドッキングを解除",
-          "nextWindow": "次のウィンドウを最前面に表示"
+          "nextWindow": "次のウィンドウを最前面に表示",
+          "find": "会話内を検索",
+          "textZoomIn": "会話の文字を拡大",
+          "textZoomInAlt": "会話の文字を拡大（代替）",
+          "textZoomOut": "会話の文字を縮小",
+          "textZoomOutAlt": "会話の文字を縮小（代替）",
+          "textZoomReset": "会話の文字サイズを既定に戻す",
+          "voiceToggle": "音声入力の開始/終了"
         },
         "editor": {
           "save": "ファイルを保存",
@@ -9585,6 +9620,16 @@
           "fontIncrease": "ターミナルの文字を拡大",
           "fontDecrease": "ターミナルの文字を縮小",
           "fontReset": "ターミナルの文字サイズを既定に戻す"
+        },
+        "board": {
+          "search": "セッション検索",
+          "searchAlt": "セッション検索（代替）",
+          "next": "次のセッション",
+          "prev": "前のセッション",
+          "reply": "選択中のセッションに書き込む",
+          "lane": "1つのグループだけを表示",
+          "laneHint": "同じ数字をもう一度押すとすべて表示します。",
+          "allLanes": "すべてのグループを表示"
         }
       }
     },
@@ -9613,7 +9658,33 @@
       "tooLarge": "内容が大きすぎます。",
       "invalid": "サーバーがこの値を受け付けませんでした。入力内容を確認してください。",
       "failed": "処理できませんでした。もう一度お試しください。",
-      "notSaved": "保存できませんでした。変更内容はそのまま残っています。{{reason}}"
+      "notSaved": "保存できませんでした。変更内容はそのまま残っています。{{reason}}",
+      "external": "自宅の外からは利用できません。このPCと同じネットワークに接続するか、PCで直接操作してください。"
+    },
+    "palette": {
+      "title": "コマンドを探す",
+      "placeholder": "コマンド・ウィンドウ・エージェントを検索…",
+      "back": "戻る",
+      "current": "現在",
+      "empty": "「{{query}}」に一致するものはありません。",
+      "nothing": "現在選択できる項目はありません。",
+      "footer": "{{move}} で移動 · {{run}} で実行 · {{close}} で閉じる",
+      "group": {
+        "recent": "最近使用",
+        "command": "コマンド",
+        "window": "ウィンドウを開く",
+        "project": "プロジェクトへ移動",
+        "agent": "エージェントへ移動",
+        "unavailable": "今は使えません"
+      },
+      "unavailableHere": "このウィンドウでは使えません。",
+      "nothingToDo": "「{{name}}」の対象が今はありません。"
+    },
+    "areaError": {
+      "title": "この画面を表示できませんでした",
+      "description": "止まったのはここだけです。ほかの画面はそのまま使えます。",
+      "repeated": "また止まりました。閉じて、しばらくしてから開き直してください。",
+      "denyAndClose": "拒否して閉じる"
     }
   },
   "commandCenter": {

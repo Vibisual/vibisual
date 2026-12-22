@@ -376,15 +376,15 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
     if (modelVersion && !visible.has(modelVersion)) visible.add(modelVersion);
     const latestId = resolveAliasToLatest(family, modelRegistry);
     const opts: { value: string; label: string }[] = [
-      { value: '__latest__', label: latestId ? `Latest (${latestId})` : 'Latest' },
+      { value: '__latest__', label: latestId ? t('panel.agentConfig.modelVersion.latestWith', { id: latestId }) : t('panel.agentConfig.modelVersion.latest') },
     ];
     for (const e of fams) {
       if (!visible.has(e.id)) continue;
       opts.push({ value: e.id, label: e.id });
     }
-    opts.push({ value: '__custom__', label: 'Custom…' });
+    opts.push({ value: '__custom__', label: t('panel.agentConfig.modelVersion.custom') });
     return opts;
-  }, [model, modelRegistry, modelVersion]);
+  }, [model, modelRegistry, modelVersion, t]);
 
   const isCustomVersion = useMemo(() => {
     if (!modelVersion) return false;
@@ -660,8 +660,8 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                         onChange={(e) => { setDirty(true); setPermissionTimeoutPolicy(e.target.value as 'allow' | 'deny'); }}
                         className="rounded border border-gray-700 bg-gray-900 px-1.5 py-0.5 text-[12px] text-gray-200 outline-none focus:border-blue-500 pointer-coarse:py-1.5"
                       >
-                        <option value="allow">allow</option>
-                        <option value="deny">deny</option>
+                        <option value="allow">{t('panel.agentConfig.permissionTimeoutPolicy.allow')}</option>
+                        <option value="deny">{t('panel.agentConfig.permissionTimeoutPolicy.deny')}</option>
                       </select>
                     </div>
                   )}

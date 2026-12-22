@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import type { PreviewSnipRect } from '@vibisual/shared';
 
+import i18n from 'i18next';
 import { useGraphStore, agentSessionInputKey } from '../../stores/graphStore.js';
 import { snipFileName } from './snipRect.js';
 
@@ -104,7 +105,7 @@ export function usePreviewSnip(hostAgentId: string | undefined): PreviewSnip {
       let previewUrl = '';
       try {
         const shot = await pageRegion(rect);
-        if (!shot?.ok || !shot.dataUrl) throw new Error(shot?.error ?? 'capture failed');
+        if (!shot?.ok || !shot.dataUrl) throw new Error(shot?.error ?? i18n.t('common.requestFailed.failed'));
         const blob = await (await fetch(shot.dataUrl)).blob();
         const file = new File([blob], snipFileName(), { type: 'image/png' });
         previewUrl = URL.createObjectURL(file);
@@ -117,7 +118,7 @@ export function usePreviewSnip(hostAgentId: string | undefined): PreviewSnip {
         ]);
 
         const sessionId = useGraphStore.getState().agents.find((a) => a.id === agentId)?.path;
-        if (!sessionId) throw new Error('agent session not found');
+        if (!sessionId) throw new Error(i18n.t('common.requestFailed.missing'));
         const fd = new FormData();
         fd.append('image', file);
         const res = await fetch(`/api/agent-attachments/${encodeURIComponent(sessionId)}/upload`, {
@@ -133,7 +134,7 @@ export function usePreviewSnip(hostAgentId: string | undefined): PreviewSnip {
           prev.map((a) => (a.tempId === tempId ? { ...a, serverPath: data.path, uploading: false } : a)),
         );
       } catch (e) {
-        const msg = e instanceof Error ? e.message : 'capture failed';
+        const msg = e instanceof Error ? e.message : i18n.t('common.requestFailed.failed');
         setError(msg);
         // 낙관 추가까지 갔다면 그 항목에 사유를 남긴다(조용히 사라지면 왜 없는지 알 수 없다).
         if (previewUrl !== '') {

@@ -38,7 +38,10 @@
         "not-writable": "설치된 자리에 자기 자신을 교체할 권한이 없습니다.",
         "install-failed": "앱을 교체하지 못했습니다.",
         "checksum-missing": "이 릴리스에 받은 파일을 대조할 체크섬이 없어 설치하지 않았습니다."
-      }
+      },
+      "whatsNew": "바뀐 점",
+      "whatsNewTitle": "{{version}} 버전에서 바뀐 점",
+      "viewOnGitHub": "GitHub에서 보기"
     },
     "agentStatus": {
       "waiting": "에이전트 대기 중",
@@ -137,7 +140,8 @@
       "options": "옵션…",
       "guide": "가이드",
       "plugins": "플러그인…",
-      "remoteAccess": "원격 접속…"
+      "remoteAccess": "원격 접속…",
+      "findCommand": "명령 찾기…"
     },
     "mobileAccess": {
       "title": "모바일 접속",
@@ -149,7 +153,7 @@
       "url": "폰에서 열 주소",
       "noNetwork": "내부 네트워크 주소를 찾지 못했습니다 — Wi-Fi/네트워크 어댑터를 확인해 주세요.",
       "pairingCode": "페어링 코드",
-      "pairingHint": "폰이 처음 접속할 때 이 코드를 묻습니다. 한 번 페어링한 기기는 계속 유지됩니다.",
+      "pairingHint": "폰이 처음 접속할 때 이 코드를 묻습니다. 한 번 페어링한 기기는 30일 동안 유지되고, 아래 목록에서 언제든 끊을 수 있습니다.",
       "regen": "새 코드",
       "locked": "실패가 누적되어 페어링이 잠겼습니다. 새 코드를 발급하면 풀립니다.",
       "clients": "연결된 기기: {{count}}대",
@@ -210,7 +214,21 @@
       "certFingerprintNote": "폰에 보안 경고가 뜨면 인증서 상세를 열어 지문이 이 값과 같은지 확인하세요. 다르면 중간에서 누가 가로챈 것이니 접속하지 마세요.",
       "forwardCleanupTitle": "공유기에 규칙이 남아 있을 수 있습니다",
       "forwardCleanupBody": "{{external}} 은 꺼졌지만, 공유기에 직접 만드신 포트포워딩 규칙은 Vibisual 이 지울 수 없습니다 — 공유기 관리 화면에서 지워 주세요. 그대로 두면 나중에 다른 프로그램이 그 포트를 잡았을 때 인터넷에 그대로 열립니다.",
-      "forwardCleanupDone": "지웠습니다"
+      "forwardCleanupDone": "지웠습니다",
+      "externalLimits": "집 밖에서는 에이전트에게 일을 시키고 답하고 멈출 수 있습니다. 이 PC 에서 돌릴 명령을 정하거나 실행하기, 프로젝트 폴더 새로 열기, 권한·계정 설정 바꾸기는 막혀 있습니다.",
+      "devices": {
+        "title": "페어링된 기기",
+        "hint": "폰을 잃어버렸거나 더 쓰지 않으면 여기서 끊어 주세요. 끊은 기기는 다시 페어링해야 들어올 수 있습니다.",
+        "unknownName": "이름을 모르는 기기",
+        "unknownTime": "알 수 없음",
+        "connected": "지금 연결됨",
+        "first": "처음 연결: {{time}}",
+        "last": "마지막 사용: {{time}}",
+        "revoke": "연결 끊기",
+        "revokeAll": "모두 끊기",
+        "confirmAll": "기기 {{count}}대의 연결을 모두 끊습니다. 다시 쓰려면 기기마다 새로 페어링해야 합니다.",
+        "revokeFailed": "지금은 끊겼지만 저장하지 못했습니다. 이대로 앱을 다시 켜면 그 기기가 다시 들어올 수 있습니다. 디스크 공간을 확인한 뒤 모바일 접속을 껐다가 켜 주세요."
+      }
     },
     "remoteControl": {
       "subtitle": "메신저로 Vibisual 을 조작합니다. 앱이 바깥으로 나가서 붙기 때문에 열 포트도, 믿어야 할 인증서도 없습니다 — CGNAT 뒤에서도 그대로 됩니다.",
@@ -308,7 +326,7 @@
       "agents": {
         "intro": "수동 추적을 넘어, 캔버스에서 직접 에이전트를 만들고 조율할 수 있습니다.",
         "customT": "Custom Agent",
-        "customD": "캔버스에서 우클릭하면 나만의 에이전트 버블을 생성하고 명령을 내릴 수 있습니다.",
+        "customD": "캔버스 왼쪽 아래의 [{{create}}]를 누르거나 캔버스를 우클릭하면 나만의 에이전트 버블을 만들고 명령을 내릴 수 있습니다.",
         "autoT": "Auto Agent",
         "autoD": "원하는 것을 평범한 말로 설명하면 빌더 에이전트가 팀 전체를 설계하고 구성합니다.",
         "configT": "Agent 설정",
@@ -345,7 +363,9 @@
         "inspectorT": "인스펙터",
         "inspectorD": "Alt 키를 누른 채 요소를 강조 표시하고, 클릭하면 복사합니다. Shift+드래그로 영역을 선택할 수 있습니다.",
         "copyT": "복사 · 붙여넣기",
-        "copyD": "커스텀 에이전트와 엣지를 선택한 뒤 {{copy}} / {{paste}} 로 다른 프로젝트에 복제할 수 있습니다."
+        "copyD": "커스텀 에이전트와 엣지를 선택한 뒤 {{copy}} / {{paste}} 로 다른 프로젝트에 복제할 수 있습니다.",
+        "findT": "명령 찾기",
+        "findD": "{{key}} 를 누르거나 {{file}} › {{item}} 에서 열고 이름의 일부를 입력하면, 모든 명령·창·프로젝트·에이전트를 한 목록에서 찾을 수 있습니다. 지금 실행할 수 없는 명령은 이유와 함께 흐리게 보입니다."
       },
       "history": {
         "intro": "Vibisual은 실행할 때마다 프로젝트를 기억합니다.",
@@ -392,8 +412,6 @@
       "cancel": "취소",
       "saving": "저장 중…",
       "saveFailed": "저장하지 못했습니다 — 바꾼 값은 그대로 남아 있습니다.",
-      "comingSoon": "준비 중",
-      "comingSoonDesc": "이 항목은 향후 설정을 위해 예약되어 있습니다.",
       "categories": {
         "agent": "Agent 기본값",
         "appearance": "외관",
@@ -1765,24 +1783,6 @@
       "popupWhenAway": "다른 세션·에이전트를 보고 있을 때 팝업으로 띄우기",
       "popupWhenAwayTitle": "켜면 보고 있지 않은 에이전트의 요청이 앱 위에 팝업으로 뜹니다. 끄면 그 에이전트의 IDE 창 안에서 기다리며, 그 창을 열었을 때만 보입니다."
     },
-    "claudeVersionGate": {
-      "title": "Claude Code 업데이트 가능",
-      "current": "현재",
-      "latest": "최신",
-      "binPath": "바이너리",
-      "vscodeNotice": "이 바이너리는 VS Code 확장에서 제공되며 자동 업데이트가 불가합니다. Marketplace에서 업데이트하세요.",
-      "openMarketplace": "VS Code Marketplace 열기",
-      "unknownNotice": "작동하는 `claude` 바이너리를 감지할 수 없습니다. 계속하기 전에 Claude Code를 수동으로 설치하세요.",
-      "installing": "설치 중…",
-      "installDone": "설치 완료",
-      "installFailed": "설치 실패",
-      "registryError": "npm 레지스트리 확인 실패",
-      "skip": "이번 세션 건너뛰기",
-      "keep": "현재 유지",
-      "update": "업데이트",
-      "updating": "업데이트 중…",
-      "cannotAutoInstall": "이 설치 방법에서는 자동 업데이트를 사용할 수 없습니다"
-    },
     "iframeServerLog": {
       "openButton": "서버 로그 보기",
       "buttonHint": "이 개발 서버의 stdout/stderr를 실시간으로 보여주는 팝업을 엽니다. 열기 전까지 데이터가 스트리밍되지 않습니다.",
@@ -2835,9 +2835,6 @@
           "voice": "내레이션",
           "sfx": "효과음"
         },
-        "library": "라이브러리",
-        "importMedia": "미디어 / SRT 가져오기",
-        "scenes": "모션 장면",
         "scene_title": "제목",
         "scene_lowerThird": "하단 이름표",
         "scene_bulletList": "글머리 목록",
@@ -2846,9 +2843,6 @@
         "scene_solid": "단색 배경",
         "addText": "텍스트",
         "addShape": "도형",
-        "assets": "프로젝트 미디어",
-        "searchMedia": "미디어 검색",
-        "mediaHint": "영상, 이미지, 오디오 또는 SRT 자막을 가져오세요. 파일은 이 프로젝트에 복사됩니다.",
         "media_video": "영상",
         "media_audio": "오디오",
         "media_image": "이미지",
@@ -2948,14 +2942,7 @@
         "box-prop-unknown": "요소가 가리킨 위치·크기 값이 숫자로 선언돼 있지 않아 미리보기에서 끌 수 없습니다."
       },
       "agent": {
-        "placeholder": "AI에게 바꿀 내용을 알려 주세요 — 예: 2초쯤에 제목을 더 크게 해줘",
-        "pick": "AI agent",
-        "pickPlaceholder": "agent 선택…",
-        "linkedLabel": "{{name}} (연결됨)",
-        "removeAttachment": "{{name}} 제거",
-        "attach": "이미지, 영상, 오디오 첨부 (이 영상의 미디어에 추가됩니다)",
         "send": "AI에게 요청",
-        "working": "AI가 편집하는 중…",
         "reloaded": "최신 변경 사항을 불러왔습니다 (v{{version}}).",
         "useAttachments": "첨부한 미디어를 이 영상에 사용해줘.",
         "sent": "AI에게 전달했습니다. AI의 변경 사항은 여기에 자동으로 나타납니다."
@@ -3859,7 +3846,8 @@
         "layout_lowContrast": "글자 {{count}}개의 대비가 낮습니다. 더 잘 읽히게 고쳐 주세요.",
         "refineScene": "장면 {{n}}({{title}})을 조금 더 다듬어 주세요.",
         "buildScene": "기획대로 장면 {{n}}({{title}})을 지어 주세요."
-      }
+      },
+      "stageBlocked": "외부 주소를 막았습니다: {{url}}"
     },
     "cost": {
       "codexEstimateNote": "코덱스 비용은 표준 API 토큰 단가로 계산한 추정치입니다. ChatGPT 구독 청구액이나 크레딧 사용량이 아니며, Fast/Ultrafast 모드·긴 컨텍스트 할증은 포함하지 않습니다.",
@@ -4089,7 +4077,8 @@
           "retry": "다시 시도"
         },
         "removeTrack": "트랙 제거",
-        "memoryLimit": "이 오디오는 편집 메모리 한도를 초과합니다. 더 짧은 원본을 사용하세요."
+        "memoryLimit": "이 오디오는 편집 메모리 한도를 초과합니다. 더 짧은 원본을 사용하세요.",
+        "emptyRange": "이 구간에는 소리가 없습니다."
       }
     },
     "vibi3d": {
@@ -4662,6 +4651,13 @@
         "outputHint": "출력 전에 이 문서를 저장합니다. 세로 스틸은 1080 × 1920이며 영상에도 같은 룩과 하늘을 사용합니다. 영상 편집기에서 내보내기를 실행해 주세요.",
         "videoReady": "저장한 장면을 영상 편집기에서 열었습니다.",
         "stillsSaved": "최종 스틸 {{count}}장을 저장했습니다. 첫 파일: {{path}}"
+      },
+      "objectList": {
+        "searchObjects": "물체 찾기",
+        "clearSelection": "선택 해제",
+        "noObjects": "일치하는 물체 없음",
+        "objectCount_one": "물체 {{count}}개",
+        "objectCount_other": "물체 {{count}}개"
       }
     },
     "mediaConvert": {
@@ -4952,7 +4948,8 @@
         "scheduled": "다음 명령을 보내기 직전에 압축합니다.",
         "elsewhere": "여기서는 압축을 보낼 수 없습니다. 그 세션을 연 터미널에 {{command}}를 입력해 주세요.",
         "sendFailed": "압축을 예약하지 못했습니다. {{reason}}"
-      }
+      },
+      "moreFiles": "{{name}} 외 {{count}}개"
     },
     "remoteAccess": {
       "title": "원격 접속",
@@ -5547,7 +5544,8 @@
       "splitDown": "아래로 분할",
       "zoom": "이 창만 크게",
       "unzoom": "원래 배치로",
-      "closePane": "이 창 닫기"
+      "closePane": "이 창 닫기",
+      "paneNumber": "창 {{id}}"
     },
     "mainArea": {
       "scrollPrompt": "프롬프트로 이동",
@@ -5816,7 +5814,10 @@
           "uncertain": "자동으로 다시 보내지 않습니다. 중복 전달을 막기 위해 변경·삭제는 잠겨 있으며 본문은 복사할 수 있습니다."
         },
         "retry": "다시 보내기"
-      }
+      },
+      "toolFallback": "도구",
+      "toolResults_one": "결과 {{count}}건",
+      "toolResults_other": "결과 {{count}}건"
     },
     "voiceInstall": {
       "title": "음성 입력 준비",
@@ -6960,7 +6961,8 @@
       "autoMobileOn": "자동으로 맞추기",
       "autoMobileNote": "768px 아래에서는 폭 제한을 풉니다(여백만 먹기 때문입니다). 대신 행간을 조금 올립니다.",
       "mobileActive": "창이 좁아 폭 제한이 자동으로 풀렸습니다.",
-      "rationale": "값을 하나로 고정하는 것보다 읽는 사람이 직접 맞추게 할 때 읽기 속도가 평균 25 WPM 이상 올라갑니다(The Readability Consortium)."
+      "rationale": "값을 하나로 고정하는 것보다 읽는 사람이 직접 맞추게 할 때 읽기 속도가 평균 25 WPM 이상 올라갑니다(The Readability Consortium).",
+      "fontDefault": "Vibisual 기본"
     },
     "card": {
       "showDetails": "자세히 ({{count}})",
@@ -7692,7 +7694,10 @@
           "network": "서버에 닿지 못했습니다.",
           "failed": "시연을 저장하지 못했습니다.",
           "projectNotFound": "그 프로젝트를 찾지 못했습니다.",
-          "framesFull": "이 시연에는 이미 그림이 가득 찼습니다."
+          "framesFull": "이 시연에는 이미 그림이 가득 찼습니다.",
+          "unsupported": "이 환경에서는 녹화를 쓸 수 없습니다.",
+          "recorderError": "오류로 녹화가 멈췄습니다.",
+          "emptyClip": "녹화된 내용이 없습니다. 다시 녹화해 주세요."
         },
         "browserEvidenceOnly": "화면 증거는 자동 저장됩니다. 검증 전용 브라우저는 영상을 녹화할 수 없습니다.",
         "recordRunNeedsMatchingTarget": "실행 대상과 같은 데스크톱 창이나 화면을 선택해야 영상을 녹화할 수 있습니다."
@@ -8478,6 +8483,11 @@
       "clear": "서식 지우기",
       "limit": "이 세션에 칠한 곳이 너무 많습니다. 일부 서식을 먼저 지워 주세요.",
       "saveFailed": "서식을 저장하지 못했습니다. 다음에 고칠 때 다시 보냅니다."
+    },
+    "streamItemError": {
+      "message": "이 항목을 그리지 못했습니다",
+      "showRaw": "원문 보기",
+      "hideRaw": "원문 접기"
     }
   },
   "bubbleMap": {
@@ -8812,7 +8822,8 @@
       "heatmap": "히트맵",
       "heatmapOff": "히트맵 끄기",
       "tidy": "버블 정리",
-      "tidyUnavailable": "여기서는 정리할 수 없습니다"
+      "tidyUnavailable": "여기서는 정리할 수 없습니다",
+      "createAgent": "에이전트 만들기"
     },
     "heatmap": {
       "title": "읽은 횟수",
@@ -9388,6 +9399,11 @@
         "other": "기타",
         "web": "웹"
       }
+    },
+    "startGuide": {
+      "lead": "에이전트를 만들고 할 일을 맡겨 보세요. 에이전트가 하는 일이 이 캔버스에 그려집니다.",
+      "hintMouse": "캔버스를 우클릭해도 됩니다.",
+      "hintTouch": "캔버스를 길게 눌러도 됩니다."
     }
   },
   "common": {
@@ -9426,7 +9442,12 @@
         "openIDE": "더블클릭하여 IDE 열기",
         "goBack": "더블클릭하여 뒤로",
         "expand": "더블클릭하여 펼치기"
-      }
+      },
+      "files_one": "파일 {{count}}개",
+      "files_other": "파일 {{count}}개",
+      "active": "활성",
+      "disappearing": "사라지는 중",
+      "conti": "콘티"
     },
     "preview": {
       "deviceAuto": "자동",
@@ -9504,7 +9525,8 @@
         "ide": "IDE 창",
         "editor": "코드 에디터",
         "terminal": "터미널",
-        "dialog": "대화상자"
+        "dialog": "대화상자",
+        "board": "커맨드 센터"
       },
       "scopeDesc": {
         "global": "입력 중을 포함해 어디서나 작동합니다.",
@@ -9512,17 +9534,23 @@
         "ide": "IDE 창이 맨 앞에 있을 때 작동합니다.",
         "editor": "코드 에디터에서 작동합니다.",
         "terminal": "터미널에서 작동합니다.",
-        "dialog": "대화상자가 열려 있을 때 작동합니다."
+        "dialog": "대화상자가 열려 있을 때 작동합니다.",
+        "board": "커맨드 센터 창에서 작동합니다."
       },
       "cmd": {
         "global": {
           "shortcutOverlay": "키보드 단축키 보기",
-          "reopenClosedTab": "닫은 탭 다시 열기"
+          "reopenClosedTab": "닫은 탭 다시 열기",
+          "commandPalette": "명령 찾기",
+          "toggleDebug": "디버그 패널 표시/숨기기",
+          "toggleDebugAlt": "디버그 패널 표시/숨기기 (대체)"
         },
         "canvas": {
           "copy": "선택 항목 복사",
           "paste": "붙여넣기",
-          "deleteSelection": "선택 삭제"
+          "deleteSelection": "선택 삭제",
+          "createAgent": "에이전트 만들기",
+          "createCommentBox": "댓글 상자 추가"
         },
         "bookmark": {
           "assign": "북마크 슬롯 지정",
@@ -9544,7 +9572,14 @@
           "dockBottom": "창을 아래쪽에 도킹",
           "toggleMaximize": "창 최대화 또는 복원",
           "undock": "창 도킹 해제",
-          "nextWindow": "다음 창을 앞으로 가져오기"
+          "nextWindow": "다음 창을 앞으로 가져오기",
+          "find": "대화에서 검색",
+          "textZoomIn": "대화 텍스트 확대",
+          "textZoomInAlt": "대화 텍스트 확대 (대체)",
+          "textZoomOut": "대화 텍스트 축소",
+          "textZoomOutAlt": "대화 텍스트 축소 (대체)",
+          "textZoomReset": "대화 텍스트 크기 초기화",
+          "voiceToggle": "음성 입력 시작/끝내기"
         },
         "editor": {
           "save": "파일 저장",
@@ -9585,6 +9620,16 @@
           "fontIncrease": "터미널 텍스트 확대",
           "fontDecrease": "터미널 텍스트 축소",
           "fontReset": "터미널 텍스트 크기 초기화"
+        },
+        "board": {
+          "search": "세션 검색",
+          "searchAlt": "세션 검색 (대체)",
+          "next": "다음 세션",
+          "prev": "이전 세션",
+          "reply": "선택한 세션에 글 쓰기",
+          "lane": "한 묶음만 보기",
+          "laneHint": "같은 숫자를 다시 누르면 전부 보입니다.",
+          "allLanes": "모든 묶음 보기"
         }
       }
     },
@@ -9613,7 +9658,33 @@
       "tooLarge": "내용이 너무 큽니다.",
       "invalid": "서버가 이 값을 받지 않았습니다. 입력한 값을 확인해 주세요.",
       "failed": "처리하지 못했습니다. 다시 시도해 주세요.",
-      "notSaved": "저장하지 못했습니다. 고친 내용은 그대로 남아 있습니다. {{reason}}"
+      "notSaved": "저장하지 못했습니다. 고친 내용은 그대로 남아 있습니다. {{reason}}",
+      "external": "집 밖에서는 쓸 수 없습니다. 이 PC 와 같은 네트워크에 연결하거나 PC 에서 직접 해 주세요."
+    },
+    "palette": {
+      "title": "명령 찾기",
+      "placeholder": "명령·창·에이전트 검색…",
+      "back": "뒤로",
+      "current": "현재",
+      "empty": "“{{query}}”와 일치하는 항목이 없습니다.",
+      "nothing": "지금은 고를 수 있는 항목이 없습니다.",
+      "footer": "{{move}} 이동 · {{run}} 실행 · {{close}} 닫기",
+      "group": {
+        "recent": "최근",
+        "command": "명령",
+        "window": "창 열기",
+        "project": "프로젝트로 가기",
+        "agent": "에이전트로 가기",
+        "unavailable": "지금 쓸 수 없음"
+      },
+      "unavailableHere": "이 창에서는 쓸 수 없습니다.",
+      "nothingToDo": "지금은 ‘{{name}}’ 명령을 쓸 대상이 없습니다."
+    },
+    "areaError": {
+      "title": "이 화면을 표시하지 못했습니다",
+      "description": "여기만 멈췄습니다. 다른 화면은 그대로 쓰실 수 있습니다.",
+      "repeated": "방금 또 멈췄습니다. 닫았다가 나중에 다시 열어 주세요.",
+      "denyAndClose": "거절하고 닫기"
     }
   },
   "commandCenter": {

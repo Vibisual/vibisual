@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type I18nModule = typeof import('./index.js');
 
+// 시험마다 모듈을 새로 읽는다 — 다른 시험과 함께 돌면 그 읽기만 몇 초다.
+vi.setConfig({ testTimeout: 30_000 });
+
 let reported: ReturnType<typeof vi.spyOn>;
 
 async function freshModule(): Promise<I18nModule> {

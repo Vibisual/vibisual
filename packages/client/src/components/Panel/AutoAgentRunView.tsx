@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { AutoAgentRun, VerificationAttempt } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { computeRunMetrics, summarizeSelfTest, type SelfTestCheck } from './autoAgentRunMetrics.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 const EMPTY_RUNS: AutoAgentRun[] = [];
 
@@ -185,13 +186,14 @@ export const AutoAgentRunView = memo(function AutoAgentRunView({ sessionId }: Au
 
 /** 증거 한 줄 — 명령 · exit code · revision · 시각. 이 네 개가 "완료"의 근거 전부다. */
 const EvidenceRow = memo(function EvidenceRow({ attempt }: { attempt: VerificationAttempt }): React.JSX.Element {
+  const { t } = useTranslation();
   return (
     <li className="flex items-start gap-1.5 font-mono text-[12px]">
       {attempt.ok ? <CheckIcon /> : <CrossIcon />}
-      <span className={attempt.ok ? 'text-emerald-300' : 'text-red-300'}>exit {attempt.exitCode}</span>
+      <span className={attempt.ok ? 'text-emerald-300' : 'text-red-300'}>{t('ide.debug.exitCode', { code: attempt.exitCode })}</span>
       <span className="min-w-0 flex-1 truncate text-gray-400" title={attempt.command}>{attempt.command}</span>
       {attempt.revision && <span className="text-gray-600">{attempt.revision.slice(0, 7)}</span>}
-      <span className="text-gray-600">{new Date(attempt.startedAt).toLocaleTimeString()}</span>
+      <span className="text-gray-600">{formatLocaleTime(attempt.startedAt, 'time')}</span>
     </li>
   );
 });

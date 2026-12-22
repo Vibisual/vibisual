@@ -6013,7 +6013,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     const id = `failed-wt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const marker: BubbleData = {
       id,
-      label: 'Failed',
+      label: i18n.t('canvas.lab.status.failed'),
       bubbleType: 'worktree',
       path: id,
       status: 'idle',

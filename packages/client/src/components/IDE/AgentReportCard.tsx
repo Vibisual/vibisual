@@ -9,6 +9,7 @@ import { CardPathText } from './CardPathText.js';
 import { ReviewPrCopyButton } from './ReviewPrCopyButton.js';
 import { FailedCheckList, latestFailedChecks, ReviewEvidenceBody, useReviewLane } from './ReviewEvidenceSection.js';
 import { ReviewLaneSection } from './ReviewLaneSection.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 interface AgentReportCardProps {
   report: AgentReport;
@@ -16,14 +17,6 @@ interface AgentReportCardProps {
   review?: AgentReview;
   /** §5.5 #17-18 ⑦-2 — 이 카드가 속한 턴이 아직 도는 중(헤더에 `작업 중` 배지 — 끝난 줄 착각 방지). */
   live?: boolean;
-}
-
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
 }
 
 /** 작업 신고 카드의 식별 글리프(문서 + 체크) — 헤더와 간결 한 줄이 함께 쓴다. */
@@ -176,7 +169,7 @@ export const AgentReportCard = memo(function AgentReportCard({ report, review, l
           </span>
         )}
         {live && <CardLiveBadge />}
-        <span className="select-none text-[12px] text-gray-500">{formatTime(report.createdAt)}</span>
+        <span className="select-none text-[12px] text-gray-500">{formatLocaleTime(report.createdAt, 'clock')}</span>
       </div>
 
       <div className="px-3 py-2">

@@ -5,6 +5,7 @@ import {
   usageBarToneClass,
   usageTextToneClass,
 } from '../../utils/usageLimits.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 /** 사용량 게이지 — 두 탭이 함께 쓴다(복제하면 색 임계가 갈라진다). `undefined` 는 `--%` — 모르는 것과 0% 는 다르다. */
 
@@ -16,7 +17,7 @@ export function formatResetClock(resetAt: number, now: number, locale: string): 
   try {
     return new Intl.DateTimeFormat(locale, options).format(resetAt);
   } catch {
-    return new Date(resetAt).toLocaleString();
+    return formatLocaleTime(resetAt, 'dateTime');
   }
 }
 

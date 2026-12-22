@@ -16,6 +16,7 @@ import { useCaptureRuntime } from '../../stores/captureBubbleRuntime.js';
 import { useIsPlaytestRecording } from '../../stores/capturePlaytest.js';
 import { formatClipDuration } from './playtestClip.js';
 import { useTranslation } from 'react-i18next';
+import { captureErrorText } from './captureErrorText.js';
 import { CaptureControlOverlay } from './CaptureControlOverlay.js';
 import { CaptureWindow } from './CaptureWindow.js';
 
@@ -45,14 +46,13 @@ export const CAPTURE_RECORD_EVENT = 'vibisual:capture:record';
 
 /** 데이터 절감 화질 프리셋(외부·모바일 접속). 낮출수록 해상도·FPS↓ → CPU/대역폭↓. */
 interface CaptureQualityPreset extends CaptureQuality {
-  /** i18n 키 suffix + 표시 라벨 fallback. */
+  /** i18n 키 뒷자리(`bubbleMap.capture.quality_*`). */
   key: string;
-  label: string;
 }
 const CAPTURE_QUALITY_PRESETS: readonly CaptureQualityPreset[] = [
-  { key: 'full', label: '원본', maxWidth: 1920, maxHeight: 1080, maxFrameRate: 30 },
-  { key: 'saver', label: '절약', maxWidth: 1280, maxHeight: 720, maxFrameRate: 15 },
-  { key: 'min', label: '최소', maxWidth: 854, maxHeight: 480, maxFrameRate: 8 },
+  { key: 'full', maxWidth: 1920, maxHeight: 1080, maxFrameRate: 30 },
+  { key: 'saver', maxWidth: 1280, maxHeight: 720, maxFrameRate: 15 },
+  { key: 'min', maxWidth: 854, maxHeight: 480, maxFrameRate: 8 },
 ];
 
 /** 헤더 액션 버튼(호버 시 나타나는 아이콘 툴바)이 접히는 최소 버블 폭 — 좁으면 아이콘이 제목을 잡아먹는다. */
@@ -609,7 +609,7 @@ export const CaptureNode = memo(function CaptureNode({
           >
             {t('bubbleMap.capture.playtest.recordFailed', {
               defaultValue: '녹화 실패: {{reason}}',
-              reason: recorder.error,
+              reason: captureErrorText(t, recorder.error),
             })}
           </button>
         )}
@@ -626,7 +626,7 @@ export const CaptureNode = memo(function CaptureNode({
           >
             {idle && prefs.stillSaver
               ? t('bubbleMap.capture.badgeIdle', { defaultValue: '정지 · 절전' })
-              : `${fps} fps · ${quality.maxHeight}p${prefs.qualityMode === 'auto' ? ' · AUTO' : ''}`}
+              : `${fps} fps · ${quality.maxHeight}p${prefs.qualityMode === 'auto' ? ` · ${t('bubbleMap.capture.quality_auto')}` : ''}`}
           </div>
         )}
         {stream ? (

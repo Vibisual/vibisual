@@ -3,24 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { useGraphStore, selectProjectBookmarks } from '../../stores/graphStore.js';
 import type { IDEBookmark } from '../../stores/graphStore.js';
 import { ScrollFade } from '../ScrollFade.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 // §5.5 #17-7 — 북마크 뷰: 스킬·목표·루프와 같은 사이드바(`w-52`) — 대화를 가리지 않고 곁눈으로 꺼낸다.
 // 좁은 폭 규약: 본문 4줄 클램프 · 메타 한 줄 · 액션은 hover · 카드를 누르면 원본으로.
 
-/** 목록용 짧은 시각 — 오늘이면 `HH:MM`, 그 전이면 `M/D`. 전체 시각은 툴팁이 말한다. */
+/** 목록용 짧은 시각 — 오늘이면 시:분, 그 전이면 월·일. 전체 시각은 툴팁이 말한다. */
 function formatShort(ts: number): string {
   const d = new Date(ts);
   const now = new Date();
   const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
-  return sameDay
-    ? d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })
-    : `${d.getMonth() + 1}/${d.getDate()}`;
-}
-
-function formatFull(ts: number): string {
-  return new Date(ts).toLocaleString('en-US', {
-    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
-  });
+  return formatLocaleTime(ts, sameDay ? 'clock' : 'monthDay');
 }
 
 /** 북마크 한 장 — 본문 클램프 + 출처/시각 + hover 액션(복사·이동·삭제). */
@@ -77,7 +70,7 @@ const BookmarkRow = memo(function BookmarkRow({ bookmark }: { bookmark: IDEBookm
             <path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 3.5 8.5M8 12h3M3 3l18 18" />
           </svg>
         )}
-        <span className="flex-shrink-0 text-[12px] tabular-nums text-gray-600" title={formatFull(bookmark.createdAt)}>
+        <span className="flex-shrink-0 text-[12px] tabular-nums text-gray-600" title={formatLocaleTime(bookmark.createdAt, 'monthDayClock')}>
           {formatShort(bookmark.createdAt)}
         </span>
         {/* 터치에는 hover 가 없다 — 액션 묶음은 늘 보이고 단추는 손가락 크기로 선다. */}

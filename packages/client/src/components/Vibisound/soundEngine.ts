@@ -1,6 +1,9 @@
 import { AUDIO_LIMITS, type AudioClip } from '@vibisual/audio';
 import type { SoundRange } from './soundConfig.js';
 
+/** The error message is this code when the requested range holds no sound; the editor shows a translated sentence. */
+export const EMPTY_AUDIO_RANGE = 'empty-range';
+
 /** Owns audio nodes independently of React renders. A stopped source can never restart a loop. */
 export class SoundEngine {
   private context: AudioContext | null = null;
@@ -25,7 +28,7 @@ export class SoundEngine {
     const duration = (pcm.channels[0]?.length ?? 0) / pcm.sampleRate;
     const low = Math.max(0, Math.min(range?.start ?? 0, duration));
     const end = Math.max(low, Math.min(range?.end ?? duration, duration));
-    if (end <= low) throw new Error('No audio in this range');
+    if (end <= low) throw new Error(EMPTY_AUDIO_RANGE);
     const offset = from >= low && from < end ? from : low;
     const buffer = ctx.createBuffer(pcm.channels.length, pcm.channels[0]?.length ?? 0, pcm.sampleRate);
     pcm.channels.forEach((ch, i) => buffer.copyToChannel(Float32Array.from(ch), i));

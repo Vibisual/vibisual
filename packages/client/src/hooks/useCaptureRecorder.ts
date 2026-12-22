@@ -88,7 +88,7 @@ export function useCaptureRecorder({
     try {
       rec = new window.MediaRecorder(stream, mime === null ? undefined : { mimeType: mime });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'recorder failed');
+      setError(e instanceof Error ? e.message : 'recorderError');
       return;
     }
 
@@ -143,7 +143,7 @@ export function useCaptureRecorder({
       rec.start(CAPTURE_PLAYTEST.TIMESLICE_MS);
     } catch (e) {
       recorderRef.current = null;
-      setError(e instanceof Error ? e.message : 'recorder failed');
+      setError(e instanceof Error ? e.message : 'recorderError');
       return;
     }
     startRecording(captureBubbleId);

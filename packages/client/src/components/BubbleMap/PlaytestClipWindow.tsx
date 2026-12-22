@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { captureErrorText } from './captureErrorText.js';
 import { CAPTURE_BUBBLE_DEFAULTS, CAPTURE_PLAYTEST, isReadOnlyHookAgent } from '@vibisual/shared';
 
 import { useFloatingWindow } from '../../hooks/useFloatingWindow.js';
@@ -10,6 +11,7 @@ import { useGraphStore } from '../../stores/graphStore.js';
 import { useCapturePlaytest, useCapturePlaytestStore, type PlaytestClip } from '../../stores/capturePlaytest.js';
 import { registerCaptureWindow, type CaptureWindowHandle } from './captureWindowManager.js';
 import { clampRange, clipFileName, formatClipDuration, formatClipTime, type ClipRange } from './playtestClip.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 // §5.9 플레이테스트 클립 창(§7.21) — 되돌려 보고, 구간을 좁혀, 그 프레임을 에이전트 입력창에 붙인다. 자동 전송 ❌(§5.17 (B)).
 // 창 거동은 `useFloatingWindow`, z-order·Escape 는 캡처 창 매니저(Escape 는 맨 위 하나만).
@@ -316,7 +318,7 @@ export const PlaytestClipWindow = memo(function PlaytestClipWindow({
                   }}
                 >
                   <span className="font-semibold tabular-nums">{formatClipDuration(c.durationMs)}</span>
-                  <span className="text-slate-500">{new Date(c.at).toLocaleTimeString()}</span>
+                  <span className="text-slate-500">{formatLocaleTime(c.at, 'time')}</span>
                 </button>
               );
             })}
@@ -528,7 +530,7 @@ export const PlaytestClipWindow = memo(function PlaytestClipWindow({
             <p className="text-[12px] text-rose-300">
               {t('bubbleMap.capture.playtest.attachFailed', {
                 defaultValue: '첨부 실패: {{reason}}',
-                reason: attach.error,
+                reason: captureErrorText(t, attach.error),
               })}
             </p>
           )}

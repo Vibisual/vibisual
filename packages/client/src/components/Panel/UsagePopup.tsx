@@ -11,6 +11,7 @@ import { LimitGauge } from './LimitGauge.js';
 import { LocalResourceSection } from './LocalResourceSection.js';
 import { CreditPages } from './CreditPages.js';
 import { isSessionLimit, isWeeklyAllLimit } from '../../utils/usageLimits.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 // SCENARIO.md §4 — 사용량 팝업. 원천은 `claude -p "/usage"` probe 와 statusLine 수집기 — 서버가 더 최근 것을 골라 준다(팝업은 고르지 않는다). OAuth 직접 조회 ❌(약관).
 
@@ -320,7 +321,7 @@ export const UsagePopup = memo(function UsagePopup({ onClose }: UsagePopupProps)
                 </p>
                 <p className="min-h-4 text-gray-500">
                   {codex.usage?.fetchedAt && (codex.usage.windows.length || codex.usage.credits || codex.usage.resetCredits)
-                    ? t('panel.usage.lastUpdated', { time: new Date(codex.usage.fetchedAt).toLocaleTimeString() })
+                    ? t('panel.usage.lastUpdated', { time: formatLocaleTime(codex.usage.fetchedAt, 'time') })
                     : t('panel.usage.neverUpdated')}
                 </p>
               </div>
@@ -366,7 +367,7 @@ export const UsagePopup = memo(function UsagePopup({ onClose }: UsagePopupProps)
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px]">
               <span className="text-gray-600">
                 {updatedAt
-                  ? t('panel.usage.lastUpdated', { time: new Date(updatedAt).toLocaleTimeString() })
+                  ? t('panel.usage.lastUpdated', { time: formatLocaleTime(updatedAt, 'time') })
                   : t('panel.usage.neverUpdated')}
               </span>
               {refreshFailed && <span className="text-red-400">{t('panel.usage.refreshFailed')}</span>}

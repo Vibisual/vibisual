@@ -46,6 +46,7 @@ import { formatSince } from '../../formatSince.js';
 import { isProjectFolderNodeId } from '../../utils/projectFolderView.js';
 import { isDedicatedHubNodeId } from '../../utils/dedicatedBubbleInfo.js';
 import { DedicatedHubSection } from './DedicatedHubSection.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 /**
  * §5.5 #17-50 — 남의 판(IDE 세션 지도)이 고른 버블. 캔버스 전역 선택 대신 이것을 그 판 안 오른쪽에 그린다.
@@ -69,12 +70,12 @@ function PanelCommandAppIcon({ executable }: { executable?: string }): React.JSX
   return <CommandAppIcon executable={executable} px={28} tone={tone} />;
 }
 
-function getStatusLabel(status: string): { label: string; classes: string } {
-  const map: Record<string, { label: string; classes: string }> = {
-    idle: { label: 'Idle', classes: 'bg-slate-500/20 text-slate-400' },
-    active: { label: 'Active', classes: 'bg-blue-500/20 text-blue-400' },
-    completed: { label: 'Completed', classes: 'bg-red-500/20 text-red-400' },
-    disappearing: { label: 'Disappearing', classes: 'bg-gray-500/20 text-gray-400' },
+function getStatusLabel(status: string): { labelKey: string; classes: string } {
+  const map: Record<string, { labelKey: string; classes: string }> = {
+    idle: { labelKey: 'panel.taskEdgeDetail.status.idle', classes: 'bg-slate-500/20 text-slate-400' },
+    active: { labelKey: 'common.bubble.active', classes: 'bg-blue-500/20 text-blue-400' },
+    completed: { labelKey: 'panel.taskEdgeDetail.status.completed', classes: 'bg-red-500/20 text-red-400' },
+    disappearing: { labelKey: 'common.bubble.disappearing', classes: 'bg-gray-500/20 text-gray-400' },
   };
   return map[status] ?? map['idle']!;
 }
@@ -726,7 +727,7 @@ export function DetailPanel({
         <ScrollFade fill className="flex-1">
           <div className="space-y-4 p-4">
             <div className="rounded border border-gray-800 bg-gray-800/40 p-3 text-xs text-gray-400">
-              <div>{t('trash.trashedAt', { defaultValue: '휴지통 이동' })}: {node.trashedAt ? new Date(node.trashedAt).toLocaleString('en-US', { hour12: false }) : '—'}</div>
+              <div>{t('trash.trashedAt', { defaultValue: '휴지통 이동' })}: {node.trashedAt ? formatLocaleTime(node.trashedAt, 'dateTime') : '—'}</div>
             </div>
             <div className="flex flex-col gap-2">
               <button
@@ -884,7 +885,7 @@ export function DetailPanel({
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs text-gray-500">{t('panel.detailPanel.status')}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusInfo.classes}`}>{statusInfo.label}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusInfo.classes}`}>{t(statusInfo.labelKey)}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs text-gray-500">{t('panel.detailPanel.activity')}</span>
@@ -1051,7 +1052,7 @@ export function DetailPanel({
               <div className="flex items-center gap-2">
                 <span className="text-xs text-gray-500">{t('panel.detailPanel.status')}</span>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusInfo.classes}`}>
-                  {statusInfo.label}
+                  {t(statusInfo.labelKey)}
                 </span>
               </div>
             </>
@@ -1206,7 +1207,7 @@ export function DetailPanel({
                         <span
                           key={`${d.ts}-${d.tool}`}
                           className="max-w-full break-all rounded bg-gray-700/60 px-1.5 py-0.5 text-[12px] font-mono text-gray-300"
-                          title={new Date(d.ts).toLocaleTimeString()}
+                          title={formatLocaleTime(d.ts, 'time')}
                         >
                           {d.tool} {formatDurationMs(d.durationMs)}
                         </span>

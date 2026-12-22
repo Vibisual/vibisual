@@ -9,6 +9,7 @@ import { StudioIcon } from './studioIcons.js';
 import { formatClock } from './PreviewControls.js';
 import { diffLineText } from './diffText.js';
 import { historyStill, readHistoryDoc } from './studioApi.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 /** §5.13 (V) 37-3 — 두 판 나란히(같은 시각 정지 화면 둘 + 차이 줄 — 일꾼이 그 판의 문서·코드로 찍는다). 폰 폭은 위아래로 쌓는다. */
 export interface HistoryCompareProps {
@@ -54,7 +55,7 @@ export function HistoryCompare(p: HistoryCompareProps): React.JSX.Element {
       </div>
       <figcaption className="flex items-center gap-1.5 text-[12px] text-slate-400">
         <span className={`h-2 w-2 rounded-full ${entry.by === 'ai' ? 'bg-[var(--vs-accent)]' : 'bg-slate-300'}`} />
-        <span className="truncate">{t(`panel.videoStudio.history.kind_${entry.kind}`)} · v{entry.docVersion} · {new Date(entry.createdAt).toLocaleTimeString()}</span>
+        <span className="truncate">{t(`panel.videoStudio.history.kind_${entry.kind}`)} · v{entry.docVersion} · {formatLocaleTime(entry.createdAt, 'time')}</span>
       </figcaption>
     </figure>
   );

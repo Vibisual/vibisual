@@ -8,6 +8,7 @@ import type { ReviewRequest, ReviewDecision, ReviewFileChange } from '@vibisual/
 import { REVIEW_REASON_MAX } from '@vibisual/shared';
 import { ScrollFade } from '../ScrollFade.js';
 import { buildReviewRejectPrompt } from './reviewRejectPrompt.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 /** diff 본문 스크롤 영역 최대 높이(px) — 넘치면 ScrollFade 안에서 스크롤. */
 const DIFF_MAX_HEIGHT = 360;
@@ -113,10 +114,6 @@ function decisionLabel(d: ReviewDecision, t: (k: string, o?: Record<string, unkn
   return t('ide.reviewLane.result.held');
 }
 
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
-}
-
 export const ReviewLaneSection = memo(function ReviewLaneSection(props: ReviewLaneSectionProps): React.JSX.Element {
   return <ReviewLaneBody key={props.review.id} {...props} />;
 });
@@ -180,7 +177,7 @@ function ReviewLaneBody({ review, readOnly, children }: ReviewLaneSectionProps):
       setRejectOpen(false);
       setReason('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'request failed');
+      setError(err instanceof Error ? err.message : t('common.requestFailed.failed'));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -341,7 +338,7 @@ function ReviewLaneBody({ review, readOnly, children }: ReviewLaneSectionProps):
             <span className={lastDecision.kind === 'approve' && lastDecision.mergeOk === true ? 'text-emerald-300' : lastDecision.kind === 'reject' ? 'text-rose-300' : 'text-gray-300'}>
               {decisionLabel(lastDecision, t)}
             </span>
-            <span className="ml-auto text-gray-500">{formatTime(lastDecision.decidedAt)}</span>
+            <span className="ml-auto text-gray-500">{formatLocaleTime(lastDecision.decidedAt, 'clock')}</span>
           </div>
         )
       )}
@@ -355,7 +352,7 @@ function ReviewLaneBody({ review, readOnly, children }: ReviewLaneSectionProps):
           <ul className="mt-1 space-y-0.5">
             {[...review.decisions].reverse().map((d) => (
               <li key={d.id} className="flex items-start gap-1.5 text-[12px] text-gray-400">
-                <span className="flex-shrink-0 text-gray-500">{formatTime(d.decidedAt)}</span>
+                <span className="flex-shrink-0 text-gray-500">{formatLocaleTime(d.decidedAt, 'clock')}</span>
                 <span className="flex-1">
                   {decisionLabel(d, t)}
                   {d.reason !== undefined && d.reason !== '' && (

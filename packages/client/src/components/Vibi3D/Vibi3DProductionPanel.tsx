@@ -4,6 +4,7 @@ import { readVibi3DAuthoring, type CreationDoc } from '@vibisual/shared';
 import { openWorkspaceFile } from '../IDE/useWorkspaceExplorer.js';
 import { ScrollFade } from '../ScrollFade.js';
 import { productionParameterRequest, type ProductionParameterRequest, type ProductionValues } from './vibi3dProduction.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 export interface Vibi3DProductionPanelProps {
   doc: CreationDoc;
@@ -28,7 +29,7 @@ export function Vibi3DProductionPanel({ doc, projectRoot, disabled, dirty, onApp
       {t('panel.vibi3d.production.title')} · {t('panel.vibi3d.authoring.stagePreview', { stage: authoring.stage.label })}
     </summary>
     <p className="mt-2 text-gray-400">{t('panel.vibi3d.production.savedStage', {
-      revision: doc.revision, time: new Date(authoring.stage.completedAt).toLocaleString(),
+      revision: doc.revision, time: formatLocaleTime(authoring.stage.completedAt, 'dateTime'),
     })}</p>
     <p className="mt-1 text-gray-400">{t('panel.vibi3d.production.checks', {
       objects: authoring.checks.objects, triangles: authoring.checks.triangles.toLocaleString(),

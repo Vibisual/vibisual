@@ -1796,7 +1796,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
       const latest = owned.sort((a, b) => b.createdAt - a.createdAt)[0];
       const contiBubble: BubbleData = {
         id: `conti-bubble-${agent.id}`,
-        label: latest ? `Conti · ${owned.length}` : 'Conti',
+        label: latest ? `${t('common.bubble.conti')} · ${owned.length}` : t('common.bubble.conti'),
         bubbleType: 'conti',
         path: `__conti__:${agent.id}`,
         status: 'idle',
@@ -1805,7 +1805,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
       out[agent.id] = [contiBubble];
     }
     return out;
-  }, [agents, storeAgentConfigs, storeContis]);
+  }, [agents, storeAgentConfigs, storeContis, t]);
 
   // storeSatellites + contiSatellites 합치기 (parent agent.id 가 키, 에이전트당 1개 conti 추가)
   const mergedSatellites = useMemo<Record<string, BubbleData[]>>(() => {

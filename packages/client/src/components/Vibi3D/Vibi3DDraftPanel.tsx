@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Vibi3DDraft, Vibi3DDraftSummary } from '@vibisual/shared';
 import { listModelDrafts, ModelDraftApiError, readModelDraftHistory, readModelDraftVersion } from './modelDraftApi.js';
 import type { ModelDraftSaveState } from './modelDraftAutosave.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 export interface Vibi3DDraftStatusProps { state: ModelDraftSaveState; onRetry: () => void; actor?: 'human' | 'agent' }
 export function Vibi3DDraftStatus({ state, onRetry, actor }: Vibi3DDraftStatusProps): React.JSX.Element {
@@ -11,7 +12,7 @@ export function Vibi3DDraftStatus({ state, onRetry, actor }: Vibi3DDraftStatusPr
   const status = state.status === 'pending' ? 'saving' : state.status;
   return <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-vb-code-fg" role="status" aria-live="polite">
     {actor && <span>{t(`panel.vibi3d.drafts.${actor}`)}</span>}
-    <span title={state.savedAt ? new Date(state.savedAt).toLocaleString() : undefined}>
+    <span title={state.savedAt ? formatLocaleTime(state.savedAt, 'dateTime') : undefined}>
       {t(`panel.vibi3d.drafts.${status === 'error' && conflict ? 'conflict' : status}`)}
     </span>
     {state.status === 'error' && <button type="button" onClick={onRetry}
@@ -115,7 +116,7 @@ export function Vibi3DDraftPanel({ projectId, draftKey, scopeKey, refreshToken, 
     <ul className="mt-2 max-h-80 space-y-2 overflow-y-auto">
       {drafts.map(draft => <li key={identity(draft)} className="min-w-0 rounded bg-vb-sunken p-2">
         <p className="truncate" title={draft.fileName}>{draft.fileName} · {t(`panel.vibi3d.drafts.${draft.actor}`)}</p>
-        <p className="my-1 text-vb-code-fg/70">{t('panel.vibi3d.drafts.version', { version: draft.version, time: new Date(draft.updatedAt).toLocaleString() })}</p>
+        <p className="my-1 text-vb-code-fg/70">{t('panel.vibi3d.drafts.version', { version: draft.version, time: formatLocaleTime(draft.updatedAt, 'dateTime') })}</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={busy} onClick={() => void perform(draft, 'restore')} className={button}>{t('panel.vibi3d.drafts.restore')}</button>
           <button type="button" disabled={busy} onClick={() => void history(draft)} className={button}>{t('panel.vibi3d.drafts.versions')}</button>
@@ -125,7 +126,7 @@ export function Vibi3DDraftPanel({ projectId, draftKey, scopeKey, refreshToken, 
         </div>
         {selected === identity(draft) && <ol className="mt-2 space-y-1">
           {versions.map(version => <li key={version.version} className="flex flex-wrap items-center justify-between gap-2">
-            <span>{t('panel.vibi3d.drafts.version', { version: version.version, time: new Date(version.updatedAt).toLocaleString() })}</span>
+            <span>{t('panel.vibi3d.drafts.version', { version: version.version, time: formatLocaleTime(version.updatedAt, 'dateTime') })}</span>
             <button type="button" disabled={busy} onClick={() => void perform(version, 'restore')} className={button}>{t('panel.vibi3d.drafts.restore')}</button>
           </li>)}
         </ol>}

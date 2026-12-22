@@ -1,14 +1,16 @@
 import { useState, type JSX } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MEMO } from '../config.js';
 import type { MemoCitation } from '../types.js';
 import type { MemoEditorSession } from './editorSession.js';
 import { IconSparkles } from './icons.js';
 import { MemoAIResult } from './MemoAIResult.js';
-import { INPUT, MemoButton, MemoSegmented, type MemoText } from './ui.js';
+import { INPUT, MemoButton, MemoSegmented, memoDate, type MemoText } from './ui.js';
 import { useMemoAI } from './useMemoAI.js';
 
 interface MemoAIPanelProps { editor: MemoEditorSession; selected: string[]; enabled: boolean; tr: MemoText; changed: () => Promise<void>; source: (jobId: string, citation: MemoCitation) => void }
 export function MemoAIPanel({ editor, selected, enabled, tr, changed, source }: MemoAIPanelProps): JSX.Element {
+  const { i18n } = useTranslation();
   const ai = useMemoAI(editor, enabled, changed); const [question, setQuestion] = useState('');
   const excluded = editor.draft.aiExcluded || editor.note?.deletedAt != null;
   const unavailable = !enabled || ai.busy || ai.job?.state === 'running' || ai.status?.state !== 'available';
@@ -30,7 +32,7 @@ export function MemoAIPanel({ editor, selected, enabled, tr, changed, source }: 
       {ai.error && <p role="alert" className="text-sm text-rose-300">{tr(`errors.${ai.error}`)}</p>}
       {!!ai.jobs.length && <label className="block text-xs text-gray-400">{tr('pastResults')}<select className={`${INPUT} mt-2 w-full`} value={ai.job?.id ?? ''}
         onChange={event => ai.setJob(ai.jobs.find(job => job.id === event.target.value) ?? null)}>
-        <option value="">{tr('chooseResult')}</option>{ai.jobs.map(job => <option key={job.id} value={job.id}>{new Date(job.createdAt).toLocaleString()} · {tr(job.mode === 'ask' ? 'ask' : 'organize')} · {tr(`state.${job.state}`)}</option>)}
+        <option value="">{tr('chooseResult')}</option>{ai.jobs.map(job => <option key={job.id} value={job.id}>{memoDate(job.createdAt, i18n?.language)} · {tr(job.mode === 'ask' ? 'ask' : 'organize')} · {tr(`state.${job.state}`)}</option>)}
       </select></label>}
       {ai.job && <>
         <MemoAIResult key={ai.job.id} job={ai.job} noteId={editor.note?.id} version={editor.note?.version} busy={ai.busy} tr={tr}

@@ -48,6 +48,7 @@ import { IDETabSortMenu } from './IDETabSortMenu.js';
 // §5.5 #17-27 ⑱ — 우측 판에 무엇을 띄울지 판 쪽에서 고르는 목록.
 import { IDEPaneLauncherMenu } from './IDEPaneLauncherMenu.js';
 import { useActiveSessionTabScroll } from './useActiveSessionTabScroll.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 interface IDETabBarProps {
   subAgents: SubAgent[];
@@ -1100,9 +1101,7 @@ function HistoryButton(): React.JSX.Element | null {
                           )}
                         </div>
                         <span className="flex-shrink-0 text-[12px] text-gray-500">
-                          {new Date(it.lastActivityAt).toLocaleString('en-US', {
-                            month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-                          })}
+                          {formatLocaleTime(it.lastActivityAt, 'monthDayClock')}
                         </span>
                       </button>
                     </li>

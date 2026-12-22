@@ -10,6 +10,7 @@ import type {
 } from '@vibisual/shared';
 import { DEFAULT_RETENTION_SETTINGS, RETENTION_LIMITS } from '@vibisual/shared';
 import { NumberStepper } from './NumberStepper.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 const API_BASE = '';
 
@@ -445,7 +446,7 @@ export function StorageTab({ onDirtyChange }: StorageTabProps = {}): React.JSX.E
                 <span className="mx-1 text-gray-600">·</span>
                 {e.projectName}
                 <span className="mx-1 text-gray-600">·</span>
-                {new Date(e.at).toLocaleDateString()}
+                {formatLocaleTime(e.at, 'date')}
                 <span className="mx-1 text-gray-600">·</span>
                 {formatBytes(e.bytes)}
               </span>

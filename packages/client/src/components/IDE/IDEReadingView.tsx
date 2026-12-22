@@ -12,6 +12,7 @@ import { ScrollFade } from '../ScrollFade.js';
 import { formatTokens } from './contextInventoryView.js';
 // §5.5 #17-44 ⑧(c) — 켬/끔 3층 스위치가 사는 **유일한 자리**(활동바 팝오버는 폐기, 클릭은 이 뷰를 연다).
 import { SpecScopeRows, SpecScopeSummary, useSpecScope } from './specReadingScope.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 /**
  * §5.11 정독 게이트 — 정독 뷰: 에이전트가 기획을 진짜로 읽었나. 점수 하나로 뭉개지 않고 네 축(열람·인용·깊이·최신)과 절별 열람 줄을 그린다.
@@ -359,7 +360,7 @@ export const IDEReadingView = memo(function IDEReadingView({ agentId }: { agentI
                   <div className="flex items-baseline gap-1.5">
                     <span className="text-[12px] text-amber-400">{t(`ide.specReading.gateKind.${g.kind}`)}</span>
                     <span className="text-[12px] tabular-nums text-gray-600">
-                      {new Date(g.at).toLocaleTimeString()}
+                      {formatLocaleTime(g.at, 'time')}
                     </span>
                   </div>
                   {g.unitIds.length > 0 && (

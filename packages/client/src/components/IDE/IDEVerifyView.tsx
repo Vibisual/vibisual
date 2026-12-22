@@ -12,6 +12,7 @@ import { IDECodexReviewView } from './IDECodexReviewView.js';
 import { VerifyTargetConnection } from './VerifyTargetConnection.js';
 import { VerifyRunEvidence } from './VerifyRunEvidence.js';
 import { canRecordVerificationRun, validVerificationTarget, verificationOperationKey } from './verificationConnection.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 // §5.5 #17-35 ⑦⑨-5 — 검증 사이드바 뷰(단위는 지금 세션 탭). 실행·판정은 서버, 여기는 `verificationRuns`·`verificationDemos` 를 그대로 그린다(낙관 판정 ❌).
 // ⑨ 녹화기는 `VerifyRecorderHost` 가 쥔다 — 뷰가 접혀도 녹화가 이어져야 한다.
@@ -43,15 +44,6 @@ function formatDuration(ms: number | undefined): string {
   if (sec < 60) return `${sec}s`;
   const min = Math.floor(sec / 60);
   return `${min}m ${sec % 60}s`;
-}
-
-/** 찍은 시각을 짧게(로케일 기본 시:분). */
-function formatAt(ts: number): string {
-  try {
-    return new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return '';
-  }
 }
 
 interface Props {
@@ -466,7 +458,7 @@ const IDEVerifyExecution = memo(function IDEVerifyExecution({ agentId }: Props):
                       {t(`ide.verify.verdict.${run.verdict}`)}
                     </span>
                     <span className="truncate text-[12px] text-gray-500">
-                      {formatAt(run.startedAt)} · {formatDuration(run.durationMs)}
+                      {formatLocaleTime(run.startedAt, 'clock')} · {formatDuration(run.durationMs)}
                     </span>
                   </div>
 

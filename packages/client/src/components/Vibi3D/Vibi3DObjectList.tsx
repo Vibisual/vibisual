@@ -42,10 +42,10 @@ export function Vibi3DObjectList({ nodes, selectedId, selectedIds, label: suppli
   return <section className="mb-3 min-w-0 space-y-1 text-xs text-vb-code-fg" aria-label={label}>
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-1"><span className="truncate">{label}</span>
       <button type="button" disabled={disabled || !selected.size} className="rounded px-1 py-1 opacity-70 hover:bg-vb-sunken pointer-coarse:min-h-8" onClick={() => onSelect(null)}>
-        {t('panel.vibi3d.scale.clearSelection')}</button></div>
-    <input type="search" value={query} disabled={disabled} aria-label={t('panel.vibi3d.scale.searchObjects')}
+        {t('panel.vibi3d.objectList.clearSelection')}</button></div>
+    <input type="search" value={query} disabled={disabled} aria-label={t('panel.vibi3d.objectList.searchObjects')}
       className="min-w-0 w-full rounded border border-vb-code-border bg-vb-sunken px-2 py-1 text-xs pointer-coarse:min-h-10"
-      placeholder={t('panel.vibi3d.scale.searchObjects')} onChange={event => {
+      placeholder={t('panel.vibi3d.objectList.searchObjects')} onChange={event => {
         setQuery(event.target.value); setScrollTop(0);
         if (rowsRef.current?.parentElement) rowsRef.current.parentElement.scrollTop = 0;
       }} />
@@ -72,7 +72,7 @@ export function Vibi3DObjectList({ nodes, selectedId, selectedIds, label: suppli
         </div>
       </ScrollFade>
     </div>
-    {!filtered.length && <p className="opacity-70">{t('panel.vibi3d.scale.noObjects')}</p>}
-    <p className="truncate opacity-70">{t('panel.vibi3d.scale.objectCount', { count: filtered.length })}</p>
+    {!filtered.length && <p className="opacity-70">{t('panel.vibi3d.objectList.noObjects')}</p>}
+    <p className="truncate opacity-70">{t('panel.vibi3d.objectList.objectCount', { count: filtered.length })}</p>
   </section>;
 }

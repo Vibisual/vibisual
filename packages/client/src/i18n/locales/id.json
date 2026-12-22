@@ -38,7 +38,10 @@
         "not-writable": "Vibisual tidak memiliki izin untuk mengganti dirinya sendiri di lokasi pemasangannya.",
         "install-failed": "Aplikasi tidak dapat diganti.",
         "checksum-missing": "Rilis ini tidak memiliki checksum yang dipublikasikan untuk memverifikasi unduhan, jadi tidak ada yang dipasang."
-      }
+      },
+      "whatsNew": "Yang baru",
+      "whatsNewTitle": "Yang baru di versi {{version}}",
+      "viewOnGitHub": "Lihat di GitHub"
     },
     "agentStatus": {
       "waiting": "Menunggu agent",
@@ -137,7 +140,8 @@
       "options": "Opsi…",
       "guide": "Panduan",
       "plugins": "Plugin…",
-      "remoteAccess": "Akses jarak jauh…"
+      "remoteAccess": "Akses jarak jauh…",
+      "findCommand": "Cari perintah…"
     },
     "mobileAccess": {
       "title": "Akses Seluler",
@@ -149,7 +153,7 @@
       "url": "Buka di ponsel Anda",
       "noNetwork": "Tidak ada alamat jaringan lokal yang terdeteksi — periksa Wi-Fi atau adaptor jaringan Anda.",
       "pairingCode": "Kode pemasangan",
-      "pairingHint": "Ponsel Anda akan meminta kode ini saat pertama kali terhubung. Perangkat yang sudah dipasangkan akan tetap terhubung.",
+      "pairingHint": "Ponsel Anda akan meminta kode ini saat pertama kali terhubung. Perangkat yang sudah dipasangkan tetap terhubung selama 30 hari, dan Anda bisa memutusnya kapan saja di daftar di bawah.",
       "regen": "Kode baru",
       "locked": "Terlalu banyak percobaan gagal — pemasangan terkunci. Buat kode baru untuk membuka kunci.",
       "clients": "Perangkat terhubung: {{count}}",
@@ -210,7 +214,21 @@
       "certFingerprintNote": "Saat ponsel menampilkan peringatan keamanan, buka detail sertifikat dan pastikan sidik jarinya sama dengan nilai ini. Jika berbeda, ada yang menyadap koneksi — jangan lanjutkan.",
       "forwardCleanupTitle": "Mungkin masih ada aturan yang terbuka di router",
       "forwardCleanupBody": "{{external}} sudah dimatikan, tetapi Vibisual tidak bisa menghapus aturan penerusan port yang Anda buat sendiri — hapus di halaman pengaturan router. Jika dibiarkan, program apa pun yang memakai port itu nanti akan terbuka ke internet.",
-      "forwardCleanupDone": "Sudah saya hapus"
+      "forwardCleanupDone": "Sudah saya hapus",
+      "externalLimits": "Dari luar Anda bisa memberi tugas kepada agen, membalas, dan menghentikannya. Menentukan atau menjalankan perintah di PC ini, membuka folder proyek baru, serta mengubah izin atau akun diblokir.",
+      "devices": {
+        "title": "Perangkat yang dipasangkan",
+        "hint": "Putuskan ponsel di sini jika hilang atau tidak dipakai lagi. Ponsel itu harus dipasangkan ulang untuk bisa masuk kembali.",
+        "unknownName": "Perangkat tidak dikenal",
+        "unknownTime": "tidak diketahui",
+        "connected": "Sedang terhubung",
+        "first": "Pertama terhubung: {{time}}",
+        "last": "Terakhir digunakan: {{time}}",
+        "revoke": "Putuskan",
+        "revokeAll": "Putuskan semua",
+        "confirmAll": "Semua {{count}} perangkat akan diputus. Masing-masing harus dipasangkan ulang sebelum bisa dipakai lagi.",
+        "revokeFailed": "Perangkat sudah diputus untuk saat ini, tetapi tidak dapat disimpan, jadi mungkin bisa masuk lagi setelah aplikasi dimulai ulang. Periksa ruang disk, lalu matikan dan nyalakan kembali akses seluler."
+      }
     },
     "remoteControl": {
       "subtitle": "Kendalikan Vibisual dari aplikasi perpesanan. Aplikasi ini yang menghubungi keluar, jadi tidak ada port yang perlu dibuka dan tidak ada sertifikat yang perlu dipercaya — bahkan bekerja di balik CGNAT.",
@@ -308,7 +326,7 @@
       "agents": {
         "intro": "Selain pelacakan pasif, Anda dapat membuat dan mengatur agent Anda sendiri dari canvas.",
         "customT": "Custom Agent",
-        "customD": "Klik kanan pada canvas untuk memunculkan bubble agent Anda sendiri dan berikan perintah.",
+        "customD": "Tekan [{{create}}] di kiri bawah canvas, atau klik kanan pada canvas, untuk menambahkan bubble agent Anda sendiri dan memberinya perintah.",
         "autoT": "Auto Agent",
         "autoD": "Jelaskan yang Anda inginkan dalam bahasa sehari-hari; sebuah builder agent akan merancang dan menyusun seluruh tim untuk Anda.",
         "configT": "Pengaturan agent",
@@ -345,7 +363,9 @@
         "inspectorT": "Inspector",
         "inspectorD": "Tahan Alt untuk menyorot elemen dan klik untuk menyalin; Shift-seret untuk memilih wilayah.",
         "copyT": "Salin & tempel",
-        "copyD": "Pilih agent kustom dan edge, lalu {{copy}} / {{paste}} untuk mengklonnya ke proyek lain."
+        "copyD": "Pilih agent kustom dan edge, lalu {{copy}} / {{paste}} untuk mengklonnya ke proyek lain.",
+        "findT": "Cari perintah",
+        "findD": "Tekan {{key}} atau pilih {{file}} › {{item}}, lalu ketik sebagian nama — semua perintah, jendela, proyek, dan agent ada dalam satu daftar. Perintah yang belum bisa dijalankan tampil redup beserta alasannya."
       },
       "history": {
         "intro": "Vibisual mengingat proyek Anda setiap kali Anda membukanya kembali.",
@@ -392,8 +412,6 @@
       "cancel": "Batal",
       "saving": "Menyimpan…",
       "saveFailed": "Tidak dapat menyimpan — perubahan Anda masih ada.",
-      "comingSoon": "Segera hadir",
-      "comingSoonDesc": "Kategori ini dicadangkan untuk pengaturan mendatang.",
       "categories": {
         "agent": "Default Agent",
         "appearance": "Tampilan",
@@ -1765,24 +1783,6 @@
       "popupWhenAway": "Tampilkan sebagai pop-up saat saya melihat sesi atau agen lain",
       "popupWhenAwayTitle": "Aktif: permintaan dari agen yang tidak sedang Anda lihat muncul sebagai pop-up di atas aplikasi. Nonaktif: permintaan menunggu di dalam jendela IDE agen itu dan hanya muncul saat Anda membukanya."
     },
-    "claudeVersionGate": {
-      "title": "Pembaruan Claude Code tersedia",
-      "current": "Saat ini",
-      "latest": "Terbaru",
-      "binPath": "Binary",
-      "vscodeNotice": "Binary ini berasal dari ekstensi VS Code dan tidak dapat diperbarui otomatis. Buka Marketplace untuk memperbarui.",
-      "openMarketplace": "Buka VS Code Marketplace",
-      "unknownNotice": "Tidak dapat mendeteksi binary `claude` yang berfungsi. Instal Claude Code secara manual sebelum melanjutkan.",
-      "installing": "Menginstal…",
-      "installDone": "Terinstal",
-      "installFailed": "Instalasi gagal",
-      "registryError": "Pemeriksaan registry npm gagal",
-      "skip": "Lewati sesi ini",
-      "keep": "Pertahankan yang ada",
-      "update": "Perbarui",
-      "updating": "Memperbarui…",
-      "cannotAutoInstall": "Pembaruan otomatis tidak tersedia untuk metode instalasi ini"
-    },
     "iframeServerLog": {
       "openButton": "Lihat log server",
       "buttonHint": "Membuka popup yang memantau stdout/stderr server dev ini secara langsung. Tidak ada data yang mengalir sampai dibuka.",
@@ -2835,9 +2835,6 @@
           "voice": "Narasi",
           "sfx": "Efek suara"
         },
-        "library": "Pustaka",
-        "importMedia": "Impor media / SRT",
-        "scenes": "Adegan bergerak",
         "scene_title": "Judul",
         "scene_lowerThird": "Label nama bawah",
         "scene_bulletList": "Daftar berpoin",
@@ -2846,9 +2843,6 @@
         "scene_solid": "Latar warna polos",
         "addText": "Teks",
         "addShape": "Bentuk",
-        "assets": "Media proyek",
-        "searchMedia": "Cari media",
-        "mediaHint": "Impor video, gambar, audio, atau subtitel SRT. Berkas disalin ke proyek ini.",
         "media_video": "Video",
         "media_audio": "Audio",
         "media_image": "Gambar",
@@ -2948,14 +2942,7 @@
         "box-prop-unknown": "Elemen menunjuk nilai posisi atau ukuran yang tidak dideklarasikan sebagai angka, sehingga tidak dapat diseret di pratinjau."
       },
       "agent": {
-        "placeholder": "Beri tahu AI apa yang ingin diubah — mis. perbesar judul sekitar detik ke-2",
-        "pick": "Agent AI",
-        "pickPlaceholder": "Pilih agent…",
-        "linkedLabel": "{{name}} (terhubung)",
-        "removeAttachment": "Hapus {{name}}",
-        "attach": "Lampirkan gambar, video, atau audio (ditambahkan ke media video ini)",
         "send": "Tanya AI",
-        "working": "AI sedang mengedit…",
         "reloaded": "Perubahan terbaru dimuat (v{{version}}).",
         "useAttachments": "Gunakan media yang dilampirkan dalam video ini.",
         "sent": "Dikirim ke AI. Perubahannya akan muncul di sini dengan sendirinya."
@@ -3859,7 +3846,8 @@
         "layout_lowContrast": "{{count}} teks berkontras rendah. Tolong buat lebih mudah dibaca.",
         "refineScene": "Tolong poles scene {{n}} ({{title}}) sedikit lagi.",
         "buildScene": "Tolong buat scene {{n}} ({{title}}) sesuai rencana."
-      }
+      },
+      "stageBlocked": "Alamat eksternal diblokir: {{url}}"
     },
     "cost": {
       "codexEstimateNote": "Biaya Codex diperkirakan dari tarif token API standar. Ini bukan tagihan langganan ChatGPT atau penggunaan kredit; biaya tambahan mode Fast/Ultrafast dan konteks panjang tidak termasuk.",
@@ -4089,7 +4077,8 @@
           "retry": "Coba lagi"
         },
         "removeTrack": "Hapus trek",
-        "memoryLimit": "Audio ini melebihi batas memori pengeditan. Gunakan sumber yang lebih pendek."
+        "memoryLimit": "Audio ini melebihi batas memori pengeditan. Gunakan sumber yang lebih pendek.",
+        "emptyRange": "Tidak ada audio dalam rentang ini."
       }
     },
     "vibi3d": {
@@ -4662,6 +4651,13 @@
         "outputHint": "Dokumen ini disimpan sebelum membuat keluaran. Gambar diam potret berukuran 1080 × 1920; video menggunakan tampilan dan langit yang sama. Ekspor video dari editornya.",
         "videoReady": "Adegan tersimpan sudah siap di editor video.",
         "stillsSaved": "{{count}} gambar diam final disimpan. File pertama: {{path}}"
+      },
+      "objectList": {
+        "searchObjects": "Cari objek",
+        "clearSelection": "Batalkan pilihan",
+        "noObjects": "Tidak ada objek yang cocok",
+        "objectCount_one": "{{count}} objek",
+        "objectCount_other": "{{count}} objek"
       }
     },
     "mediaConvert": {
@@ -4952,7 +4948,8 @@
         "scheduled": "Akan dipadatkan tepat sebelum perintah Anda berikutnya.",
         "elsewhere": "Tidak bisa dipadatkan dari sini. Ketik {{command}} di terminal sesi tersebut.",
         "sendFailed": "Pemadatan tidak dijadwalkan. {{reason}}"
-      }
+      },
+      "moreFiles": "{{name}} dan {{count}} lainnya"
     },
     "remoteAccess": {
       "title": "Akses jarak jauh",
@@ -5547,7 +5544,8 @@
       "splitDown": "Bagi bawah",
       "zoom": "Perbesar panel",
       "unzoom": "Pulihkan tata letak",
-      "closePane": "Tutup panel"
+      "closePane": "Tutup panel",
+      "paneNumber": "Panel {{id}}"
     },
     "mainArea": {
       "scrollPrompt": "Gulir ke prompt",
@@ -5816,7 +5814,10 @@
           "uncertain": "Pesan tidak akan dikirim ulang secara otomatis. Pengubahan dan penghapusan dikunci untuk mencegah pengiriman ganda; teks masih dapat disalin."
         },
         "retry": "Coba lagi"
-      }
+      },
+      "toolFallback": "Tool",
+      "toolResults_one": "{{count}} hasil",
+      "toolResults_other": "{{count}} hasil"
     },
     "voiceInstall": {
       "title": "Siapkan input suara",
@@ -6960,7 +6961,8 @@
       "autoMobileOn": "Sesuaikan Otomatis",
       "autoMobileNote": "Di bawah 768px batas lebar dilepaskan (karena hanya akan memakan margin) dan tinggi baris dinaikkan sedikit.",
       "mobileActive": "Jendela sempit — batas lebar dilepaskan otomatis.",
-      "rationale": "Membiarkan pembaca menyesuaikan tipografi alih-alih mematok satu nilai tetap meningkatkan kecepatan baca lebih dari 25 kata per menit rata-rata (The Readability Consortium)."
+      "rationale": "Membiarkan pembaca menyesuaikan tipografi alih-alih mematok satu nilai tetap meningkatkan kecepatan baca lebih dari 25 kata per menit rata-rata (The Readability Consortium).",
+      "fontDefault": "Bawaan Vibisual"
     },
     "card": {
       "showDetails": "Detail ({{count}})",
@@ -7692,7 +7694,10 @@
           "network": "Tidak dapat menghubungi server.",
           "failed": "Tidak dapat menyimpan demonstrasi.",
           "projectNotFound": "Proyek itu tidak ditemukan.",
-          "framesFull": "Demonstrasi ini sudah mencapai jumlah gambar maksimum."
+          "framesFull": "Demonstrasi ini sudah mencapai jumlah gambar maksimum.",
+          "unsupported": "Perekaman tidak tersedia di lingkungan ini.",
+          "recorderError": "Perekaman berhenti karena terjadi galat.",
+          "emptyClip": "Tidak ada yang terekam. Rekam lagi."
         },
         "browserEvidenceOnly": "Bukti layar disimpan otomatis. Perekaman video tidak tersedia untuk browser khusus verifikasi.",
         "recordRunNeedsMatchingTarget": "Video memerlukan jendela desktop atau layar yang sama dengan target eksekusi."
@@ -8478,6 +8483,11 @@
       "clear": "Hapus format",
       "limit": "Sesi ini memiliki terlalu banyak bagian berformat. Hapus sebagian format terlebih dahulu.",
       "saveFailed": "Format tidak dapat disimpan. Format akan dikirim ulang pada perubahan berikutnya."
+    },
+    "streamItemError": {
+      "message": "Item ini tidak dapat ditampilkan",
+      "showRaw": "Tampilkan teks mentah",
+      "hideRaw": "Sembunyikan teks mentah"
     }
   },
   "bubbleMap": {
@@ -8812,7 +8822,8 @@
       "heatmap": "Peta Panas",
       "heatmapOff": "Matikan peta panas",
       "tidy": "Rapikan bubble",
-      "tidyUnavailable": "Tidak bisa dirapikan di sini"
+      "tidyUnavailable": "Tidak bisa dirapikan di sini",
+      "createAgent": "Buat agent"
     },
     "heatmap": {
       "title": "Jumlah baca",
@@ -9388,6 +9399,11 @@
         "other": "Lainnya",
         "web": "Web"
       }
+    },
+    "startGuide": {
+      "lead": "Buat agent dan beri tugas. Anda bisa melihat apa yang dikerjakannya langsung di canvas ini.",
+      "hintMouse": "Anda juga bisa klik kanan pada canvas.",
+      "hintTouch": "Anda juga bisa menekan lama canvas."
     }
   },
   "common": {
@@ -9426,7 +9442,12 @@
         "openIDE": "Klik dua kali untuk buka IDE",
         "goBack": "Klik dua kali untuk kembali",
         "expand": "Klik dua kali untuk perluas"
-      }
+      },
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} file",
+      "active": "Aktif",
+      "disappearing": "Menghilang",
+      "conti": "Conti"
     },
     "preview": {
       "deviceAuto": "Otomatis",
@@ -9504,7 +9525,8 @@
         "ide": "Jendela IDE",
         "editor": "Editor kode",
         "terminal": "Terminal",
-        "dialog": "Dialog"
+        "dialog": "Dialog",
+        "board": "Pusat Komando"
       },
       "scopeDesc": {
         "global": "Berfungsi di mana saja, termasuk saat sedang mengetik.",
@@ -9512,17 +9534,23 @@
         "ide": "Berfungsi saat jendela IDE berada di depan.",
         "editor": "Berfungsi di editor berkas.",
         "terminal": "Berfungsi di terminal.",
-        "dialog": "Berfungsi saat dialog terbuka."
+        "dialog": "Berfungsi saat dialog terbuka.",
+        "board": "Berfungsi di jendela Pusat Komando."
       },
       "cmd": {
         "global": {
           "shortcutOverlay": "Tampilkan pintasan keyboard",
-          "reopenClosedTab": "Buka kembali tab yang ditutup"
+          "reopenClosedTab": "Buka kembali tab yang ditutup",
+          "commandPalette": "Cari perintah",
+          "toggleDebug": "Tampilkan atau sembunyikan panel debug",
+          "toggleDebugAlt": "Tampilkan atau sembunyikan panel debug (alternatif)"
         },
         "canvas": {
           "copy": "Salin seleksi",
           "paste": "Tempel",
-          "deleteSelection": "Hapus seleksi"
+          "deleteSelection": "Hapus seleksi",
+          "createAgent": "Buat agent",
+          "createCommentBox": "Tambahkan kotak komentar"
         },
         "bookmark": {
           "assign": "Tetapkan slot bookmark",
@@ -9544,7 +9572,14 @@
           "dockBottom": "Dock jendela ke bawah",
           "toggleMaximize": "Maksimalkan atau pulihkan jendela",
           "undock": "Lepaskan jendela dari dock",
-          "nextWindow": "Bawa jendela berikutnya ke depan"
+          "nextWindow": "Bawa jendela berikutnya ke depan",
+          "find": "Cari dalam percakapan",
+          "textZoomIn": "Perbesar teks percakapan",
+          "textZoomInAlt": "Perbesar teks percakapan (alternatif)",
+          "textZoomOut": "Perkecil teks percakapan",
+          "textZoomOutAlt": "Perkecil teks percakapan (alternatif)",
+          "textZoomReset": "Atur ulang ukuran teks percakapan",
+          "voiceToggle": "Mulai atau hentikan input suara"
         },
         "editor": {
           "save": "Simpan berkas",
@@ -9585,6 +9620,16 @@
           "fontIncrease": "Perbesar teks terminal",
           "fontDecrease": "Perkecil teks terminal",
           "fontReset": "Atur ulang ukuran teks terminal"
+        },
+        "board": {
+          "search": "Cari sesi",
+          "searchAlt": "Cari sesi (alternatif)",
+          "next": "Sesi berikutnya",
+          "prev": "Sesi sebelumnya",
+          "reply": "Tulis ke sesi yang dipilih",
+          "lane": "Tampilkan satu grup saja",
+          "laneHint": "Tekan angka yang sama lagi untuk menampilkan semuanya.",
+          "allLanes": "Tampilkan semua grup"
         }
       }
     },
@@ -9613,7 +9658,33 @@
       "tooLarge": "Isinya terlalu besar.",
       "invalid": "Server tidak menerima nilai ini. Periksa isian Anda.",
       "failed": "Permintaan tidak dapat diselesaikan. Coba lagi.",
-      "notSaved": "Tidak tersimpan. Perubahan Anda masih ada di sini. {{reason}}"
+      "notSaved": "Tidak tersimpan. Perubahan Anda masih ada di sini. {{reason}}",
+      "external": "Tidak tersedia di luar jaringan rumah Anda. Hubungkan ke jaringan yang sama dengan PC ini, atau lakukan langsung di PC."
+    },
+    "palette": {
+      "title": "Cari perintah",
+      "placeholder": "Cari perintah, jendela, agent…",
+      "back": "Kembali",
+      "current": "Saat ini",
+      "empty": "Tidak ada yang cocok dengan “{{query}}”.",
+      "nothing": "Belum ada yang bisa dipilih saat ini.",
+      "footer": "{{move}} untuk berpindah · {{run}} untuk menjalankan · {{close}} untuk menutup",
+      "group": {
+        "recent": "Terbaru",
+        "command": "Perintah",
+        "window": "Buka jendela",
+        "project": "Buka proyek",
+        "agent": "Buka agent",
+        "unavailable": "Tidak tersedia saat ini"
+      },
+      "unavailableHere": "Tidak dapat digunakan di jendela ini.",
+      "nothingToDo": "“{{name}}” tidak punya apa pun untuk dikerjakan saat ini."
+    },
+    "areaError": {
+      "title": "Area ini tidak dapat ditampilkan",
+      "description": "Hanya area ini yang berhenti. Bagian lainnya tetap berfungsi.",
+      "repeated": "Baru saja berhenti lagi. Tutup dan buka kembali nanti.",
+      "denyAndClose": "Tolak dan tutup"
     }
   },
   "commandCenter": {

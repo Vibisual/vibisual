@@ -1,5 +1,6 @@
 import type { AuditEntry, AuditRiskKind, ProjectAuditLog } from '@vibisual/shared';
 import { isAuditEntryDenied } from '@vibisual/shared';
+import { formatLocaleTime } from './localeTime.js';
 
 // SCENARIO.md §5.22 — 권한·감사 경계 공용 헬퍼. 헤더 필·타임라인·승인 카드가 **같은 함수**로 위험 색·라벨 키를 정한다(세 화면이 다르면 못 믿는다).
 // 위험을 다시 판정하지 않는다 — 판정은 shared `classifyToolRisk`(§3.1), 여기는 색만.
@@ -58,11 +59,5 @@ export function matchesAuditFilter(entry: AuditEntry, filter: 'all' | 'risky' | 
 export function formatAuditTime(at: number, now: number = Date.now()): string {
   const d = new Date(at);
   const sameDay = new Date(now).toDateString() === d.toDateString();
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  const ss = String(d.getSeconds()).padStart(2, '0');
-  if (sameDay) return `${hh}:${mm}:${ss}`;
-  const mon = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${mon}-${day} ${hh}:${mm}`;
+  return formatLocaleTime(at, sameDay ? 'clockSeconds' : 'monthDayClock');
 }

@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 import { docHasCompositions, type VideoDoc } from '@vibisual/video';
 
 import type { AppBubble } from '@vibisual/shared';
+import i18n from 'i18next';
 import { assetUrl, deliverToNode, fetchStillImage, startRender, type RenderRequest, type VideoJob } from './videoApi.js';
 import type { RendererHandle } from './useVideoRenderer.js';
 import { useRenderQueue, type RenderQueueState } from './useRenderQueue.js';
@@ -69,7 +70,7 @@ export function useStudioRender(opts: {
         cb.current.onDone(job.note ?? null);
         if (job.cuesFailed === true) cb.current.onCuesStale?.();
       } else if (watched && job.status === 'error') {
-        cb.current.onError(new Error(job.error ?? 'render failed'));
+        cb.current.onError(new Error(job.error ?? i18n.t('panel.videoStudio.export.notice.failed')));
       }
       deliver(job);
     },

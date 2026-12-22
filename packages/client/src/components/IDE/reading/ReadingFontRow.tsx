@@ -49,9 +49,10 @@ export function ReadingFontRow({ fontAvailability }: ReadingFontRowProps): React
   const fontOptions = useMemo<SegmentedOption<string>[]>(
     () => READING_FONTS.map((f) => {
       const missing = fontAvailability[f.id] === false;
+      const name = f.id === 'system' ? t('ide.reading.fontDefault') : f.label;
       return {
         id: f.id,
-        label: f.researchBacked ? `${f.label} — ${t('ide.reading.fontResearch')}` : f.label,
+        label: f.researchBacked ? `${name} — ${t('ide.reading.fontResearch')}` : name,
         ...(missing ? { disabledReason: t('ide.reading.fontMissing') } : {}),
       };
     }),

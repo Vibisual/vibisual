@@ -19,6 +19,7 @@ import { formatBytes, useLocalLlm } from '../../hooks/useLocalLlm.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { ScrollFade } from '../ScrollFade.js';
 import { isLocalModelReady } from './localModelEntry.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 /**
  * §5.19 (B) — All Model 설치 창: 이미 캔버스에 있는 버블의 준비 과정(엔진 받기 → 모델 받기 → 고르기), 끝나는 순간 그 버블의 IDE 가 열린다.
@@ -655,7 +656,7 @@ function LocalModelSetup(): React.JSX.Element | null {
                       {repoStat('trending', r.trending)}
                       {r.updatedAt > 0 && (
                         <span className="shrink-0 text-xs tabular-nums text-gray-600">
-                          {new Date(r.updatedAt).toLocaleDateString()}
+                          {formatLocaleTime(r.updatedAt, 'date')}
                         </span>
                       )}
                     </button>

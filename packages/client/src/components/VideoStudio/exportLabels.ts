@@ -2,6 +2,8 @@
  * §5.13 (AA) 42-5·42-8 — 내보내기 화면의 작은 글자 도우미(순수 — 번역은 부르는 쪽).
  */
 
+import { formatLocaleTime } from '../../utils/localeTime.js';
+
 /** 경과·남은 시간 — `0:31` · `12:05` · `1:02:03`. */
 export function formatDuration(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000));
@@ -17,9 +19,9 @@ export function fileNameOf(file: string): string {
   return file.split(/[\\/]/).pop() ?? file;
 }
 
-/** 예약 시각을 사람이 읽는 짧은 글로(그 언어의 날짜 모양 — 브라우저가 고른다). */
+/** 예약 시각을 사람이 읽는 짧은 글로. */
 export function formatWhen(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return formatLocaleTime(ms, 'monthDayClock');
 }
 
 /** `datetime-local` 칸의 값(지역 시각, 초 없음). */

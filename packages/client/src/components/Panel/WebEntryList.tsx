@@ -4,6 +4,7 @@ import { DEFAULT_MAX_WEB_ENTRIES, WEB_ENTRY_MAX_BOUNDS, type WebEntry } from '@v
 import { ScrollFade } from '../ScrollFade.js';
 import { SatelliteMaxPopup } from './SatelliteMaxPopup.js';
 import { KindGlyph, TrashGlyph, WebEntryDetailPopup } from './WebEntryDetailPopup.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 interface Props {
   /** 도메인 버블의 노드 ID — 서버 API 가 이걸로 버블을 찾는다. */
@@ -24,13 +25,6 @@ function middleEllipsis(text: string, max = 56): string {
   const head = Math.ceil((max - 1) / 2);
   const tail = Math.floor((max - 1) / 2);
   return `${text.slice(0, head)}…${text.slice(text.length - tail)}`;
-}
-
-function formatTime(ms: number): string {
-  const d = new Date(ms);
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
 }
 
 function post(path: string, body: unknown): void {
@@ -203,7 +197,7 @@ function WebEntryRow({
           <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-gray-100" title={headline}>
             {headline ? (isSearch ? headline : middleEllipsis(headline)) : '—'}
           </span>
-          <span className="flex-shrink-0 font-mono text-[12px] text-gray-600">{formatTime(entry.at)}</span>
+          <span className="flex-shrink-0 font-mono text-[12px] text-gray-600">{formatLocaleTime(entry.at, 'clock')}</span>
           {/* 지우기 버튼이 겹치지 않게 자리를 비워 둔다(호버 때만 버튼이 뜬다 — 터치에서는 늘 보이고 커진다). */}
           <span className="w-5 flex-shrink-0 pointer-coarse:w-8" />
         </span>

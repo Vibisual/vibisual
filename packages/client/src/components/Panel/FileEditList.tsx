@@ -4,22 +4,10 @@ import type { FileEdit } from '@vibisual/shared';
 import { ScrollFade } from '../ScrollFade.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { LayerRoot } from '../Layout/LayerRoot.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 interface FileEditListProps {
   edits: FileEdit[];
-}
-
-function formatTime(timestamp: number): string {
-  const date = new Date(timestamp);
-  const m = date.getMonth() + 1;
-  const d = date.getDate();
-  const time = date.toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
-  return `${m}/${d} ${time}`;
 }
 
 /** 한 줄 미리보기: old → new (truncated) */
@@ -109,7 +97,7 @@ function EditDetailPopup({ edit, onClose }: EditDetailPopupProps): React.JSX.Ele
               <PencilIcon />
             </button>
             <span className="text-xs text-gray-500">
-              {formatTime(edit.timestamp)}
+              {formatLocaleTime(edit.timestamp, 'monthDayClockSeconds')}
             </span>
             <button
               type="button"
@@ -204,7 +192,7 @@ export const FileEditList = memo(function FileEditList({
                   </button>
                 </div>
                 <span className="mt-0.5 block text-[12px] text-gray-500">
-                  {formatTime(edit.timestamp)}
+                  {formatLocaleTime(edit.timestamp, 'monthDayClockSeconds')}
                 </span>
               </li>
             ))}

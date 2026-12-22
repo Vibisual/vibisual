@@ -28,7 +28,7 @@ export function MemoHistory({ api, note, tr, Scroll, close, revert }: MemoHistor
         <summary className="flex min-w-0 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <span className="font-medium text-gray-100">{tr('version', { version: version.version })}</span>
           {version.version === note.version && <span className="rounded-full border border-blue-500/30 bg-blue-500/15 px-2 text-xs text-blue-200">{tr('currentVersion')}</span>}
-          <span className="min-w-0 truncate text-xs text-gray-500" title={memoDate(version.updatedAt)}>{relativeTime(version.updatedAt, now, i18n?.language)} · {tr(version.author === 'ai' ? 'aiEdit' : 'manualEdit')}</span>
+          <span className="min-w-0 truncate text-xs text-gray-500" title={memoDate(version.updatedAt, i18n?.language)}>{relativeTime(version.updatedAt, now, i18n?.language)} · {tr(version.author === 'ai' ? 'aiEdit' : 'manualEdit')}</span>
         </summary>
         <p className="my-3 whitespace-pre-wrap break-words text-sm text-gray-300">{version.title}{'\n'}{version.body}</p>
         <MemoButton disabled={busy || version.version === note.version || note.deletedAt !== null} onClick={() => revert(version.version)}>{tr('restoreVersion')}</MemoButton>

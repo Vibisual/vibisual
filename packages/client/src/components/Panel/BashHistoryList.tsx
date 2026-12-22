@@ -6,6 +6,7 @@ import { ScrollFade } from '../ScrollFade.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import type { CommandHistoryRow } from './commandAppHistory.js';
 import { LayerRoot } from '../Layout/LayerRoot.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 /** §5.1 · §7.3 — `마지막 N개만 유지`(파일 버블과 같은 규칙). 끄면 남은 기록 전부(보관 상한은 서버 축). */
 export interface CommandHistoryLimitControl {
@@ -25,19 +26,6 @@ function CommandStatus({ entry }: { entry: BashEntry }): React.JSX.Element {
   const status = entry.status ?? 'unknown';
   const tone = status === 'success' ? 'text-emerald-400' : status === 'error' ? 'text-rose-400' : status === 'running' ? 'text-blue-400' : 'text-gray-500';
   return <span className={`text-[12px] ${tone}`}>{t(`panel.bashHistory.status.${status}`)}</span>;
-}
-
-function formatTime(timestamp: number): string {
-  const date = new Date(timestamp);
-  const m = date.getMonth() + 1;
-  const d = date.getDate();
-  const time = date.toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
-  return `${m}/${d} ${time}`;
 }
 
 interface BashDetailPopupProps {
@@ -78,7 +66,7 @@ function BashDetailPopup({ entry, onClose }: BashDetailPopupProps): React.JSX.El
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs text-gray-500">
-              {formatTime(entry.timestamp)}
+              {formatLocaleTime(entry.timestamp, 'monthDayClockSeconds')}
             </span>
             <button
               type="button"
@@ -99,7 +87,7 @@ function BashDetailPopup({ entry, onClose }: BashDetailPopupProps): React.JSX.El
           <div className="flex flex-col gap-3 p-4">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <CommandStatus entry={entry} />
-              {entry.endedAt !== undefined && <span className="text-xs text-gray-500">{t('panel.bashHistory.endedAt', { time: formatTime(entry.endedAt) })}</span>}
+              {entry.endedAt !== undefined && <span className="text-xs text-gray-500">{t('panel.bashHistory.endedAt', { time: formatLocaleTime(entry.endedAt, 'monthDayClockSeconds') })}</span>}
             </div>
             {entry.apps && entry.apps.length > 0 && <p className="text-xs text-gray-300">{entry.apps.map((app) => app.name).join(' · ')}</p>}
             {entry.cwd && <p className="break-all text-xs text-gray-400">{t('panel.bashHistory.cwd')}: <code>{entry.cwd}</code></p>}
@@ -200,7 +188,7 @@ export const BashHistoryList = memo(function BashHistoryList({
                   </p>
                 )}
                 <span className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[12px] text-gray-500">
-                  <span>{formatTime(entry.timestamp)}</span>
+                  <span>{formatLocaleTime(entry.timestamp, 'monthDayClockSeconds')}</span>
                   <CommandStatus entry={entry} />
                 </span>
                 </button>

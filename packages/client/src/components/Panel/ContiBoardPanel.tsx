@@ -13,6 +13,7 @@ import { StampSvg } from './ContiStamps.js';
 import { shortcutLabel } from '../../utils/platform.js';
 import { runEnterKey } from '../../hooks/useEnterSubmit.js';
 import { IME_ENTER_OWNER } from '../../utils/inputComposition.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 /** §5.3 #28 — 표준 16:9 스토리보드 viewBox. CONTI_DEFAULTS 와 맞출 것. */
 const VB_W = 320;
@@ -68,12 +69,6 @@ function detectGapAtX(x: number, totalFrames: number, from: number): number | nu
 function placeholderLeftPx(g: number, from: number): number {
   if (from < g) return FLEX_PADDING_PX + (g - 1) * STRIDE;
   return FLEX_PADDING_PX + g * STRIDE;
-}
-
-function formatDateTime(ts: number): string {
-  const d = new Date(ts);
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 /** element 좌표/크기 NaN 방어(서버 sanitize 가 정상이면 no-op). */
@@ -135,6 +130,7 @@ function ElementSvg({
   selected: boolean;
   onClick: (e: React.MouseEvent) => void;
 }): React.JSX.Element {
+  const { t } = useTranslation();
   // 옛 체크포인트/HMR 캐시가 NaN 을 흘려도 SVG 가 깨지지 않게 한 번 더 normalize.
   const el = normalizeEl(rawEl);
   // 기본 2 = `CONTI_DEFAULTS.defaultStrokeWidth`.
@@ -194,7 +190,7 @@ function ElementSvg({
   } else if (el.type === 'text') {
     visual = (
       <text x={el.x} y={el.y} fontSize={el.fontSize ?? 14} fill={selected ? '#2563eb' : (el.fill ?? '#374151')} stroke="none">
-        {el.label ?? '(text)'}
+        {el.label ?? `(${t('panel.commentBox.text')})`}
       </text>
     );
   } else {
@@ -734,7 +730,7 @@ export function ContiBoardPanel(): React.JSX.Element | null {
         <span className="text-sm font-bold text-gray-100">
           {t('panel.contiBoard.latest', { defaultValue: 'Latest Conti' })}
         </span>
-        <span className="font-mono text-xs text-gray-400">· {formatDateTime(conti.createdAt)}</span>
+        <span className="font-mono text-xs text-gray-400">· {formatLocaleTime(conti.createdAt, 'monthDayYearClock')}</span>
         {agentContis.length > 1 && (
           <select
             value={conti.id}
@@ -743,7 +739,7 @@ export function ContiBoardPanel(): React.JSX.Element | null {
           >
             {agentContis.map((c, i) => (
               <option key={c.id} value={c.id}>
-                #{String(agentContis.length - i).padStart(3, '0')} · {formatDateTime(c.createdAt)}
+                #{String(agentContis.length - i).padStart(3, '0')} · {formatLocaleTime(c.createdAt, 'monthDayYearClock')}
               </option>
             ))}
           </select>

@@ -90,7 +90,7 @@ export function GitStatusCard({ projectName }: GitStatusCardProps): React.JSX.El
             </>
           ),
           note: t('panel.gitStatus.syncNote'),
-          stderr: body.stderr ?? 'merge conflict',
+          stderr: body.stderr ?? t('panel.gitStatus.mergeConflict'),
         });
         return;
       }
@@ -132,7 +132,7 @@ export function GitStatusCard({ projectName }: GitStatusCardProps): React.JSX.El
           title: t('panel.gitStatus.mergeParentDirty'),
           subtitle: <span className="font-mono text-lime-300">{wt.branch}</span>,
           note: t('panel.gitStatus.mergeParentDirtyNote'),
-          stderr: (body.files ?? []).join('\n') || 'uncommitted changes',
+          stderr: (body.files ?? []).join('\n') || t('common.uncommittedChanges'),
         });
         return;
       }
@@ -157,7 +157,7 @@ export function GitStatusCard({ projectName }: GitStatusCardProps): React.JSX.El
             </>
           ),
           note: t('panel.gitStatus.mergeConflictNote'),
-          stderr: conflicts.length > 0 ? conflicts.join('\n') : (body.stderr ?? 'merge conflict'),
+          stderr: conflicts.length > 0 ? conflicts.join('\n') : (body.stderr ?? t('panel.gitStatus.mergeConflict')),
           // 넘길 상대가 없으면(훅만 붙은 워크트리 등) 버튼 자체를 만들지 않는다 — §5.5 #17-29 경계.
           ...(ownerAgentId !== undefined && conflicts.length > 0
             ? {

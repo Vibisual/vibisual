@@ -1,8 +1,10 @@
 import { formatOfSize, formatRatioLabel, type VideoFormatId } from '@vibisual/video';
 
 import type { BoxTier } from '../../utils/boxTier.js';
+import { searchKey } from '../../utils/searchKey.js';
 import { formatCheckedAgo } from '../Panel/modelSectionView.js';
 import type { DocSummary } from './videoApi.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 /**
  * §5.13 (V) 37-1 — 문서 갤러리의 순수 판단(검색·정렬·배치·글자). 화면은 이 값을 그대로 그린다.
@@ -32,11 +34,6 @@ export function galleryLayout(tier: BoxTier): GalleryLayout {
     case 'wide': return { columns: 4, gridClass: 'grid-cols-4', row: false, panelClass: 'w-[min(64rem,calc(100vw-1rem))]' };
     default: return { columns: 3, gridClass: 'grid-cols-3', row: false, panelClass: 'w-[min(52rem,calc(100vw-1rem))]' };
   }
-}
-
-/** 검색용 글자 — 합쳐 쓴 한글(NFC)·대소문자·앞뒤 공백을 맞춘다. 입력 중인 자모도 그대로 부분 일치한다. */
-export function searchKey(text: string): string {
-  return text.normalize('NFC').toLocaleLowerCase().trim();
 }
 
 /** 보이는 이름 — 제목이 비었으면 id. */
@@ -78,7 +75,7 @@ export function formatEditedAt(updatedAt: number, now: number, locale: string): 
     const ago = formatCheckedAgo(updatedAt, now, locale);
     if (ago) return ago;
   }
-  try { return new Date(updatedAt).toLocaleDateString(locale); } catch { return new Date(updatedAt).toLocaleDateString(); }
+  return formatLocaleTime(updatedAt, 'date', locale);
 }
 
 export type GalleryKeyAction =

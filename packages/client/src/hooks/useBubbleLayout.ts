@@ -322,7 +322,7 @@ export function useFolderLayout({
 
     const rootBubble: BubbleData = {
       id: FOLDER_HOME_ID,
-      label: folderData?.label ?? '\u2302 Root',
+      label: folderData?.label ?? '\u2302',
       bubbleType: 'root',
       path: folderData?.path ?? '',
       status: 'idle',

@@ -38,7 +38,10 @@
         "not-writable": "Vibisual no tiene permiso para reemplazarse a sí mismo donde está instalado.",
         "install-failed": "No se pudo reemplazar la app.",
         "checksum-missing": "Esta versión no publica una suma de verificación para verificar la descarga, así que no se instaló nada."
-      }
+      },
+      "whatsNew": "Novedades",
+      "whatsNewTitle": "Novedades de la versión {{version}}",
+      "viewOnGitHub": "Ver en GitHub"
     },
     "agentStatus": {
       "waiting": "Esperando agente",
@@ -137,7 +140,8 @@
       "options": "Opciones…",
       "guide": "Guía",
       "plugins": "Complementos…",
-      "remoteAccess": "Acceso remoto…"
+      "remoteAccess": "Acceso remoto…",
+      "findCommand": "Buscar un comando…"
     },
     "mobileAccess": {
       "title": "Acceso móvil",
@@ -149,7 +153,7 @@
       "url": "Abrir en tu celular",
       "noNetwork": "No se detectó ninguna dirección de red local — revisa tu Wi-Fi o adaptador de red.",
       "pairingCode": "Código de emparejamiento",
-      "pairingHint": "Tu celular pedirá este código la primera vez que se conecte. Los dispositivos emparejados permanecen conectados.",
+      "pairingHint": "Tu celular pedirá este código la primera vez que se conecte. Un dispositivo emparejado permanece conectado 30 días y puedes desconectarlo cuando quieras en la lista de abajo.",
       "regen": "Nuevo código",
       "locked": "Demasiados intentos fallidos — el emparejamiento está bloqueado. Genera un nuevo código para desbloquearlo.",
       "clients": "Dispositivos conectados: {{count}}",
@@ -210,7 +214,21 @@
       "certFingerprintNote": "Cuando el celular muestre el aviso de seguridad, abre los detalles del certificado y comprueba que la huella coincida con este valor. Si es distinta, alguien está interceptando la conexión — no continües.",
       "forwardCleanupTitle": "Puede que siga abierta una regla en el router",
       "forwardCleanupBody": "{{external}} está desactivado, pero Vibisual no puede eliminar una redirección de puertos que creaste a mano — bórrala en la página de administración del router. Si la dejas, cualquier programa que use ese puerto después quedará expuesto a internet.",
-      "forwardCleanupDone": "Ya la borré"
+      "forwardCleanupDone": "Ya la borré",
+      "externalLimits": "Desde afuera puedes dar trabajo a los agentes, responderles y detenerlos. Está bloqueado definir o ejecutar comandos en esta PC, abrir carpetas de proyecto nuevas y cambiar permisos o cuentas.",
+      "devices": {
+        "title": "Dispositivos emparejados",
+        "hint": "Desconecta aquí un celular si lo perdiste o ya no lo usas. Tendrá que emparejarse de nuevo para volver a entrar.",
+        "unknownName": "Dispositivo desconocido",
+        "unknownTime": "desconocido",
+        "connected": "Conectado ahora",
+        "first": "Primera conexión: {{time}}",
+        "last": "Último uso: {{time}}",
+        "revoke": "Desconectar",
+        "revokeAll": "Desconectar todos",
+        "confirmAll": "Se desconectarán los {{count}} dispositivos. Cada uno tendrá que emparejarse de nuevo para poder usarse.",
+        "revokeFailed": "El dispositivo está desconectado por ahora, pero no se pudo guardar, así que podría volver a entrar cuando se reinicie la aplicación. Revisa el espacio en disco y luego desactiva y vuelve a activar el acceso móvil."
+      }
     },
     "remoteControl": {
       "subtitle": "Controla Vibisual desde una app de mensajería. La app se conecta de salida, así que no hay ningún puerto que abrir ni ningún certificado en el que confiar; funciona incluso detrás de CGNAT.",
@@ -308,7 +326,7 @@
       "agents": {
         "intro": "Más allá del seguimiento pasivo, puedes crear y orquestar tus propios agentes desde el lienzo.",
         "customT": "Custom Agent",
-        "customD": "Haz clic derecho en el lienzo para crear tu propia burbuja de agente y darle un comando.",
+        "customD": "Presiona [{{create}}] en la parte inferior izquierda del lienzo, o haz clic derecho en el lienzo, para agregar tu propia burbuja de agente y darle un comando.",
         "autoT": "Auto Agent",
         "autoD": "Describe lo que quieres en lenguaje simple; un agente constructor diseña y conecta todo un equipo por ti.",
         "configT": "Configuración del Agent",
@@ -345,7 +363,9 @@
         "inspectorT": "Inspector",
         "inspectorD": "Mantén presionada la tecla Alt para resaltar elementos y haz clic para copiar; arrastra con Shift para seleccionar una región.",
         "copyT": "Copiar y pegar",
-        "copyD": "Selecciona agentes personalizados y edges, luego usa {{copy}} / {{paste}} para clonarlos en otro proyecto."
+        "copyD": "Selecciona agentes personalizados y edges, luego usa {{copy}} / {{paste}} para clonarlos en otro proyecto.",
+        "findT": "Buscar un comando",
+        "findD": "Presiona {{key}} o elige {{file}} › {{item}} y escribe parte de un nombre: todos los comandos, ventanas, proyectos y agentes están en una sola lista. Los comandos que no se pueden ejecutar ahora aparecen atenuados con el motivo."
       },
       "history": {
         "intro": "Vibisual recuerda tus proyectos entre sesiones.",
@@ -392,8 +412,6 @@
       "cancel": "Cancelar",
       "saving": "Guardando…",
       "saveFailed": "No se pudo guardar: tus cambios siguen aquí.",
-      "comingSoon": "Próximamente",
-      "comingSoonDesc": "Esta categoría está reservada para configuraciones futuras.",
       "categories": {
         "agent": "Valores predeterminados del Agent",
         "appearance": "Apariencia",
@@ -1765,24 +1783,6 @@
       "popupWhenAway": "Mostrar como ventana emergente cuando estoy viendo otra sesión u otro agente",
       "popupWhenAwayTitle": "Activado: las solicitudes de agentes que no estás viendo aparecen como ventana emergente sobre la app. Desactivado: esperan dentro de la ventana IDE de ese agente y solo aparecen cuando la abres."
     },
-    "claudeVersionGate": {
-      "title": "Actualización de Claude Code disponible",
-      "current": "Actual",
-      "latest": "Más reciente",
-      "binPath": "Binario",
-      "vscodeNotice": "Este binario proviene de la extensión de VS Code y no puede actualizarse automáticamente. Abre el Marketplace para actualizar.",
-      "openMarketplace": "Abrir VS Code Marketplace",
-      "unknownNotice": "No se detectó un binario `claude` funcional. Instala Claude Code manualmente antes de continuar.",
-      "installing": "Instalando…",
-      "installDone": "Instalado",
-      "installFailed": "Instalación fallida",
-      "registryError": "Error al verificar el registro de npm",
-      "skip": "Omitir esta sesión",
-      "keep": "Mantener actual",
-      "update": "Actualizar",
-      "updating": "Actualizando…",
-      "cannotAutoInstall": "Actualización automática no disponible para este método de instalación"
-    },
     "iframeServerLog": {
       "openButton": "Ver registros del servidor",
       "buttonHint": "Abre un popup con la salida en vivo de stdout/stderr de este servidor. Sin datos hasta que se abra.",
@@ -2835,9 +2835,6 @@
           "voice": "Narración",
           "sfx": "Efecto de sonido"
         },
-        "library": "Biblioteca",
-        "importMedia": "Importar medios / SRT",
-        "scenes": "Escenas animadas",
         "scene_title": "Título",
         "scene_lowerThird": "Rótulo inferior",
         "scene_bulletList": "Lista con viñetas",
@@ -2846,9 +2843,6 @@
         "scene_solid": "Fondo de color sólido",
         "addText": "Texto",
         "addShape": "Forma",
-        "assets": "Medios del proyecto",
-        "searchMedia": "Buscar medios",
-        "mediaHint": "Importa video, imágenes, audio o subtítulos SRT. Los archivos se copian en este proyecto.",
         "media_video": "Video",
         "media_audio": "Audio",
         "media_image": "Imagen",
@@ -2948,14 +2942,7 @@
         "box-prop-unknown": "Un elemento señala valores de posición o tamaño que no están declarados como números, así que no se puede arrastrar en la vista previa."
       },
       "agent": {
-        "placeholder": "Dile a la IA qué cambiar — p. ej., agranda el título alrededor de los 2s",
-        "pick": "Agent de IA",
-        "pickPlaceholder": "Elige un agent…",
-        "linkedLabel": "{{name}} (enlazado)",
-        "removeAttachment": "Quitar {{name}}",
-        "attach": "Adjuntar imágenes, video o audio (se agregan a los archivos multimedia de este video)",
         "send": "Pedir a la IA",
-        "working": "La IA está editando…",
         "reloaded": "Se cargaron los últimos cambios (v{{version}}).",
         "useAttachments": "Usa los archivos multimedia adjuntos en este video.",
         "sent": "Se envió a la IA. Sus cambios aparecerán aquí por sí solos."
@@ -3859,7 +3846,8 @@
         "layout_lowContrast": "{{count}} textos tienen poco contraste. Hazlos más legibles.",
         "refineScene": "Pule un poco más la escena {{n}} ({{title}}).",
         "buildScene": "Construye la escena {{n}} ({{title}}) a partir del plan."
-      }
+      },
+      "stageBlocked": "Dirección externa bloqueada: {{url}}"
     },
     "cost": {
       "codexEstimateNote": "Los costos de Codex se estiman con los precios estándar de tokens de la API. No representan cargos de la suscripción a ChatGPT ni consumo de créditos; no incluyen recargos por el modo Fast/Ultrafast ni por contextos largos.",
@@ -4089,7 +4077,8 @@
           "retry": "Reintentar"
         },
         "removeTrack": "Eliminar pista",
-        "memoryLimit": "Este audio supera el límite de memoria de edición. Usa una fuente más corta."
+        "memoryLimit": "Este audio supera el límite de memoria de edición. Usa una fuente más corta.",
+        "emptyRange": "No hay audio en este intervalo."
       }
     },
     "vibi3d": {
@@ -4662,6 +4651,13 @@
         "outputHint": "Primero se guarda este documento para generar la salida. Las imágenes verticales son de 1080 × 1920; el video usa la misma apariencia y el mismo cielo. Exporta el video desde su editor.",
         "videoReady": "La escena guardada está lista en el editor de video.",
         "stillsSaved": "Imágenes finales guardadas: {{count}}. Primer archivo: {{path}}"
+      },
+      "objectList": {
+        "searchObjects": "Buscar objetos",
+        "clearSelection": "Borrar selección",
+        "noObjects": "Sin objetos coincidentes",
+        "objectCount_one": "{{count}} objeto",
+        "objectCount_other": "{{count}} objetos"
       }
     },
     "mediaConvert": {
@@ -4952,7 +4948,8 @@
         "scheduled": "Se compactará justo antes de tu próximo comando.",
         "elsewhere": "No se puede compactar desde aquí. Escribe {{command}} en la terminal de esa sesión.",
         "sendFailed": "No se programó la compactación. {{reason}}"
-      }
+      },
+      "moreFiles": "{{name}} y {{count}} más"
     },
     "remoteAccess": {
       "title": "Acceso remoto",
@@ -5547,7 +5544,8 @@
       "splitDown": "Dividir hacia abajo",
       "zoom": "Ampliar panel",
       "unzoom": "Restaurar diseño",
-      "closePane": "Cerrar panel"
+      "closePane": "Cerrar panel",
+      "paneNumber": "Panel {{id}}"
     },
     "mainArea": {
       "scrollPrompt": "Ir al prompt",
@@ -5816,7 +5814,10 @@
           "uncertain": "El mensaje no se reenviará automáticamente. No se puede modificar ni borrar para evitar entregas duplicadas; sí puedes copiar el texto."
         },
         "retry": "Reintentar"
-      }
+      },
+      "toolFallback": "Herramienta",
+      "toolResults_one": "{{count}} resultado",
+      "toolResults_other": "{{count}} resultados"
     },
     "voiceInstall": {
       "title": "Configurar la entrada de voz",
@@ -6960,7 +6961,8 @@
       "autoMobileOn": "Adaptar automáticamente",
       "autoMobileNote": "Por debajo de 768px se libera el límite de ancho (solo restaría espacio a los márgenes) y la altura de línea aumenta ligeramente.",
       "mobileActive": "Ventana angosta — el límite de ancho se libera automáticamente.",
-      "rationale": "Dejar que los lectores ajusten la tipografía en lugar de fijar un solo valor aumenta la velocidad de lectura en más de 25 palabras por minuto en promedio (The Readability Consortium)."
+      "rationale": "Dejar que los lectores ajusten la tipografía en lugar de fijar un solo valor aumenta la velocidad de lectura en más de 25 palabras por minuto en promedio (The Readability Consortium).",
+      "fontDefault": "Predeterminada de Vibisual"
     },
     "card": {
       "showDetails": "Detalles ({{count}})",
@@ -7692,7 +7694,10 @@
           "network": "No se pudo contactar con el servidor.",
           "failed": "No se pudo guardar la demostración.",
           "projectNotFound": "No se encontró ese proyecto.",
-          "framesFull": "Esta demostración ya tiene el máximo de imágenes."
+          "framesFull": "Esta demostración ya tiene el máximo de imágenes.",
+          "unsupported": "La grabación no está disponible en este entorno.",
+          "recorderError": "La grabación se detuvo por un error.",
+          "emptyClip": "No se grabó nada. Vuelve a grabar."
         },
         "browserEvidenceOnly": "La evidencia de pantalla se guarda automáticamente. No se puede grabar video del navegador privado de verificación.",
         "recordRunNeedsMatchingTarget": "Para grabar video, selecciona la misma ventana o pantalla que el destino de ejecución."
@@ -8478,6 +8483,11 @@
       "clear": "Borrar formato",
       "limit": "Esta sesión tiene demasiados fragmentos con formato. Borra parte del formato primero.",
       "saveFailed": "No se pudo guardar el formato. Se volverá a enviar con tu próximo cambio."
+    },
+    "streamItemError": {
+      "message": "No se pudo mostrar este elemento",
+      "showRaw": "Mostrar texto sin formato",
+      "hideRaw": "Ocultar texto sin formato"
     }
   },
   "bubbleMap": {
@@ -8812,7 +8822,8 @@
       "heatmap": "Mapa de calor",
       "heatmapOff": "Desactivar mapa de calor",
       "tidy": "Ordenar burbujas",
-      "tidyUnavailable": "Aquí no se puede ordenar"
+      "tidyUnavailable": "Aquí no se puede ordenar",
+      "createAgent": "Crear agente"
     },
     "heatmap": {
       "title": "Lecturas",
@@ -9388,6 +9399,11 @@
         "other": "Otros",
         "web": "Web"
       }
+    },
+    "startGuide": {
+      "lead": "Crea un agente y dale una tarea. Vas a ver lo que hace aquí mismo, en el lienzo.",
+      "hintMouse": "También puedes hacer clic derecho en el lienzo.",
+      "hintTouch": "También puedes mantener presionado el lienzo."
     }
   },
   "common": {
@@ -9426,7 +9442,12 @@
         "openIDE": "Doble clic para abrir IDE",
         "goBack": "Doble clic para volver",
         "expand": "Doble clic para expandir"
-      }
+      },
+      "files_one": "{{count}} archivo",
+      "files_other": "{{count}} archivos",
+      "active": "Activo",
+      "disappearing": "Desapareciendo",
+      "conti": "Conti"
     },
     "preview": {
       "deviceAuto": "Auto",
@@ -9504,7 +9525,8 @@
         "ide": "Ventana del IDE",
         "editor": "Editor de código",
         "terminal": "Terminal",
-        "dialog": "Diálogos"
+        "dialog": "Diálogos",
+        "board": "Centro de comando"
       },
       "scopeDesc": {
         "global": "Funciona en todas partes, incluso mientras escribes.",
@@ -9512,17 +9534,23 @@
         "ide": "Funciona mientras una ventana del IDE está en primer plano.",
         "editor": "Funciona en el editor de archivos.",
         "terminal": "Funciona en la terminal.",
-        "dialog": "Funciona mientras un diálogo está abierto."
+        "dialog": "Funciona mientras un diálogo está abierto.",
+        "board": "Funciona en la ventana del centro de comando."
       },
       "cmd": {
         "global": {
           "shortcutOverlay": "Mostrar atajos de teclado",
-          "reopenClosedTab": "Volver a abrir pestaña cerrada"
+          "reopenClosedTab": "Volver a abrir pestaña cerrada",
+          "commandPalette": "Buscar un comando",
+          "toggleDebug": "Mostrar u ocultar el panel de depuración",
+          "toggleDebugAlt": "Mostrar u ocultar el panel de depuración (alterno)"
         },
         "canvas": {
           "copy": "Copiar selección",
           "paste": "Pegar",
-          "deleteSelection": "Eliminar selección"
+          "deleteSelection": "Eliminar selección",
+          "createAgent": "Crear agente",
+          "createCommentBox": "Agregar un cuadro de comentario"
         },
         "bookmark": {
           "assign": "Asignar ranura de marcador",
@@ -9544,7 +9572,14 @@
           "dockBottom": "Anclar ventana a la parte inferior",
           "toggleMaximize": "Maximizar o restaurar ventana",
           "undock": "Desanclar ventana",
-          "nextWindow": "Traer la siguiente ventana al frente"
+          "nextWindow": "Traer la siguiente ventana al frente",
+          "find": "Buscar en la conversación",
+          "textZoomIn": "Aumentar el tamaño del texto de la conversación",
+          "textZoomInAlt": "Aumentar el tamaño del texto de la conversación (alterno)",
+          "textZoomOut": "Reducir el tamaño del texto de la conversación",
+          "textZoomOutAlt": "Reducir el tamaño del texto de la conversación (alterno)",
+          "textZoomReset": "Restablecer el tamaño del texto de la conversación",
+          "voiceToggle": "Iniciar o detener la entrada de voz"
         },
         "editor": {
           "save": "Guardar archivo",
@@ -9585,6 +9620,16 @@
           "fontIncrease": "Aumentar el tamaño del texto de la terminal",
           "fontDecrease": "Reducir el tamaño del texto de la terminal",
           "fontReset": "Restablecer el tamaño del texto de la terminal"
+        },
+        "board": {
+          "search": "Buscar sesiones",
+          "searchAlt": "Buscar sesiones (alterno)",
+          "next": "Sesión siguiente",
+          "prev": "Sesión anterior",
+          "reply": "Escribir a la sesión seleccionada",
+          "lane": "Mostrar solo un grupo",
+          "laneHint": "Presiona el mismo número otra vez para mostrar todo.",
+          "allLanes": "Mostrar todos los grupos"
         }
       }
     },
@@ -9613,7 +9658,33 @@
       "tooLarge": "El contenido es demasiado grande.",
       "invalid": "El servidor no aceptó el valor. Revisa lo que ingresaste.",
       "failed": "No se pudo completar la solicitud. Vuelve a intentarlo.",
-      "notSaved": "No se guardó. Tus cambios siguen aquí. {{reason}}"
+      "notSaved": "No se guardó. Tus cambios siguen aquí. {{reason}}",
+      "external": "No está disponible fuera de tu red doméstica. Conéctate a la misma red que esta PC o hazlo directamente en la PC."
+    },
+    "palette": {
+      "title": "Buscar un comando",
+      "placeholder": "Buscar comandos, ventanas, agentes…",
+      "back": "Atrás",
+      "current": "Actual",
+      "empty": "Nada coincide con “{{query}}”.",
+      "nothing": "No hay nada para elegir en este momento.",
+      "footer": "{{move}} para moverse · {{run}} para ejecutar · {{close}} para cerrar",
+      "group": {
+        "recent": "Recientes",
+        "command": "Comandos",
+        "window": "Abrir una ventana",
+        "project": "Ir a un proyecto",
+        "agent": "Ir a un agente",
+        "unavailable": "No disponible ahora"
+      },
+      "unavailableHere": "No se puede usar en esta ventana.",
+      "nothingToDo": "“{{name}}” no tiene nada sobre lo que actuar ahora."
+    },
+    "areaError": {
+      "title": "No se pudo mostrar esta área",
+      "description": "Solo se detuvo esta área. Todo lo demás sigue funcionando.",
+      "repeated": "Se volvió a detener. Ciérrala y ábrela de nuevo más tarde.",
+      "denyAndClose": "Denegar y cerrar"
     }
   },
   "commandCenter": {

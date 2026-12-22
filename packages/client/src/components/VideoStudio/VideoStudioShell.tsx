@@ -270,7 +270,7 @@ export function VideoStudioShell({ params }: AppShellProps): React.JSX.Element {
     perf: STAGE_PREVIEW_PERF,
     onEvent: (_itemId, event) => {
       if (event.kind === 'cue') return;
-      const detail = event.kind === 'error' ? event.message : `blocked: ${event.url}`;
+      const detail = event.kind === 'error' ? event.message : t('panel.videoStudio.stageBlocked', { url: event.url });
       if (detail === lastStageNotice.current) return;
       lastStageNotice.current = detail;
       toasts.error(new Error(detail));

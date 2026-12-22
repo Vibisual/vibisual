@@ -10,24 +10,11 @@ import {
   STORYBOARD_PRESETS,
 } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
+import { formatSince } from '../../formatSince.js';
 
 interface Props {
   agentId: string;
-}
-
-function formatDateTime(ts: number): string {
-  const d = new Date(ts);
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-/** §5.3 #28 (L) — 상대 시각("3m ago"). 1시간 이내는 분, 이후는 시간/일. */
-function relativeFromNow(ts: number, now: number): string {
-  const delta = Math.max(0, Math.floor((now - ts) / 1000));
-  if (delta < 60) return `${delta}s ago`;
-  if (delta < 3600) return `${Math.floor(delta / 60)}m ago`;
-  if (delta < 86400) return `${Math.floor(delta / 3600)}h ago`;
-  return `${Math.floor(delta / 86400)}d ago`;
 }
 
 /** §7.12 — 콘티 히스토리(단일 클릭 시 DetailPanel 본문). */
@@ -256,7 +243,7 @@ export function ContiHistoryDetail({ agentId }: Props): React.JSX.Element {
                   >
                     #{seq}
                   </span>
-                  <span className="font-mono text-[12px] text-gray-500">{formatDateTime(c.createdAt)}</span>
+                  <span className="font-mono text-[12px] text-gray-500">{formatLocaleTime(c.createdAt, 'monthDayYearClock')}</span>
                   {c.source === 'script' && (
                     <span
                       className="rounded bg-sky-900/50 px-1.5 py-0.5 text-[12px] text-sky-200"
@@ -274,7 +261,7 @@ export function ContiHistoryDetail({ agentId }: Props): React.JSX.Element {
                         <path d="M12 20h9" />
                         <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
                       </svg>
-                      <span>{t('panel.contiHistory.edited', { defaultValue: 'edited {{when}}', when: relativeFromNow(c.updatedAt, now) })}</span>
+                      <span>{t('panel.contiHistory.edited', { defaultValue: 'edited {{when}}', when: formatSince(c.updatedAt, t, now) })}</span>
                     </span>
                   )}
                   {isWorkTarget && (

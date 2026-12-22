@@ -7,17 +7,13 @@ import {
   SESSION_STATUS_LABEL_KEY, sessionDotClass, sessionRunStateOf, serializeBusySubIds, parseBusySubIds, serializePendingSubIds,
   serializeShellSubIds,
 } from '../../utils/sessionStatus.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 interface SubAgentListProps {
   subAgents: SubAgent[];
 }
 
 // 색·라벨 규약은 `utils/sessionStatus` 공용(종전 사본은 확인 여부를 안 봐서 IDE 탭바와 어긋났다).
-
-function formatTime(ts: number): string {
-  const d = new Date(ts);
-  return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
-}
 
 function formatTokenShort(tokens: number): string {
   if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`;
@@ -95,7 +91,7 @@ export const SubAgentList = memo(function SubAgentList({
                     </span>
                   )}
                   <span className="ml-auto flex-shrink-0 whitespace-nowrap text-gray-600">
-                    {formatTime(sub.lastActivityAt)}
+                    {formatLocaleTime(sub.lastActivityAt, 'clock')}
                   </span>
                 </span>
               </button>

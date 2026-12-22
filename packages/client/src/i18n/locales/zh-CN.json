@@ -38,7 +38,10 @@
         "not-writable": "Vibisual 没有权限在其安装位置替换自身。",
         "install-failed": "无法替换应用。",
         "checksum-missing": "此版本没有可用于校验下载文件的校验和，因此未安装。"
-      }
+      },
+      "whatsNew": "更新内容",
+      "whatsNewTitle": "版本 {{version}} 的更新内容",
+      "viewOnGitHub": "在 GitHub 上查看"
     },
     "agentStatus": {
       "waiting": "等待 Agent",
@@ -137,7 +140,8 @@
       "options": "选项…",
       "guide": "指南",
       "plugins": "插件…",
-      "remoteAccess": "远程访问…"
+      "remoteAccess": "远程访问…",
+      "findCommand": "查找命令…"
     },
     "mobileAccess": {
       "title": "移动访问",
@@ -149,7 +153,7 @@
       "url": "在手机上打开",
       "noNetwork": "未检测到本地网络地址 — 请检查 Wi-Fi 或网络适配器。",
       "pairingCode": "配对码",
-      "pairingHint": "手机首次连接时会要求输入此配对码。已配对的设备将保持连接。",
+      "pairingHint": "手机首次连接时会要求输入此配对码。已配对的设备会保持连接 30 天，你可以随时在下方列表中断开。",
       "regen": "新配对码",
       "locked": "失败次数过多 — 配对已锁定。生成新配对码即可解锁。",
       "clients": "已连接设备：{{count}}",
@@ -210,7 +214,21 @@
       "certFingerprintNote": "手机出现安全警告时，请打开证书详情，确认指纹与此值一致。如果不同，说明连接被人中途拦截 — 请不要继续。",
       "forwardCleanupTitle": "路由器中可能还留着规则",
       "forwardCleanupBody": "{{external}} 已关闭，但你手动添加的端口转发规则 Vibisual 无法删除 — 请在路由器管理页面中删除。若保留，日后其他程序占用该端口时会直接暴露在互联网上。",
-      "forwardCleanupDone": "已删除"
+      "forwardCleanupDone": "已删除",
+      "externalLimits": "在外面你可以给 Agent 派任务、回复和停止它们。指定或运行此电脑上的命令、打开新的项目文件夹，以及更改权限或账户都会被阻止。",
+      "devices": {
+        "title": "已配对的设备",
+        "hint": "如果手机丢失或不再使用，请在这里断开。断开的设备需要重新配对才能再次进入。",
+        "unknownName": "未知设备",
+        "unknownTime": "未知",
+        "connected": "当前已连接",
+        "first": "首次连接：{{time}}",
+        "last": "上次使用：{{time}}",
+        "revoke": "断开连接",
+        "revokeAll": "全部断开",
+        "confirmAll": "将断开全部 {{count}} 台设备。再次使用前，每台设备都需要重新配对。",
+        "revokeFailed": "设备目前已断开，但未能保存。应用重启后它可能会再次进入。请检查磁盘空间，然后关闭移动访问再重新打开。"
+      }
     },
     "remoteControl": {
       "subtitle": "通过消息应用远程操控 Vibisual。应用会主动向外连接，因此无需开放端口，也无需信任证书——即使在 CGNAT 环境下也能正常使用。",
@@ -308,7 +326,7 @@
       "agents": {
         "intro": "除了被动跟踪之外，您还可以在画布上创建并编排自己的 Agent。",
         "customT": "Custom Agent",
-        "customD": "在画布上右键点击即可派生您自己的 Agent 气泡并向其下达命令。",
+        "customD": "点击画布左下角的 [{{create}}]，或在画布上右键点击，即可创建你自己的 Agent 气泡并向其下达命令。",
         "autoT": "Auto Agent",
         "autoD": "用自然语言描述您的需求，构建者 Agent 会为您设计并搭建整个团队。",
         "configT": "Agent 设置",
@@ -345,7 +363,9 @@
         "inspectorT": "检查器",
         "inspectorD": "按住 Alt 可高亮元素，点击即可复制；按住 Shift 拖动可选择区域。",
         "copyT": "复制与粘贴",
-        "copyD": "选中自定义 Agent 和边，然后按 {{copy}} / {{paste}} 即可将它们复制到另一个项目中。"
+        "copyD": "选中自定义 Agent 和边，然后按 {{copy}} / {{paste}} 即可将它们复制到另一个项目中。",
+        "findT": "查找命令",
+        "findD": "按 {{key}} 或选择 {{file}} › {{item}}，然后输入名称的一部分，即可在一个列表中找到所有命令、窗口、项目和 Agent。当前无法执行的命令会变暗并注明原因。"
       },
       "history": {
         "intro": "Vibisual 会在多次运行之间记住您的项目。",
@@ -392,8 +412,6 @@
       "cancel": "取消",
       "saving": "保存中…",
       "saveFailed": "未能保存——你的更改仍然保留。",
-      "comingSoon": "即将推出",
-      "comingSoonDesc": "此分类保留给未来的设置。",
       "categories": {
         "agent": "Agent 默认值",
         "appearance": "外观",
@@ -1765,24 +1783,6 @@
       "popupWhenAway": "查看其他会话或智能体时以弹窗显示",
       "popupWhenAwayTitle": "开启：未在查看的智能体发出的请求会在应用上方弹出。关闭：请求在该智能体的 IDE 窗口内等待，仅在打开该窗口时显示。"
     },
-    "claudeVersionGate": {
-      "title": "Claude Code 有可用更新",
-      "current": "当前版本",
-      "latest": "最新版本",
-      "binPath": "二进制路径",
-      "vscodeNotice": "此二进制文件来自 VS Code 扩展，无法自动更新。请打开 Marketplace 手动更新。",
-      "openMarketplace": "打开 VS Code Marketplace",
-      "unknownNotice": "未检测到可用的 `claude` 二进制文件。请手动安装 Claude Code 后继续。",
-      "installing": "安装中…",
-      "installDone": "已安装",
-      "installFailed": "安装失败",
-      "registryError": "npm 注册表检查失败",
-      "skip": "本次跳过",
-      "keep": "保留当前版本",
-      "update": "更新",
-      "updating": "更新中…",
-      "cannotAutoInstall": "此安装方式不支持自动更新"
-    },
     "iframeServerLog": {
       "openButton": "查看服务器日志",
       "buttonHint": "打开实时跟踪此开发服务器 stdout/stderr 的弹窗。打开前不传输任何数据。",
@@ -2835,9 +2835,6 @@
           "voice": "旁白",
           "sfx": "音效"
         },
-        "library": "素材库",
-        "importMedia": "导入媒体 / SRT",
-        "scenes": "动画场景",
         "scene_title": "标题",
         "scene_lowerThird": "下方姓名条",
         "scene_bulletList": "项目列表",
@@ -2846,9 +2843,6 @@
         "scene_solid": "纯色背景",
         "addText": "文本",
         "addShape": "形状",
-        "assets": "项目媒体",
-        "searchMedia": "搜索媒体",
-        "mediaHint": "导入视频、图片、音频或 SRT 字幕。文件将复制到此项目。",
         "media_video": "视频",
         "media_audio": "音频",
         "media_image": "图片",
@@ -2948,14 +2942,7 @@
         "box-prop-unknown": "元素指向的位置或大小值未声明为数字，因此无法在预览中拖动。"
       },
       "agent": {
-        "placeholder": "告诉 AI 要改什么——例如在 2 秒左右把标题放大",
-        "pick": "AI Agent",
-        "pickPlaceholder": "选择 Agent…",
-        "linkedLabel": "{{name}}（已连接）",
-        "removeAttachment": "移除 {{name}}",
-        "attach": "附加图片、视频或音频（会加入此视频的素材）",
         "send": "询问 AI",
-        "working": "AI 正在编辑…",
         "reloaded": "已加载最新更改（v{{version}}）。",
         "useAttachments": "请在此视频中使用附加的素材。",
         "sent": "已发送给 AI。它所做的更改会自动显示在这里。"
@@ -3859,7 +3846,8 @@
         "layout_lowContrast": "有 {{count}} 处文字对比度偏低。请让它们更易读。",
         "refineScene": "请再稍微打磨一下场景 {{n}}({{title}})。",
         "buildScene": "请按计划制作场景 {{n}}({{title}})。"
-      }
+      },
+      "stageBlocked": "已阻止外部地址：{{url}}"
     },
     "cost": {
       "codexEstimateNote": "Codex 费用按标准 API 令牌单价估算，不代表 ChatGPT 订阅账单或额度用量，也不包含 Fast/Ultrafast 模式和长上下文附加费。",
@@ -4089,7 +4077,8 @@
           "retry": "重试"
         },
         "removeTrack": "移除轨道",
-        "memoryLimit": "此音频超出了编辑内存限制。请使用更短的源素材。"
+        "memoryLimit": "此音频超出了编辑内存限制。请使用更短的源素材。",
+        "emptyRange": "此范围内没有音频。"
       }
     },
     "vibi3d": {
@@ -4662,6 +4651,13 @@
         "outputHint": "输出前会先保存此文档。竖屏静帧为 1080 × 1920，视频使用相同的场景外观与天空。请在视频编辑器中导出视频。",
         "videoReady": "已保存的场景已在视频编辑器中就绪。",
         "stillsSaved": "已保存 {{count}} 张最终静帧。首个文件：{{path}}"
+      },
+      "objectList": {
+        "searchObjects": "搜索对象",
+        "clearSelection": "取消选择",
+        "noObjects": "无匹配对象",
+        "objectCount_one": "{{count}} 个对象",
+        "objectCount_other": "{{count}} 个对象"
       }
     },
     "mediaConvert": {
@@ -4952,7 +4948,8 @@
         "scheduled": "将在你发送下一条命令之前压缩。",
         "elsewhere": "无法从此处压缩。请在运行该会话的终端中输入 {{command}}。",
         "sendFailed": "未能安排压缩。{{reason}}"
-      }
+      },
+      "moreFiles": "{{name}} 等另外 {{count}} 个"
     },
     "remoteAccess": {
       "title": "远程访问",
@@ -5547,7 +5544,8 @@
       "splitDown": "向下分屏",
       "zoom": "最大化面板",
       "unzoom": "还原布局",
-      "closePane": "关闭面板"
+      "closePane": "关闭面板",
+      "paneNumber": "面板 {{id}}"
     },
     "mainArea": {
       "scrollPrompt": "滚动到提示词",
@@ -5816,7 +5814,10 @@
           "uncertain": "不会自动重发。为避免重复送达，修改和删除已锁定，但仍可复制正文。"
         },
         "retry": "重试"
-      }
+      },
+      "toolFallback": "工具",
+      "toolResults_one": "{{count}} 条结果",
+      "toolResults_other": "{{count}} 条结果"
     },
     "voiceInstall": {
       "title": "设置语音输入",
@@ -6960,7 +6961,8 @@
       "autoMobileOn": "自动适配",
       "autoMobileNote": "窄于 768px 时会解除宽度限制（否则只会挤占边距），并略微增加行高。",
       "mobileActive": "窄窗口 — 已自动解除宽度限制。",
-      "rationale": "让读者自行调整排版设置而非固定单一数值，平均可将阅读速度提升每分钟 25 个单词以上（The Readability Consortium）。"
+      "rationale": "让读者自行调整排版设置而非固定单一数值，平均可将阅读速度提升每分钟 25 个单词以上（The Readability Consortium）。",
+      "fontDefault": "Vibisual 默认"
     },
     "card": {
       "showDetails": "详情 ({{count}})",
@@ -7692,7 +7694,10 @@
           "network": "无法连接服务器。",
           "failed": "无法保存演示。",
           "projectNotFound": "找不到该项目。",
-          "framesFull": "该演示的画面数量已达上限。"
+          "framesFull": "该演示的画面数量已达上限。",
+          "unsupported": "此环境无法录制。",
+          "recorderError": "录制因错误而停止。",
+          "emptyClip": "未录制到任何内容，请重新录制。"
         },
         "browserEvidenceOnly": "画面证据会自动保存。验证器专用浏览器不支持视频录制。",
         "recordRunNeedsMatchingTarget": "录制视频需要选择与执行目标相同的桌面窗口或屏幕。"
@@ -8478,6 +8483,11 @@
       "clear": "清除格式",
       "limit": "此会话中的格式标记过多。请先清除部分格式。",
       "saveFailed": "无法保存格式。下次修改时会重新发送。"
+    },
+    "streamItemError": {
+      "message": "无法显示此条目",
+      "showRaw": "显示原文",
+      "hideRaw": "隐藏原文"
     }
   },
   "bubbleMap": {
@@ -8812,7 +8822,8 @@
       "heatmap": "热力图",
       "heatmapOff": "关闭热力图",
       "tidy": "整理气泡",
-      "tidyUnavailable": "此处无法整理"
+      "tidyUnavailable": "此处无法整理",
+      "createAgent": "创建 Agent"
     },
     "heatmap": {
       "title": "读取次数",
@@ -9388,6 +9399,11 @@
         "other": "其他",
         "web": "网页"
       }
+    },
+    "startGuide": {
+      "lead": "创建一个 Agent，把任务交给它。它做的事情会显示在这张画布上。",
+      "hintMouse": "在画布上右键点击也可以。",
+      "hintTouch": "长按画布也可以。"
     }
   },
   "common": {
@@ -9426,7 +9442,12 @@
         "openIDE": "双击打开 IDE",
         "goBack": "双击返回",
         "expand": "双击展开"
-      }
+      },
+      "files_one": "{{count}} 个文件",
+      "files_other": "{{count}} 个文件",
+      "active": "活跃",
+      "disappearing": "正在消失",
+      "conti": "Conti"
     },
     "preview": {
       "deviceAuto": "自动",
@@ -9504,7 +9525,8 @@
         "ide": "IDE 窗口",
         "editor": "代码编辑器",
         "terminal": "终端",
-        "dialog": "对话框"
+        "dialog": "对话框",
+        "board": "指挥中心"
       },
       "scopeDesc": {
         "global": "在任何地方都会生效，包括输入文字时。",
@@ -9512,17 +9534,23 @@
         "ide": "IDE 窗口位于最前时生效。",
         "editor": "在代码编辑器中生效。",
         "terminal": "在终端中生效。",
-        "dialog": "对话框打开时生效。"
+        "dialog": "对话框打开时生效。",
+        "board": "在指挥中心窗口中生效。"
       },
       "cmd": {
         "global": {
           "shortcutOverlay": "显示键盘快捷键",
-          "reopenClosedTab": "重新打开关闭的标签页"
+          "reopenClosedTab": "重新打开关闭的标签页",
+          "commandPalette": "查找命令",
+          "toggleDebug": "显示或隐藏调试面板",
+          "toggleDebugAlt": "显示或隐藏调试面板（备用）"
         },
         "canvas": {
           "copy": "复制所选内容",
           "paste": "粘贴",
-          "deleteSelection": "删除所选"
+          "deleteSelection": "删除所选",
+          "createAgent": "创建 Agent",
+          "createCommentBox": "添加注释框"
         },
         "bookmark": {
           "assign": "分配书签槽位",
@@ -9544,7 +9572,14 @@
           "dockBottom": "将窗口停靠到底部",
           "toggleMaximize": "最大化或还原窗口",
           "undock": "取消停靠窗口",
-          "nextWindow": "将下一个窗口置于最前"
+          "nextWindow": "将下一个窗口置于最前",
+          "find": "在对话中查找",
+          "textZoomIn": "增大对话字体",
+          "textZoomInAlt": "增大对话字体（备用）",
+          "textZoomOut": "缩小对话字体",
+          "textZoomOutAlt": "缩小对话字体（备用）",
+          "textZoomReset": "重置对话字体大小",
+          "voiceToggle": "开始或结束语音输入"
         },
         "editor": {
           "save": "保存文件",
@@ -9585,6 +9620,16 @@
           "fontIncrease": "增大终端字体",
           "fontDecrease": "缩小终端字体",
           "fontReset": "重置终端字体大小"
+        },
+        "board": {
+          "search": "搜索会话",
+          "searchAlt": "搜索会话（备用）",
+          "next": "下一个会话",
+          "prev": "上一个会话",
+          "reply": "向选中的会话发消息",
+          "lane": "只显示一个分组",
+          "laneHint": "再按一次相同的数字即可显示全部。",
+          "allLanes": "显示全部分组"
         }
       }
     },
@@ -9613,7 +9658,33 @@
       "tooLarge": "内容过大。",
       "invalid": "服务器未接受该值。请检查输入内容。",
       "failed": "未能完成请求。请重试。",
-      "notSaved": "未保存。你的更改仍保留在此处。{{reason}}"
+      "notSaved": "未保存。你的更改仍保留在此处。{{reason}}",
+      "external": "在家庭网络之外无法使用。请连接到与此电脑相同的网络，或直接在电脑上操作。"
+    },
+    "palette": {
+      "title": "查找命令",
+      "placeholder": "搜索命令、窗口、Agent…",
+      "back": "返回",
+      "current": "当前",
+      "empty": "没有与“{{query}}”匹配的内容。",
+      "nothing": "目前没有可选项。",
+      "footer": "{{move}} 移动 · {{run}} 执行 · {{close}} 关闭",
+      "group": {
+        "recent": "最近",
+        "command": "命令",
+        "window": "打开窗口",
+        "project": "前往项目",
+        "agent": "前往 Agent",
+        "unavailable": "当前不可用"
+      },
+      "unavailableHere": "无法在此窗口中使用。",
+      "nothingToDo": "“{{name}}”当前没有可操作的对象。"
+    },
+    "areaError": {
+      "title": "无法显示此区域",
+      "description": "只有这里停止了，其他部分可以照常使用。",
+      "repeated": "刚刚又停止了。请先关闭，稍后再打开。",
+      "denyAndClose": "拒绝并关闭"
     }
   },
   "commandCenter": {

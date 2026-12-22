@@ -3,6 +3,7 @@ import { creationErrorText } from '../Creation/creationErrors.js';
 import { openWorkspaceFile } from '../IDE/useWorkspaceExplorer.js';
 import { ScrollFade } from '../ScrollFade.js';
 import { useVibi3DWorkflow } from './useVibi3DWorkflow.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 export interface Vibi3DWorkflowPanelProps { projectId: string; documentId: string; revision: number }
 
@@ -31,7 +32,7 @@ export function Vibi3DWorkflowPanel({ projectId, documentId, revision }: Vibi3DW
             <span className="text-vb-code-fg/70">{t(`panel.vibi3d.workflow.${modeKeys[stage.mode]}`)}</span>
           </div>
           <p className="mt-1 text-vb-code-fg/70">{t('panel.vibi3d.production.savedStage', {
-            revision: stage.revision, time: new Date(stage.createdAt).toLocaleString(),
+            revision: stage.revision, time: formatLocaleTime(stage.createdAt, 'dateTime'),
           })}</p>
           <ul className="mt-1 space-y-1">
             {stage.captures.map(capture => <li key={capture.path} className="min-w-0">

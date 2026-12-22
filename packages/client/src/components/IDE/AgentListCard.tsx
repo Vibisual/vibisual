@@ -4,19 +4,12 @@ import { STREAM_COMPACT_LIST_PREVIEW, type AgentList } from '@vibisual/shared';
 import { CardLiveBadge, useCompactCards } from './AgentCardParts.js';
 import { useStreamToggle } from './streamToggle.js';
 import { CardPathText } from './CardPathText.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 interface AgentListCardProps {
   list: AgentList;
   /** §5.5 #17-18 ⑦-2 — 이 카드가 속한 턴이 아직 도는 중(헤더에 `작업 중` 배지 — 끝난 줄 착각 방지). */
   live?: boolean;
-}
-
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
 }
 
 /** 번호 목록(list-ordered) — 헤더 글리프 */
@@ -52,7 +45,7 @@ export const AgentListCard = memo(function AgentListCard({ list, live }: AgentLi
           {t('ide.list.title')}
         </span>
         {live && <CardLiveBadge />}
-        <span className="select-none text-[12px] text-gray-500">{formatTime(list.createdAt)}</span>
+        <span className="select-none text-[12px] text-gray-500">{formatLocaleTime(list.createdAt, 'clock')}</span>
       </div>
 
       <div className="px-3 py-2">

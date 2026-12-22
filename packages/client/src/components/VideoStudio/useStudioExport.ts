@@ -20,6 +20,7 @@ import { downloadText, piecesOf, planDocsOf, type ExportMode, type ExportTarget 
 import { deriveDoc, type DocSummary } from './videoApi.js';
 import type { StudioRender } from './useStudioRender.js';
 import { useExportSettings } from './useExportSettings.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 
 /**
@@ -136,7 +137,7 @@ export function useStudioExport(d: {
     if (derivedAny) ref.current.onDerived();
     if (made > 0) {
       if (mode === 'queue') ref.current.onSuccess('panel.videoStudio.export.queued', { count: made });
-      else if (mode === 'schedule' && at !== undefined) ref.current.onSuccess('panel.videoStudio.export.scheduled', { count: made, time: new Date(at).toLocaleString() });
+      else if (mode === 'schedule' && at !== undefined) ref.current.onSuccess('panel.videoStudio.export.scheduled', { count: made, time: formatLocaleTime(at, 'dateTime') });
       else ref.current.onSuccess('panel.videoStudio.export.started', { count: made });
     }
     if (plan.truncated) ref.current.onInfo('panel.videoStudio.export.truncated', { count: plan.entries.length });

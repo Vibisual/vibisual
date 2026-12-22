@@ -512,7 +512,7 @@ function CompactRow({ m, busy, snapshotFailed, onSnapshot }: {
   const { t } = useTranslation();
   const copy = markerCopyState(m);
   const state = markerOutcomeState(m);
-  const subject = markerSubject(m);
+  const subject = markerSubject(m, (name, count) => t('panel.insurance.moreFiles', { name, count }));
   const triggerLabel = t(markerTriggerKey(m));
   return (
     <div className="flex items-center gap-2 rounded border border-gray-700/50 bg-gray-900/40 px-3 py-2">

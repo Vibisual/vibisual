@@ -17,6 +17,7 @@ import {
   collectCheckedAnswers,
   formatCheckedAnswers,
 } from './questionCardText.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 interface AgentQuestionCardProps {
   questions: AgentQuestions;
@@ -28,14 +29,6 @@ interface AgentQuestionCardProps {
 
 /** 안정 참조용 빈 Set — 선택 없는 질문에 새 Set 을 매번 만들어 리렌더 유발하지 않게. */
 const EMPTY_SET: Set<number> = new Set();
-
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-}
 
 /** 복사 (겹친 사각형) */
 function CopyIcon(): React.JSX.Element {
@@ -664,7 +657,7 @@ export const AgentQuestionCard = memo(function AgentQuestionCard({ questions, on
           />
         </div>
         {live && <CardLiveBadge />}
-        <span className="select-none text-[12px] text-gray-500">{formatTime(questions.createdAt)}</span>
+        <span className="select-none text-[12px] text-gray-500">{formatLocaleTime(questions.createdAt, 'clock')}</span>
       </div>
 
       <div className="px-3 py-2">

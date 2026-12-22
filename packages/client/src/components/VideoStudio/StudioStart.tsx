@@ -10,6 +10,7 @@ import { ScrollFade } from '../ScrollFade.js';
 import { StudioIcon, type StudioIconName } from './studioIcons.js';
 import { StudioSteps } from './StudioSteps.js';
 import type { DocSummary } from './videoApi.js';
+import { formatLocaleTime } from '../../utils/localeTime.js';
 
 /** §5.13 (V) 37-2 — 한 줄로 시작("무엇을 만들까요?"). 보내면 셸이 문서·영상용 에이전트·기획 바퀴를 만든다. 폰 폭에선 안내 글을 아랫줄로(한 줄이면 0 폭으로 사라진다). */
 export interface StartMaterial {
@@ -166,7 +167,7 @@ export function StudioStart(p: StudioStartProps): React.JSX.Element {
                 <button key={d.id} type="button" onClick={() => p.onOpenDoc(d.id)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] text-slate-300 hover:bg-white/[0.06]">
                   <StudioIcon name="film" className="h-4 w-4 shrink-0 text-slate-500" />
                   <span className="min-w-0 flex-1 truncate">{d.title || d.id}</span>
-                  <span className="shrink-0 text-[12px] tabular-nums text-slate-500">{new Date(d.updatedAt).toLocaleDateString()}</span>
+                  <span className="shrink-0 text-[12px] tabular-nums text-slate-500">{formatLocaleTime(d.updatedAt, 'date')}</span>
                 </button>
               ))}
             </div>
