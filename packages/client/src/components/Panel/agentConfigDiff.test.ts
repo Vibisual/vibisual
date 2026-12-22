@@ -69,7 +69,6 @@ describe('전역 기본값과의 차이 판정', () => {
       memory: 'default',
       customMode: 'none',
       permissionTimeoutPolicy: 'allow',
-      autoCompact: '',
       fallbackModel: '   ',
       subagentDepth: 0,
       maxBudgetUsd: 0,

@@ -14,8 +14,6 @@ export type OrchestraKnob =
   | 'rules'
   | 'maxThinkingTokens'
   | 'maxOutputTokens'
-  | 'autoCompact'
-  | 'autoCompactPct'
   | 'settingSources'
   | 'bashMaxOutputChars'
   | 'mcpServers'
@@ -104,7 +102,7 @@ export const ORCHESTRA_STRATEGIES: readonly OrchestraStrategy[] = [
     risk: "창을 키우면 호출마다 캐시읽기 증가 · 맥락 연속성 상실",
     applyAt: "Options 창 `autoCompact` · `/autocompact` · `CLAUDE_CODE_AUTO_COMPACT_WINDOW`",
     apply: {
-      knobs: ["autoCompact", "autoCompactPct"],
+      knobs: ["rules"],
       memberRule: "맡은 한 가지를 끝내면 보고하고 멈춘다. 다른 일로 넘어가지 않는다.",
       topology: "일을 멤버 단위로 잘라 어느 멤버도 컴팩트 한계까지 자라지 않게 한다. 긴 조사는 새 멤버(새 세션)에게 맡긴다.",
       selectable: true,

@@ -1,7 +1,12 @@
-import { describe, it, expect } from 'vitest';
-import type { QueuedCommand } from '@vibisual/shared';
-import { decidePersistentReuse, modelAxesKeyOf, PERSISTENT_MODEL_AXIS_FLAGS } from './persistentChildModelAxes.js';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { DEFAULT_AGENT_CONFIG } from '@vibisual/shared';
+import type { AgentConfig, ModelRegistry, QueuedCommand, SessionAutoCompact, SubAgent } from '@vibisual/shared';
+import { decidePersistentReuse, describePendingModel, modelAxesKeyOf, PERSISTENT_MODEL_AXIS_FLAGS } from './persistentChildModelAxes.js';
+import type { PendingModelInput } from './persistentChildModelAxes.js';
 import { SubAgentManager } from './subAgentManager.js';
+import { claudeAccountSpawnKey, noteClaudeAccountRelogin } from './claudeAccounts.js';
+import { claudeAutoCompactService } from './claudeAutoCompactService.js';
+import { CLAUDE_ACCOUNT_DEFAULT_ID } from '@vibisual/shared';
 
 /**
  * §4 (상태바 모델 칸 ④) — 모델을 바꾸면 다음 턴부터(지속 자식은 인자를 스폰 때만 받는다). ① 지문은 모델 축 인자만(압축 창 제외 — 스폰에 안 실린다)
@@ -104,6 +109,17 @@ type Innards = {
   persistentInFlightCmd: Map<string, { cmd: { id: string } }>;
   persistentSpawnModelKey: Map<string, string>;
   persistentSpawnVerificationKey: Map<string, string>;
+  spawnAccountKey: Map<string, string>;
+  index: Map<string, SubAgent>;
+  spawnAutoCompact: Map<string, { model: string; cwd: string; window: string }>;
+  autoCompactSeen: Map<string, SessionAutoCompact>;
+  autoCompactAskable: WeakSet<object>;
+  getAutoCompact: (subId: string) => SessionAutoCompact | undefined;
+  takeAutoCompactAnswer: (sub: SubAgent, obj: Record<string, unknown>) => boolean;
+  followAutoCompact: (sub: SubAgent, obj: Record<string, unknown>, child: FakeChild) => void;
+  childAccountBlocked: Set<string>;
+  noteUsageLimitText: (sub: SubAgent, text: string) => void;
+  noteUsageLimitLine: (sub: SubAgent, obj: unknown) => boolean;
   intentionalKill: Set<string>;
   bgPromotedSubs: Set<string>;
   dispatchingSubs: Set<string>;
@@ -224,6 +240,103 @@ describe('재사용 경로 — 모델을 바꿨으면 놀던 자식을 갈아 �
   });
 });
 
+describe('재사용 경로 — 계정을 바꿨으면 놀던 자식을 새 계정으로 갈아 끼운다 (§4 Claude 계정 여러 개 (G))', () => {
+  const OLD_ACCOUNT = 'acct-old000000000#0';
+  const run = (priv: Innards, cmd: QueuedCommand): void => priv._executeViaLegacy(cmd, sub(), 'C:\\tmp', '다음 턴', OPUS_ARGS, 0);
+
+  it('옛 계정으로 뜬 자식에는 쓰지 않고 큐로 되돌린 뒤 의도된 종료로 내린다', () => {
+    const { priv, child } = setup(OPUS_ARGS);
+    priv.spawnAccountKey.set(SUB, OLD_ACCOUNT);
+    const cmd = dispatchedCmd();
+    run(priv, cmd);
+    expect(child.stdin.writes).toHaveLength(0);
+    expect(cmd.status).toBe('queued');
+    expect(priv.intentionalKill.has(SUB)).toBe(true);
+    expect(child.killed).toContain('SIGTERM');
+  });
+
+  it('계정이 그대로면 재사용한다 — 매 턴 다시 띄우지 않는다', () => {
+    const { priv, child } = setup(OPUS_ARGS);
+    priv.spawnAccountKey.set(SUB, claudeAccountSpawnKey());
+    run(priv, dispatchedCmd());
+    expect(child.stdin.writes).toHaveLength(1);
+    expect(child.killed).toHaveLength(0);
+  });
+
+  it('같은 슬롯에서 다시 로그인한 것도 계정 변경이다', () => {
+    const { priv, child } = setup(OPUS_ARGS);
+    const before = claudeAccountSpawnKey();
+    priv.spawnAccountKey.set(SUB, before);
+    noteClaudeAccountRelogin(before.split('#')[0] ?? CLAUDE_ACCOUNT_DEFAULT_ID);
+    const cmd = dispatchedCmd();
+    run(priv, cmd);
+    expect(child.stdin.writes).toHaveLength(0);
+    expect(cmd.status).toBe('queued');
+  });
+
+  it('배경 작업이 살아 있으면 미루되, 옛 계정이 한도에 닿았으면 옮긴다', () => {
+    const held = setup(OPUS_ARGS);
+    held.priv.spawnAccountKey.set(SUB, OLD_ACCOUNT);
+    held.priv.bgPromotedSubs.add(SUB);
+    run(held.priv, dispatchedCmd());
+    expect(held.child.stdin.writes).toHaveLength(1);
+    expect(held.child.killed).toHaveLength(0);
+
+    const limited = setup(OPUS_ARGS);
+    limited.priv.spawnAccountKey.set(SUB, OLD_ACCOUNT);
+    limited.priv.bgPromotedSubs.add(SUB);
+    const s: SubAgent = { id: SUB, sessionId: 's', label: 'x', parentAgentId: AGENT, status: 'active', createdAt: 1, lastActivityAt: 1 };
+    limited.priv.noteUsageLimitText(s, "You've hit your session limit");
+    expect(limited.priv.childAccountBlocked.has(SUB)).toBe(true);
+    const cmd = dispatchedCmd();
+    run(limited.priv, cmd);
+    expect(limited.child.stdin.writes).toHaveLength(0);
+    expect(cmd.status).toBe('queued');
+  });
+
+  it.each(['oauth_org_not_allowed', 'billing_error', 'authentication_failed'])('옛 계정이 %s 로 거절됐으면 배경 작업이 있어도 옮기고, 한도 표식은 세우지 않는다', (error) => {
+    const { priv, child } = setup(OPUS_ARGS);
+    priv.spawnAccountKey.set(SUB, OLD_ACCOUNT);
+    priv.bgPromotedSubs.add(SUB);
+    const s: SubAgent = { id: SUB, sessionId: 's', label: 'x', parentAgentId: AGENT, status: 'active', createdAt: 1, lastActivityAt: 1 };
+    priv.noteUsageLimitLine(s, {
+      type: 'assistant',
+      error,
+      message: { model: '<synthetic>', content: [{ type: 'text', text: "Claude Code can't use your Claude subscription, usually because a payment is past due" }] },
+    });
+    expect(s.usageLimit).toBeUndefined();
+    const cmd = dispatchedCmd();
+    run(priv, cmd);
+    expect(child.stdin.writes).toHaveLength(0);
+    expect(cmd.status).toBe('queued');
+  });
+
+  it('일시 장애나 본문 인용은 계정 거절이 아니다 — 배경 작업을 지킨다', () => {
+    const { priv, child } = setup(OPUS_ARGS);
+    priv.spawnAccountKey.set(SUB, OLD_ACCOUNT);
+    priv.bgPromotedSubs.add(SUB);
+    const s: SubAgent = { id: SUB, sessionId: 's', label: 'x', parentAgentId: AGENT, status: 'active', createdAt: 1, lastActivityAt: 1 };
+    const content = [{ type: 'text', text: 'payment is past due' }];
+    priv.noteUsageLimitLine(s, { type: 'assistant', error: 'server_error', message: { model: '<synthetic>', content } });
+    priv.noteUsageLimitLine(s, { type: 'assistant', error: 'billing_error', message: { model: 'claude-opus-5-5', content } });
+    priv.noteUsageLimitLine(s, { type: 'user', error: 'billing_error', message: { model: '<synthetic>', content } });
+    run(priv, dispatchedCmd());
+    expect(child.stdin.writes).toHaveLength(1);
+    expect(child.killed).toHaveLength(0);
+  });
+
+  it('한도에 닿았어도 계정이 그대로면 배경 작업을 지킨다', () => {
+    const { priv, child } = setup(OPUS_ARGS);
+    priv.spawnAccountKey.set(SUB, claudeAccountSpawnKey());
+    priv.bgPromotedSubs.add(SUB);
+    priv.childAccountBlocked.add(SUB);
+    run(priv, dispatchedCmd());
+    expect(child.stdin.writes).toHaveLength(1);
+    expect(child.killed).toHaveLength(0);
+    expect(priv.childAccountBlocked.has(SUB)).toBe(false);
+  });
+});
+
 describe('verification connection on existing Claude sessions', () => {
   const verificationArgs = [...OPUS_ARGS, '--mcp-config', '/app/mcp/verification.json', '--allowedTools', 'mcp__vibisual_verify'];
 
@@ -259,5 +372,206 @@ describe('verification connection on existing Claude sessions', () => {
     expect(cmd.status).toBe('error');
     expect(cmd.result).toContain('live background work');
     expect(priv.dispatchingSubs.has(SUB)).toBe(false);
+  });
+});
+
+describe('describePendingModel — 저장했지만 아직 안 실린 모델', () => {
+  const registry: ModelRegistry = {
+    updatedAt: 1,
+    sourceMix: 'seed-only',
+    entries: [
+      { id: 'claude-opus-5-5', family: 'opus', source: 'seed', isLatestOfFamily: true },
+      { id: 'claude-fable-5-2', family: 'fable', source: 'seed', isLatestOfFamily: true },
+    ],
+  };
+  const pending = (over: Partial<PendingModelInput>): ReturnType<typeof describePendingModel> => describePendingModel({
+    wantArgs: OPUS_ARGS, spawnedKey: undefined, measuredModel: 'claude-fable-5-2', busy: false, awaitingFirstAnswer: false, hasLiveBackgroundWork: false, registry, ...over,
+  });
+  const fableKey = modelAxesKeyOf(['--model', 'fable', '--effort', 'high']);
+
+  it('도는 턴은 시작할 때의 모델이다 — 새 모델과 지금 강도를 함께 싣는다', () => {
+    expect(pending({ spawnedKey: fableKey, busy: true })).toEqual({
+      model: 'claude-opus-5-5', effort: 'xhigh', runningEffort: 'high', hold: 'turn',
+    });
+  });
+
+  it('쉬는 자식에 배경 작업이 남았으면 이유가 배경 작업이다 — 교체를 미루는 판정과 같은 조건', () => {
+    expect(pending({ spawnedKey: fableKey, hasLiveBackgroundWork: true })?.hold).toBe('background');
+    expect(decidePersistentReuse({ spawnedKey: fableKey, wantKey: modelAxesKeyOf(OPUS_ARGS), hasLiveBackgroundWork: true })).toBe('reuse-held');
+    expect(pending({ spawnedKey: fableKey, hasLiveBackgroundWork: true, busy: true })?.hold).toBe('turn');
+  });
+
+  it('새 자식이 첫 응답 전이면 "이번 턴부터"로 잇고, 응답이 오면 사라진다', () => {
+    const spawnedKey = modelAxesKeyOf(OPUS_ARGS);
+    expect(pending({ spawnedKey, busy: true, awaitingFirstAnswer: true })).toEqual({ model: 'claude-opus-5-5', effort: 'xhigh', hold: 'starting' });
+    expect(pending({ spawnedKey, busy: true })).toBeUndefined();
+    // 모델이 안 바뀐 새 자식(재시작·잠듦에서 깸)은 첫 응답 전이어도 조용하다.
+    expect(pending({ spawnedKey, busy: true, awaitingFirstAnswer: true, measuredModel: 'claude-opus-5-5' })).toBeUndefined();
+  });
+
+  it('강도만 바꿔도 뜨고, 창 크기만 바꾸면 이름이 같아 안 뜬다', () => {
+    expect(pending({ spawnedKey: modelAxesKeyOf(['--model', 'opus[1m]', '--effort', 'high']) })).toMatchObject({ effort: 'xhigh', runningEffort: 'high' });
+    expect(pending({ spawnedKey: modelAxesKeyOf(['--model', 'opus', '--effort', 'xhigh']) })).toBeUndefined();
+  });
+
+  it('자식이 없으면 실측과 대조하되 별칭은 패밀리까지만 본다', () => {
+    expect(pending({})).toEqual({ model: 'claude-opus-5-5', effort: 'xhigh', hold: 'turn' });
+    expect(pending({ measuredModel: 'claude-opus-5-4' })).toBeUndefined();
+    expect(pending({ measuredModel: 'claude-opus-5-5-20261101' })).toBeUndefined();
+  });
+
+  it('판을 고정했으면 판까지 본다', () => {
+    const wantArgs = ['--model', 'claude-opus-5-5[1m]'];
+    expect(pending({ wantArgs, measuredModel: 'claude-opus-5-4' })).toEqual({ model: 'claude-opus-5-5', hold: 'turn' });
+    expect(pending({ wantArgs, measuredModel: 'claude-opus-5-5' })).toBeUndefined();
+  });
+
+  it('모르면 말하지 않는다 — 첫 턴 전 · 모델 인자 없음 · 풀 수 없는 별칭', () => {
+    expect(pending({ measuredModel: undefined })).toBeUndefined();
+    expect(pending({ wantArgs: [] })).toBeUndefined();
+    expect(pending({ wantArgs: ['--model', 'opusplan'] })).toBeUndefined();
+  });
+});
+
+describe('getPendingModel — 실제 자식 장부에서 읽는다', () => {
+  const config: AgentConfig = { ...DEFAULT_AGENT_CONFIG, model: 'opus', effort: 'xhigh' };
+  function managed(spawnedArgs: string[]): { m: SubAgentManager; priv: Innards; s: SubAgent } {
+    const m = new SubAgentManager();
+    const priv = m as unknown as Innards;
+    const s: SubAgent = { id: SUB, sessionId: 's', label: 'x', parentAgentId: AGENT, status: 'active', createdAt: 1, lastActivityAt: 1 };
+    (m as unknown as { index: Map<string, SubAgent> }).index.set(SUB, s);
+    priv.runningChildren.set(SUB, liveChild());
+    priv.persistentSpawnModelKey.set(SUB, modelAxesKeyOf(spawnedArgs));
+    return { m, priv, s };
+  }
+
+  it('도는 중 → 배경 작업만 남음 → 새 자식으로 이유가 옮겨 가다 사라진다', () => {
+    const { m, priv, s } = managed(['--model', 'fable', '--effort', 'xhigh']);
+    priv.persistentChildReady.set(SUB, false);
+    expect(m.getPendingModel(s, config, 'claude-fable-5-2')?.hold).toBe('turn');
+    priv.persistentChildReady.set(SUB, true);
+    priv.bgPromotedSubs.add(SUB);
+    expect(m.getPendingModel(s, config, 'claude-fable-5-2')?.hold).toBe('background');
+    priv.persistentSpawnModelKey.set(SUB, modelAxesKeyOf(OPUS_ARGS));
+    expect(m.getPendingModel(s, config, 'claude-fable-5-2')).toBeUndefined();
+  });
+
+  it('새 자식의 첫 응답 줄이 오면 "이번 턴부터"가 걷힌다 — 토큰 줄만으로는 아니다', () => {
+    const { m, priv, s } = managed(OPUS_ARGS);
+    const inner = m as unknown as {
+      awaitingFirstAnswer: Set<string>;
+      _handlePersistentStdoutLine: (line: string, sub: SubAgent, child: FakeChild) => void;
+    };
+    priv.persistentChildReady.set(SUB, false);
+    inner.awaitingFirstAnswer.add(SUB);
+    const hold = (): string | undefined => m.getPendingModel(s, config, 'claude-fable-5-2')?.hold;
+    const feed = (line: object): void => inner._handlePersistentStdoutLine(JSON.stringify(line), s, priv.runningChildren.get(SUB)!);
+    expect(hold()).toBe('starting');
+    feed({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'a' } }, parent_tool_use_id: null });
+    expect(hold()).toBe('starting');
+    feed({ type: 'assistant', message: { model: 'claude-opus-5-5', content: [{ type: 'text', text: 'a' }] }, parent_tool_use_id: null });
+    expect(hold()).toBeUndefined();
+  });
+
+  it('CMD·프로바이더 버블에는 싣지 않는다', () => {
+    const { m, priv, s } = managed(['--model', 'fable']);
+    priv.persistentChildReady.set(SUB, true);
+    expect(m.getPendingModel(s, { ...config, executionMode: 'interactive-terminal' }, 'claude-fable-5-2')).toBeUndefined();
+    expect(m.getPendingModel(s, { ...config, provider: { kind: 'codex-cli', modelId: 'x' } }, 'claude-fable-5-2')).toBeUndefined();
+  });
+});
+
+describe('재사용 경로 — CLI 설정의 압축 창이 바뀌었으면 갈아 끼운다 (§4 상태바 자동 압축 칸 (D))', () => {
+  const run = (priv: Innards, cmd: QueuedCommand): void => priv._executeViaLegacy(cmd, sub(), 'C:\\tmp', '다음 턴', OPUS_ARGS, 0);
+  const fullSub: SubAgent = { id: SUB, sessionId: 's', label: 'x', parentAgentId: AGENT, status: 'active', createdAt: 1, lastActivityAt: 1 };
+  const spawned = (priv: Innards, window: string): void => { priv.spawnAutoCompact.set(SUB, { model: 'opus', cwd: 'C:\\tmp', window }); };
+  const settingsSay = (window: number | 'auto'): void => {
+    vi.spyOn(claudeAutoCompactService, 'resolve').mockReturnValue({
+      userWindow: window, userEnabled: true, window, windowFrom: 'user', enabled: true, enabledFrom: 'default',
+    });
+  };
+  const answer = (window: number): Record<string, unknown> => ({
+    type: 'control_response',
+    response: {
+      subtype: 'success', request_id: 'vibisual-context-usage-1',
+      response: { maxTokens: window, autoCompactThreshold: window - 33_000, isAutoCompactEnabled: true, model: 'claude-opus-5-6', totalTokens: 10 },
+    },
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('창이 바뀌었으면 큐로 되돌리고 자식을 의도된 종료로 내린다', () => {
+    settingsSay(500_000);
+    const { priv, child } = setup(OPUS_ARGS);
+    spawned(priv, 'auto');
+    const cmd = dispatchedCmd();
+    run(priv, cmd);
+    expect(child.stdin.writes).toHaveLength(0);
+    expect(cmd.status).toBe('queued');
+    expect(priv.intentionalKill.has(SUB)).toBe(true);
+    expect(child.killed).toContain('SIGTERM');
+    expect(priv.spawnAutoCompact.has(SUB)).toBe(false);
+  });
+
+  it('창이 그대로거나 뜰 때의 창을 모르면 재사용한다', () => {
+    settingsSay(500_000);
+    const same = setup(OPUS_ARGS);
+    spawned(same.priv, '500000');
+    run(same.priv, dispatchedCmd());
+    expect(same.child.stdin.writes).toHaveLength(1);
+    const unknown = setup(OPUS_ARGS);
+    run(unknown.priv, dispatchedCmd());
+    expect(unknown.child.stdin.writes).toHaveLength(1);
+  });
+
+  it('배경 작업이 살아 있으면 이번 턴은 옛 창으로 보낸다', () => {
+    settingsSay(500_000);
+    const { priv, child } = setup(OPUS_ARGS);
+    spawned(priv, 'auto');
+    priv.bgPromotedSubs.add(SUB);
+    run(priv, dispatchedCmd());
+    expect(child.stdin.writes).toHaveLength(1);
+    expect(child.killed).toHaveLength(0);
+  });
+
+  it('CLI 가 답한 창을 칸에 싣고, 저장했지만 안 실린 창은 따로 적는다', () => {
+    settingsSay('auto');
+    const { priv } = setup(OPUS_ARGS);
+    spawned(priv, 'auto');
+    expect(priv.getAutoCompact(SUB)).toBeUndefined();
+    expect(priv.takeAutoCompactAnswer(fullSub, answer(400_000))).toBe(true);
+    expect(priv.getAutoCompact(SUB)).toEqual({ enabled: true, window: 400_000, startsAt: 367_000 });
+    settingsSay(1_000_000);
+    expect(priv.getAutoCompact(SUB)).toMatchObject({ window: 400_000, next: 1_000_000, hold: 'turn' });
+    // 놀고 있는데 배경 작업만 남았으면 그 작업이 끝나야 갈아 끼운다.
+    priv.index.set(SUB, { ...fullSub, status: 'idle' });
+    priv.dispatchingSubs.delete(SUB);
+    priv.bgPromotedSubs.add(SUB);
+    expect(priv.getAutoCompact(SUB)?.hold).toBe('background');
+    // 자식이 내려가면 실측은 옛말이다.
+    priv.runningChildren.delete(SUB);
+    expect(priv.getAutoCompact(SUB)).toBeUndefined();
+  });
+
+  it('뜬 직후와 턴 끝에 묻고, 모르는 판에는 묻지 않는다', () => {
+    settingsSay('auto');
+    const { priv, child } = setup(OPUS_ARGS);
+    const init = (version: string): Record<string, unknown> => ({ type: 'system', subtype: 'init', claude_code_version: version });
+    priv.followAutoCompact(fullSub, init('2.1.200'), child);
+    priv.followAutoCompact(fullSub, { type: 'result' }, child);
+    expect(child.stdin.writes).toHaveLength(0);
+    priv.followAutoCompact(fullSub, init('2.1.354'), child);
+    priv.followAutoCompact(fullSub, init('2.1.354'), child);
+    priv.followAutoCompact(fullSub, { type: 'result' }, child);
+    expect(child.stdin.writes).toHaveLength(2);
+    expect(child.stdin.writes.every((w) => w.includes('get_context_usage'))).toBe(true);
+  });
+
+  it('세션 안에서 친 /autocompact 는 이미 실린 것이라 헛되이 갈아 끼우지 않는다', () => {
+    settingsSay(500_000);
+    const { priv, child } = setup(OPUS_ARGS);
+    spawned(priv, 'auto');
+    priv.persistentInFlightCmd.set(SUB, { cmd: { id: 'c', text: '/autocompact 500k' } as unknown as { id: string } });
+    priv.followAutoCompact(fullSub, { type: 'result' }, child);
+    expect(priv.spawnAutoCompact.get(SUB)?.window).toBe('500000');
   });
 });

@@ -8,7 +8,7 @@ import fsSync from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import type { UserDefaults, UserDefaultsPatch } from '@vibisual/shared';
-import { AGENT_TOOLS_BACKFILL_GEN, backfillAgentTools, providerForEngine, resolveBubbleSkin, resolveBubbleEdgeStyle } from '@vibisual/shared';
+import { AGENT_TOOLS_BACKFILL_GEN, backfillAgentTools, dropRetiredAgentConfigFields, providerForEngine, resolveBubbleSkin, resolveBubbleEdgeStyle } from '@vibisual/shared';
 import { logger } from '../logger.js';
 import { pathKey } from './pathKey.js';
 
@@ -76,6 +76,20 @@ export function mergeInternalAppSettings(previous: UserDefaults['internalAppSett
   return next;
 }
 
+/** §4 CLI 사양 추종 (5) — 없앤 칸을 저장본의 세 자리(활성·엔진별·프로젝트별)에서 걷는다. 메모리에서만 — 디스크엔 다음 저장 때 적힌다. */
+export function dropRetiredFromUserDefaults(defaults: UserDefaults): UserDefaults {
+  const cleanEngines = (configs: NonNullable<UserDefaults['engineConfigs']>): NonNullable<UserDefaults['engineConfigs']> =>
+    Object.fromEntries(Object.entries(configs).map(([engine, config]) => [engine, config ? dropRetiredAgentConfigFields(config) : config]));
+  return {
+    ...defaults,
+    ...(defaults.agentConfig ? { agentConfig: dropRetiredAgentConfigFields(defaults.agentConfig) } : {}),
+    ...(defaults.engineConfigs ? { engineConfigs: cleanEngines(defaults.engineConfigs) } : {}),
+    ...(defaults.projectEngineConfigs ? {
+      projectEngineConfigs: Object.fromEntries(Object.entries(defaults.projectEngineConfigs).map(([project, configs]) => [project, cleanEngines(configs)])),
+    } : {}),
+  };
+}
+
 class UserDefaultsService {
   private defaults: UserDefaults;
   private writes: Promise<unknown> = Promise.resolve();
@@ -102,7 +116,7 @@ class UserDefaultsService {
           // loading/restarting never writes new preferences to the user's settings file.
           if (parsed.appearance !== undefined) parsed.appearance = sanitizeAppearance(parsed.appearance);
           logger.info(`[userDefaults] loaded from ${STORE_FILE}`);
-          return { ...parsed, updatedAt: parsed.updatedAt ?? Date.now() };
+          return { ...dropRetiredFromUserDefaults(parsed), updatedAt: parsed.updatedAt ?? Date.now() };
         }
       }
     } catch (err) {

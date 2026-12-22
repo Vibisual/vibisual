@@ -5,17 +5,11 @@ import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { LayerRoot } from '../Layout/LayerRoot.js';
 
 /**
- * §4 — 압축을 켜기 전 확인. `/compact` 는 별도 모델 호출이라 접을 때마다 토큰을 쓴다 — 기본 꺼짐(`DEFAULT_AUTOCOMPACT`).
- * 규약: 켜는 방향에만 · 켤 때마다 매번(기억 ❌) · 켜진 값 사이 이동엔 안 뜬다 · 켜면 얻는 것과 끄면 잃는 것을 둘 다 적는다.
+ * §4 (6) — 에이전트 자율 압축을 켜기 전 확인. `/compact` 는 별도 모델 호출이라 접을 때마다 토큰을 쓴다.
+ * 규약: 켜는 방향에만 · 켤 때마다 매번(기억 ❌) · 켜면 내는 것과 꺼 두면 어떻게 되는지를 둘 다 적는다.
  * `OptionsWindow`·`AgentConfigPopup` 공용(두 벌이면 문구가 어긋난다).
  */
-export type AutoCompactConfirmKind = 'window' | 'agentSelf';
-
-interface AutoCompactConfirmProps {
-  /** 무엇을 켜려는가 — 자동 압축 창 크기(`window`) / 에이전트 자율 요청(`agentSelf`). */
-  kind: AutoCompactConfirmKind;
-  /** 켜려는 값(창 크기일 때만 · 화면 표기용). */
-  pendingLabel?: string;
+interface SelfCompactConfirmProps {
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -25,12 +19,7 @@ function groupDigits(n: number): string {
   return n.toLocaleString();
 }
 
-export function AutoCompactConfirm({
-  kind,
-  pendingLabel,
-  onCancel,
-  onConfirm,
-}: AutoCompactConfirmProps): React.JSX.Element {
+export function SelfCompactConfirm({ onCancel, onConfirm }: SelfCompactConfirmProps): React.JSX.Element {
   const { t } = useTranslation();
   const confirmRef = useRef<HTMLButtonElement>(null);
   // 백드롭을 눌러도 **취소**다 — 돈이 나가는 쪽(켜기)이 실수로 눌리는 기본 동작이 되면 안 된다.
@@ -50,8 +39,6 @@ export function AutoCompactConfirm({
   }, [onCancel]);
 
   useEffect(() => { confirmRef.current?.focus(); }, []);
-
-  const isSelf = kind === 'agentSelf';
 
   return (
     <LayerRoot
@@ -82,9 +69,7 @@ export function AutoCompactConfirm({
           </svg>
           <div className="min-w-0">
             <div className="text-sm font-medium text-gray-100">
-              {isSelf
-                ? t('panel.agentConfig.autoCompact.confirm.titleSelf')
-                : t('panel.agentConfig.autoCompact.confirm.title', { value: pendingLabel ?? '' })}
+              {t('panel.agentConfig.agentCanCompact.confirm.titleSelf')}
             </div>
           </div>
         </div>
@@ -92,15 +77,13 @@ export function AutoCompactConfirm({
         {/* ① 켜면 무엇을 내는가 — 사용자가 물은 그 질문("토큰 비용이 발생하나")에 대한 답. */}
         <div className="mb-2.5 rounded border border-amber-900/60 bg-amber-950/30 p-2.5">
           <div className="mb-1 text-[12px] font-medium text-amber-300">
-            {t('panel.agentConfig.autoCompact.confirm.costHeading')}
+            {t('panel.agentConfig.agentCanCompact.confirm.costHeading')}
           </div>
           <div className="text-[12px] leading-relaxed text-gray-300">
-            {isSelf
-              ? t('panel.agentConfig.autoCompact.confirm.selfBody')
-              : t('panel.agentConfig.autoCompact.confirm.costBody')}
+            {t('panel.agentConfig.agentCanCompact.confirm.selfBody')}
           </div>
           <div className="mt-1.5 text-[12px] leading-relaxed text-gray-500">
-            {t('panel.agentConfig.autoCompact.confirm.costSample', {
+            {t('panel.agentConfig.agentCanCompact.confirm.costSample', {
               runs: AUTOCOMPACT_COST_SAMPLE.runs,
               tokens: groupDigits(AUTOCOMPACT_COST_SAMPLE.avgInputTokens),
               seconds: AUTOCOMPACT_COST_SAMPLE.avgSeconds,
@@ -108,18 +91,18 @@ export function AutoCompactConfirm({
           </div>
         </div>
 
-        {/* ② 끄면 무엇을 잃는가. */}
+        {/* ② 꺼 두면 어떻게 되는가 — 압축이 사라지는 것이 아니라 CLI 가 알아서 접는다. */}
         <div className="mb-3 rounded border border-gray-700 bg-gray-950/60 p-2.5">
           <div className="mb-1 text-[12px] font-medium text-gray-300">
-            {t('panel.agentConfig.autoCompact.confirm.offHeading')}
+            {t('panel.agentConfig.agentCanCompact.confirm.offHeading')}
           </div>
           <div className="text-[12px] leading-relaxed text-gray-400">
-            {t('panel.agentConfig.autoCompact.confirm.offBody')}
+            {t('panel.agentConfig.agentCanCompact.confirm.offBody')}
           </div>
         </div>
 
         <div className="mb-3 text-[12px] leading-snug text-gray-600">
-          {t('panel.agentConfig.autoCompact.confirm.everyTime')}
+          {t('panel.agentConfig.agentCanCompact.confirm.everyTime')}
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -128,7 +111,7 @@ export function AutoCompactConfirm({
             className="rounded px-3 py-1.5 text-xs text-gray-400 hover:bg-gray-800 hover:text-gray-200 pointer-coarse:min-h-9"
             onClick={onCancel}
           >
-            {t('panel.agentConfig.autoCompact.confirm.cancel')}
+            {t('panel.agentConfig.agentCanCompact.confirm.cancel')}
           </button>
           <button
             ref={confirmRef}
@@ -136,7 +119,7 @@ export function AutoCompactConfirm({
             className="rounded bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-400 pointer-coarse:min-h-9"
             onClick={onConfirm}
           >
-            {t('panel.agentConfig.autoCompact.confirm.enable')}
+            {t('panel.agentConfig.agentCanCompact.confirm.enable')}
           </button>
         </div>
       </div>

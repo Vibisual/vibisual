@@ -1,10 +1,10 @@
 /**
  * §4 — 에이전트 개별 설정이 전역 기본값(Agent Defaults)과 어디서 갈라지는가. 두 화면이 같은 필드를 같은 모양으로 그려 눈으로는 못 가린다.
- * "미설정" 표기가 필드마다 달라(`effort: 'default'` · `isolation: 'none'` · `maxTurns: 0` · `autoCompact: ''` · `undefined` = 켬) 접힘 규칙을 shared 한 곳에 둔다.
+ * "미설정" 표기가 필드마다 달라(`effort: 'default'` · `isolation: 'none'` · `maxTurns: 0` · `fallbackModel: ''` · `undefined` = 켬) 접힘 규칙을 shared 한 곳에 둔다.
  */
 
 import type { AgentConfig, AgentDefinition, AgentEngineKind, AgentProvider, UserDefaults } from './types.js';
-import { AGENT_TOOLS_BACKFILL_GEN, DEFAULT_AGENT_CONFIG, backfillAgentTools, buildAgentsFlagJson, engineForProvider, providerForEngine } from './constants.js';
+import { AGENT_TOOLS_BACKFILL_GEN, DEFAULT_AGENT_CONFIG, ENGINE_DEFAULT_PERMISSION_MODE, backfillAgentTools, buildAgentsFlagJson, engineForProvider, isCodexCmdConfig, providerForEngine } from './constants.js';
 import { normalizePathShape, pathKey, type PlatformName } from './pathCase.js';
 import { normalizeRecentUseRingCount } from './recentUse.js';
 
@@ -18,6 +18,7 @@ export const AGENT_CONFIG_IDENTITY_FIELDS: readonly string[] = [
   'executionMode',
   'cliKind',
   'provider',
+  'cmdProvider',
   'mcpServers',
   'rulesHistory',
 ];
@@ -31,6 +32,7 @@ export const AGENT_CONFIG_NON_INHERITED_FIELDS: readonly string[] = [
   'executionMode',
   'cliKind',
   'provider',
+  'cmdProvider',
   'mcpServers',
   'rulesHistory',
 ];
@@ -57,7 +59,6 @@ export const AGENT_CONFIG_COMPARED_FIELDS = [
   'maxBudgetUsd',
   'thinking',
   'fallbackModel',
-  'autoCompact',
   'agentCanCompact',
   'settingSources',
   'excludeDynamicSystemPromptSections',
@@ -71,13 +72,14 @@ export const AGENT_CONFIG_COMPARED_FIELDS = [
   'pluginDirs',
   'bashDefaultTimeoutMs',
   'bashMaxTimeoutMs',
-  // §5.3 #9-1 (J~M) — 이 에이전트만의 토큰 절약. 전부 0 = 전역을 따름이라 기본값과 같으면 표식이 없다.
+  // §5.3 #9-1 (J·K·M) — 이 에이전트만의 토큰 절약. 전부 0 = 전역을 따름이라 기본값과 같으면 표식이 없다.
   'bashMaxOutputChars',
   'mcpMaxOutputTokens',
   'maxOutputTokens',
   'maxThinkingTokens',
-  'autoCompactPct',
   'disableNonEssentialModelCalls',
+  // §5.26 (P) R축 — 세 값(따름·켬·끔). 접힘 규칙은 아래 `normalizeAgentFieldForCompare` 의 같은 이름 칸.
+  'sessionRollover',
   'skills',
   // §5.1 #3-5 — 캔버스 표시 축(CLI 로 안 나간다). 0 이 "끔"이라 숫자 일반 규칙(0 = 미설정)에 맡기지 않는다.
   'recentUseRings',
@@ -87,6 +89,15 @@ export type AgentConfigComparedField = (typeof AGENT_CONFIG_COMPARED_FIELDS)[num
 
 /** `maxTurns` 입력칸(`min=1`)이 0(미설정) 대신 보이는 수 — 저장분 0 과 칸의 3000 은 같은 뜻이다(안 접으면 새 에이전트에 표식이 붙는다). `AgentConfigPopup` 초기값과 같아야 한다. */
 export const AGENT_MAX_TURNS_UI_FALLBACK = 3000;
+
+/** §4 CLI 사양 추종 (5) — 없앤 칸(압축 시점은 CLI 가 정한다). 옛 저장본에는 남아 있다. */
+export const RETIRED_AGENT_CONFIG_FIELDS: readonly string[] = ['autoCompact', 'autoCompactPct'];
+
+/** 저장본을 읽는 자리에서 없앤 칸을 걷는다 — 안 걷으면 보이지 않는 값이 되저장되며 영영 따라다닌다. 걷을 것이 없으면 받은 참조 그대로다. */
+export function dropRetiredAgentConfigFields<T extends object>(config: T): T {
+  if (!RETIRED_AGENT_CONFIG_FIELDS.some((key) => Object.prototype.hasOwnProperty.call(config, key))) return config;
+  return Object.fromEntries(Object.entries(config).filter(([key]) => !RETIRED_AGENT_CONFIG_FIELDS.includes(key))) as T;
+}
 
 /** 전역 기본값이 정하지 못하는(= 그 창에 칸이 없는) 축은 내장 기본이 곧 기본값이다. */
 type AgentDefaultsSource = Pick<UserDefaults, 'agentConfig' | 'engineChoice' | 'engineConfigs' | 'projectEngineConfigs'> | null | undefined;
@@ -117,13 +128,15 @@ export function findProjectEngineConfigs(
  * 키를 돌며 얹는다 — 스프레드는 `model: undefined` 같은 실재 키로 내장 기본을 지운다. 프리셋 도구는 얹기 전에 백필한다(뒤에 하면 세대 도장 때문에 건너뛰어 옛 11종이 48종을 가린다 — 실측).
  */
 export function resolveAgentDefaults(userDefaults?: AgentDefaultsSource, engine?: AgentEngineKind, projectPath?: string | null, platform?: PlatformName): AgentConfig {
+  const main = userDefaults?.engineChoice?.kind ?? engineForProvider(userDefaults?.agentConfig?.provider);
+  const selected = engine ?? main;
   const merged: AgentConfig = {
     ...DEFAULT_AGENT_CONFIG,
+    // §4 (2-a) — 내장 권한 모드는 엔진마다 다르다(클로드만 `auto`). 표에 없는 엔진은 클로드 값 — 모르는 프로바이더를 클로드로 보는 `engineForProvider` 와 같다.
+    permissionMode: ENGINE_DEFAULT_PERMISSION_MODE[selected] ?? DEFAULT_AGENT_CONFIG.permissionMode,
     tools: [...DEFAULT_AGENT_CONFIG.tools],
     skills: [...DEFAULT_AGENT_CONFIG.skills],
   };
-  const main = userDefaults?.engineChoice?.kind ?? engineForProvider(userDefaults?.agentConfig?.provider);
-  const selected = engine ?? main;
   const global = selected === main ? userDefaults?.agentConfig : userDefaults?.engineConfigs?.[selected];
   const project = findProjectEngineConfigs(userDefaults?.projectEngineConfigs, projectPath, platform)?.[selected];
   const config = { ...global, ...project };
@@ -178,6 +191,9 @@ export function normalizeAgentFieldForCompare(field: AgentConfigComparedField | 
     case 'forwardSubagentText':
     case 'thinking':
       return value === false ? 'off' : '';
+    // §5.26 (P) 세 값(따름·켬·끔) — 명시 끔은 전역을 켠 채 이 에이전트만 빼는 값이라 미설정으로 접으면 저장에서 사라진다.
+    case 'sessionRollover':
+      return value === true ? 'on' : value === false ? 'off' : '';
     // 칸이 0 을 표현하지 못한다(위 상수 주석).
     // §5.1 #3-5 — 미설정은 기본 개수와 같은 뜻이고 0 은 끔이다(숫자 일반 규칙이면 0 이 미설정으로 접혀 저장되지 않는다).
     case 'recentUseRings':
@@ -221,8 +237,25 @@ export function diffAgentConfigFromDefaults(
   return out;
 }
 
-// §4 (설정 3층) 에이전트 → 설정 창 → 내장. 저장은 이 버블이 정한 칸만(sparse), 읽을 때 세 층을 겹친다(`resolveAutoCompact` 규율의 확장).
+// §4 (설정 3층) 에이전트 → 설정 창 → 내장. 저장은 이 버블이 정한 칸만(sparse), 읽을 때 세 층을 겹친다.
 // 안 건드린 칸은 설정 창을 따라가고 건드린 칸은 못 박힌다 — 생성 때 전역값을 통째로 복사하면 어느 칸이 사용자의 뜻인지 가릴 수 없다.
+
+/**
+ * 이 저장분이 물려받을 위 두 층. Codex CMD 는 코덱스 칸을 물려받는다 — 클로드 칸을 주면 내장 권한 `auto` 가 내려와 코덱스가 승인 없이(`never`) 돈다.
+ * 그때 코덱스 값은 `provider` 가 아니라 `cmdProvider` 에 앉힌다(`AgentConfig.cmdProvider` 주석).
+ */
+export function resolveInheritedDefaults(
+  config: Pick<Partial<AgentConfig>, 'executionMode' | 'cliKind' | 'provider'> | null | undefined,
+  userDefaults?: AgentDefaultsSource,
+  projectPath?: string | null,
+  platform?: PlatformName,
+): AgentConfig {
+  if (!isCodexCmdConfig(config)) {
+    return resolveAgentDefaults(userDefaults, config ? engineForProvider(config.provider) : undefined, projectPath, platform);
+  }
+  const { provider, ...defaults } = resolveAgentDefaults(userDefaults, 'codex', projectPath, platform);
+  return provider ? { ...defaults, cmdProvider: provider } : defaults;
+}
 
 /** 세 층(내장 → 설정 창 → 이 에이전트)을 겹친 완성 설정. 늘 완전한 `AgentConfig` 라 스폰·화면·전선은 3층을 모른다(아는 곳은 저장소 하나). */
 export function resolveAgentConfig(
@@ -231,7 +264,8 @@ export function resolveAgentConfig(
   projectPath?: string | null,
   platform?: PlatformName,
 ): AgentConfig {
-  const merged = resolveAgentDefaults(userDefaults, overrides ? engineForProvider(overrides.provider) : undefined, projectPath, platform);
+  const merged = resolveInheritedDefaults(overrides, userDefaults, projectPath, platform);
+  const inheritedCmd = merged.cmdProvider;
   if (overrides) {
     for (const [key, value] of Object.entries(overrides)) {
       if (value === undefined) continue;
@@ -244,6 +278,13 @@ export function resolveAgentConfig(
     if (!overrides.provider.modelId && inherited?.modelId) {
       merged.provider.modelId = inherited.modelId;
       merged.provider.modelName = inherited.modelName;
+    }
+  }
+  if (overrides?.cmdProvider && inheritedCmd) {
+    merged.cmdProvider = { ...inheritedCmd, ...overrides.cmdProvider };
+    if (!overrides.cmdProvider.modelId && inheritedCmd.modelId) {
+      merged.cmdProvider.modelId = inheritedCmd.modelId;
+      merged.cmdProvider.modelName = inheritedCmd.modelName;
     }
   }
   return merged;
@@ -273,11 +314,13 @@ function codexFieldKey(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** 코덱스 `provider` 저장분 — 정체·사용량은 그대로, 물려받는 칸은 아래 셋(위층과 다름·이미 못 박힘·이번에 바꿈) 중 하나일 때만. 빈 모델 = 물려받기. */
-function sparsifyCodexProvider(provider: AgentProvider, inherited: AgentProvider | undefined, baseline?: AgentConfigSaveBaseline | null): AgentProvider {
+/** 코덱스 `provider`(Codex CMD 는 `cmdProvider`) 저장분 — 정체·사용량은 그대로, 물려받는 칸은 아래 셋(위층과 다름·이미 못 박힘·이번에 바꿈) 중 하나일 때만. 빈 모델 = 물려받기. */
+function sparsifyCodexProvider(provider: AgentProvider, inherited: AgentProvider | undefined, baseline?: AgentConfigSaveBaseline | null, field: 'provider' | 'cmdProvider' = 'provider'): AgentProvider {
   const out: AgentProvider = { ...provider };
-  const pinned = baseline?.overrides?.provider?.kind === 'codex-cli' ? baseline.overrides.provider : undefined;
-  const before = baseline?.resolved?.provider?.kind === 'codex-cli' ? baseline.resolved.provider : undefined;
+  const pinnedSource = baseline?.overrides?.[field];
+  const beforeSource = baseline?.resolved?.[field];
+  const pinned = pinnedSource?.kind === 'codex-cli' ? pinnedSource : undefined;
+  const before = beforeSource?.kind === 'codex-cli' ? beforeSource : undefined;
   const modelChanged = before !== undefined && (out.modelId ?? '') !== (before.modelId ?? '');
   if (inherited?.modelId && out.modelId === inherited.modelId && !pinned?.modelId && !modelChanged) {
     out.modelId = '';
@@ -320,6 +363,10 @@ export function sparsifyAgentConfig(
     if (key === 'toolsBackfillGen') continue;
     if (key === 'provider' && config.provider?.kind === 'codex-cli') {
       out[key] = sparsifyCodexProvider(config.provider, defaults.provider, baseline);
+      continue;
+    }
+    if (key === 'cmdProvider' && config.cmdProvider && defaults.cmdProvider) {
+      out[key] = sparsifyCodexProvider(config.cmdProvider, defaults.cmdProvider, baseline, 'cmdProvider');
       continue;
     }
     if (AGENT_CONFIG_NON_INHERITED_FIELDS.includes(key)) {

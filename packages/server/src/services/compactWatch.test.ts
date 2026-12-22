@@ -20,7 +20,6 @@ function input(over: Partial<CompactWatchInput> = {}): CompactWatchInput {
     lastCompactAt: NOW - T.overdueMs - 1,
     grownBytes: T.growthBytes + 1,
     canSendCompact: true,
-    autoCompactOff: false,
     running: true,
     ...over,
   };
@@ -39,14 +38,9 @@ describe('§5.26 (F) judgeCompactWatch — 모르면 넘겨짚지 않는다', ()
   });
 });
 
-describe('§5.26 (F) stalled — 창이 찼다는 사실은 설정보다 세다', () => {
+describe('§5.26 (F) stalled — 모델 창이 거의 다 찼다', () => {
   it('비율이 stallRatio 이상이면 stalled', () => {
     const s = judgeCompactWatch(input({ contextUsed: 99_500 }), NOW);
-    expect(s.level).toBe('stalled');
-  });
-
-  it('자동압축을 꺼 뒀어도 stalled 는 말한다 — 창이 찬 것은 설정과 무관한 사실이다', () => {
-    const s = judgeCompactWatch(input({ contextUsed: 99_500, autoCompactOff: true }), NOW);
     expect(s.level).toBe('stalled');
   });
 
@@ -72,10 +66,6 @@ describe('§5.26 (F) overdue — 셋이 다 맞아야 한다', () => {
 
   it('방금 압축했으면 ok — 창이 아직 안 닫혔을 뿐이다', () => {
     expect(judgeCompactWatch(input({ lastCompactAt: NOW - 1000 }), NOW).level).toBe('ok');
-  });
-
-  it('자동압축을 꺼 뒀으면 overdue 를 말하지 않는다 — 사용자가 그렇게 정한 것이다', () => {
-    expect(judgeCompactWatch(input({ autoCompactOff: true }), NOW).level).toBe('ok');
   });
 
   it('돌고 있지 않으면 말하지 않는다', () => {
@@ -108,28 +98,33 @@ describe('§5.26 (F) judgeAll — ok 는 목록에 서지 않는다', () => {
 });
 
 // §5.26 (F)(a)(b)
-// (a) `overdue` 의 분모는 모델 창이다. 고른 창은 명령 사이 압축에만 쓰여 작업 도중 그 선을 넘는 것이 정상이다 — 고른 창을 분모로 두면 긴 작업마다 거짓 경보가 난다.
+// (a) `overdue` 의 분모는 CLI 가 접는 창이다. 네이티브 1M 모델은 400K 에서 접으므로 모델 창(1M)으로 재면 400K~950K 구간의 고장을 못 본다.
 // (b) 보냈는데 안 온 압축은 예측이 아니라 이미 일어난 실패다(1M 창에 400k 를 건 세션에서 보낸 `/compact` 가 거절됐는데 로그만 남았다).
 
-describe('§5.26 (F)(a) overdue 의 분모는 모델 창이다', () => {
-  it('고른 창(400k)을 넘어도 모델 창 대비 39% 면 ok — 작업 도중 그 선을 넘는 것은 정상이다', () => {
-    const s = judgeCompactWatch(input({
-      contextUsed: 390_000,
-      contextMax: 1_000_000,
-    }), NOW);
-    expect(s.level).toBe('ok');
-    expect(s.ratio).toBeCloseTo(0.39);
-  });
-
-  it('모델 창 끝에 다가가며 계속 자라면 overdue — CLI 가 접을 자리를 지나치고 있다', () => {
-    const s = judgeCompactWatch(input({
-      contextUsed: 960_000,
-      contextMax: 1_000_000,
-    }), NOW);
+describe('§5.26 (F)(a) overdue 의 분모는 CLI 가 접는 창이다', () => {
+  it('1M 모델이 400K 창 끝에서 안 접히고 계속 자라면 overdue — 비율도 그 창 기준으로 적는다', () => {
+    const s = judgeCompactWatch(input({ contextUsed: 390_000, contextMax: 1_000_000 }), NOW);
     expect(s.level).toBe('overdue');
+    expect(s.ratio).toBeCloseTo(390_000 / 400_000);
   });
 
-  it('stalled 도 같은 분모다 — CLI 가 멈추는 자리', () => {
+  it('CLI 가 접기 전(약 367K)까지는 ok — 정상으로 접힐 세션을 고장으로 신고하지 않는다', () => {
+    expect(judgeCompactWatch(input({ contextUsed: 300_000, contextMax: 1_000_000 }), NOW).level).toBe('ok');
+    expect(judgeCompactWatch(input({ contextUsed: 367_000, contextMax: 1_000_000 }), NOW).level).toBe('ok');
+  });
+
+  it('시작 문맥이 큰 대화는 CLI 가 창을 올리므로 모델 창으로 잰다', () => {
+    const big = { contextMax: 1_000_000, startupFloor: 200_000 };
+    expect(judgeCompactWatch(input({ ...big, contextUsed: 390_000 }), NOW).level).toBe('ok');
+    expect(judgeCompactWatch(input({ ...big, contextUsed: 960_000 }), NOW).level).toBe('overdue');
+  });
+
+  it('1M 이 아닌 모델은 모델 창 그대로다', () => {
+    expect(judgeCompactWatch(input({ contextUsed: 150_000, contextMax: 200_000 }), NOW).level).toBe('ok');
+    expect(judgeCompactWatch(input({ contextUsed: 192_000, contextMax: 200_000 }), NOW).level).toBe('overdue');
+  });
+
+  it('stalled 의 분모는 모델 창이다 — CLI 가 멈추는 자리', () => {
     const s = judgeCompactWatch(input({
       contextUsed: 995_000,
       contextMax: 1_000_000,
@@ -154,14 +149,6 @@ describe('§5.26 (F)(b) rejected — 보냈는데 PreCompact 가 안 왔다', ()
       contextUsed: 10_000, contextMax: 1_000_000,
       compactSentAt: sent, lastCompactAt: undefined,
       grownBytes: 0, running: false,
-    }), NOW);
-    expect(s.level).toBe('rejected');
-  });
-
-  it('자동압축을 꺼 뒀어도 rejected — 손수 보낸 것이 안 먹었다는 뜻이다', () => {
-    const s = judgeCompactWatch(input({
-      contextUsed: 10_000, contextMax: 1_000_000,
-      compactSentAt: sent, lastCompactAt: undefined, autoCompactOff: true,
     }), NOW);
     expect(s.level).toBe('rejected');
   });
@@ -209,5 +196,23 @@ describe('§5.26 (F)(b) rejected — 보냈는데 PreCompact 가 안 왔다', ()
     })], NOW);
     expect(out).toHaveLength(1);
     expect(out[0]!.level).toBe('rejected');
+  });
+});
+
+describe('§5.26 (F)(a) overdue 의 분모 — CLI 가 말한 창이 먼저다', () => {
+  const big = { contextMax: 1_000_000, contextUsed: 390_000 };
+
+  it('창을 1M 로 넓힌 세션은 390K 에서 늦은 것이 아니다', () => {
+    expect(judgeCompactWatch(input(big), NOW).level).toBe('overdue');
+    expect(judgeCompactWatch(input({ ...big, autoCompactWindow: 1_000_000 }), NOW).level).toBe('ok');
+  });
+
+  it('창을 200K 로 좁힌 세션은 195K 에서 이미 늦었다', () => {
+    expect(judgeCompactWatch(input({ ...big, contextUsed: 195_000 }), NOW).level).toBe('ok');
+    expect(judgeCompactWatch(input({ ...big, contextUsed: 195_000, autoCompactWindow: 200_000 }), NOW).level).toBe('overdue');
+  });
+
+  it('자동 압축을 끈 세션에는 "안 돌았다"고 하지 않는다', () => {
+    expect(judgeCompactWatch(input({ ...big, autoCompactOff: true }), NOW).level).toBe('ok');
   });
 });

@@ -109,8 +109,6 @@ const KNOB_GUIDE: Record<OrchestraKnob, string> = {
   rules: '`rules` — 멤버 지시문(마크다운, 줄바꿈은 `\\n`). 방안의 "멤버 지시문 조항"을 여기에 넣는다.',
   maxThinkingTokens: '`maxThinkingTokens` — 확장 사고 토큰 상한(정수).',
   maxOutputTokens: '`maxOutputTokens` — 한 턴 출력 토큰 상한(정수).',
-  autoCompact: '`autoCompact` — 자동 압축 창. `"auto"` 또는 토큰 수 문자열(`"100000"`~`"1000000"`).',
-  autoCompactPct: '`autoCompactPct` — 압축이 발동하는 창 점유율(1~100). CLI 기본보다 낮추는 쪽만 먹는다.',
   settingSources: '`settingSources` — 읽을 설정 계층. `"user"`·`"project"`·`"local"` 의 부분집합.',
   bashMaxOutputChars: '`bashMaxOutputChars` — Bash 출력이 문맥에 들어올 때의 글자 수 상한(CLI 기본 30,000).',
   mcpServers: '`mcpServers` — 붙일 MCP 서버 프리셋 id 목록. 이 일에 필요 없는 것을 뺀다(더하지 않는다).',

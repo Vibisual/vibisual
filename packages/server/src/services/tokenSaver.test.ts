@@ -1,4 +1,4 @@
-/* §5.3 #9-1 — 토큰 절약(J~P). ① 안 켰으면 env 키가 하나도 안 붙는다 ② 켰으면 실제로 걸린다 — 둘 다 조용히 깨진다. */
+/* §5.3 #9-1 — 토큰 절약(J·K·M·N·O). ① 안 켰으면 env 키가 하나도 안 붙는다 ② 켰으면 실제로 걸린다 — 둘 다 조용히 깨진다. */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
@@ -6,18 +6,14 @@ import {
   normalizeTokenSaverSettings,
   detectTokenSaverPreset,
   resolveTokenSaverNumber,
-  shouldCompactAfterTurn,
-  resolveEffectiveAutoCompact,
-  AVAILABLE_AUTOCOMPACT_VALUES,
   DEFAULT_TOKEN_SAVER_SETTINGS,
   TOKEN_SAVER_PRESET_VALUES,
   TOKEN_SAVER_LIMITS,
-  TOKEN_SAVER_TURN_BUDGET_FLOOR,
   TOKEN_SAVER_OUTPUT_FLOOR,
   type TokenSaverSettings,
 } from '@vibisual/shared';
 
-describe('§5.3 #9-1 (J~M) — 스폰 env 조립', () => {
+describe('§5.3 #9-1 (J·K·M) — 스폰 env 조립', () => {
   it('전 축이 꺼져 있으면 env 키를 하나도 만들지 않는다 (무변경 근거)', () => {
     expect(buildTokenSaverEnv(undefined, DEFAULT_TOKEN_SAVER_SETTINGS)).toEqual({});
     expect(buildTokenSaverEnv({}, DEFAULT_TOKEN_SAVER_SETTINGS)).toEqual({});
@@ -31,16 +27,23 @@ describe('§5.3 #9-1 (J~M) — 스폰 env 조립', () => {
     expect(env['MAX_MCP_OUTPUT_TOKENS']).toBe('4000');
     expect(env['CLAUDE_CODE_MAX_OUTPUT_TOKENS']).toBe('8000');
     expect(env['MAX_THINKING_TOKENS']).toBe('4000');
-    expect(env['CLAUDE_AUTOCOMPACT_PCT_OVERRIDE']).toBe('60');
     expect(env['DISABLE_NON_ESSENTIAL_MODEL_CALLS']).toBe('1');
   });
 
-  it('balanced 는 문맥이 자라는 속도만 늦추고 생성·압축은 건드리지 않는다', () => {
+  it('balanced 는 문맥이 자라는 속도만 늦추고 생성은 건드리지 않는다', () => {
     const env = buildTokenSaverEnv(undefined, TOKEN_SAVER_PRESET_VALUES.balanced);
     expect(env['BASH_MAX_OUTPUT_LENGTH']).toBe('20000');
     expect(env['CLAUDE_CODE_MAX_OUTPUT_TOKENS']).toBeUndefined();
     expect(env['MAX_THINKING_TOKENS']).toBeUndefined();
-    expect(env['CLAUDE_AUTOCOMPACT_PCT_OVERRIDE']).toBeUndefined();
+  });
+
+  // 1M 모델에 이 키를 실으면 CLI 기본 압축 창이 400K → 1M 으로 되돌아간다(공식 env-vars) — 절약 설정이 압축을 늦추는 꼴이 된다.
+  it('압축 시점 env 는 어떤 설정에서도 나가지 않는다 — 옛 저장값이 남아 있어도 같다', () => {
+    const stale = { autoCompactPct: 60, autoCompactWindow: '200000', sessionTurnBudget: 80 };
+    for (const name of ['off', 'balanced', 'saver'] as const) {
+      const env = buildTokenSaverEnv(stale as Parameters<typeof buildTokenSaverEnv>[0], { ...TOKEN_SAVER_PRESET_VALUES[name], ...stale });
+      expect(Object.keys(env).filter((key) => /COMPACT/i.test(key))).toEqual([]);
+    }
   });
 
   it('에이전트 값이 전역을 이긴다 — 단 0/미설정은 "전역을 따른다"는 뜻이다', () => {
@@ -60,11 +63,10 @@ describe('§5.3 #9-1 (J~M) — 스폰 env 조립', () => {
 
   it('CLI 가 받는 범위 밖으로는 나가지 않는다', () => {
     const env = buildTokenSaverEnv(
-      { bashMaxOutputChars: 999_999, autoCompactPct: 300, maxOutputTokens: 1 },
+      { bashMaxOutputChars: 999_999, maxOutputTokens: 1 },
       DEFAULT_TOKEN_SAVER_SETTINGS,
     );
     expect(env['BASH_MAX_OUTPUT_LENGTH']).toBe(String(TOKEN_SAVER_LIMITS.bashMaxOutputChars.max));
-    expect(env['CLAUDE_AUTOCOMPACT_PCT_OVERRIDE']).toBe('100');
     // 너무 낮은 생성 상한은 답을 문장 중간에서 자른다 — 그건 절약이 아니라 다시 시키는 일이다.
     expect(env['CLAUDE_CODE_MAX_OUTPUT_TOKENS']).toBe(String(TOKEN_SAVER_OUTPUT_FLOOR));
   });
@@ -83,15 +85,13 @@ describe('§5.3 #9-1 — 설정 정규화', () => {
     expect(normalizeTokenSaverSettings(null)).toEqual(DEFAULT_TOKEN_SAVER_SETTINGS);
   });
 
-  it('켠 턴 예산은 바닥 아래로 못 내려간다 — 잦은 압축은 절약이 아니라 손해다', () => {
-    expect(normalizeTokenSaverSettings({ sessionTurnBudget: 5 }).sessionTurnBudget).toBe(TOKEN_SAVER_TURN_BUDGET_FLOOR);
-    // 0 은 바닥에 걸리지 않는다 — "그 축 끔"이라는 뜻이기 때문이다.
-    expect(normalizeTokenSaverSettings({ sessionTurnBudget: 0 }).sessionTurnBudget).toBe(0);
+  it('없앤 압축 칸이 남은 옛 저장분은 그 칸만 버리고, 프리셋은 남은 칸으로 판정한다', () => {
+    const stale = { ...TOKEN_SAVER_PRESET_VALUES.balanced, autoCompactPct: 60, autoCompactWindow: '200000', sessionTurnBudget: 200 };
+    expect(normalizeTokenSaverSettings(stale)).toEqual(TOKEN_SAVER_PRESET_VALUES.balanced);
   });
 
   it('범위 밖 값은 경계로 접힌다', () => {
     expect(normalizeTokenSaverSettings({ maxConcurrentAgents: -4 }).maxConcurrentAgents).toBe(0);
-    expect(normalizeTokenSaverSettings({ autoCompactPct: 999 }).autoCompactPct).toBe(100);
     expect(normalizeTokenSaverSettings({ spawnStaggerMs: 10 ** 9 }).spawnStaggerMs)
       .toBe(TOKEN_SAVER_LIMITS.spawnStaggerMs.max);
   });
@@ -119,25 +119,7 @@ describe('§5.3 #9-1 — 설정 정규화', () => {
     expect(tighter(b.bashMaxOutputChars, sv.bashMaxOutputChars)).toBe(true);
     expect(tighter(b.mcpMaxOutputTokens, sv.mcpMaxOutputTokens)).toBe(true);
     expect(tighter(b.maxConcurrentAgents, sv.maxConcurrentAgents)).toBe(true);
-    expect(tighter(b.sessionTurnBudget, sv.sessionTurnBudget)).toBe(true);
     expect(sv.spawnStaggerMs).toBeGreaterThanOrEqual(b.spawnStaggerMs);
-  });
-});
-
-describe('§5.3 #9-1 (P) — 턴 예산은 기존 압축 판정에 얹힌다', () => {
-  it('예산이 꺼져 있으면 종전 판정 그대로다', () => {
-    expect(shouldCompactAfterTurn({ requested: false, turnsSinceCompact: 9_999 })).toBe(false);
-    expect(shouldCompactAfterTurn({ requested: false, turnsSinceCompact: 9_999, turnBudget: 0 })).toBe(false);
-  });
-
-  it('예산에 닿으면 컨텍스트를 못 재는 세션에서도 접는다', () => {
-    // 컨텍스트 축은 "못 재면 거짓"이라, 턴 축이 없으면 이런 세션은 영영 안 접힌다.
-    expect(shouldCompactAfterTurn({ requested: false, turnBudget: 80, turnsSinceCompact: 80 })).toBe(true);
-    expect(shouldCompactAfterTurn({ requested: false, turnBudget: 80, turnsSinceCompact: 79 })).toBe(false);
-  });
-
-  it('에이전트가 직접 요청한 압축은 여전히 무조건 먹는다', () => {
-    expect(shouldCompactAfterTurn({ requested: true, turnBudget: 0, turnsSinceCompact: 0 })).toBe(true);
   });
 });
 
@@ -166,10 +148,10 @@ describe('§5.3 #9-1 (N·O) — dispatch 게이트 배선', () => {
 });
 
 /*
- * J~M 은 **클로드 CLI 로 나가는 두 경로**(헤드리스 · CMD 인터랙티브 PTY)에 모두 붙어야 한다.
+ * J·K·M 은 **클로드 CLI 로 나가는 두 경로**(헤드리스 · CMD 인터랙티브 PTY)에 모두 붙어야 한다.
  * 한쪽만 붙으면 "설정 창에서 켰는데 터미널 세션에는 안 걸린다"가 되고, 그건 화면에 표시되지 않는다.
  */
-describe('§5.3 #9-1 (J~M) — 두 스폰 경로에 모두 배선됐다', () => {
+describe('§5.3 #9-1 (J·K·M) — 두 스폰 경로에 모두 배선됐다', () => {
   it('헤드리스 스폰 env 조립이 부른다', () => {
     const s = readFileSync(new URL('./subAgentManager.ts', import.meta.url), 'utf8');
     expect(s).toContain('Object.assign(env, buildAgentTokenSaverEnv(config));');
@@ -199,77 +181,5 @@ describe('§5.3 #9-1 — 설정이 사는 자리', () => {
       maxConcurrentAgents: 3,
     });
     expect(normalizeTokenSaverSettings(JSON.parse(JSON.stringify(custom)) as TokenSaverSettings)).toEqual(custom);
-  });
-});
-
-/* §5.3 #9-1 (Q) — 압축 창 조이기(가장 큰 지렛대). ① 미설정이면 그대로 ② 조이는 방향만 ③ 명령 사이 압축의 발동선에만 닿는다(스폰엔 안 싣는다). */
-describe('§5.3 #9-1 (Q) — 압축 창 해소', () => {
-  it('절약이 미설정이면 종전 3층 결과 그대로다', () => {
-    expect(resolveEffectiveAutoCompact(undefined, '400000', '')).toBe('400000');
-    expect(resolveEffectiveAutoCompact(undefined, '400000', undefined)).toBe('400000');
-    expect(resolveEffectiveAutoCompact('200000', '400000', '')).toBe('200000');
-  });
-
-  it('더 작은 창이 이긴다 — 절약은 조이기만 한다', () => {
-    expect(resolveEffectiveAutoCompact(undefined, '400000', '200000')).toBe('200000');
-    // 절약이 더 느슨하면 아무 일도 하지 않는다(푸는 일은 없다).
-    expect(resolveEffectiveAutoCompact('200000', '400000', '400000')).toBe('200000');
-    expect(resolveEffectiveAutoCompact('100000', undefined, '500000')).toBe('100000');
-  });
-
-  it('꺼져 있던 자리는 절약이 켠다 — 절약을 켠 것이 곧 "접어라"다', () => {
-    expect(resolveEffectiveAutoCompact('off', 'off', '100000')).toBe('100000');
-  });
-
-  it("'auto' 보다 숫자가 조이는 값이다", () => {
-    expect(resolveEffectiveAutoCompact('auto', undefined, '200000')).toBe('200000');
-    // 반대로 절약이 'auto' 면 조이는 값이 아니라 무시된다.
-    expect(resolveEffectiveAutoCompact('200000', undefined, 'auto')).toBe('200000');
-  });
-
-  it('CLI 눈금 밖 값은 무시한다 — 발동선과 창 하한이 같은 눈금을 전제한다', () => {
-    expect(resolveEffectiveAutoCompact(undefined, '400000', '150000')).toBe('400000');
-    expect(resolveEffectiveAutoCompact(undefined, '400000', '0')).toBe('400000');
-    // 정규화도 같은 판정을 쓴다 — 저장분에 목록 밖 값이 들어와도 '' 로 되돌아간다.
-    expect(normalizeTokenSaverSettings({ autoCompactWindow: '150000' }).autoCompactWindow).toBe('');
-    expect(normalizeTokenSaverSettings({ autoCompactWindow: 'off' }).autoCompactWindow).toBe('');
-  });
-
-  it('프리셋 값은 CLI 가 받는 눈금 안이다', () => {
-    for (const name of ['balanced', 'saver'] as const) {
-      const v = TOKEN_SAVER_PRESET_VALUES[name].autoCompactWindow;
-      expect(AVAILABLE_AUTOCOMPACT_VALUES.includes(v)).toBe(true);
-      expect(v).not.toBe('off');
-    }
-    // saver 가 balanced 보다 조인다(단조).
-    expect(Number(TOKEN_SAVER_PRESET_VALUES.saver.autoCompactWindow))
-      .toBeLessThan(Number(TOKEN_SAVER_PRESET_VALUES.balanced.autoCompactWindow));
-  });
-
-  it('턴 경계 판정도 같은 창을 본다', () => {
-    // 창 200k → 발동선은 그 아래. 그 위에서 끝난 턴은 접어야 한다.
-    expect(shouldCompactAfterTurn({
-      requested: false, userAutoCompact: '400000', tokenSaverAutoCompact: '200000',
-      contextUsed: 180_000, contextMax: 1_000_000,
-    })).toBe(true);
-    // 같은 사용량이라도 절약이 없으면(400k 기준) 아직 이르다.
-    expect(shouldCompactAfterTurn({
-      requested: false, userAutoCompact: '400000', tokenSaverAutoCompact: '',
-      contextUsed: 180_000, contextMax: 1_000_000,
-    })).toBe(false);
-  });
-});
-
-describe('§5.3 #9-1 (Q) — 턴 경계 판정만 Q 를 본다(스폰 제외)', () => {
-  const read = (p: string): string => readFileSync(new URL(p, import.meta.url), 'utf8');
-
-  it('스폰 인자 조립은 Q 를 보지 않는다 — 창이 스폰에 실리지 않는다', () => {
-    const s = read('./subAgentManager.ts');
-    expect(s).not.toContain('resolveEffectiveAutoCompact(');
-    expect(s).not.toContain('tokenSaverAutoCompact');
-  });
-
-  it('턴 경계 판정이 절약 값을 넘긴다', () => {
-    expect(read('../index.ts')).toContain('tokenSaverAutoCompact: appStateGetTokenSaver().autoCompactWindow');
   });
 });

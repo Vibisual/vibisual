@@ -70,7 +70,9 @@ describe('서버 배선 — 세우는 자리와 걷는 자리가 모두 있다',
     expect(s).toContain('endsCompaction(body.hook_event_name)');
   });
 
-  it('세션 상태 방송 지문에 압축 표식이 들어 있다 — 빠지면 표식이 바뀌어도 화면이 모른다', () => {
-    expect(read('../index.ts')).toContain("`${s.id}:${s.status}:${s.compactingSince ?? ''}`");
+  it('세션 상태 방송 지문에 압축 표식과 자동 압축 값이 들어 있다 — 빠지면 바뀌어도 화면이 모른다', () => {
+    const print = read('../index.ts').split('\n').find((l) => l.includes('`${s.id}:${s.status}:')) ?? '';
+    expect(print).toContain("${s.compactingSince ?? ''}");
+    expect(print).toContain('subAgentManager.getAutoCompact(s.id)');
   });
 });

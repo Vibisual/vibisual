@@ -35,7 +35,6 @@ const MUST_NOT_FOLD = [
   'includeHookEvents',
   'settingSources',
   'fallbackModel',
-  'autoCompact',
   'rules',
   'disallowedTools',
   'askTools',

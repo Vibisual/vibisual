@@ -9,6 +9,7 @@ import {
   INSURANCE_OVERDUE_MS,
   INSURANCE_OVERDUE_RATIO,
   INSURANCE_STALL_RATIO,
+  cliAutoCompactWindow,
 } from '@vibisual/shared';
 
 /** 판정이 세션 하나에 대해 알아야 하는 전부 — 그래프 구현을 통째로 물지 않는다. */
@@ -18,11 +19,14 @@ export interface CompactWatchInput {
   agentId?: string;
   /** 마지막 턴 하나의 입력 크기(§5.5 정의 — 누적이 아니다). */
   contextUsed?: number;
-  /**
-   * 그 모델의 창 크기 — `stalled`(CLI 가 곧 멈춘다)와 `overdue`(작업 도중 CLI 가 접을 자리인데 안 접는다)의 분모(§5.26 (F)(a)).
-   * 스폰이 `--autocompact` 를 싣지 않아 작업 도중 압축선은 모델 창 끝이다. 고른 창(예: 400k)은 명령 사이 압축 기준일 뿐이라, 분모로 두면 400k 를 넘는 지시마다 거짓 경보가 선다.
-   */
+  /** 그 모델의 창 크기 — `stalled` 의 분모이자, `overdue` 분모(`cliAutoCompactWindow`)를 정하는 근거(§5.26 (F)(a)). */
   contextMax?: number;
+  /** 첫 응답의 문맥 크기(시작 문맥). 크면 CLI 가 압축 창을 스스로 올린다. 모르면 생략. */
+  startupFloor?: number;
+  /** CLI 가 이 세션을 접는 창 — 실측 또는 CLI 설정 파일의 값. 없으면 기본 창을 짐작한다. */
+  autoCompactWindow?: number;
+  /** 자동 압축을 꺼 둔 세션 — 오지 않는 것이 맞으므로 `overdue` 를 세우지 않는다. */
+  autoCompactOff?: boolean;
   /** §5.26 (F)(b) — 이 세션에 `/compact` 를 마지막으로 보낸 시각. 도착(`lastCompactAt`)과 짝이다 — 보낸 뒤 도착이 없으면 실행되지 않은 것이다. */
   compactSentAt?: number;
   /** 마지막 `PreCompact` 시각. 압축이 한 번도 없었으면 세션이 처음 움직인 시각. */
@@ -31,11 +35,6 @@ export interface CompactWatchInput {
   grownBytes?: number;
   /** 우리가 프롬프트를 보낼 수 있는 세션인가(= [압축 보내기] 손잡이를 그릴지). */
   canSendCompact: boolean;
-  /**
-   * 이 세션의 자동압축을 껐는가. 껐으면 `overdue` 를 띄우지 않는다 — 끈 것을 고장으로 신고하면 진짜로 안 도는 세션(#66144)의 경보를 아무도 안 본다.
-   * `stalled`(창이 거의 다 참)는 끄고 켜고와 무관해 그대로 띄운다.
-   */
-  autoCompactOff: boolean;
   /** 지금 실제로 돌고 있는가. 멈춰 선 세션은 벽으로 가고 있지 않다. */
   running: boolean;
 }
@@ -61,7 +60,7 @@ export const DEFAULT_COMPACT_WATCH_THRESHOLDS: CompactWatchThresholds = {
 /**
  * 세션 하나의 감시 판정. 판정 순서가 곧 규율이다:
  *  ① 비율을 못 재면 아무 말도 하지 않는다(`ok`) — 모르는 것을 고장으로 읽지 않는다.
- *  ② `stalled` 가 나머지를 이긴다 — 창이 거의 다 찼다는 것은 압축 설정과 무관하다.
+ *  ② `stalled` 가 나머지를 이긴다 — 모델 창이 거의 다 찼다.
  *  ③ `rejected` 가 `overdue` 를 이긴다 — 예측보다 이미 일어난 실패가 먼저다((F)(b)).
  *  ④ `overdue` 는 셋이 동시에 참일 때만(꽉 찼다 · 아직 자란다 · 압축이 안 왔다).
  */
@@ -78,7 +77,7 @@ export function judgeCompactWatch(
   if (input.subAgentId) base.subAgentId = input.subAgentId;
   if (input.agentId) base.agentId = input.agentId;
 
-  // 창 대비 — `stalled`·`overdue` 공용(§5.26 (F)(a)). 작업 도중 CLI 가 접는 자리도 멈추는 자리도 모델 창이다 — 고른 창은 명령 사이 압축 기준이라 여기서 재지 않는다.
+  // 모델 창 대비 — `stalled` 의 근거(CLI 는 모델 창에 닿을 때 멈춘다). `overdue` 는 아래 ④ 에서 CLI 가 접는 창으로 다시 잰다.
   const ratio = safeRatio(input.contextUsed, input.contextMax);
   if (ratio === undefined) return base; // ① 모르면 말하지 않는다
   base.ratio = ratio;
@@ -90,15 +89,14 @@ export function judgeCompactWatch(
   const grown = Number.isFinite(input.grownBytes) ? Math.max(0, input.grownBytes as number) : 0;
   base.grownBytes = grown;
 
-  // ② 창이 거의 다 찼다 — 자동압축을 껐든 켰든 이건 사실이다.
+  // ② 창이 거의 다 찼다.
   if (ratio >= thresholds.stallRatio) {
     base.level = 'stalled';
     return base;
   }
 
   // ③ 보냈는데 안 왔다 — §5.26 (F)(b). 비율·성장·나이를 묻지 않는다(이미 일어난 실패다).
-  //   자동압축을 끈 세션에서도 판정한다: [압축 보내기] 손잡이로 손수 보낸 것이 거절될 수 있고,
-  //   그것은 사용자가 방금 누른 버튼이 안 먹었다는 뜻이라 반드시 말해야 한다.
+  //   [압축 보내기] 손잡이로 손수 보낸 것이 거절되면 방금 누른 버튼이 안 먹었다는 뜻이라 반드시 말해야 한다.
   const sentAt = input.compactSentAt;
   if (sentAt !== undefined && Number.isFinite(sentAt)) {
     const sinceSentMs = Math.max(0, now - sentAt);
@@ -119,14 +117,18 @@ export function judgeCompactWatch(
   }
 
   // ④ 셋이 동시에 참일 때만.
-  if (input.autoCompactOff) return base;
-  if (!input.running) return base;
-  if (ratio < thresholds.overdueRatio) return base;
+  if (!input.running || input.autoCompactOff) return base;
+  const overdueRatio = safeRatio(
+    input.contextUsed,
+    input.autoCompactWindow ?? cliAutoCompactWindow(input.contextMax, input.startupFloor) ?? undefined,
+  );
+  if (overdueRatio === undefined || overdueRatio < thresholds.overdueRatio) return base;
   if (grown < thresholds.growthBytes) return base;
   // ⚠ 압축을 한 번도 안 한 세션이 이 기능의 머리 사례다 — `lastCompactAt` 이 없다고 `ok` 로 떨어뜨리지 마라("95% 인데 압축이 아예 안 돈다"에 경고가 영영 안 난다).
   // 없으면 "무한히 오래됐다"로 읽는다 — 비율·성장이 함께 참일 때만 여기 오므로 거짓 경보가 되지 않는다.
   if (sinceCompactMs !== undefined && sinceCompactMs < thresholds.overdueMs) return base;
 
+  base.ratio = overdueRatio;
   base.level = 'overdue';
   return base;
 }

@@ -133,7 +133,7 @@ describe('buildOrchestraConductorRules — 지난 분석 원문', () => {
     expect(rules).toContain('## 고를 수 있는 방안 (1개)');
     for (const k of ['model', 'effort', 'maxTurns', 'subagentDepth', 'rules']) expect(rules).toContain(`- \`${k}\` — `);
     expect(rules).not.toContain('- `bashMaxOutputChars` — ');
-    expect(rules).not.toContain('- `autoCompactPct` — ');
+    expect(rules).not.toContain('- `settingSources` — ');
   });
 });
 

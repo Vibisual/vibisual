@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AgentConfig } from '@vibisual/shared';
-import { DEFAULT_AGENT_CONFIG, AVAILABLE_AUTOCOMPACT_VALUES, AVAILABLE_PERMISSION_MODES, toCliPermissionMode, AVAILABLE_AGENT_TOOLS, CLI_BUILTIN_TOOLS, CLI_UNDOCUMENTED_TOOLS, LEGACY_AGENT_TOOLS, BACKFILL_AGENT_TOOLS, AGENT_TOOLS_BACKFILL_GEN, AGENT_TOOLS_GEN_ADDITIONS, backfillAgentTools, toolsMissingFromCatalog, supportsEffortSelection, supportsFastMode, resolveAliasToLatest } from '@vibisual/shared';
+import { DEFAULT_AGENT_CONFIG, AVAILABLE_PERMISSION_MODES, toCliPermissionMode, AVAILABLE_AGENT_TOOLS, CLI_BUILTIN_TOOLS, CLI_UNDOCUMENTED_TOOLS, LEGACY_AGENT_TOOLS, BACKFILL_AGENT_TOOLS, AGENT_TOOLS_BACKFILL_GEN, AGENT_TOOLS_GEN_ADDITIONS, backfillAgentTools, toolsMissingFromCatalog, supportsEffortSelection, supportsFastMode, resolveAliasToLatest } from '@vibisual/shared';
 import { modelRegistryService } from './modelRegistryService.js';
 
 // Fast 모드·자기 기억은 `--settings` **파일**로 나간다 — 사용자 홈(`~/.vibisual`)에 쓰지 않도록
@@ -73,6 +73,12 @@ describe('스폰 인자 — 권한 모드', () => {
     expect(valueOf(args, '--permission-mode')).toBe('manual');
   });
 
+  // §4 (2-a) — 내장 기본 `auto` 도 무플래그로 맡기지 않는다(`-p` 의 무플래그 기본은 Manual 이고, CLI 기본이 또 바뀌어도 우리가 고른 값이 간다).
+  it('내장 기본 설정 그대로면 `--permission-mode auto` 가 명시돼 나간다', () => {
+    expect(DEFAULT_AGENT_CONFIG.permissionMode).toBe('auto');
+    expect(valueOf(buildInteractiveClaudeArgs(cfg()), '--permission-mode')).toBe('auto');
+  });
+
   it('설정이 비어 있어도 manual 로 떨어진다 — 옛 설정이 자동 승인으로 승격되지 않는다', () => {
     const args = buildInteractiveClaudeArgs(cfg({ permissionMode: '' }));
     expect(valueOf(args, '--permission-mode')).toBe('manual');
@@ -124,7 +130,7 @@ describe('스폰 인자 — 신규 CLI 옵션', () => {
   });
 
   it('설정과 무관하게 항상 꺼진다 — 사용자 축이 아니라 우리 배선을 지키는 고정값이다', () => {
-    const on = buildInteractiveClaudeArgs(cfg({ permissionMode: 'bypassPermissions', safeMode: true, autoCompact: 'auto' }));
+    const on = buildInteractiveClaudeArgs(cfg({ permissionMode: 'bypassPermissions', safeMode: true }));
     expect(valueOf(on, '--system-prompt-snapshot')).toBe('off');
   });
 
@@ -133,49 +139,34 @@ describe('스폰 인자 — 신규 CLI 옵션', () => {
     expect(['on', 'off']).toContain(valueOf(args, '--system-prompt-snapshot'));
   });
 
-  // §4 (CLI 사양 추종) (5) — 자동 압축 창은 스폰에 싣지 않는다. 작업 도중엔 CLI 가 모델 창 끝에서만 접고, 고른 창(에이전트 → 설정 창 →
-  // 내장 기본 · 토큰 절약 Q · 창 하한)은 명령 사이 조용한 압축의 발동선에만 쓴다(`turnCompactGate.test.ts`·`compactFloor.test.ts`).
-  // 실으면 호출당 문맥이 큰 모델(Opus 5.5)에서 200k·400k 창이 몇 호출마다 접혀 1~2시간 지시의 35~47% 가 압축이 된다.
-  it.each([undefined, '   ', ...AVAILABLE_AUTOCOMPACT_VALUES, '50000', '2000000', 'abc'])(
-    '자동 압축 창(%s)은 어떤 값이든 스폰에 실리지 않는다',
-    (v) => {
-      const args = buildInteractiveClaudeArgs(cfg(v === undefined ? {} : { autoCompact: v }));
+  // §4 (CLI 사양 추종) (5) — 압축 시점은 CLI 가 정한다. 우리 칸은 없앴지만 옛 저장분에는 값이 남아 있을 수 있고,
+  // `--autocompact off` 가 나가면 CLI 가 즉시 종료해(실측 2.1.252) 그 에이전트가 영영 못 뜬다.
+  const staleAutoCompact = (value: string): Partial<AgentConfig> => ({ autoCompact: value, autoCompactPct: 60 } as Partial<AgentConfig>);
+
+  it.each(['', 'off', 'auto', '100000', '400000', '1000000', 'abc'])(
+    '옛 저장분의 자동 압축 값(%s)은 스폰 인자에 실리지 않는다',
+    (value) => {
+      const args = buildInteractiveClaudeArgs(cfg(staleAutoCompact(value)));
+      expect(args).toEqual(buildInteractiveClaudeArgs(cfg()));
       expect(args).not.toContain('--autocompact');
     },
   );
 
-  it('CMD 터미널에 미리 쳐 넣는 줄에도 실리지 않는다 — 사람이 치는 세션이라 모델 창 끝에서만 접힌다', () => {
+  it('CMD 터미널에 미리 쳐 넣는 줄에도 실리지 않는다', () => {
     const { prefill, managed } = buildInteractiveCliPrefill({
-      config: cfg({ autoCompact: '400000' }), claudeBinPath: 'claude', platform: 'linux',
+      config: cfg(staleAutoCompact('400000')), claudeBinPath: 'claude', platform: 'linux',
     });
     expect(managed).toBe(true);
     expect(prefill).not.toContain('--autocompact');
   });
 
-  // ⚠ 창을 다시 싣게 되더라도 이 검사는 남겨 둔다 — CLI 는 `--autocompact off` 를 `argument 'off' is
-  //   invalid` 로 거부하고 **즉시 종료**한다(실측 2.1.252). `off` 는 우리 축의 값이지 CLI 의 값이 아니며,
-  //   이 값이 압축 플래그 자리로 새면 **꺼 둔 에이전트가 전부 못 뜬다.**
-  it("'off' 는 CLI 값이 아니다 — 어느 플래그의 값으로도 새지 않는다", () => {
-    const args = buildInteractiveClaudeArgs(cfg({ autoCompact: 'off' }));
-    expect(args).not.toContain('--autocompact');
-    // `'off'` 글자 자체를 금지하지 마라 — `--system-prompt-snapshot off` 처럼 합법적으로 쓰인다. 압축 플래그의 값으로 새 나가지 않는지만 본다.
-    expect(valueOf(args, '--autocompact')).toBeUndefined();
-    // 그리고 `off` 가 어디에 실리든 **그것은 스냅샷 플래그의 값이어야 한다** — 압축 값이 엉뚱한
-    //   자리로 새는 것까지 함께 막는다(값만 보면 둘을 구분할 수 없어 앞 인자를 함께 본다).
-    for (let i = 0; i < args.length; i++) {
-      if (args[i] === 'off') expect(args[i - 1]).toBe('--system-prompt-snapshot');
-    }
-  });
-
-  it('다른 설정은 그대로 실린다 — 자동 압축 창만 스폰 밖이다', () => {
+  it('다른 설정은 그대로 실린다', () => {
     const args = buildInteractiveClaudeArgs(cfg({
-      autoCompact: '200000',
       settingSources: ['user', 'project'],
       safeMode: true,
       betas: ['beta-a', 'beta-b'],
       excludeDynamicSystemPromptSections: true,
     }));
-    expect(args).not.toContain('--autocompact');
     expect(valueOf(args, '--setting-sources')).toBe('user,project');
     expect(args).toContain('--safe-mode');
     expect(args).toContain('--exclude-dynamic-system-prompt-sections');
@@ -361,7 +352,6 @@ describe('스폰 인자 — 미지의 플래그 차단', () => {  /**
       effort: 'high',
       isolation: 'worktree',
       disallowedTools: ['Bash'],
-      autoCompact: 'auto',
       settingSources: ['local'],
       safeMode: true,
       betas: ['b1'],

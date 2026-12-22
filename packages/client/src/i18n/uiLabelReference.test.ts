@@ -184,18 +184,6 @@ const LABEL_REFERENCES: readonly LabelReference[] = [
     forbidden: ['Agent Settings'],
   },
   {
-    // §5.25 (G-2) — 에이전트 설정창 자동 압축의 빈 선택지 괄호. 지금 적용되는 값이 **옵션창에서 정한 값**일 때 그 창 이름을 부른다.
-    key: 'panel.agentConfig.effective.sourceOptions',
-    slots: { options: 'panel.options.title' },
-    forbidden: ['Options'],
-  },
-  {
-    // §5.25 (G-2) — 같은 빈 선택지의 설명 줄. 비워 두면 따르는 자리가 옵션창이다.
-    key: 'panel.agentConfig.autoCompact.unsetFollows',
-    slots: { options: 'panel.options.title' },
-    forbidden: ['Options'],
-  },
-  {
     // §4 — 설정창 머리의 "다른 칸 N" 표. 무엇과 다른지를 옵션창 이름으로 짚는다.
     key: 'panel.agentConfig.diff.badgeOptions',
     slots: { options: 'panel.options.title' },

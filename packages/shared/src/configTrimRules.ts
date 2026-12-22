@@ -71,8 +71,6 @@ export const CONFIG_TRIM_PROTECTED: readonly { field: keyof AgentConfig; keep: C
   { field: 'pluginDirs', keep: 'unsafe' },
   { field: 'subagentDepth', keep: 'unsafe' },
   { field: 'agentCanCompact', keep: 'unsafe' },
-  { field: 'autoCompact', keep: 'unsafe' },
-  { field: 'autoCompactPct', keep: 'unsafe' },
   // 떼면 도구 backfill 이 다시 돈다 — 값이 아니라 표식이라 무르면 안 된다.
   { field: 'toolsBackfillGen', keep: 'unsafe' },
   // 사용자가 손으로 적어 넣은 칸 — 우리가 무를 자리가 아니다.
@@ -89,6 +87,7 @@ export const CONFIG_TRIM_PROTECTED: readonly { field: keyof AgentConfig; keep: C
   { field: 'replayUserMessages', keep: 'user-set' },
   { field: 'promptSuggestions', keep: 'user-set' },
   { field: 'disableNonEssentialModelCalls', keep: 'user-set' },
+  { field: 'sessionRollover', keep: 'user-set' },
 ];
 
 const PROTECTED_FIELDS = new Set<string>(CONFIG_TRIM_PROTECTED.map((p) => p.field as string));
