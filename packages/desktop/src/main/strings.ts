@@ -26,6 +26,10 @@ export interface MainStrings {
   /** `{label}` */
   cmdBlockedTitle: string;
   cmdBlockedBody: string;
+  /** 턴 끝·주의 알림의 본문(제목은 세션 이름). 엔진이 한 줄을 실어 보냈으면 그것이 먼저다. */
+  cmdTurnEndBody: string;
+  cmdAttentionBody: string;
+  cmdErrorBody: string;
 
   // ─ §4 OS 폴더 우클릭 메뉴 글자(탐색기·Finder·리눅스 파일 관리자)
   folderContextMenuLabel: string;
@@ -60,6 +64,9 @@ const en: MainStrings = {
   quitDetailNote: 'Conversations are kept and pick up on the next turn, but edits you have not committed will not come back.',
   cmdBlockedTitle: 'Vibisual — {label} is waiting for input',
   cmdBlockedBody: 'The CMD terminal is waiting for your response.',
+  cmdTurnEndBody: 'The turn finished.',
+  cmdAttentionBody: 'The session asked for your attention.',
+  cmdErrorBody: 'The session stopped with an error.',
   folderContextMenuLabel: 'Open project in Vibisual',
 };
 
@@ -84,6 +91,9 @@ const ko: MainStrings = {
   quitDetailNote: '대화는 남아 다음 턴에 이어지지만, 커밋하지 않은 편집은 복구되지 않습니다.',
   cmdBlockedTitle: 'Vibisual — {label} 이(가) 입력을 기다립니다',
   cmdBlockedBody: 'CMD 터미널이 사용자 응답을 기다리는 중입니다.',
+  cmdTurnEndBody: '턴이 끝났습니다.',
+  cmdAttentionBody: '세션이 주의를 요청했습니다.',
+  cmdErrorBody: '세션이 오류로 멈췄습니다.',
   folderContextMenuLabel: 'Open project in Vibisual',
 };
 
@@ -108,6 +118,9 @@ const ja: MainStrings = {
   quitDetailNote: '会話は残り次のターンで続きますが、コミットしていない編集は元に戻りません。',
   cmdBlockedTitle: 'Vibisual — {label} が入力を待っています',
   cmdBlockedBody: 'CMD ターミナルが応答を待っています。',
+  cmdTurnEndBody: 'ターンが終了しました。',
+  cmdAttentionBody: 'セッションが確認を求めています。',
+  cmdErrorBody: 'セッションがエラーで停止しました。',
   folderContextMenuLabel: 'Vibisual でプロジェクトを開く',
 };
 
@@ -132,6 +145,9 @@ const zhCN: MainStrings = {
   quitDetailNote: '对话会保留并在下一轮继续，但尚未提交的修改无法恢复。',
   cmdBlockedTitle: 'Vibisual — {label} 正在等待输入',
   cmdBlockedBody: 'CMD 终端正在等待你的回应。',
+  cmdTurnEndBody: '本轮已结束。',
+  cmdAttentionBody: '会话请求你的关注。',
+  cmdErrorBody: '会话因错误而停止。',
   folderContextMenuLabel: '在 Vibisual 中打开项目',
 };
 
@@ -156,6 +172,9 @@ const es: MainStrings = {
   quitDetailNote: 'Las conversaciones se conservan y continúan en el siguiente turno, pero las ediciones sin confirmar no se recuperarán.',
   cmdBlockedTitle: 'Vibisual — {label} está esperando entrada',
   cmdBlockedBody: 'La terminal CMD está esperando tu respuesta.',
+  cmdTurnEndBody: 'El turno ha terminado.',
+  cmdAttentionBody: 'La sesión pide tu atención.',
+  cmdErrorBody: 'La sesión se detuvo por un error.',
   folderContextMenuLabel: 'Abrir proyecto en Vibisual',
 };
 
@@ -180,6 +199,9 @@ const es419: MainStrings = {
   quitDetailNote: 'Las conversaciones se conservan y continúan en el siguiente turno, pero las ediciones sin confirmar no se recuperarán.',
   cmdBlockedTitle: 'Vibisual — {label} está esperando entrada',
   cmdBlockedBody: 'La terminal CMD está esperando tu respuesta.',
+  cmdTurnEndBody: 'El turno terminó.',
+  cmdAttentionBody: 'La sesión pide tu atención.',
+  cmdErrorBody: 'La sesión se detuvo por un error.',
   folderContextMenuLabel: 'Abrir proyecto en Vibisual',
 };
 
@@ -204,6 +226,9 @@ const fr: MainStrings = {
   quitDetailNote: 'Les conversations sont conservées et reprennent au tour suivant, mais les modifications non validées ne seront pas récupérées.',
   cmdBlockedTitle: 'Vibisual — {label} attend une saisie',
   cmdBlockedBody: 'Le terminal CMD attend votre réponse.',
+  cmdTurnEndBody: 'Le tour est terminé.',
+  cmdAttentionBody: 'La session demande votre attention.',
+  cmdErrorBody: 'La session s’est arrêtée sur une erreur.',
   folderContextMenuLabel: 'Ouvrir le projet dans Vibisual',
 };
 
@@ -228,6 +253,9 @@ const de: MainStrings = {
   quitDetailNote: 'Unterhaltungen bleiben erhalten und werden im nächsten Zug fortgesetzt, aber nicht committete Änderungen kommen nicht zurück.',
   cmdBlockedTitle: 'Vibisual — {label} wartet auf Eingabe',
   cmdBlockedBody: 'Das CMD-Terminal wartet auf Ihre Antwort.',
+  cmdTurnEndBody: 'Der Durchgang ist beendet.',
+  cmdAttentionBody: 'Die Sitzung bittet um Ihre Aufmerksamkeit.',
+  cmdErrorBody: 'Die Sitzung wurde mit einem Fehler beendet.',
   folderContextMenuLabel: 'Projekt in Vibisual öffnen',
 };
 
@@ -252,6 +280,9 @@ const hi: MainStrings = {
   quitDetailNote: 'बातचीत सुरक्षित रहती है और अगली बारी में जारी रहती है, लेकिन बिना कमिट किए बदलाव वापस नहीं आएंगे।',
   cmdBlockedTitle: 'Vibisual — {label} इनपुट का इंतज़ार कर रहा है',
   cmdBlockedBody: 'CMD टर्मिनल आपके उत्तर की प्रतीक्षा कर रहा है।',
+  cmdTurnEndBody: 'टर्न पूरा हो गया।',
+  cmdAttentionBody: 'सत्र आपका ध्यान चाहता है।',
+  cmdErrorBody: 'सत्र त्रुटि के कारण रुक गया।',
   folderContextMenuLabel: 'Vibisual में प्रोजेक्ट खोलें',
 };
 
@@ -276,6 +307,9 @@ const id: MainStrings = {
   quitDetailNote: 'Percakapan tetap tersimpan dan dilanjutkan pada giliran berikutnya, tetapi suntingan yang belum di-commit tidak akan kembali.',
   cmdBlockedTitle: 'Vibisual — {label} menunggu masukan',
   cmdBlockedBody: 'Terminal CMD sedang menunggu jawaban Anda.',
+  cmdTurnEndBody: 'Giliran selesai.',
+  cmdAttentionBody: 'Sesi meminta perhatian Anda.',
+  cmdErrorBody: 'Sesi berhenti karena galat.',
   folderContextMenuLabel: 'Buka proyek di Vibisual',
 };
 
@@ -300,6 +334,9 @@ const it: MainStrings = {
   quitDetailNote: 'Le conversazioni restano e riprendono al turno successivo, ma le modifiche non salvate con commit non torneranno.',
   cmdBlockedTitle: 'Vibisual — {label} è in attesa di input',
   cmdBlockedBody: 'Il terminale CMD è in attesa della tua risposta.',
+  cmdTurnEndBody: 'Il turno è terminato.',
+  cmdAttentionBody: 'La sessione richiede la tua attenzione.',
+  cmdErrorBody: 'La sessione si è fermata per un errore.',
   folderContextMenuLabel: 'Apri progetto in Vibisual',
 };
 
@@ -324,6 +361,9 @@ const ptBR: MainStrings = {
   quitDetailNote: 'As conversas são mantidas e continuam no próximo turno, mas as edições sem commit não voltarão.',
   cmdBlockedTitle: 'Vibisual — {label} está aguardando entrada',
   cmdBlockedBody: 'O terminal CMD está aguardando sua resposta.',
+  cmdTurnEndBody: 'O turno terminou.',
+  cmdAttentionBody: 'A sessão pede sua atenção.',
+  cmdErrorBody: 'A sessão parou com um erro.',
   folderContextMenuLabel: 'Abrir projeto no Vibisual',
 };
 

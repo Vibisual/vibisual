@@ -896,6 +896,7 @@ function wsTermSink(ws: WebSocket): TermSink {
     id: wsSinkId(ws),
     sendData: (termId, data) => sendTermFrame(ws, 'term_data', { termId, data }),
     sendExit: (termId, exitCode) => sendTermFrame(ws, 'term_exit', { termId, exitCode }),
+    sendDetached: (termId) => sendTermFrame(ws, 'term_detached', { termId }),
     isAlive: () => ws.readyState === WebSocket.OPEN,
   };
 }
@@ -923,12 +924,13 @@ function handleTerminalFrame(ws: WebSocket, terminalAllowed: boolean, type: stri
         config: p.config as AgentConfig,
         cols: p.cols,
         rows: p.rows,
+        ...(typeof p.scrollbackLines === 'number' ? { scrollbackLines: p.scrollbackLines } : {}),
         // §5.5 #17-20 ④ — 실행 런처도 모바일에서 같은 PTY 경로를 탄다.
         ...(typeof p.command === 'string' ? { command: p.command } : {}),
         ...(typeof p.autoRun === 'boolean' ? { autoRun: p.autoRun } : {}),
         ...(env ? { env } : {}),
       });
-      sendTermFrame(ws, 'term_ack', { termId: p.termId, ok: r.ok, error: r.error });
+      sendTermFrame(ws, 'term_ack', { termId: p.termId, ok: r.ok, error: r.error, ...(r.windowsBuild ? { windowsBuild: r.windowsBuild } : {}) });
       return;
     }
     case 'term_write':

@@ -11,11 +11,30 @@ import '@xterm/xterm/css/xterm.css';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { TerminalCardSniffer, type TerminalCard } from './terminalCardSniffer.js';
 import { IDETerminalCardRail } from './IDETerminalCardRail.js';
+import { TerminalComposer } from './TerminalComposer.js';
+import { TerminalOverlay, type TerminalOverlayState } from './TerminalOverlay.js';
+import { TerminalSearchBar } from './TerminalSearchBar.js';
+import { attachTerminalExtras, pasteTerminalText, readClipboardImages, uploadTerminalImage } from './terminalExtras.js';
+import { insertPathsIntoTerminal, noteTerminalFocus, noteTerminalProcess, writeIntoTerminal } from './terminalPaneRegistry.js';
+import {
+  TERMINAL_SEARCH_DEFAULTS,
+  isUsableSearchQuery,
+  terminalSearchOptions,
+  toggleSearchFlag,
+  type TerminalSearchResult,
+} from './terminalSearch.js';
 import { getTerminalTransport } from '../../transport/terminalTransport.js';
+import { getCmdTerminalWatch } from './cmdTerminalWatch.js';
+import { isTerminalReply } from './terminalEngineSignals.js';
+import { resizeKeepingTop } from './terminalResize.js';
 import { TerminalStateTracker } from './terminalStateSniffer.js';
+import { IDETerminalEngineBar } from './IDETerminalEngineBar.js';
+import { useTerminalEngine } from './useTerminalEngine.js';
 import {
   cmdPaneTermId,
   clampTerminalScrollback,
+  resolveCmdCliKind,
+  frameComposerInsert,
   CMD_STATE_TICK_MS,
   CMD_PROCESS_POLL_MS,
   CMD_PANE_MAX,
@@ -34,7 +53,7 @@ import { TERMINAL_FONT_STACK, ensureTerminalFonts } from '../../utils/terminalFo
 import { useXtermTheme } from '../../theme/xtermTheme.js';
 import { useElementWidth } from '../../hooks/useElementWidth.js';
 import { placeCanvasMenu } from '../BubbleMap/canvasMenuPlacement.js';
-import { terminalRailOverlays } from './ideResponsive.js';
+import { terminalChipParts, terminalRailOverlays } from './ideResponsive.js';
 import { followVisibleViewport, viewportMaxHeight, visibleViewport } from './popupPlacement.js';
 
 // §4 — 임베디드 인터랙티브 터미널 뷰(`executionMode === 'interactive-terminal'`, `IDEMainArea` 분기). 셸+claude prefill PTY 에 붙는다.
@@ -62,6 +81,11 @@ const FONT_SIZE_KEY = 'vibisual.terminal.fontSize';
 const FONT_SIZE_DEFAULT = 13;
 const FONT_SIZE_MIN = 8;
 const FONT_SIZE_MAX = 28;
+
+/** 붙여넣기 실패·경로 복사 안내가 떠 있는 시간(ms). */
+const NOTICE_MS = 4000;
+/** 화면·scrollback 지우기 + 커서 home — main 의 재부착 replay 와 같은 머리라 카드 스니퍼도 여기서 비운다. */
+const CLEAR_SCREEN = '\x1b[2J\x1b[3J\x1b[H';
 
 function clampFont(n: number): number {
   return Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, Math.round(n)));
@@ -103,6 +127,12 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
   const projectName = useGraphStore((s) => s.agentProjects[agentId]);
   const cwd = useGraphStore((s) => (projectName ? s.projects[projectName]?.path : undefined));
   const config = useGraphStore((s) => s.agentConfigs[agentId]);
+  // 설정이 **늦게 와도** 터미널이 생기게 effect 는 유무만 본다 — 값은 ref 로 읽어 설정을 고칠 때마다 다시 만들지 않는다.
+  const hasConfig = !!config;
+  const configRef = useRef(config);
+  configRef.current = config;
+  const cwdRef = useRef(cwd);
+  cwdRef.current = cwd;
 
   // 세션(탭)마다 독립 termId. IDE 를 닫았다 열거나 탭을 다시 그려도 같은 termId 로 reattach → 보존.
   // §4 (⑤) — pane 이 갈리면 `#<paneId>` 가 붙는다. pane `'0'` 은 접미사가 없어 **기존 termId 와
@@ -156,12 +186,26 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFlags, setSearchFlags] = useState(TERMINAL_SEARCH_DEFAULTS);
+  const [searchResult, setSearchResult] = useState<TerminalSearchResult | null>(null);
+  // §4 (CMD ⑫ A·I) — 종료·빼앗김·재시작 확인 안내. `liveRef` 는 지금 이 화면의 키가 PTY 로 가도 되는가(끝났거나 빼앗겼으면 ❌).
+  const [overlay, setOverlay] = useState<TerminalOverlayState | null>(null);
+  const liveRef = useRef(true);
+  const restartRef = useRef<(() => void) | null>(null);
+  const reconnectRef = useRef<(() => void) | null>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   // 카드 레일을 옆에 세울지 위에 띄울지 — 터미널 칸(레일 포함) **자기 폭**으로 묻는다(뷰포트 ❌).
   //   칸 폭은 레일이 서든 말든 같으므로(레일은 이 칸 안에서 터미널과 나눠 쓴다) 판정이 진동하지 않는다.
   const bodyRef = useRef<HTMLDivElement>(null);
-  const railOverlay = terminalRailOverlays(useElementWidth(bodyRef));
+  const bodyWidth = useElementWidth(bodyRef);
+  const railOverlay = terminalRailOverlays(bodyWidth);
+  const cli = resolveCmdCliKind(config?.cliKind);
+  const harnessNote = cli.bin && terminalChipParts(bodyWidth).note ? t('ide.terminal.harnessNote', { cli: cli.label }) : '';
+  // §4 (CMD 2차 ⑩~⑫) — 엔진이 제어열로 말한 상태·턴 표지. 배선은 훅이 갖고 여기서는 부착 한 번과 머리줄 조각뿐이다.
+  const terminalEngine = useTerminalEngine({ agentId, sessionId, termId, hostRef, transport });
 
   const hasTerminalApi = !!transport;
 
@@ -173,12 +217,35 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
     if (text) void navigator.clipboard?.writeText(text).catch(() => {});
   }, []);
 
-  const paste = useCallback(() => {
-    if (!transport) return;
-    void navigator.clipboard?.readText().then((text) => {
-      if (text) void transport.write(termId, text);
-    }).catch(() => {});
+  // §4 (CMD ⑫ E) — 그림은 첨부 저장소에 올려 경로로 넣는다(Enter ❌).
+  const insertImages = useCallback(async (images: readonly File[]): Promise<void> => {
+    try {
+      const paths: string[] = [];
+      for (const image of images) paths.push(await uploadTerminalImage(agentId, image));
+      if (liveRef.current) insertPathsIntoTerminal(agentId, termId, paths);
+    } catch (e) {
+      setNotice(t('ide.terminal.imagePasteFailed', { error: e instanceof Error ? e.message : String(e) }));
+    }
+  }, [agentId, termId, t]);
+
+  const paste = useCallback(async (): Promise<void> => {
+    if (!transport || !navigator.clipboard || !liveRef.current) return;
+    // 글이 있으면 글이 먼저다 — 표·문서 복사는 그림을 덤으로 싣는다.
+    const text = await navigator.clipboard.readText().catch(() => '');
+    const term = termRef.current;
+    if (text) { if (term) pasteTerminalText(term, text); return; }
+    const images = await readClipboardImages().catch(() => []);
+    if (images.length > 0) await insertImages(images);
+  }, [transport, insertImages]);
+
+  // §4 (CMD ⑬) — 작성기의 글을 한 덩어리로 입력 줄에 채운다(Enter ❌).
+  const insertComposed = useCallback((text: string): boolean => {
+    const term = termRef.current;
+    if (!transport || !term || !liveRef.current) return false;
+    return writeIntoTerminal(termId, frameComposerInsert(text, term.modes.bracketedPasteMode));
   }, [transport, termId]);
+  const openComposer = useCallback(() => setComposerOpen(true), []);
+  const closeComposer = useCallback(() => { setComposerOpen(false); termRef.current?.focus(); }, []);
 
   const selectAll = useCallback(() => {
     termRef.current?.selectAll();
@@ -193,10 +260,8 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
 
   // §4 — CMD 질문 카드 "즉시 전송": PTY 에 prefill 만(줄바꿈 ❌ — Enter 는 사람이, ToS 인루프).
   const sendPromptToTerminal = useCallback((prompt: string) => {
-    if (!transport) return;
-    void transport.write(termId, prompt);
-    termRef.current?.focus();
-  }, [transport, termId]);
+    if (writeIntoTerminal(termId, prompt)) termRef.current?.focus();
+  }, [termId]);
 
   const clearCards = useCallback(() => setCards([]), []);
 
@@ -233,22 +298,30 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
   const closeSearch = useCallback(() => {
     setSearchOpen(false);
     searchRef.current?.clearDecorations();
+    setSearchResult(null);
     termRef.current?.focus();
   }, []);
 
-  const findNext = useCallback((query: string) => {
-    if (query) searchRef.current?.findNext(query);
-  }, []);
-  const findPrev = useCallback((query: string) => {
-    if (query) searchRef.current?.findPrevious(query);
-  }, []);
+  const runSearch = useCallback((dir: 'next' | 'prev', incremental = false) => {
+    const search = searchRef.current;
+    if (!search) return;
+    if (!isUsableSearchQuery(searchQuery, searchFlags)) {
+      search.clearDecorations();
+      setSearchResult(null);
+      return;
+    }
+    const options = terminalSearchOptions(searchFlags, xtermThemeRef.current, incremental);
+    if (dir === 'next') search.findNext(searchQuery, options);
+    else search.findPrevious(searchQuery, options);
+  }, [searchQuery, searchFlags]);
 
   // 키보드 핸들러는 effect(1회) 안에서 attach 되므로, 최신 콜백을 ref 로 넘겨 stale 클로저 방지.
-  const actionsRef = useRef({ copySelection, paste, selectAll, clearTerminal, applyFontSize, openSearch });
-  actionsRef.current = { copySelection, paste, selectAll, clearTerminal, applyFontSize, openSearch };
+  const actionsRef = useRef({ copySelection, paste, selectAll, clearTerminal, applyFontSize, openSearch, insertImages });
+  actionsRef.current = { copySelection, paste, selectAll, clearTerminal, applyFontSize, openSearch, insertImages };
 
   // 툴팁 안의 키도 레지스트리에서 — 재매핑하면 이 문구가 함께 바뀐다.
   const findTitle = useTitleWithBinding(t('ide.terminal.find'), 'terminal.find');
+  const composerTitle = useTitleWithBinding(t('ide.terminal.composer'), 'terminal.composer');
 
   /** 이 터미널의 키인가 — 이벤트 자리가 내 host 안일 때만 받는다(아니면 뒤에 마운트된 터미널이 키를 가져간다). */
   const isMine = useCallback((e: KeyboardEvent): boolean => {
@@ -262,7 +335,7 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
   });
   useCommand('terminal.paste', (e) => {
     if (!isMine(e)) return false;
-    actionsRef.current.paste();
+    void actionsRef.current.paste();
   });
   // 선택이 없으면 **셸의 것**이다(SIGINT) — `false` 를 돌려주면 그대로 흘러 내려간다.
   useCommand('terminal.copyOrPass', (e) => {
@@ -271,11 +344,15 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
   });
   useCommand('terminal.pasteAlt', (e) => {
     if (!isMine(e)) return false;
-    actionsRef.current.paste();
+    void actionsRef.current.paste();
   });
   useCommand('terminal.find', (e) => {
     if (!isMine(e)) return false;
     actionsRef.current.openSearch();
+  });
+  useCommand('terminal.composer', (e) => {
+    if (!isMine(e)) return false;
+    openComposer();
   });
   useCommand('terminal.selectAll', (e) => {
     if (!isMine(e)) return false;
@@ -299,10 +376,13 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
     const host = hostRef.current;
     if (!host) return;
     // transport 부재(터미널 불가 환경) — 안내는 JSX 폴백이 처리하므로 여기선 no-op.
-    if (!transport || !config) return;
+    if (!transport || !configRef.current) return;
 
     // 새 터미널/세션 부착 시 카드 패널을 비운다. reattach 면 아래 replay 가 buffer 의 마커로 재구성.
     setCards([]);
+    setOverlay(null);
+    setSearchResult(null);
+    liveRef.current = true;
 
     const term = new Terminal({
       fontFamily: TERMINAL_FONT_STACK,
@@ -329,10 +409,11 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
     const search = new SearchAddon();
     // 출력 속 URL 클릭 → 새 창/외부 브라우저로 열기(Electron shell.openExternal 폴백).
     //   §7.11 — 그 주소가 내 기계의 서버면 캔버스 프리뷰 버블도 함께 세운다(스트림 본문 링크와 같은 규약).
-    const links = new WebLinksAddon((_event, uri) => {
+    const openLink = (uri: string): void => {
       reportPreviewUrlIfLoopback(uri, agentId);
       try { window.open(uri, '_blank', 'noopener,noreferrer'); } catch { /* blocked */ }
-    });
+    };
+    const links = new WebLinksAddon((_event, uri) => openLink(uri));
     term.loadAddon(fit);
     term.loadAddon(search);
     term.loadAddon(links);
@@ -348,10 +429,21 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
     // 그 값을 PTY 에 실어 보내면 안 된다(§4 CMD ③ — 잘못된 크기로 줄였다 늘리며 리페인트가 두 번 난다).
     const safeFit = (): boolean => {
       if (disposed || !hostMeasurable(host)) return false;
-      try { fit.fit(); return true; } catch { return false; /* host not measured yet */ }
+      try { resizeKeepingTop(term, () => fit.fit()); return true; } catch { return false; /* host not measured yet */ }
     };
 
     term.open(host);
+    const detachExtras = attachTerminalExtras(term, host, {
+      cliKind: () => configRef.current?.cliKind,
+      openLink,
+      copyText: (text) => { void navigator.clipboard?.writeText(text).catch(() => {}); },
+      onPathCopied: () => setNotice(t('ide.terminal.linkPathCopied')),
+      onImages: (images) => { if (liveRef.current) void actionsRef.current.insertImages(images); },
+      onPaths: (paths) => {
+        if (liveRef.current && insertPathsIntoTerminal(agentId, termId, paths)) term.focus();
+      },
+    });
+    const searchResults = search.onDidChangeResults((r) => { if (!disposed) setSearchResult(r); });
 
     // §4 (CMD) — GPU 렌더러. `customGlyphs` 는 DOM 렌더러에서 안 돌아 행간을 키우면 상자 세로선이 끊긴다. GPU 가 없으면(원격·구형·VM) 조용히 DOM 으로 남는다.
     try {
@@ -393,6 +485,7 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
     //   서버가 한다(§3.1) — 여기엔 상태 전이 규칙이 한 줄도 없다.
     const tracker = new TerminalStateTracker();
     trackerRef.current = tracker;
+    const detachEngine = terminalEngine.attach(term, tracker);
     let lastProcess: string | undefined;
     let lastProcessAt = 0;
     const postState = (payload: { state: CmdTerminalState; reason?: string }): void => {
@@ -408,7 +501,8 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
       }).catch(() => { /* 표시 전용 — 실패해도 터미널 동작엔 영향 없음 */ });
     };
     const stateTimer = setInterval(() => {
-      if (disposed) return;
+      // 빼앗긴 화면은 출력을 못 받는다 — 여기서 신고하면 도는 세션이 유휴로 읽힌다.
+      if (disposed || !liveRef.current) return;
       const now = Date.now();
       // ② 전경 프로세스명은 훨씬 느리게 표본한다(모바일 /ws 브리지엔 info 가 없어 그냥 건너뛴다).
       if (transport.info && now - lastProcessAt >= CMD_PROCESS_POLL_MS) {
@@ -416,9 +510,10 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
         void transport.info(termId).then((info) => {
           if (disposed || !info?.process || info.process === lastProcess) return;
           lastProcess = info.process;
+          noteTerminalProcess(termId, info.process);
           setFgProcess(info.process); // 이름표용 — 신고 페이로드와 같은 값이다.
           const cur = tracker.current;
-          if (cur) postState({ state: cur }); // 프로세스명만 바뀐 경우도 한 번 실어 보낸다.
+          if (cur) postState(cur); // 프로세스명만 바뀐 경우도 한 번 실어 보낸다.
         }).catch(() => { /* 선택 기능 — 없으면 탭 라벨 보조 표기만 빈다 */ });
       }
       const next = tracker.poll(now);
@@ -434,13 +529,19 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
       }
     });
     const offExit = transport.onExit(({ termId: id, exitCode }) => {
-      if (id === termId && !disposed) {
-        term.write(`\r\n\x1b[90m[${t('ide.terminal.exited', { code: exitCode })}]\x1b[0m\r\n`);
-      }
+      if (id !== termId || disposed) return;
+      liveRef.current = false;
+      setOverlay({ kind: 'exited', code: exitCode });
+    });
+    const offDetached = transport.onDetached?.(({ termId: id }) => {
+      if (id !== termId || disposed) return;
+      liveRef.current = false;
+      setOverlay({ kind: 'detached' });
     });
 
-    // renderer → main 입력.
+    // renderer → main 입력. 재생 중에 xterm 이 내는 답은 지난 질의에 대한 것이라 보내지 않는다 — 보내면 입력 줄에 그대로 찍힌다.
     const onDataDisposable = term.onData((data) => {
+      if (!liveRef.current || (tracker.engine.isReplaying && isTerminalReply(data))) return;
       void transport.write(termId, data);
     });
 
@@ -460,9 +561,10 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
         if (disposed) return;
         if (!safeFit()) return; // 미측정 상태에서는 기본 크기를 PTY 에 실어 보내지 않는다.
         try {
-          if (term.cols !== lastCols || term.rows !== lastRows) {
+          if (liveRef.current && (term.cols !== lastCols || term.rows !== lastRows)) {
             lastCols = term.cols;
             lastRows = term.rows;
+            tracker.engine.noteInput(); // 크기를 바꾸면 화면을 통째로 다시 그려 보낸다 — 그 출력은 일이 아니다.
             void transport.resize(termId, term.cols, term.rows);
           }
         } catch { /* disposed */ }
@@ -472,8 +574,10 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
     const ro = new ResizeObserver(() => { scheduleSizeSync(); });
 
     // §4 (CMD) — 글꼴이 실린 뒤 크기를 재 셸을 띄우고, 기준선(`lastCols`/`lastRows`)도 여기서 맞춘다 — 어긋나면 부착 직후 재통지로 ConPTY 리페인트가 prefill 을 깨뜨린다.
-    const attachPty = (): void => {
-      if (disposed) return;
+    const connect = (): void => {
+      if (disposed || !configRef.current) return;
+      liveRef.current = true;
+      setOverlay(null);
       // 측정에 성공했을 때만 크기를 싣는다 — 미측정(숨은 탭·미배치)이면 생략해 **재부착 PTY 를
       //   80x24 로 건드리지 않는다**(생략 시 새 셸은 main 의 기본 크기로 뜨고, 첫 fit 뒤 한 번만 맞춰진다).
       const measured = safeFit();
@@ -481,13 +585,35 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
       lastCols = term.cols;
       lastRows = term.rows;
       // 셸+claude prefill PTY 생성. §4 — 외부 접속이면 서버가 막고 external-blocked 로 답한다.
-      void transport.create({ termId, cwd: cwd ?? '', config, ...initialSize, scrollbackLines: scrollbackRef.current }).then((r) => {
-        if (r.ok || disposed) return;
+      void transport.create({ termId, cwd: cwdRef.current ?? '', config: configRef.current, ...initialSize, scrollbackLines: scrollbackRef.current }).then((r) => {
+        if (disposed) return;
+        if (r.ok) {
+          if (r.windowsBuild) term.options.windowsPty = { backend: 'conpty', buildNumber: r.windowsBuild };
+          return;
+        }
         const msg = r.error === 'external-blocked'
           ? t('ide.terminal.unavailableExternal')
           : t('ide.terminal.createFailed', { error: r.error ?? '' });
         term.write(`\r\n\x1b[31m[${msg}]\x1b[0m\r\n`);
       });
+    };
+    // 되찾기 — 살아 있는 PTY 에 다시 붙으면 main 이 화면을 비우고 replay 한다.
+    reconnectRef.current = () => { connect(); term.focus(); };
+    // §4 (CMD ⑫ A) — 있던 셸을 끄고 같은 자리에 새로 띄운다. main 이 이어하기 명령을 채워 두고 Enter 는 사람이 누른다.
+    //   `reset` 이 죽은 프로그램이 켜 둔 모드(붙여넣기 괄호·마우스·대체 화면)까지 걷는다.
+    restartRef.current = () => {
+      void transport.kill(termId).catch(() => {}).then(() => {
+        getCmdTerminalWatch(transport).exit(termId); // 우리가 끈 PTY 는 끝 신호를 내지 않는다.
+        if (disposed) return;
+        sniffer.feed(CLEAR_SCREEN);
+        term.reset();
+        connect();
+        term.focus();
+      });
+    };
+    const attachPty = (): void => {
+      if (disposed) return;
+      connect();
       // 감시는 부착 뒤부터 — 글꼴을 기다리는 동안의 크기 변화는 어차피 위 safeFit 이 흡수한다.
       ro.observe(host);
     };
@@ -513,6 +639,13 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
       clearInterval(stateTimer);
       trackerRef.current = null;
       scheduleSizeSyncRef.current = null;
+      restartRef.current = null;
+      reconnectRef.current = null;
+      noteTerminalProcess(termId, undefined);
+      detachEngine();
+      detachExtras();
+      searchResults.dispose();
+      offDetached?.();
       if (resizeTimer) clearTimeout(resizeTimer);
       ro.disconnect();
       offData();
@@ -528,7 +661,18 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
     };
     // termId(agentId+session) 단위 1개 터미널 — config/cwd 변경엔 재생성하지 않음(세션 유지).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentId, sessionId, paneId]);
+  }, [agentId, sessionId, paneId, hasConfig]);
+
+  // §4 (CMD ⑫ I) — 스킬·경로 삽입이 따라갈 pane. 초점이 빠져도 지우지 않는다(사이드바를 누르는 순간 초점은 이미 없다).
+  useEffect(() => {
+    if (focused) noteTerminalFocus(agentId, sessionId, paneId);
+  }, [focused, agentId, sessionId, paneId]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   // §4 (CMD ③) — scrollback 설정을 떠 있는 터미널에도 바로 반영한다(PTY 링버퍼는 다음 부착 때).
   useEffect(() => {
@@ -538,9 +682,8 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
 
   // 검색어 변경 시 라이브 하이라이트(다음 매치로 이동).
   useEffect(() => {
-    if (searchOpen) findNext(searchQuery);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, searchOpen]);
+    if (searchOpen) runSearch('next', true);
+  }, [runSearch, searchOpen]);
 
   // 컨텍스트 메뉴 닫힘 트리거 — 외부 press(공통 규약) / Esc.
   useOutsidePressDismiss({
@@ -576,6 +719,12 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
     });
   }, [menu]);
 
+  // 도는 셸을 끄는 일이라 한 번 묻는다. 이미 끝났으면 바로 띄운다.
+  const requestRestart = useCallback(() => {
+    if (liveRef.current) setOverlay({ kind: 'confirmRestart' });
+    else restartRef.current?.();
+  }, []);
+
   const hasSelection = () => !!termRef.current?.hasSelection();
 
   // §4 (CMD) — pane 이 하나뿐이면 크롬을 그리지 않는다. 창이 하나인데 테두리와 이름표를 두르면
@@ -594,7 +743,10 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
           <path d="M6 9l3 3-3 3" />
           <line x1="12" y1="15" x2="16" y2="15" />
         </svg>
-        <span className="min-w-0 flex-1 truncate text-[12px] leading-snug text-gray-500">{t('ide.terminal.harnessNote')}</span>
+        {hasTerminalApi && (
+          <IDETerminalEngineBar agentId={agentId} sessionId={sessionId} width={bodyWidth} turnMarks={terminalEngine.turnMarks} onJumpTurn={terminalEngine.jumpTurn} />
+        )}
+        <span title={harnessNote || undefined} className="min-w-0 flex-1 truncate text-[12px] leading-snug text-gray-500">{harnessNote}</span>
         {hasTerminalApi && (
           <div className="flex shrink-0 items-center gap-0.5">
             <button
@@ -632,6 +784,25 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
               className="rounded p-1 text-gray-500 transition-colors hover:bg-gray-700/50 hover:text-teal-200 pointer-coarse:p-2.5"
             >
               <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+            </button>
+            <button
+              type="button"
+              onClick={openComposer}
+              title={composerTitle}
+              aria-label={t('ide.terminal.composer')}
+              className="rounded p-1 text-gray-500 transition-colors hover:bg-gray-700/50 hover:text-teal-200 pointer-coarse:p-2.5"
+            >
+              <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
+            </button>
+            <button
+              type="button"
+              onClick={requestRestart}
+              disabled={overlay?.kind === 'detached'}
+              title={t('ide.terminal.restart')}
+              aria-label={t('ide.terminal.restart')}
+              className="rounded p-1 text-gray-500 transition-colors hover:bg-gray-700/50 hover:text-teal-200 disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:p-2.5"
+            >
+              <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
             </button>
           </div>
         )}
@@ -678,53 +849,35 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
           >
           {/* 인앱 검색바 — Ctrl+F. */}
           {searchOpen && (
-            // 좁은 칸(분할·폰)에서는 입력칸이 줄어 막대가 칸 밖으로 나가지 않는다(`max-w` + 입력칸 `min-w-0`).
-            <div className="absolute right-2 top-2 z-20 flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-md border border-gray-700 bg-vb-terminal-panel/95 px-1.5 py-1 shadow-xl backdrop-blur">
-              <svg className="h-3.5 w-3.5 shrink-0 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-              <input
-                ref={searchInputRef}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); if (e.shiftKey) findPrev(searchQuery); else findNext(searchQuery); }
-                  else if (e.key === 'Escape') { e.preventDefault(); closeSearch(); }
-                }}
-                placeholder={t('ide.terminal.findPlaceholder')}
-                className="w-44 min-w-0 bg-transparent text-[12px] text-gray-100 placeholder:text-gray-600 focus:outline-none"
-                spellCheck={false}
-              />
-              <button
-                type="button"
-                onClick={() => findPrev(searchQuery)}
-                title={t('ide.terminal.findPrev')}
-                aria-label={t('ide.terminal.findPrev')}
-                className="flex-shrink-0 rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-700/60 hover:text-gray-100 pointer-coarse:p-2.5"
-              >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 15l-6-6-6 6" /></svg>
-              </button>
-              <button
-                type="button"
-                onClick={() => findNext(searchQuery)}
-                title={t('ide.terminal.findNext')}
-                aria-label={t('ide.terminal.findNext')}
-                className="flex-shrink-0 rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-700/60 hover:text-gray-100 pointer-coarse:p-2.5"
-              >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-              </button>
-              <button
-                type="button"
-                onClick={() => closeSearch()}
-                title={t('ide.terminal.findClose')}
-                aria-label={t('ide.terminal.findClose')}
-                className="flex-shrink-0 rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-700/60 hover:text-gray-100 pointer-coarse:p-2.5"
-              >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
-              </button>
-            </div>
+            <TerminalSearchBar
+              ref={searchInputRef}
+              query={searchQuery}
+              flags={searchFlags}
+              result={searchResult}
+              onQuery={setSearchQuery}
+              onToggle={(flag) => setSearchFlags((f) => toggleSearchFlag(f, flag))}
+              onNext={() => runSearch('next')}
+              onPrev={() => runSearch('prev')}
+              onClose={closeSearch}
+            />
           )}
-          {/* 안쪽 여백 — 종전 6px 은 글자가 창 모서리에 붙어 답답했다. 같은 일을 하는 화면들이
-              쓰는 비율(가로보다 세로가 조금 더 넓게)을 따른다. */}
-          <div ref={hostRef} onContextMenu={onContextMenu} className="h-full min-h-0 w-full overflow-hidden px-3 py-2.5" />
+          {overlay && (
+            <TerminalOverlay
+              state={overlay}
+              onRestart={() => restartRef.current?.()}
+              onTakeBack={() => reconnectRef.current?.()}
+              onDismiss={() => setOverlay(null)}
+            />
+          )}
+          {composerOpen && (
+            <TerminalComposer key={termId} termId={termId} onInsert={insertComposed} onClose={closeComposer} />
+          )}
+          {notice && (
+            <div role="status" className="pointer-events-none absolute bottom-2 left-2 z-20 max-w-[calc(100%-1rem)] truncate rounded-md border border-gray-700 bg-vb-terminal-panel/95 px-2 py-1 text-[12px] text-gray-200 shadow-xl">{notice}</div>
+          )}
+          {/* 안쪽 여백은 이 칸이 아니라 `.xterm` 에 준다 — fit 은 이 칸의 높이에서 `.xterm` 의 여백만 빼므로, 여기 주면
+              줄 수가 여백만큼 많이 잡혀 맨 아랫줄(CLI 의 입력·상태 줄)이 잘린다(실측: 높이 266px 에서 3.5px 넘침). */}
+          <div ref={hostRef} onContextMenu={onContextMenu} className="h-full min-h-0 w-full overflow-hidden [&>.xterm]:px-3 [&>.xterm]:py-2.5" />
           </div>
           {cards.length > 0 && (
             <IDETerminalCardRail
@@ -748,10 +901,11 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
         >
           <TerminalMenuItem label={t('ide.terminal.copy')} cmd="terminal.copyOrPass" disabled={!hasSelection()} onClick={() => { copySelection(); setMenu(null); }} />
           <TerminalMenuItem label={t('ide.mainArea.ctxSearchWeb')} disabled={!hasSelection()} onClick={() => { searchWeb(); setMenu(null); }} />
-          <TerminalMenuItem label={t('ide.terminal.paste')} cmd="terminal.pasteAlt" onClick={() => { paste(); setMenu(null); }} />
+          <TerminalMenuItem label={t('ide.terminal.paste')} cmd="terminal.pasteAlt" onClick={() => { void paste(); setMenu(null); }} />
           <TerminalMenuItem label={t('ide.terminal.selectAll')} cmd="terminal.selectAll" onClick={() => { selectAll(); setMenu(null); }} />
           <div className="my-1 h-px bg-gray-700/70" />
           <TerminalMenuItem label={t('ide.terminal.find')} cmd="terminal.find" onClick={() => { setMenu(null); openSearch(); }} />
+          <TerminalMenuItem label={t('ide.terminal.composer')} cmd="terminal.composer" onClick={() => { setMenu(null); openComposer(); }} />
           <TerminalMenuItem label={t('ide.terminal.clear')} onClick={() => { clearTerminal(); setMenu(null); }} />
           {(onSplit || onToggleZoom || onClosePane) && <div className="my-1 h-px bg-gray-700/70" />}
           {onSplit && (

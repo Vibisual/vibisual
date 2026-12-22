@@ -666,6 +666,25 @@ export const COMMANDS = {
     labelKey: 'common.shortcuts.cmd.terminal.find',
     typingSafe: true,
   },
+  // 표지(OSC 133)가 없는 터미널에서는 처리기가 `false` 를 돌려 키를 셸에 넘긴다.
+  'terminal.prevTurn': {
+    scope: 'terminal',
+    defaultBinding: 'Ctrl+Shift+Up',
+    labelKey: 'common.shortcuts.cmd.terminal.prevTurn',
+    typingSafe: true,
+  },
+  'terminal.nextTurn': {
+    scope: 'terminal',
+    defaultBinding: 'Ctrl+Shift+Down',
+    labelKey: 'common.shortcuts.cmd.terminal.nextTurn',
+    typingSafe: true,
+  },
+  'terminal.composer': {
+    scope: 'terminal',
+    defaultBinding: 'Ctrl+Shift+E',
+    labelKey: 'common.shortcuts.cmd.terminal.composer',
+    typingSafe: true,
+  },
   'terminal.selectAll': {
     scope: 'terminal',
     defaultBinding: 'Ctrl+A',

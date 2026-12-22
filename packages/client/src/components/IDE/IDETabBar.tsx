@@ -9,6 +9,8 @@ import {
   selectRecentlyClosed,
   useRecentlyClosedSessionsStore,
 } from '../../stores/recentlyClosedSessionsStore.js';
+import { closeTerminal } from './terminalPaneRegistry.js';
+import { cmdAttentionText, cmdBlockedText } from '../../utils/cmdSessionSignals.js';
 import { useIDEPaneValue, useIDEPaneActions } from './idePane.js';
 import { TabContextMenu } from '../Layout/TabContextMenu.js';
 import { HoverTooltip } from '../Layout/HoverTooltip.js';
@@ -315,9 +317,7 @@ export const IDETabBar = memo(function IDETabBar({
     // §4 — CMD 세션 탭을 닫으면 그 세션의 PTY 를 `paneTree` 의 pane 까지 전부 끈다(기본 termId 만 끄면 분할 셸이 남는다).
     const base = `term:${agentId}:${subId}`;
     const paneTree = store.subAgents[agentId]?.find((x) => x.id === subId)?.paneTree ?? null;
-    for (const paneId of collectCmdPaneIds(paneTree)) {
-      void window.api?.terminal?.kill(cmdPaneTermId(base, paneId));
-    }
+    for (const paneId of collectCmdPaneIds(paneTree)) closeTerminal(cmdPaneTermId(base, paneId));
     // 낙관적 제거 — 서버 왕복/브로드캐스트(혹은 stale full-snapshot)를 기다리지 않고 즉시 탭 제거.
     store.optimisticRemoveSubAgent(agentId, subId);
     store.setTabPin(`subagent:${subId}`, false);
@@ -657,7 +657,11 @@ export const IDETabBar = memo(function IDETabBar({
         //   (§2.4 '잠듦'이 상태 유니온을 늘리지 않고 표기 한 줄만 덧붙인 것과 같은 규율).
         const blockedRing = sub.blocked ? ' ring-2 ring-amber-400/80' : '';
         // §4 (CMD ②) — 전경 프로세스명은 **라벨을 덮지 않고** 도트 툴팁에만 덧붙인다(사용자 rename 우선).
-        const tabTitle = [displayLabel(sub), sub.foregroundProcess, sub.blocked ? sub.blockedReason : undefined]
+        const tabTitle = [
+          displayLabel(sub), sub.foregroundProcess,
+          sub.blocked ? cmdBlockedText(t, sub) : undefined,
+          sub.attention ? cmdAttentionText(t, sub.attention) : undefined,
+        ]
           .filter((x): x is string => !!x && x.length > 0)
           .join(' · ');
         const isDragging = dragApi.dragKey === sub.id;
@@ -729,6 +733,10 @@ export const IDETabBar = memo(function IDETabBar({
               </span>
             )}
             <span className={`h-1.5 w-1.5 rounded-full ${dot}${blockedRing}`} title={tabTitle} />
+            {/* §4 (CMD 2차 ⑪(C)) — 보지 않은 주의(턴 끝·알림). 상태 도트와 다른 뜻이라 그 옆에 점 하나로 선다. 떠 있는 탭은 서버가 곧 지우므로 그 사이 깜빡이지 않게 그리지 않는다. */}
+            {sub.attention && !isActive && !inSplitCell && (
+              <span role="img" aria-label={tabTitle} title={tabTitle} className="-ml-0.5 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-cyan-300" />
+            )}
             {editingId === sub.id ? (
               <input
                 autoFocus

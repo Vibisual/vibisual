@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { useGraphStore, agentSessionInputKey } from '../../stores/graphStore.js';
 import { appendPathToInput } from './explorerModel.js';
 import { useIDEPaneValue } from './idePane.js';
+import { focusedTermId, insertPathsIntoTerminal } from './terminalPaneRegistry.js';
 import { autosizeInput } from './inputAutosize.js';
 
 /**
@@ -19,12 +20,9 @@ export function useInsertPathIntoInput(agentId: string): (fullPath: string) => b
 
   return useCallback((fullPath: string): boolean => {
     if (!isCustom || !fullPath) return false;
-    const insert = `${fullPath} `;
-    // CMD(인터랙티브 터미널)는 store 가 아니라 PTY 입력행에 직접 친다(같은 규약, #17-4 선례).
-    if (executionMode === 'interactive-terminal' && window.api?.terminal) {
-      const termId = `term:${agentId}:${activeSessionId ?? 'main'}`;
-      void window.api.terminal.write(termId, insert);
-      return true;
+    // CMD(인터랙티브 터미널)는 store 가 아니라 초점이 있는 pane 의 입력행에 직접 친다(같은 규약, #17-4 선례).
+    if (executionMode === 'interactive-terminal') {
+      return insertPathsIntoTerminal(agentId, focusedTermId(agentId, activeSessionId), [fullPath]);
     }
     const key = agentSessionInputKey(agentId, activeSessionId);
     const existing = useGraphStore.getState().agentSessionInputs[key]?.text ?? '';

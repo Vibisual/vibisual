@@ -63,6 +63,15 @@ describe('§4 (CMD) 터미널 칸은 창을 따라 줄어든다 — 넘침 방�
     expect(cls).toContain('w-full');
   });
 
+  it('안쪽 여백은 호스트가 아니라 `.xterm` 에 있다 — 호스트에 주면 fit 이 못 빼 맨 아랫줄이 잘린다', () => {
+    const view = readSource('IDETerminalView.tsx');
+    const host = /<div ref=\{hostRef\}[^>]*className="([^"]+)"/.exec(view);
+    expect(host, 'IDETerminalView 의 xterm 호스트 <div> 를 찾지 못했습니다').not.toBeNull();
+    const cls = classesOf(host![1]!);
+    expect(cls.filter((c) => /^p[xytrbl]?-/.test(c))).toEqual([]);
+    expect(cls.some((c) => c.startsWith('[&>.xterm]:py-'))).toBe(true);
+  });
+
   it('호스트 크기 변화를 보는 감시자가 그대로 있다 — 줄어든 뒤 다시 맞추는 쪽 절반', () => {
     const view = readSource('IDETerminalView.tsx');
     // 칸이 줄 수 있어도(min-w-0) 그 변화를 받아 fit + PTY resize 를 다시 하지 않으면 화면은 그대로다.

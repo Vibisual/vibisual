@@ -15,7 +15,9 @@ const CREATE_TIMEOUT_MS = 8000;
 let sender: ((frame: WireFrame) => void) | null = null;
 const dataListeners = new Set<(p: { termId: string; data: string }) => void>();
 const exitListeners = new Set<(p: { termId: string; exitCode: number }) => void>();
-const createWaiters = new Map<string, (r: { ok: boolean; error?: string }) => void>();
+const detachedListeners = new Set<(p: { termId: string }) => void>();
+type CreateResult = Awaited<ReturnType<PackagedTerminalApi['create']>>;
+const createWaiters = new Map<string, (r: CreateResult) => void>();
 
 /** useWebSocket 이 open 시 등록, close 시 null 로 해제한다. */
 export function registerTerminalWsSender(fn: ((frame: WireFrame) => void) | null): void {
@@ -35,9 +37,14 @@ export function dispatchTerminalFrame(msg: { type: string; payload?: unknown }):
       if (p && typeof p.termId === 'string') exitListeners.forEach((l) => l(p));
       return true;
     }
+    case 'term_detached': {
+      const p = msg.payload as { termId: string };
+      if (p && typeof p.termId === 'string') detachedListeners.forEach((l) => l(p));
+      return true;
+    }
     case 'term_ack': {
-      const p = msg.payload as { termId: string; ok: boolean; error?: string };
-      settleCreate(p?.termId, { ok: !!p?.ok, error: p?.error });
+      const p = msg.payload as { termId: string } & CreateResult;
+      settleCreate(p?.termId, { ok: !!p?.ok, error: p?.error, ...(p?.windowsBuild ? { windowsBuild: p.windowsBuild } : {}) });
       return true;
     }
     case 'term_unavailable': {
@@ -51,7 +58,7 @@ export function dispatchTerminalFrame(msg: { type: string; payload?: unknown }):
   }
 }
 
-function settleCreate(termId: string | undefined, result: { ok: boolean; error?: string }): void {
+function settleCreate(termId: string | undefined, result: CreateResult): void {
   if (!termId) return;
   const w = createWaiters.get(termId);
   if (w) { createWaiters.delete(termId); w(result); }
@@ -80,5 +87,6 @@ export function getWsTerminalTransport(): PackagedTerminalApi {
     kill: (termId) => { send('term_kill', { termId }); return Promise.resolve(); },
     onData: (cb) => { dataListeners.add(cb); return () => { dataListeners.delete(cb); }; },
     onExit: (cb) => { exitListeners.add(cb); return () => { exitListeners.delete(cb); }; },
+    onDetached: (cb) => { detachedListeners.add(cb); return () => { detachedListeners.delete(cb); }; },
   };
 }

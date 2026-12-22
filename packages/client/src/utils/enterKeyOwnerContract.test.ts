@@ -77,6 +77,7 @@ describe('Enter 로 보내는 칸은 Enter 의 주인임을 밝힌다', () => {
       // Ctrl/Cmd+Enter = 보내기 (Chromium 이 textarea 안에서 줄바꿈으로 옮기는 자리)
       'components/BubbleMap/TaskEdgePopup.tsx',
       'components/IDE/DiffView.tsx',
+      'components/IDE/TerminalComposer.tsx',
       'components/Panel/AutoAgentPanel.tsx',
       'components/Panel/CommandQueue.tsx',
       'components/Panel/ContiBoardPanel.tsx',

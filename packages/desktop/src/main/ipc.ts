@@ -132,6 +132,7 @@ function webContentsSink(wc: WebContents): TermSink {
     id: `wc:${wc.id}`,
     sendData: (termId, data) => { if (!wc.isDestroyed()) wc.send('vibisual:term:data', { termId, data }); },
     sendExit: (termId, exitCode) => { if (!wc.isDestroyed()) wc.send('vibisual:term:exit', { termId, exitCode }); },
+    sendDetached: (termId) => { if (!wc.isDestroyed()) wc.send('vibisual:term:detached', { termId }); },
     isAlive: () => !wc.isDestroyed(),
   };
 }

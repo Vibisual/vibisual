@@ -7,7 +7,7 @@ import { CODEX_MANAGED_TUI_ARGS, DEFAULT_AGENT_CONFIG, type AgentConfig } from '
 
 /**
  * §4 (앱 전용 엔진) ⑤ — CMD 의 코덱스도 앱 전용 사본을 띄운다: 있으면 그 절대 경로 + 시작 시 업데이트 확인 끄기, 없으면 맨 이름 `codex`(셸 PATH).
- * 우리 훅의 자식이 아니라는 성질(`--resume`·rules 없음)은 그대로다.
+ * §4 (CMD ⑭) — 그 뒤에 버블 설정·이어 열 대화·규칙 안내가 코덱스 TUI 의 인자로 붙는다. claude 인자는 섞이지 않는다.
  */
 
 let fakeHome: string;
@@ -41,7 +41,7 @@ describe('CMD 코덱스 줄', () => {
     expect(r.kind).toBe('codex');
     expect(r.prefill).toContain(bin.includes(' ') ? `"${bin}"` : bin);
     for (const a of CODEX_MANAGED_TUI_ARGS) expect(r.prefill).toContain(a);
-    // 우리 훅의 자식이 아니다 — claude 인자 · 이어 받기는 붙지 않는다.
+    // claude 인자는 붙지 않는다.
     expect(r.prefill).not.toContain('--resume');
     expect(r.prefill).not.toContain('--permission-mode');
   });
@@ -55,12 +55,60 @@ describe('CMD 코덱스 줄', () => {
     const r = buildInteractiveCliPrefill({ config: cfg({ cliKind: 'codex' }), claudeBinPath: 'claude', shell, platform, managedCodexBin: managedBin, selectedCodexBin: selected });
     expect(r.prefill).toContain(selected);
     expect(r.prefill).not.toContain(managedBin);
-    for (const a of CODEX_MANAGED_TUI_ARGS) expect(r.prefill).not.toContain(a);
+    for (const a of CODEX_MANAGED_TUI_ARGS) if (a !== '-c') expect(r.prefill).not.toContain(a);
+    // 판을 모르는 실행본에 모르는 플래그를 주면 실행이 죽는다.
+    expect(r.prefill).not.toContain('--no-daemon');
   });
 
-  it('앱 전용이 없으면 종전 맨 이름 그대로', () => {
-    expect(buildInteractiveCliPrefill({ config: cfg({ cliKind: 'codex' }), claudeBinPath: 'claude', managedCodexBin: null }).prefill).toBe('codex');
-    expect(buildInteractiveCliPrefill({ config: cfg({ cliKind: 'codex' }), claudeBinPath: 'claude' }).prefill).toBe('codex');
+  it.each([
+    ['win32', 'C:\\Windows\\System32\\cmd.exe',
+      "-c ^\"developer_instructions='read C:\\Users\\me\\rules.md once'^\""], // privacy-ok — 가상 경로
+    ['darwin', '/bin/zsh', "-c 'developer_instructions='\\''read C:\\Users\\me\\rules.md once'\\'''"], // privacy-ok — 가상 경로
+    ['linux', '/bin/bash', "-c 'developer_instructions='\\''read C:\\Users\\me\\rules.md once'\\'''"], // privacy-ok — 가상 경로
+  ] as const)('%s — 이어 열기 · 설정 · 규칙 안내가 그 셸의 인용으로 한 줄에 들어간다', (platform, shell, instructions) => {
+    const { prefill } = buildInteractiveCliPrefill({
+      config: cfg({
+        cliKind: 'codex', permissionMode: 'default',
+        cmdProvider: { kind: 'codex-cli', modelId: 'gpt-x', reasoningEffort: 'high', serviceTier: 'fast', networkAccess: true },
+      }),
+      claudeBinPath: 'claude', shell, platform,
+      managedCodexBin: '/x/cli-engines/codex/versions/0.177.1/bin/codex',
+      resumeId: '01980000-0000-7000-8000-000000000000',
+      codexInstructions: 'read C:\\Users\\me\\rules.md once', // privacy-ok — 가상 경로
+      codexWindowsSandboxUnset: platform === 'win32',
+    });
+    expect(prefill.startsWith('/x/cli-engines/codex/versions/0.177.1/bin/codex resume 01980000-0000-7000-8000-000000000000 --no-daemon -s workspace-write -m gpt-x -a on-request ')).toBe(true);
+    expect(prefill).toContain(instructions);
+    for (const kv of ['model_reasoning_effort=high', 'service_tier=fast', 'sandbox_workspace_write.network_access=true', 'tui.notifications=true', 'tui.notification_method=osc9', 'tui.notification_condition=always']) {
+      expect(prefill).toContain(platform === 'win32' ? `-c ${kv}` : `-c '${kv}'`);
+    }
+    expect(prefill.includes('windows.sandbox=unelevated')).toBe(platform === 'win32');
+    expect(prefill).not.toMatch(/[\r\n]/);
+  });
+
+  it('exec 전용 플래그와 앱이 턴마다 싣는 훅은 TUI 줄에 없다', () => {
+    const { prefill } = buildInteractiveCliPrefill({
+      config: cfg({ cliKind: 'codex', cmdProvider: { kind: 'codex-cli', modelId: 'gpt-x', codexTools: { shell: 'deny' } } }),
+      claudeBinPath: 'claude', platform: 'linux',
+    });
+    for (const no of ['exec', '--json', '--skip-git-repo-check', ' -C ', 'hooks', 'approvals_reviewer', 'approval_policy']) expect(prefill).not.toContain(no);
+  });
+
+  it('값에 섞인 개행은 남지 않고, id 모양이 아닌 이어 열기 값은 버린다 — 줄을 실행하는 것은 사람이다', () => {
+    const { prefill } = buildInteractiveCliPrefill({
+      config: cfg({ cliKind: 'codex', cmdProvider: { kind: 'codex-cli', modelId: 'gpt\nrm' } }),
+      claudeBinPath: 'claude', platform: 'linux', resumeId: '--last\r', codexInstructions: 'a\nb',
+    });
+    expect(prefill).not.toMatch(/[\r\n]/);
+    expect(prefill).not.toContain('resume');
+  });
+
+  it('앱 전용이 없으면 종전 맨 이름으로 띄운다', () => {
+    for (const managedCodexBin of [null, undefined]) {
+      const { prefill } = buildInteractiveCliPrefill({ config: cfg({ cliKind: 'codex' }), claudeBinPath: 'claude', managedCodexBin });
+      expect(prefill).toMatch(/^codex -s /);
+      for (const a of CODEX_MANAGED_TUI_ARGS) if (a !== '-c') expect(prefill).not.toContain(a);
+    }
   });
 
   it('다른 CLI 갈래에는 영향이 없다', () => {

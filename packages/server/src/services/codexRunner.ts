@@ -237,7 +237,7 @@ export function buildCodexExecArgs(args: {
  * Windows 에서 코덱스 설정 겹 어디에도 `[windows] sandbox` 가 없는가({@link buildCodexExecArgs} 의 `windowsSandboxUnset`).
  * 다른 OS 는 묻지 않는다. 못 읽으면 `false` — 덧붙이지 않는다.
  */
-function windowsSandboxUnsetFor(cwd: string, platform: NodeJS.Platform): boolean {
+export function windowsSandboxUnsetFor(cwd: string, platform: NodeJS.Platform): boolean {
   if (platform !== 'win32') return false;
   try {
     return !codexWindowsSandboxConfigured(readCodexEffectiveConfigFor(cwd));

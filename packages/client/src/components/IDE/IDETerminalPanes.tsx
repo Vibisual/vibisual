@@ -11,7 +11,7 @@ import {
   type CmdPaneNode,
 } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
-import { getTerminalTransport } from '../../transport/terminalTransport.js';
+import { closeTerminal } from './terminalPaneRegistry.js';
 import { IDETerminalView } from './IDETerminalView.js';
 
 // §4 (CMD ⑤) — 세션 탭 안 pane 분할. `termId` 에 `#<paneId>` 를 붙이면 PTY 가 하나 더 뜰 뿐이라 여기는 레이아웃·트리 편집만 한다.
@@ -89,10 +89,7 @@ export function IDETerminalPanes({ agentId, sessionId }: IDETerminalPanesProps):
     pushTree(next, true);
     // 닫은 pane 의 PTY 도 함께 회수한다 — 남겨 두면 화면에 없는 셸이 계속 돈다.
     //   (탭 전환·IDE 닫기는 화면에서 사라질 뿐 살아 있어야 하지만, pane 닫기는 **명시 종료**다.)
-    const transport = getTerminalTransport();
-    if (transport && sessionId) {
-      void transport.kill(cmdPaneTermId(`term:${agentId}:${sessionId}`, targetPaneId));
-    }
+    if (sessionId) closeTerminal(cmdPaneTermId(`term:${agentId}:${sessionId}`, targetPaneId));
   }, [tree, pushTree, agentId, sessionId]);
 
   const handleToggleZoom = useCallback((targetPaneId: string) => {

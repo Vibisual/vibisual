@@ -343,7 +343,7 @@ export interface PackagedTerminalApi {
     env?: Record<string, string>;
     /** §4 (CMD ③) — 이 터미널의 scrollback 줄 수(옵션창 Advanced). 미지정 시 기본값. */
     scrollbackLines?: number;
-  }): Promise<{ ok: boolean; error?: string }>;
+  }): Promise<{ ok: boolean; error?: string; windowsBuild?: number }>;
   write(termId: string, data: string): Promise<void>;
   resize(termId: string, cols: number, rows: number): Promise<void>;
   kill(termId: string): Promise<void>;
@@ -351,6 +351,8 @@ export interface PackagedTerminalApi {
   info?(termId: string): Promise<{ process?: string; cols: number; rows: number } | null>;
   onData(cb: (payload: { termId: string; data: string }) => void): () => void;
   onExit(cb: (payload: { termId: string; exitCode: number }) => void): () => void;
+  /** §4 (CMD ⑫ I) — 다른 창·폰이 이 터미널을 가져갔다. 구버전 preload 에는 없다. */
+  onDetached?(cb: (payload: { termId: string }) => void): () => void;
 }
 
 // §5.9 화면/프로그램 캡처 버블 surface — desktopCapturer 소스 열거 + 원격 조작 입력 주입.

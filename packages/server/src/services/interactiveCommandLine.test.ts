@@ -36,6 +36,9 @@ const TRICKY_ARGS = [
   '한글 인자',
   '--flag=value',
   'Read,Write,Bash(git status:*)',
+  // Codex CMD 의 규칙 안내 — TOML 글자 그대로 문자열(역슬래시·공백이 남아야 한다)과 이스케이프 문자열.
+  "developer_instructions='read C:\\a b\\AGENTS.md once'",
+  'developer_instructions="it\'s here: C:\\\\a b"',
 ];
 
 function roundTrip(shell: string, shellArgs: string[], family: InteractiveShellFamily): unknown {

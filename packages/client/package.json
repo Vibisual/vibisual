@@ -19,12 +19,14 @@
     "@tailwindcss/typography": "^0.5.19",
     "@types/d3-force": "^3.0.10",
     "@vibisual/audio": "workspace:*",
+    "@vibisual/compute": "workspace:*",
     "@vibisual/memo": "workspace:*",
     "@vibisual/plugins": "workspace:*",
     "@vibisual/shared": "workspace:*",
     "@vibisual/video": "workspace:*",
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/addon-search": "^0.15.0",
+    "@xterm/addon-unicode11": "^0.8.0",
     "@xterm/addon-web-links": "^0.11.0",
     "@xterm/addon-webgl": "^0.18.0",
     "@xterm/xterm": "^5.5.0",
@@ -45,8 +47,7 @@
     "react-virtuoso": "^4.18.7",
     "remark-gfm": "^4.0.1",
     "three": "^0.185.1",
-    "zustand": "^5.0.0",
-    "@vibisual/compute": "workspace:*"
+    "zustand": "^5.0.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron';
 import { electronAPI } from '@electron-toolkit/preload';
 import type { TeamReviewPublishInput, TeamReviewPublishResult } from '@vibisual/shared';
 import type { UpdateState, AgentConfig, MobileAccessState, ChatBridgeState, ChatChannelKind, ChatVerbosity, CaptureSourceInfo, CaptureInputEvent, CaptureSourceKind, CaptureTargetRect, CaptureInjectResult, PreviewSnipRect, PageRegionCapture, ExternalOpenFailure, PerfMemoryWire, PerfProcessMemoryWire, PerfRendererMemoryWire } from '@vibisual/shared';
@@ -7,6 +7,7 @@ import type { UpdateState, AgentConfig, MobileAccessState, ChatBridgeState, Chat
 import { WS_BUFFER_CHANNEL, WS_BUFFER_READY_CHANNEL, WS_OBJECT_CHANNEL, decodeWire } from '../main/snapshotWire';
 import { COMMAND_APP_ICON_CHANNEL } from '../main/commandAppIconConfig';
 import { PREVIEW_BACKGROUND_CHANNEL } from '../main/previewBackgroundChannel';
+import { QUIET_PURGE_RENDERER_CHANNEL } from '../main/quietPurgeChannel';
 import { IMMERSIVE_SHORTCUT_CHANNEL } from '../main/windowImmersive';
 
 // Preload — SCENARIO.md §3.7 / §3.4 contextBridge surface.
@@ -77,6 +78,11 @@ export type AppWindowListWire = Array<{ windowId: number; appId: string; params:
 // §9 스냅샷 수신 — main 은 `graph_snapshot` 을 1회만 UTF-8 바이트로 민다(`WS_BUFFER_CHANNEL`, 함정은 `main/snapshotWire.ts`). 렌더러는 이를 몰라야 해
 // TextDecoder 로 문자열로 되돌려 `onMessage` 에 넘긴다(`useWebSocket` 의 `typeof raw === 'string'` 가지). 구독은 엔트리 객체로 — Set<함수> 면
 // 같은 함수의 두 구독 중 하나를 끊을 때 둘 다 끊긴다.
+// §3.2.4 J축 — 일이 끝나고 사람도 안 만질 때 main 이 보낸다. Blink 의 지난 이미지·리소스 캐시만 놓는다(DOM·스토어는 그대로).
+ipcRenderer.on(QUIET_PURGE_RENDERER_CHANNEL, () => {
+  try { webFrame.clearCache(); } catch { /* 닫히는 중인 창 */ }
+});
+
 interface WsListenerEntry { cb: (payload: unknown) => void }
 const wsBufferListeners = new Set<WsListenerEntry>();
 
@@ -623,7 +629,8 @@ const api = {
       command?: string;
       autoRun?: boolean;
       env?: Record<string, string>;
-    }): Promise<{ ok: boolean; error?: string }> =>
+      scrollbackLines?: number;
+    }): Promise<{ ok: boolean; error?: string; windowsBuild?: number }> =>
       ipcRenderer.invoke('vibisual:term:create', spec),
     /** xterm 키 입력 → PTY stdin. */
     write: (termId: string, data: string): Promise<void> =>
@@ -647,6 +654,12 @@ const api = {
       const listener = (_e: unknown, payload: { termId: string; exitCode: number }): void => cb(payload);
       ipcRenderer.on('vibisual:term:exit', listener);
       return () => ipcRenderer.removeListener('vibisual:term:exit', listener);
+    },
+    /** §4 (CMD ⑫ I) — 다른 창·폰이 이 터미널을 가져갔다. */
+    onDetached: (cb: (payload: { termId: string }) => void): (() => void) => {
+      const listener = (_e: unknown, payload: { termId: string }): void => cb(payload);
+      ipcRenderer.on('vibisual:term:detached', listener);
+      return () => ipcRenderer.removeListener('vibisual:term:detached', listener);
     },
   },
   /** §5.9 화면/프로그램 캡처 버블 surface — desktopCapturer 소스 열거 + 원격 조작 입력 주입. */

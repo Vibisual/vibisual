@@ -1,7 +1,8 @@
 import { useCallback } from 'react';
+import { sanitizeCmdPrefill } from '@vibisual/shared';
 import { agentSessionInputKey, useGraphStore } from '../../stores/graphStore.js';
-import { getTerminalTransport } from '../../transport/terminalTransport.js';
 import { useIDEPaneValue } from './idePane.js';
+import { focusedTermId, writeIntoTerminal } from './terminalPaneRegistry.js';
 import { autosizeInput } from './inputAutosize.js';
 
 /**
@@ -17,8 +18,7 @@ export function useSkillInsert(agentId: string | null, format: (name: string) =>
     if (!agentId) return;
     const insert = format(name);
     if (executionMode === 'interactive-terminal') {
-      // 데스크톱 IPC·모바일 /ws 를 한 길로 — `window.api` 만 보면 모바일에서 PTY 대신 초안에 들어간다.
-      void getTerminalTransport()?.write(`term:${agentId}:${activeSessionId ?? 'main'}`, insert).catch(() => {});
+      writeIntoTerminal(focusedTermId(agentId, activeSessionId), sanitizeCmdPrefill(insert));
       return;
     }
     const existing = useGraphStore.getState().agentSessionInputs[agentSessionInputKey(agentId, activeSessionId)]?.text ?? '';

@@ -15,6 +15,7 @@ import {
   type ManagedEngineId,
 } from '@vibisual/shared';
 import { buildCliInvocation } from './claudeCliRun.js';
+import { buildCodexTuiArgs } from './codexTuiArgs.js';
 import { withOnlyEnvKey } from './envKey.js';
 import { killTree, processGroupSpawnOptions } from './processTree.js';
 
@@ -129,6 +130,9 @@ export const CLAUDE_PROBE_EXEMPT_FLAGS: Readonly<Record<string, string>> = {
   '--help': '옵션 검증 전에 끝나 판정에 못 쓴다',
 };
 
+/** 점검용 가짜 대화 id — `--help` 가 먼저 끝나 실제로 찾지 않는다. */
+const CODEX_PROBE_THREAD_ID = '00000000-0000-0000-0000-000000000000';
+
 /**
  * 우리 코드가 codex 에 넘기는 하위 명령 · 플래그 조합(`codexRunner` · `codexReviewService` · `codexCli` · CMD).
  * 샌드박스 값은 권한 변환표(`resolveCodexPermission`)가 낼 수 있는 값 전부를 본다 — 코덱스 쪽도 선택지다.
@@ -152,6 +156,13 @@ export function codexProbeCases(scratchDir: string): EngineProbeCase[] {
     help('login status', ['login', 'status']),
     help('logout', ['logout']),
     help(CODEX_MANAGED_TUI_ARGS.join(' '), [...CODEX_MANAGED_TUI_ARGS]),
+    // §4 (CMD ⑭) — Codex CMD 가 셸에 채우는 줄. 권한 모드가 낼 수 있는 조합마다 새 대화와 이어 열기를 함께 본다(같은 조합은 이름이 같아 한 번만).
+    ...AVAILABLE_PERMISSION_MODES.flatMap((permissionMode) => [null, CODEX_PROBE_THREAD_ID].map((resumeId) => {
+      const { sandbox, approval } = resolveCodexPermission(permissionMode);
+      return help(`${resumeId ? 'resume' : 'tui'} -s ${sandbox} -a ${approval}`, [...buildCodexTuiArgs({
+        provider: { kind: 'codex-cli', modelId: 'probe' }, permissionMode, resumeId, noDaemon: true, platform: 'linux',
+      }), ...CODEX_MANAGED_TUI_ARGS]);
+    })),
   ]);
 }
 

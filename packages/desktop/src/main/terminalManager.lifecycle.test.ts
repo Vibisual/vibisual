@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CMD_PREFILL_DELAY_MS, DEFAULT_AGENT_CONFIG } from '@vibisual/shared';
-import { createTerminal, killAllTerminals, killTerminal, resizeTerminal, terminalController, writeTerminal, type TermSink } from './terminalManager';
+import { conptyBuild, createTerminal, killAllTerminals, killTerminal, resizeTerminal, terminalController, writeTerminal, type TermSink } from './terminalManager';
 
 const mocks = vi.hoisted(() => ({ spawn: vi.fn(), killTree: vi.fn(), diagnostic: vi.fn(), adopt: vi.fn(), rootExited: vi.fn() }));
 vi.mock('node-pty', () => ({ spawn: mocks.spawn }));
@@ -11,6 +11,7 @@ vi.mock('@vibisual/server', () => ({
   findManagedBin: () => null, codexBinOverride: () => null,
   buildBashTimeoutEnv: () => ({}), buildAgentTokenSaverEnv: () => ({}), prepareInteractiveRulesDir: () => null,
   buildInteractivePluginBlockForAgent: () => '', getCmdResumeSession: () => null, parseCmdTermId: () => null,
+  buildCmdIdentityEnv: () => ({}), noteCmdTermKind: () => undefined, prepareCodexCmdLaunch: () => null,
   recordDiagnostic: mocks.diagnostic, killTree: mocks.killTree,
   processGuard: { adopt: mocks.adopt, rootExited: mocks.rootExited },
 }));
@@ -27,11 +28,20 @@ class Terminal extends EventEmitter {
 function create(termId: string, launch: { command?: string; autoRun?: boolean } = { command: 'echo test', autoRun: false }) {
   const terminal = new Terminal(); mocks.spawn.mockReturnValueOnce(terminal);
   const sink: TermSink = { id: 'test', isAlive: () => true, sendData: vi.fn(), sendExit: vi.fn() };
-  expect(createTerminal(sink, { termId, cwd: process.cwd(), config: DEFAULT_AGENT_CONFIG, ...launch })).toEqual({ ok: true });
+  expect(createTerminal(sink, { termId, cwd: process.cwd(), config: DEFAULT_AGENT_CONFIG, ...launch })).toMatchObject({ ok: true });
   return { terminal, sink };
 }
 beforeEach(() => { vi.useFakeTimers(); vi.clearAllMocks(); });
 afterEach(() => { killAllTerminals(); vi.useRealTimers(); });
+
+describe('conptyBuild', () => {
+  it('names the build only where node-pty runs on ConPTY', () => {
+    expect(conptyBuild('win32', '10.0.26300')).toBe(26300);
+    expect(conptyBuild('win32', '10.0.17763')).toBeUndefined();
+    expect(conptyBuild('win32', 'garbled')).toBeUndefined();
+    for (const os of ['darwin', 'linux'] as const) expect(conptyBuild(os, '25.1.0')).toBeUndefined();
+  });
+});
 
 describe('PTY failures and delayed events only affect their original session', () => {
   it('preserves the actual successful exit after node-pty reports normal output EIO', () => {
@@ -45,6 +55,19 @@ describe('PTY failures and delayed events only affect their original session', (
     expect(h.sink.sendExit).toHaveBeenCalledExactlyOnceWith('normal-eio', 0);
     expect(terminalController.exists('normal-eio')).toBe(false);
     expect(mocks.rootExited).toHaveBeenCalledExactlyOnceWith(h.terminal.pid);
+  });
+
+  it('tells the viewer that lost the terminal, but not a reattach of the same viewer', () => {
+    const h = create('taken');
+    const viewer = (id: string) => ({ id, isAlive: () => true, sendData: vi.fn(), sendExit: vi.fn(), sendDetached: vi.fn() });
+    const first = viewer('a'); const second = viewer('b');
+    const spec = { termId: 'taken', cwd: process.cwd(), config: DEFAULT_AGENT_CONFIG };
+    createTerminal(first, spec); createTerminal(first, spec);
+    expect(first.sendDetached).not.toHaveBeenCalled();
+    createTerminal(second, spec);
+    expect(first.sendDetached).toHaveBeenCalledExactlyOnceWith('taken');
+    h.terminal.emit('data', 'out');
+    expect(second.sendData).toHaveBeenCalledWith('taken', 'out'); expect(first.sendData).not.toHaveBeenCalledWith('taken', 'out');
   });
 
   it.each(['input', 'output'])('reports %s failure once and retains late error listeners', (side) => {

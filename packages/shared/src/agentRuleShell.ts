@@ -21,6 +21,29 @@ export function agentPowershellHead(serverBase: string): string[] {
   ];
 }
 
+/**
+ * §4 (CMD ⑭) — CMD 카드 규약에 덧붙이는 코덱스 몫. 코덱스는 이름에 TOKEN 이 든 env 를 도구 셸에 넘기지 않아
+ * 공통 문서의 `$VIBISUAL_HOOK_TOKEN` 이 비어 보이고, Windows 에서는 bash heredoc 예시가 통하지 않는다.
+ */
+export function buildCodexCmdCardAddendum(platform: PlatformName): string {
+  const powershell = agentRuleShell('codex', platform) === 'powershell';
+  const ref = powershell ? `$env:${AGENT_CARD_ENV_AUTH}` : `$${AGENT_CARD_ENV_AUTH}`;
+  const lines = [
+    '## 코덱스 터미널의 카드 전송',
+    `이 셸에는 \`VIBISUAL_HOOK_TOKEN\` 이 보이지 않는다. 같은 값이 \`${ref}\` 에 있으니 카드 규칙의 토큰 자리에 그것을 쓰고, 값이 있으면 HTTP 로 보낸다(마커는 값이 없을 때만). 토큰 값을 본문에 옮겨 적지 마라.`,
+  ];
+  if (powershell) {
+    lines.push(
+      '명령은 PowerShell 에서 돈다. curl heredoc 예시 대신 아래 모양으로 보내고, 주소 끝과 필드는 카드 종류에 맞게 바꾼다.',
+      '```powershell',
+      "$Body = @{ agentId = $env:VIBISUAL_AGENT_ID; subAgentId = $env:VIBISUAL_SUB_AGENT_ID; did = @('완료한 일'); userActions = @('사용자가 할 일') } | ConvertTo-Json -Depth 8",
+      `Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$env:VIBISUAL_HOOK_PORT/api/agent-report" -Headers @{ 'x-vibisual-hook-token' = $env:${AGENT_CARD_ENV_AUTH} } -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($Body))`,
+      '```',
+    );
+  }
+  return lines.join('\n');
+}
+
 /** JSON/text stays literal; UTF-8 bytes preserve Korean on Windows PowerShell 5.1. */
 export function agentPowershellRequest(args: {
   serverBase: string;

@@ -1,10 +1,10 @@
 import { existsSync, statSync, chmodSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, release } from 'node:os';
 import { join, dirname } from 'node:path';
 import * as pty from 'node-pty';
 import { observePtyTransportErrors } from './ptyTransportErrors';
-import { getClaudeBin, claudeManagedEnvFor, findManagedBin, codexBinOverride, buildInteractiveCliPrefill, buildBashTimeoutEnv, buildAgentTokenSaverEnv, prepareInteractiveRulesDir, buildInteractivePluginBlockForAgent, getCmdResumeSession, parseCmdTermId, recordDiagnostic, killTree, processGuard, type CmdTerminalController } from '@vibisual/server';
-import { isPathWithin } from '@vibisual/shared';
+import { getClaudeBin, claudeManagedEnvFor, claudeAccountEnv, findManagedBin, codexBinOverride, buildInteractiveCliPrefill, buildBashTimeoutEnv, buildAgentTokenSaverEnv, prepareInteractiveRulesDir, buildInteractivePluginBlockForAgent, getCmdResumeSession, parseCmdTermId, buildCmdIdentityEnv, noteCmdTermKind, prepareCodexCmdLaunch, recordDiagnostic, killTree, processGuard, type CmdTerminalController } from '@vibisual/server';
+import { isPathWithin, CLAUDE_ACCOUNT_LOGIN_ENV } from '@vibisual/shared';
 import type { AgentConfig } from '@vibisual/shared';
 import {
   TERMINAL_SCROLLBACK_LINES,
@@ -14,6 +14,7 @@ import {
   shouldBufferPtyChunk,
   CMD_PREFILL_MAX_DEFER_MS,
   cmdPrefillDelay,
+  resolveCmdCliKind,
 } from '@vibisual/shared';
 
 // 임베디드 인터랙티브 터미널 매니저 — SCENARIO.md §4. `interactive-terminal` 에이전트의 IDE xterm.js 가 이 PTY 에 붙는다.
@@ -26,6 +27,8 @@ export interface TermSink {
   id: string;
   sendData(termId: string, data: string): void;
   sendExit(termId: string, exitCode: number): void;
+  /** §4 (CMD ⑫ I) — 다른 부착자가 이 터미널을 가져갔다(마지막 부착 승). 알리지 않으면 잃은 쪽은 멈춘 화면만 본다. */
+  sendDetached?(termId: string): void;
   isAlive(): boolean;
 }
 
@@ -194,16 +197,40 @@ export function pickShell(
   return { shell, shellArgs: platform === 'darwin' ? ['-l'] : [] };
 }
 
+/** node-pty 가 ConPTY 를 쓰기 시작하는 Windows 빌드 — 그 아래는 winpty 다. */
+const CONPTY_MIN_BUILD = 18309;
+
+/** 이 PC 의 PTY 가 ConPTY 면 그 Windows 빌드 번호. 화면이 크기를 바꿀 때 스크롤백을 어떻게 다룰지 이것으로 정한다(§4 CMD 2차 ⑫). */
+export function conptyBuild(platform: NodeJS.Platform, osRelease: string): number | undefined {
+  if (platform !== 'win32') return undefined;
+  const build = Number(osRelease.split('.')[2]);
+  return Number.isInteger(build) && build >= CONPTY_MIN_BUILD ? build : undefined;
+}
+
+export interface CreateTerminalResult {
+  ok: boolean;
+  error?: string;
+  /** PTY 가 ConPTY 일 때만 — 폰에서 열어도 PTY 는 이 PC 의 것이라 화면이 스스로 알 수 없다. */
+  windowsBuild?: number;
+}
+
+const attached = (): CreateTerminalResult => {
+  const windowsBuild = conptyBuild(process.platform, release());
+  return { ok: true, ...(windowsBuild ? { windowsBuild } : {}) };
+};
+
 /**
  * 임베디드 터미널 생성 또는 재부착. 같은 termId 가 살아 있으면 재스폰하지 않고 붙어 scrollback 을 replay 한다(진행 중 세션 보존, §4).
  * 없을 때만 셸을 cwd 에서 띄우고 CLI 명령을 prefill 한다.
  */
-export function createTerminal(sink: TermSink, spec: CreateTerminalSpec): { ok: boolean; error?: string } {
+export function createTerminal(sink: TermSink, spec: CreateTerminalSpec): CreateTerminalResult {
   try {
     // 재부착 — 살아있는 PTY 가 있으면 sink 만 갱신하고 그동안의 출력을 한 번에 replay.
     const existing = sessions.get(spec.termId);
     if (existing) {
+      const previous = existing.sink;
       existing.sink = sink;
+      if (previous.id !== sink.id && previous.isAlive()) previous.sendDetached?.(spec.termId);
       // §4 (③) — 설정이 바뀌었으면 이번 부착부터 새 상한을 적용한다(다음 write 에서 잘린다).
       existing.bufferMax = bufferMaxFor(spec.scrollbackLines);
       if (sink.isAlive() && existing.buffer) {
@@ -215,7 +242,7 @@ export function createTerminal(sink: TermSink, spec: CreateTerminalSpec): { ok: 
       // 80x24 를 보내면 그대로 PTY 를 줄였다 늘리며 리페인트가 두 번 난다 → 클라는 fit 성공 시에만
       // cols/rows 를 싣고(IDETerminalView), 여기서는 온 값만 신뢰한다.
       resizeTerminal(spec.termId, spec.cols ?? 0, spec.rows ?? 0);
-      return { ok: true };
+      return attached();
     }
 
     // mac/linux — 첫 spawn 전에 node-pty 의 spawn-helper 실행 권한을 확인한다(위 주석 참고).
@@ -235,7 +262,8 @@ export function createTerminal(sink: TermSink, spec: CreateTerminalSpec): { ok: 
     const agentId = parsed?.agentId ?? '';
     const subAgentId = parsed?.sessionToken ?? '';
 
-    // §4 (⑧) — 무엇을 띄울지 먼저 정한다. claude 가 아니면 우리 훅의 자식이 아니므로 rules 폴더·소유자 태그·카드 토큰을 붙이지 않는다.
+    // §4 (⑧·⑭) — 무엇을 띄울지 먼저 정한다. 규칙·소유자 태그·카드 신원·이어 열기를 어느 CLI 에 붙일지는 `CMD_CLI_KINDS` 의 `caps` 가 정한다.
+    const cli = resolveCmdCliKind(spec.config.cliKind);
     const { binPath } = getClaudeBin();
     const rulesDirNeeded = !isRunLauncher && !!agentId;
     // rules 는 claude 갈래에서만 의미가 있다 — managed 판정을 위해 prefill 을 먼저 만들어 본다.
@@ -247,6 +275,11 @@ export function createTerminal(sink: TermSink, spec: CreateTerminalSpec): { ok: 
     const rulesDir = rulesDirNeeded && managed
       ? prepareInteractiveRulesDir(agentId, spec.config, { enforcementBlock: buildInteractivePluginBlockForAgent(agentId) })
       : null;
+    // §4 (⑭) — 코덱스 갈래의 규칙 파일과 폴더별 설정 판정. 파일은 셸이 뜨기 전에 있어야 한다.
+    const codexLaunch = rulesDirNeeded && cli.args === 'codex'
+      ? prepareCodexCmdLaunch(agentId, spec.config, cwd, { enforcementBlock: buildInteractivePluginBlockForAgent(agentId) })
+      : null;
+    if (!isRunLauncher) noteCmdTermKind(spec.termId, cli.value);
 
     const child = pty.spawn(shell, shellArgs, {
       name: 'xterm-color',
@@ -263,22 +296,10 @@ export function createTerminal(sink: TermSink, spec: CreateTerminalSpec): { ok: 
         LANG: 'en_US.UTF-8',
         LC_ALL: 'en_US.UTF-8',
         PYTHONIOENCODING: 'utf-8',
-        // 실행 런처(§5.5 #17-20)와 비-claude CLI(§4 ⑧)는 우리 훅의 자식이 아니므로 소유자 태그를
-        //   붙이지 않는다 — 사용자의 서버·타 CLI 가 우리 자식으로 오인되면 버블맵이 오염된다.
-        ...(agentId && managed ? { VIBISUAL_OWNER_AGENT_ID: agentId } : {}),
-        VIBISUAL_OWNER_TERM_ID: spec.termId,
         ...(rulesDir ? { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1' } : {}),
-        // §4 (⑦) — 카드 신고 loopback 신원. 이게 실려야 PTY 안의 에이전트가 헤드리스와 같은
-        //   카드 엔드포인트를 curl 로 부를 수 있다(없으면 마커 인쇄 폴백).
-        ...(managed && cardIdentity
-          ? {
-              VIBISUAL_HOOK_PORT: String(cardIdentity.port),
-              VIBISUAL_HOOK_TOKEN: cardIdentity.token,
-              VIBISUAL_AGENT_ID: agentId,
-              VIBISUAL_SUB_AGENT_ID: subAgentId,
-              ...(cardIdentity.identityFile ? { VIBISUAL_HOOK_IDENTITY: cardIdentity.identityFile } : {}),
-            }
-          : {}),
+        // §4 (⑦·⑧·⑭) — 소유자 태그와 카드 신고 loopback 신원. 신원이 실려야 PTY 안의 에이전트가 헤드리스와 같은
+        //   카드 엔드포인트를 부를 수 있다(없으면 마커 인쇄 폴백).
+        ...buildCmdIdentityEnv({ cliKind: cli.value, termId: spec.termId, agentId, subAgentId, isRunLauncher, card: cardIdentity }),
         // §4 (CLI 사양 추종) — Bash 타임아웃. 헤드리스 스폰(buildConfigEnv)과 같은 함수를 써
         //   "설정한 세팅 그대로"가 인터랙티브 터미널에도 적용된다. claude 갈래에만.
         ...(managed ? buildBashTimeoutEnv(spec.config) : {}),
@@ -290,8 +311,12 @@ export function createTerminal(sink: TermSink, spec: CreateTerminalSpec): { ok: 
         //   사용자가 고른 자기 설치본에는 얹지 않는다(판정은 경로 — `claudeManagedEnvFor`).
         ...(managed ? claudeManagedEnvFor(binPath) : {}),
         ...(spec.env?.['VIBISUAL_CLAUDE_LOGIN_BIN'] ? claudeManagedEnvFor(spec.env['VIBISUAL_CLAUDE_LOGIN_BIN']) : {}),
+        // §4 Claude 계정 여러 개 (G) — CMD 의 claude 갈래는 고른 계정으로 뜬다(헤드리스 `claudeSpawnEnv` 와 같은 규칙).
+        ...(managed ? claudeAccountEnv() : {}),
         // 디버그 모드가 실어 보내는 것(NODE_OPTIONS 등) + 실행 구성의 env.
         ...(spec.env ?? {}),
+        // (H) 로그인 창은 대상 슬롯 id 만 보낸다 — 경로는 여기서 푼다(화면이 임의 경로를 CLAUDE_CONFIG_DIR 로 꽂지 못하게). 맨 뒤라 위 값보다 이긴다.
+        ...(spec.env?.[CLAUDE_ACCOUNT_LOGIN_ENV] ? claudeAccountEnv(spec.env[CLAUDE_ACCOUNT_LOGIN_ENV]) : {}),
       },
     });
 
@@ -347,8 +372,8 @@ export function createTerminal(sink: TermSink, spec: CreateTerminalSpec): { ok: 
     }
 
     // CLI 명령 prefill — 셸 프롬프트가 먼저 그려지게 지연 후 write, 개행 없음(Enter 는 사람이 — ToS 합법선). 최초 spawn 때만.
-    // §4 — 재시작 뒤 이 termId 의 직전 claude 대화가 있으면 `--resume <id>`(PTY 는 죽어도 대화는 JSONL 에 남는다). claude 가 아니면 생략.
-    const resumeId = managed ? getCmdResumeSession(spec.termId) : null;
+    // §4 — 재시작 뒤 이 termId 에서 같은 CLI 로 하던 대화가 있으면 이어 여는 인자를 싣는다(PTY 는 죽어도 대화 기록은 남는다).
+    const resumeId = cli.caps.resume ? getCmdResumeSession(spec.termId, cli.value) : null;
     const { prefill } = buildInteractiveCliPrefill({
       config: spec.config,
       claudeBinPath: binPath,
@@ -360,10 +385,11 @@ export function createTerminal(sink: TermSink, spec: CreateTerminalSpec): { ok: 
       managedCodexBin: findManagedBin('codex'),
       // ④ — 사용자가 Version 탭에서 다른 설치본을 보조로 골라 두었으면 그것이 먼저다.
       selectedCodexBin: codexBinOverride(),
+      ...(codexLaunch ?? {}),
     });
     if (prefill) schedulePrefill(spec.termId, prefill);
 
-    return { ok: true };
+    return attached();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     recordDiagnostic('main', 'error', `terminal create failed: ${message}`, err instanceof Error ? err.stack : undefined);

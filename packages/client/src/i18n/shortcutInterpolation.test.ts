@@ -55,6 +55,7 @@ const SHORTCUT_STRINGS: ReadonlyArray<{ key: string; vars: readonly string[]; ev
   { key: 'panel.videoStudio.palette.footer', vars: ['move', 'run', 'close'], everyLocale: true },
   // en 에만 있고 나머지는 en 으로 폴백하는 키 — 있는 로케일에서만 검사한다.
   { key: 'panel.options.advanced.terminalScrollbackDesc', vars: ['shortcut'], everyLocale: false },
+  { key: 'ide.terminal.composerHint', vars: ['shortcut'], everyLocale: false },
   // 창 배치 힌트 두 개는 en·ko 에만 있다. 변수 이름이 컴포넌트와 어긋나면 화면에 `{{max}}` 가
   // 날것으로 뜬다 — 실제로 한 번 어긋날 뻔했다(로케일은 `maximize`, 컴포넌트는 `max`).
   { key: 'header.ideWindows.shortcutHint', vars: ['dock', 'max', 'next'], everyLocale: false },
