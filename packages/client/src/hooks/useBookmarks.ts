@@ -94,6 +94,11 @@ function readMap(): BookmarkMap {
   }
 }
 
+/** 슬롯(`'0'`~`'9'`, `'0'` = 10번)에 지정해 둔 이름. 비어 있으면 `null` — 명령 찾기(#43 (E))의 숫자 목록이 읽는다. */
+export function bookmarkSlotName(slotKey: string): string | null {
+  return readMap()[slotKey]?.label ?? null;
+}
+
 function writeMap(map: BookmarkMap): void {
   try {
     window.localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(map));

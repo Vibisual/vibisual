@@ -2593,7 +2593,6 @@ export {
 export type {
   VoiceInputStatus,
   VoiceInputErrorCode,
-  VoiceKeyLike,
   VoiceTextMerge,
   VoiceMicSettingsTarget,
 } from './voiceInput.js';
@@ -2602,7 +2601,6 @@ export {
   isFatalVoiceError,
   mapVoiceError,
   mapMediaError,
-  isVoiceToggleKey,
   voiceRecognitionLang,
   pushVoiceLevel,
   emptyVoiceLevels,
@@ -2698,6 +2696,8 @@ export {
   expandBinding,
   matchesBinding,
   bindingFromEvent,
+  keyPressForBinding,
+  placeholderDigits,
   isCommandId,
   defaultBindingFor,
   bindingSpecificity,

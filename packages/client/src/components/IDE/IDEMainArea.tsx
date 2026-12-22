@@ -3,7 +3,7 @@ import { Virtuoso, type VirtuosoHandle, type StateSnapshot } from 'react-virtuos
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { QueuedCommand, CommandError, SubAgent, SubAgentStreamEvent, AgentEvent, AgentReport, AgentQuestions, AgentReview, AgentList, AskUserQuestionRequest, RunningSubagentTask } from '@vibisual/shared';
-import { STREAM_DENSITIES, displayCommands, slashCommandNeedsTerminal, SESSION_MEMO, VOICE_INPUT, isVoiceToggleKey, mergeVoiceText, polishVoiceChunk, isMicAccessFixable, isNoDeviceError, type StreamDensity } from '@vibisual/shared';
+import { STREAM_DENSITIES, displayCommands, slashCommandNeedsTerminal, SESSION_MEMO, mergeVoiceText, polishVoiceChunk, isMicAccessFixable, isNoDeviceError, type StreamDensity } from '@vibisual/shared';
 import { isBackgroundShellTask, isSessionRunning } from '@vibisual/shared';
 import {
   useSessionRunning, useSessionWork, useSessionExecuting, useSessionLivenessFacts,
@@ -107,6 +107,9 @@ import { VoiceInputOverlay } from './VoiceInputOverlay.js';
 import { VoiceInstallDialog } from './VoiceInstallDialog.js';
 import { MicSettingsPopup } from './MicSettingsPopup.js';
 import { shortcutLabel } from '../../utils/platform.js';
+import { useCommand, isInvokedByName } from '../../hooks/useCommand.js';
+import { useBindingLabel } from '../Shortcuts/useBindingLabel.js';
+import { ideCommandIsMine } from './ideKeyOwner.js';
 import { liveLineActivityAt, liveLineMode, type LiveLineMode } from '../../utils/sessionActivity.js';
 import { buildSessionRunInputs, SESSION_STATUS_DOT, SESSION_STATUS_LABEL_KEY } from '../../utils/sessionStatus.js';
 import { type StreamSystem } from './streamItems.js';
@@ -1269,9 +1272,6 @@ interface TerminalInputProps {
   activeSessionId: string | null;
 }
 
-/** §5.5 #17-38 — 이미 먹은 키. 한 문서에 IDE 판이 여럿이면 window 리스너도 여럿이라 받아쓰기가 켜졌다 꺼진다 — 먼저 잡은 쪽이 이벤트에 표시를 남긴다. */
-const handledVoiceKeys = new WeakSet<KeyboardEvent>();
-
 const API_BASE = '';
 
 /**
@@ -1429,7 +1429,7 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
   const voiceActive = voice.status === 'starting' || voice.status === 'listening';
   const voiceRef = useRef(voice);
   voiceRef.current = voice;
-  const voiceShortcut = useMemo(() => shortcutLabel(VOICE_INPUT.SHORTCUT), []);
+  const voiceShortcut = useBindingLabel('ide.voiceToggle') || '—';
   // §5.5 #17 — 입력칸 x 의 호버 안내. 되돌리기는 브라우저 것이라 표기만 OS 를 따른다.
   const undoShortcut = useMemo(() => shortcutLabel('Ctrl+Z'), []);
   // §5.5 #17-38 ⑮ — 마이크가 막혔을 때 **데려다 주는** 판. 우클릭으로도, 실패 안내의
@@ -1450,37 +1450,38 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
     setMicPopupOpen((prev) => !prev);
   }, []);
 
-  /**
-   * 단축키(#17-38 ③) — 초점이 입력창 밖이어도 먹되 초점이 이 판 안(data-ide-main)인지 본다(아니면 IDE 수만큼 토글된다).
-   * capture 로 받는다 — bubble 이면 입력창 Escape(비우기)가 받아쓰기 취소보다 먼저 돌아 쓰던 글이 날아간다.
-   */
+  /** 초점이 이 판 안(data-ide-main)에 있거나 아직 아무 데도 없는가(창을 막 연 직후) — 아니면 다른 판의 키다. */
+  const voiceFocusIsHere = useCallback((): boolean => {
+    const root = inputRootRef.current?.closest('[data-ide-main]') ?? null;
+    if (root === null) return false;
+    const active = document.activeElement;
+    return root.contains(active) || active === null || active === document.body;
+  }, []);
+
+  // 받아쓰기 켜기/끄기(#17-38 ③) — 초점이 입력창 밖이어도 먹는다.
+  useCommand('ide.voiceToggle', (e) => {
+    if (!ideCommandIsMine(e, inputRootRef.current?.closest('[data-ide-main]') ?? null)) return false;
+    if (e.repeat || !(isInvokedByName(e) || voiceFocusIsHere())) return false;
+    voiceRef.current.toggle();
+    return true;
+  }, { enabled: voiceCellFocused });
+
+  // 듣는 중의 Escape = 취소. capture 로 받는다 — bubble 이면 입력창 Escape(비우기)가 먼저 돌아 쓰던 글이 날아간다.
   useEffect(() => {
     if (!voiceCellFocused) return;
     const onKey = (e: KeyboardEvent): void => {
-      if (isComposingKeyEvent(e)) return;
+      if (e.key !== 'Escape' || isComposingKeyEvent(e) || e.defaultPrevented) return;
       const v = voiceRef.current;
-      const listening = v.status === 'starting' || v.status === 'listening';
-      const toggle = isVoiceToggleKey(e);
       // 듣는 중이 아닐 때의 Escape 는 우리 것이 아니다 — 종전 흐름(슬래시 목록 닫기 등)에 넘긴다.
-      const cancel = e.key === 'Escape' && listening;
-      if (!toggle && !cancel) return;
-
-      const root = inputRootRef.current?.closest('[data-ide-main]') ?? null;
-      if (root === null) return;
-      const active = document.activeElement;
-      // 초점이 이 판 안에 있거나, 아직 아무 데도 잡히지 않았을 때(창을 막 연 직후)만 우리 것이다.
-      if (!root.contains(active) && active !== null && active !== document.body) return;
-      if (handledVoiceKeys.has(e)) return;
-      handledVoiceKeys.add(e);
-
+      if (v.status !== 'starting' && v.status !== 'listening') return;
+      if (!voiceFocusIsHere()) return;
       e.preventDefault();
       e.stopPropagation();
-      if (toggle) v.toggle();
-      else v.cancel();
+      v.cancel();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [voiceCellFocused]);
+  }, [voiceCellFocused, voiceFocusIsHere]);
 
   // §5.5 #17-2 / #17-4 — 슬래시 자동완성(`useAvailableSkills` 모듈 캐시, 이 에이전트 프로젝트의 스킬만) + CLI 내장 명령(드롭다운 전용).
   const slashProjectName = useGraphStore((s) => s.agentProjects[agentId]);
@@ -3287,23 +3288,18 @@ export const IDEMainArea = memo(function IDEMainArea({
   }, [setIdeTextZoom]);
   // "맨 아래로" 점프 버튼 노출 여부 — 사용자가 위로 스크롤해 바닥에서 멀어졌을 때만 뜬다(onScroll 이 갱신).
   const [showJumpBottom, setShowJumpBottom] = useState(false);
-  // 본문 텍스트 줌 키보드 — Ctrl/Cmd + '='(또는 '+'/NumpadAdd)=확대, Ctrl+'-'(또는 '_'/NumpadSubtract)=축소,
-  //   Ctrl+'0'(또는 Numpad0)=100% 리셋. VS Code·브라우저 관례. IDE 오버레이가 떠 있는 동안(이 컴포넌트 마운트)
-  //   window 레벨에서 받아, 휠 줌(위)의 키보드 짝을 이룬다. native 기본 줌은 없지만 안전하게 preventDefault.
-  useEffect(() => {
-    if (!cellFocused) return; // §5.5 #17-34 — 분할 중에는 초점 칸 하나만 이 키를 받는다.
-    const onKeyZoom = (e: KeyboardEvent): void => {
-      if (isComposingKeyEvent(e)) return;
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const k = e.key;
-      const cur = useGraphStore.getState().ideTextZoom;
-      if (k === '=' || k === '+' || e.code === 'NumpadAdd') { e.preventDefault(); setIdeTextZoom(stepIdeTextZoomLadder(cur, 1)); }
-      else if (k === '-' || k === '_' || e.code === 'NumpadSubtract') { e.preventDefault(); setIdeTextZoom(stepIdeTextZoomLadder(cur, -1)); }
-      else if (k === '0' || e.code === 'Numpad0') { e.preventDefault(); setIdeTextZoom(1); }
-    };
-    window.addEventListener('keydown', onKeyZoom);
-    return () => window.removeEventListener('keydown', onKeyZoom);
-  }, [setIdeTextZoom, cellFocused]);
+  // 본문 텍스트 줌 키보드 — 휠 줌(위)의 짝. §5.5 #17-34 — 분할 중에는 초점 칸 하나만 이 키를 받는다.
+  const mainRootRef = useRef<HTMLDivElement>(null);
+  const zoomText = useCallback((e: KeyboardEvent, dir: 1 | -1 | 0): boolean => {
+    if (!ideCommandIsMine(e, mainRootRef.current)) return false;
+    setIdeTextZoom(dir === 0 ? 1 : stepIdeTextZoomLadder(useGraphStore.getState().ideTextZoom, dir));
+    return true;
+  }, [setIdeTextZoom]);
+  useCommand('ide.textZoomIn', (e) => zoomText(e, 1), { enabled: cellFocused });
+  useCommand('ide.textZoomInAlt', (e) => zoomText(e, 1), { enabled: cellFocused });
+  useCommand('ide.textZoomOut', (e) => zoomText(e, -1), { enabled: cellFocused });
+  useCommand('ide.textZoomOutAlt', (e) => zoomText(e, -1), { enabled: cellFocused });
+  useCommand('ide.textZoomReset', (e) => zoomText(e, 0), { enabled: cellFocused });
   const sessionKey = activeSessionId ?? '__main__';
   const followRef = useRef(true);
   // 세션별 "추종 중이었나" — 추종 세션은 복귀 시 (옛 위치가 아니라) **새 바닥**으로 가야 하므로
@@ -3614,7 +3610,6 @@ export const IDEMainArea = memo(function IDEMainArea({
       const _t1 = performance.now();
       let _n = 0;
       for (const _a of Object.values(streams)) _n += _a.length;
-      // eslint-disable-next-line no-console
       console.warn(
         `[perf-snapshot] mainTab buildEntries+group=${(_t1 - _t0).toFixed(1)}ms events=${_n} subs=${subAgents.length}`,
       );
@@ -4113,22 +4108,15 @@ export const IDEMainArea = memo(function IDEMainArea({
   // 하이라이트 레지스트리는 document 전역이라, 이 IDE 가 사라질 때 남은 칠을 거둔다.
   useEffect(() => () => clearFindHighlight(), []);
 
-  useEffect(() => {
-    if (showInteractiveTerminal) return;
-    if (!cellFocused) return; // §5.5 #17-34 — 검색창도 초점 칸에서만 열린다(칸마다 동시에 뜨지 않게).
-    const onKey = (e: KeyboardEvent): void => {
-      if (isComposingKeyEvent(e)) return;
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'f' || e.key === 'F')) {
-        e.preventDefault();
-        // §5.5 #17-50 — 찾기는 대화에서 한다. 버블 지도를 보고 있으면 대화로 돌아가 검색바를 연다.
-        if (bubbleOn) setBubbleView(bubbleViewKey, false);
-        setSearchOpen(true);
-        requestAnimationFrame(() => { const el = searchInputRef.current; if (el) { el.focus(); el.select(); } });
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [showInteractiveTerminal, cellFocused, bubbleOn, bubbleViewKey, setBubbleView]);
+  // §5.5 #17-34 — 검색창도 초점 칸에서만 열린다(칸마다 동시에 뜨지 않게).
+  useCommand('ide.find', (e) => {
+    if (!ideCommandIsMine(e, mainRootRef.current)) return false;
+    // §5.5 #17-50 — 찾기는 대화에서 한다. 버블 지도를 보고 있으면 대화로 돌아가 검색바를 연다.
+    if (bubbleOn) setBubbleView(bubbleViewKey, false);
+    setSearchOpen(true);
+    requestAnimationFrame(() => { const el = searchInputRef.current; if (el) { el.focus(); el.select(); } });
+    return true;
+  }, { enabled: cellFocused && !showInteractiveTerminal });
 
   // ─── §5.5 #17-48 내 입력 레일 — 맨 위 · 이전 · 다음 · 입력 눈금(맨 아래로 위) ───
   //   Sub 탭은 렌더러가 입력 목록을 올려 주고(목록이 실제로 바뀔 때만), 메인 탭은 타임라인의 command 줄이다.
@@ -4291,6 +4279,7 @@ export const IDEMainArea = memo(function IDEMainArea({
 
   return (
     <div
+      ref={mainRootRef}
       className="relative flex min-h-0 min-w-0 flex-1 flex-col"
       // §5.5 #17-38 ③ — 창 단위 단축키가 "초점이 이 판 안에 있는가"를 물을 때 보는 표식.
       //   칸(분할)마다 이 판이 하나씩이라 창이 여럿이어도 임자가 하나로 정해진다.

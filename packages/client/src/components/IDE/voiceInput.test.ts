@@ -3,53 +3,15 @@ import {
   VOICE_INPUT,
   emptyVoiceLevels,
   isFatalVoiceError,
-  isVoiceToggleKey,
   levelFromTimeDomain,
   mapMediaError,
   mapVoiceError,
   mergeVoiceText,
   pushVoiceLevel,
   voiceRecognitionLang,
-  type VoiceKeyLike,
 } from '@vibisual/shared';
 
-/** §5.5 #17-38 받아쓰기 판정 고정. 단축키는 세 OS 를 실기 없이 확인하는 유일한 길이다(mac `metaKey`, win/linux `ctrlKey`). */
-
-function key(over: Partial<VoiceKeyLike> = {}): VoiceKeyLike {
-  return { code: 'KeyM', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...over };
-}
-
-describe('isVoiceToggleKey — 세 OS 가 같은 손짓을 같은 뜻으로', () => {
-  it('win/linux 는 Ctrl+Shift+M', () => {
-    expect(isVoiceToggleKey(key({ ctrlKey: true, shiftKey: true }))).toBe(true);
-  });
-
-  it('mac 은 ⇧⌘M — metaKey 로 온다', () => {
-    expect(isVoiceToggleKey(key({ metaKey: true, shiftKey: true }))).toBe(true);
-  });
-
-  it('Shift 가 빠지면 우리 것이 아니다 — Ctrl+M 은 다른 곳에 남겨 둔다', () => {
-    expect(isVoiceToggleKey(key({ ctrlKey: true }))).toBe(false);
-  });
-
-  it('수식키 없이 M 만 누른 것은 그냥 글자다', () => {
-    expect(isVoiceToggleKey(key({ shiftKey: true }))).toBe(false);
-    expect(isVoiceToggleKey(key())).toBe(false);
-  });
-
-  it('Alt 가 끼면 통째로 비켜선다 — 유럽 자판의 AltGr(=Ctrl+Alt)이 글자 입력을 잃지 않게', () => {
-    expect(isVoiceToggleKey(key({ ctrlKey: true, shiftKey: true, altKey: true }))).toBe(false);
-  });
-
-  it('다른 물리 키는 아니다', () => {
-    expect(isVoiceToggleKey(key({ code: 'KeyN', ctrlKey: true, shiftKey: true }))).toBe(false);
-  });
-
-  it('판정은 `code` 라 자판 배열이 달라도 같다 — 같은 자리를 누르면 같은 뜻', () => {
-    // Dvorak·AZERTY 에서 이 자리의 `key` 는 다른 글자지만 `code` 는 여전히 KeyM 이다.
-    expect(isVoiceToggleKey(key({ code: 'KeyM', metaKey: true, shiftKey: true }))).toBe(true);
-  });
-});
+/** §5.5 #17-38 받아쓰기 판정 고정. 켜고 끄는 키의 세 OS 판정은 `keymap.test.ts` 가 본다. */
 
 describe('mergeVoiceText — 말한 것은 커서 자리에 들어간다', () => {
   it('빈 입력창이면 그대로 들어간다(앞 공백 ❌)', () => {

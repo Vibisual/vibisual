@@ -1,15 +1,10 @@
 /**
- * §5.5 #17-38 음성 받아쓰기 판정 한 곳 — 인식은 브라우저가, 이 파일은 단축키 해석·커서 자리 끼우기·실패 코드 이름 접기를 맡는다.
+ * §5.5 #17-38 음성 받아쓰기 판정 한 곳 — 인식은 브라우저가, 이 파일은 커서 자리 끼우기·실패 코드 이름 접기를 맡는다(켜고 끄는 키는 `COMMANDS` 의 `ide.voiceToggle`).
  * DOM·React·오디오 API 를 모르는 순수 함수라 세 OS 조합을 단위 테스트로 확인하고, 입력창이 늘어도(모바일 등) 규칙이 한 벌로 남는다.
  */
 
 /** 화면·동작이 함께 보는 값들. 매직넘버를 컴포넌트에 흩지 않는다(§3.3). */
 export const VOICE_INPUT = {
-  /**
-   * 받아쓰기 켜기/끄기 단축키. 라벨은 `shortcutLabel(VOICE_INPUT.SHORTCUT)` 가 그린다 —
-   * mac 에서는 `⇧⌘M` 이 되고, 번역문에 `Ctrl+` 를 박지 않는다(멀티플랫폼 규칙 5).
-   */
-  SHORTCUT: 'Ctrl+Shift+M',
   /** 오버레이 파형의 막대 개수 = 최근 레벨을 몇 칸까지 기억하는가. */
   BAR_COUNT: 32,
   /** 레벨을 다시 재는 주기(ms). 24fps 언저리 — 눈에는 이어져 보이고 CPU 는 거의 쓰지 않는다. */
@@ -113,27 +108,6 @@ export function mapMediaError(name: string | undefined | null): VoiceInputErrorC
     default:
       return 'unknown';
   }
-}
-
-/** 단축키 판정에 쓰는 것만. 테스트가 진짜 `KeyboardEvent` 를 만들지 않아도 되게 좁게 받는다. */
-export interface VoiceKeyLike {
-  /** 자판 배열과 무관한 물리 키. `key` 가 아니라 이것을 보는 이유는 아래 주석 참조. */
-  code: string;
-  ctrlKey: boolean;
-  metaKey: boolean;
-  shiftKey: boolean;
-  altKey: boolean;
-}
-
-/**
- * 받아쓰기 토글 키인가 — `Ctrl+Shift+M`(mac `⇧⌘M`). ⚠ `e.key` 가 아니라 `e.code`(물리 키) — `key` 는 자판 배열·mac 조합키마다 달라진다(#17-37).
- * ⚠ `Alt` 가 낀 조합은 비켜선다(일부 유럽 자판의 `Ctrl+Alt` = AltGr). mac 예외는 없다 — `⇧⌘M` 은 macOS 가 선점하지 않는다.
- */
-export function isVoiceToggleKey(e: VoiceKeyLike): boolean {
-  if (e.altKey) return false;
-  if (!e.shiftKey) return false;
-  if (!(e.ctrlKey || e.metaKey)) return false;
-  return e.code === 'KeyM';
 }
 
 /** UI 로케일 → 인식기 BCP-47 언어(앱 화면 언어를 따른다 — 들어올 말을 알아야 정확하다). 표에 없으면 지역 없는 코드를 넘기고, 모르면 인식기가 `language-not-supported` 를 준다. */

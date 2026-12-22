@@ -8,11 +8,15 @@ import { COMMANDS, type CommandId, type CommandScope } from '@vibisual/shared';
 /** 명령 이름(영어 원문). */
 export const COMMAND_LABEL_EN: Record<CommandId, string> = {
   'global.shortcutOverlay': 'Show keyboard shortcuts',
+  'global.commandPalette': 'Find a command',
   'global.projectImmersion': 'Project immersive mode',
   'global.reopenClosedTab': 'Reopen closed tab',
+  'global.toggleDebug': 'Show or hide the debug panel',
+  'global.toggleDebugAlt': 'Show or hide the debug panel (alternate)',
   'canvas.copy': 'Copy selection',
   'canvas.paste': 'Paste',
   'canvas.createAgent': 'Create agent',
+  'canvas.createCommentBox': 'Add a comment box',
   'canvas.deleteSelection': 'Delete selection',
   'bookmark.assign': 'Assign bookmark slot',
   'bookmark.jump': 'Jump to bookmark slot',
@@ -22,6 +26,13 @@ export const COMMAND_LABEL_EN: Record<CommandId, string> = {
   'ide.tabPrevAlt': 'Previous session tab (alternate)',
   'ide.tabNth': 'Jump to Nth session tab',
   'ide.renameTab': 'Rename session tab',
+  'ide.find': 'Find in conversation',
+  'ide.textZoomIn': 'Larger conversation text',
+  'ide.textZoomInAlt': 'Larger conversation text (alternate)',
+  'ide.textZoomOut': 'Smaller conversation text',
+  'ide.textZoomOutAlt': 'Smaller conversation text (alternate)',
+  'ide.textZoomReset': 'Reset conversation text size',
+  'ide.voiceToggle': 'Start or stop voice input',
   'ide.dockLeft': 'Dock window to the left',
   'ide.dockRight': 'Dock window to the right',
   'ide.dockTop': 'Dock window to the top',
@@ -64,6 +75,13 @@ export const COMMAND_LABEL_EN: Record<CommandId, string> = {
   'terminal.fontIncrease': 'Larger terminal text',
   'terminal.fontDecrease': 'Smaller terminal text',
   'terminal.fontReset': 'Reset terminal text size',
+  'board.search': 'Search sessions',
+  'board.searchAlt': 'Search sessions (alternate)',
+  'board.next': 'Next session',
+  'board.prev': 'Previous session',
+  'board.reply': 'Write to the selected session',
+  'board.lane': 'Show only one group',
+  'board.allLanes': 'Show all groups',
 };
 
 /** 자리표를 쓰는 명령의 보충 한 줄(영어 원문). 없는 명령은 비운다. */
@@ -71,6 +89,7 @@ export const COMMAND_HINT_EN: Partial<Record<CommandId, string>> = {
   'bookmark.assign': 'Pins the current bubble or session to slot 1-10 (0 = slot 10).',
   'bookmark.jump': 'Jumps back to the bubble or session pinned to that slot.',
   'ide.tabNth': 'The last key is always the last tab, however many are open.',
+  'board.lane': 'Press the same number again to show everything.',
   'terminal.copyOrPass': 'Copies when text is selected. With nothing selected the key goes to the shell, so Ctrl+C still interrupts.',
 };
 
@@ -82,6 +101,7 @@ export const SCOPE_LABEL_EN: Record<CommandScope, string> = {
   editor: 'Code editor',
   terminal: 'Terminal',
   dialog: 'Dialogs',
+  board: 'Command Center',
 };
 
 /** 스코프 설명(영어 원문) — "어디서 듣는 키인가"를 한 줄로. */
@@ -92,6 +112,7 @@ export const SCOPE_DESC_EN: Record<CommandScope, string> = {
   editor: 'Works in the file editor.',
   terminal: 'Works in the terminal.',
   dialog: 'Works while a dialog is open.',
+  board: 'Works in the Command Center window.',
 };
 
 /** 그 명령의 번역 키(없으면 식별자 그대로 — 표에 없는 값이 올 리는 없다). */

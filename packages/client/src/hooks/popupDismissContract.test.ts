@@ -25,6 +25,7 @@ const PRESS_LISTENER_EXCEPTIONS: Record<string, string> = {
   'hooks/useInspector.ts': 'Alt 홀드 Inspector 의 요소 집기 — 팝업 닫기가 아니다.',
   'utils/titlebarPress.ts': '페이지까지 온 제목줄 누름을 창 이동 손짓으로 받는 부팅 지점 받기 — 팝업 닫기가 아니다.',
   'components/VideoStudio/useStudioWindowKeys.ts': '마지막으로 누른 곳이 이 스튜디오 창인지 적어 두는 것(창 수준 키의 주인 판정) — 팝업 닫기가 아니다.',
+  'hooks/keySurface.ts': '마지막으로 누른 자리가 앱 안 창·IDE·캔버스 중 어디인지 적어 두는 것(초점 없는 키의 주인 판정) — 팝업 닫기가 아니다.',
 };
 
 /**

@@ -4718,8 +4718,6 @@ export const COMMENT_BOX_DEFAULTS = {
   DEFAULT_TEXT: 'Comment',
   /** 자식이 떨어진 위치가 Comment 영역을 벗어나면 membership 에서 자동 제외 (px margin). */
   MEMBERSHIP_MARGIN: 8,
-  /** 단축키 — 캔버스에 다중 선택이 있을 때 이 키로 생성. */
-  CREATE_HOTKEY: 'KeyC',
 } as const;
 
 /** 라벨 LOD — 줌 < BALLOON_BELOW 면 박스 밖 위에 큰 풍선 라벨, 그 위로는 박스 안 헤더. */

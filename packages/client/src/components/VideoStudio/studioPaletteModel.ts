@@ -1,34 +1,25 @@
 import { STUDIO_COMMANDS, commandCombo } from './studioCommands.js';
-import { searchKey } from './docGalleryModel.js';
+import { searchKey } from '../../utils/searchKey.js';
+import { rankEntries, type PaletteEntry, type Ranked } from '../Palette/paletteModel.js';
 import type { StudioCommand, StudioCommandContext, StudioCommandGroup, Translate } from './studioCommandTypes.js';
 import type { StudioIconName } from './studioIcons.js';
 
 /**
- * §5.13 (V) 37-22 — 팔레트의 순수 판단(줄 만들기·검색·순서·키). 화면(`StudioPalette.tsx`)은 이 값을 그대로 그린다.
+ * §5.13 (V) 37-22 — 스튜디오 팔레트의 줄 만들기와 묶음 순서. 검색·순서·키 판단은 앱의 명령 찾기와 한 벌이다(`Palette/paletteModel.ts`).
  */
-
-/** 빈 검색에서 맨 위에 세우는 최근 명령 수. */
-export const PALETTE_RECENT_MAX = 5;
 
 /** 빈 검색일 때 묶음이 서는 순서(키 판정 순서인 표 순서와 다르다). */
 export const PALETTE_GROUP_ORDER: readonly StudioCommandGroup[] = ['playback', 'edit', 'mode', 'view', 'panel', 'doc', 'export'];
 
-export interface PaletteRow {
-  readonly id: string;
+export interface PaletteRow extends PaletteEntry {
   readonly group: StudioCommandGroup;
   readonly icon: StudioIconName;
   readonly name: string;
   readonly detail: string;
   /** `shortcutLabel()` 에 넘길 표기. */
   readonly combo: string | null;
-  readonly enabled: boolean;
   readonly checked: boolean;
   readonly hasChoices: boolean;
-  /** 표 순서(같은 점수의 마지막 순서). */
-  readonly order: number;
-  /** 지금 언어 + 영문 이름·설명·묶음·단축키를 `searchKey` 로 접은 것. */
-  readonly haystack: string;
-  readonly nameKey: string;
 }
 
 export interface PaletteLabels {
@@ -65,68 +56,9 @@ export function paletteRows(c: StudioCommandContext, labels: PaletteLabels, tabl
   return rows;
 }
 
-export interface RankedRow extends PaletteRow {
-  /** 빈 검색에서 '최근' 칸에 선다. */
-  readonly recent: boolean;
-}
+export type RankedRow = Ranked<PaletteRow>;
 
-/**
- * 검색 → 순서. 빈 검색: 최근 명령(쓴 순서) → 나머지는 묶음 순서·표 순서. 검색: 낱말마다 부분 일치한 줄만, 이름이 그 글자로 시작 → 이름에
- * 들어 있음 → 설명 등에만 있음 순, 같으면 최근에 쓴 것 → 표 순서.
- */
+/** 흐린 줄도 제 자리에 선다 — 스튜디오는 손잡이가 화면에 있어 순서가 곧 위치 기억이다. */
 export function rankPaletteRows(rows: readonly PaletteRow[], query: string, recent: readonly string[]): RankedRow[] {
-  const recentIndex = (id: string): number => { const i = recent.indexOf(id); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
-  const needle = searchKey(query);
-  if (needle === '') {
-    const head = recent.flatMap((id) => rows.filter((r) => r.id === id)).slice(0, PALETTE_RECENT_MAX);
-    const headIds = new Set(head.map((r) => r.id));
-    const rest = rows.filter((r) => !headIds.has(r.id))
-      .sort((a, b) => PALETTE_GROUP_ORDER.indexOf(a.group) - PALETTE_GROUP_ORDER.indexOf(b.group) || a.order - b.order);
-    return [...head.map((r) => ({ ...r, recent: true })), ...rest.map((r) => ({ ...r, recent: false }))];
-  }
-  const words = needle.split(/\s+/).filter(Boolean);
-  const score = (r: PaletteRow): number => (r.nameKey.startsWith(needle) || r.nameKey.includes(` ${needle}`) ? 0 : r.nameKey.includes(needle) ? 1 : 2);
-  return rows.filter((r) => words.every((w) => r.haystack.includes(w)))
-    .map((r) => ({ ...r, recent: false, s: score(r) }))
-    .sort((a, b) => a.s - b.s || recentIndex(a.id) - recentIndex(b.id) || a.order - b.order)
-    .map(({ s: _s, ...r }) => r);
-}
-
-/** 실행한 명령을 최근 목록 맨 앞으로(중복 없이 · 상한). */
-export function pushRecent(recent: readonly string[], id: string): string[] {
-  return [id, ...recent.filter((x) => x !== id)].slice(0, PALETTE_RECENT_MAX);
-}
-
-export type PaletteKeyAction =
-  | { readonly kind: 'move'; readonly index: number }
-  | { readonly kind: 'run' }
-  | { readonly kind: 'back' }
-  | { readonly kind: 'close' }
-  | { readonly kind: 'none' };
-
-/** 다음(위·아래) 실행할 수 있는 줄. 없으면 그대로(가장자리에서 돌지 않는다 — 갤러리와 같다). */
-export function nextEnabled(enabled: readonly boolean[], from: number, dir: 1 | -1): number {
-  for (let i = from + dir; i >= 0 && i < enabled.length; i += dir) if (enabled[i]) return i;
-  return from;
-}
-
-/**
- * 검색 칸 키 → 동작. 한글 조합 중에는 어떤 키도 가로채지 않는다(조합 확정 Enter 가 명령을 실행하면 안 된다).
- * `Esc` 는 2단계면 1단계로, 아니면 닫기. 2단계에서 빈 칸의 `Backspace` 는 뒤로.
- */
-export function paletteKeyAction(key: string, s: { readonly composing: boolean; readonly enabled: readonly boolean[]; readonly active: number; readonly step: boolean; readonly queryEmpty: boolean }): PaletteKeyAction {
-  if (s.composing) return { kind: 'none' };
-  switch (key) {
-    case 'ArrowDown': return s.enabled.length === 0 ? { kind: 'none' } : { kind: 'move', index: nextEnabled(s.enabled, s.active, 1) };
-    case 'ArrowUp': return s.enabled.length === 0 ? { kind: 'none' } : { kind: 'move', index: nextEnabled(s.enabled, s.active, -1) };
-    case 'Enter': return s.enabled[s.active] === true ? { kind: 'run' } : { kind: 'none' };
-    case 'Escape': return s.step ? { kind: 'back' } : { kind: 'close' };
-    case 'Backspace': return s.step && s.queryEmpty ? { kind: 'back' } : { kind: 'none' };
-    default: return { kind: 'none' };
-  }
-}
-
-/** 처음 고를 줄 — 첫 실행 가능한 줄(없으면 -1). */
-export function firstEnabled(enabled: readonly boolean[]): number {
-  return enabled.indexOf(true);
+  return rankEntries(rows, query, { recent, groupOrder: PALETTE_GROUP_ORDER });
 }

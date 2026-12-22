@@ -2,7 +2,8 @@ import { VIDEO_FORMAT_IDS, formatRatioLabel, type VideoFormatId } from '@vibisua
 
 import type { RailDrawer } from './StudioRail.js';
 import type { StudioIconName } from './studioIcons.js';
-import { docLabel, docRatioLabel, formatDocLength, galleryRows, searchKey } from './docGalleryModel.js';
+import { searchKey } from '../../utils/searchKey.js';
+import { docLabel, docRatioLabel, formatDocLength, galleryRows } from './docGalleryModel.js';
 import type { StudioCommand, StudioCommandChoice, StudioCommandContext, StudioKeyBinding } from './studioCommandTypes.js';
 
 /**

@@ -9,7 +9,7 @@ import {
   isMicAccessFixable,
   type VoiceInputStatus,
 } from '@vibisual/shared';
-import { shortcutLabel } from '../../utils/platform.js';
+import { useBindingLabel } from '../Shortcuts/useBindingLabel.js';
 
 /** §5.5 #17-38 — "듣는 중" 효과는 입력창 위, 말한 글은 입력창 안(겹치면 확정 전 글자가 들어갔다 사라져 보낼 것이 안 보인다). 자리는 `bottom-full` 레일(새 축 ❌). */
 
@@ -105,6 +105,7 @@ export function VoiceInputOverlay({
   status, error, interim, analyserRef, onStop, onDismissError, onOpenMicSettings,
 }: VoiceInputOverlayProps): React.JSX.Element | null {
   const { t } = useTranslation();
+  const voiceShortcut = useBindingLabel('ide.voiceToggle') || '—';
 
   if (status === 'error' && error !== null) {
     return (
@@ -186,7 +187,7 @@ export function VoiceInputOverlay({
         type="button"
         onClick={onStop}
         className="flex h-6 flex-shrink-0 items-center gap-1 rounded bg-rose-600 px-2 text-[12px] font-semibold text-white transition-colors hover:bg-rose-500"
-        title={t('ide.mainArea.voiceStop', { shortcut: shortcutLabel(VOICE_INPUT.SHORTCUT) })}
+        title={t('ide.mainArea.voiceStop', { shortcut: voiceShortcut })}
       >
         <svg className="h-2.5 w-2.5" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
           <rect x="1" y="1" width="8" height="8" rx="1" />

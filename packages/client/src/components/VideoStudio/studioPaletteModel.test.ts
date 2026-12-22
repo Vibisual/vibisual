@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest';
 import en from '../../i18n/locales/en.json';
 import ko from '../../i18n/locales/ko.json';
 import { formatShortcut } from '../../utils/platform.js';
-import { searchKey } from './docGalleryModel.js';
+import { searchKey } from '../../utils/searchKey.js';
+import { PALETTE_RECENT_MAX } from '../Palette/paletteModel.js';
 import { recordedContext } from './studioCommandFixtures.js';
 import { STUDIO_COMMANDS, filterChoices, studioCommand } from './studioCommands.js';
 import type { StudioCommand, StudioCommandChoice, StudioCommandContext, StudioCommandGroup, StudioKeyActions, StudioPaletteState, Translate } from './studioCommandTypes.js';
 import {
-  PALETTE_GROUP_ORDER, PALETTE_RECENT_MAX, firstEnabled, nextEnabled, paletteKeyAction, paletteRows, pushRecent, rankPaletteRows,
+  PALETTE_GROUP_ORDER, paletteRows, rankPaletteRows,
   type PaletteLabels, type PaletteRow,
 } from './studioPaletteModel.js';
 
@@ -229,63 +230,6 @@ describe('팔레트 검색 — 실제 등록부', () => {
     const rows = rankPaletteRows(rowsFor({ disabled: true }), 'undo', []);
     expect(rows[0]?.id).toBe('undo');
     expect(rows[0]?.enabled).toBe(false);
-  });
-});
-
-describe('팔레트 — 최근 목록', () => {
-  it('맨 앞에 넣고 중복을 지우며 다섯 개를 넘기지 않는다', () => {
-    expect(pushRecent([], 'a')).toEqual(['a']);
-    expect(pushRecent(['a', 'b', 'c'], 'c')).toEqual(['c', 'a', 'b']);
-    expect(pushRecent(['a', 'b', 'c', 'd', 'e'], 'f')).toEqual(['f', 'a', 'b', 'c', 'd']);
-  });
-});
-
-describe('팔레트 — 검색 칸의 키', () => {
-  const state = (over: Partial<Parameters<typeof paletteKeyAction>[1]> = {}): Parameters<typeof paletteKeyAction>[1] => (
-    { composing: false, enabled: [true, false, true], active: 0, step: false, queryEmpty: true, ...over });
-
-  it('화살표는 흐린 줄을 건너뛰고 가장자리에서 돌지 않는다', () => {
-    expect(nextEnabled([true, false, true], 0, 1)).toBe(2);
-    expect(nextEnabled([true, false, true], 2, -1)).toBe(0);
-    expect(nextEnabled([true, false, true], 2, 1)).toBe(2);
-    expect(nextEnabled([true, false, false], 0, 1)).toBe(0);
-    expect(nextEnabled([false, true], -1, 1)).toBe(1);
-    expect(paletteKeyAction('ArrowDown', state())).toEqual({ kind: 'move', index: 2 });
-    expect(paletteKeyAction('ArrowUp', state({ active: 2 }))).toEqual({ kind: 'move', index: 0 });
-    expect(paletteKeyAction('ArrowDown', state({ enabled: [] }))).toEqual({ kind: 'none' });
-  });
-
-  it('처음 고를 줄은 첫 실행 가능한 줄이다', () => {
-    expect(firstEnabled([false, false, true])).toBe(2);
-    expect(firstEnabled([false])).toBe(-1);
-    expect(firstEnabled([])).toBe(-1);
-  });
-
-  it('Enter 는 실행할 수 있는 줄만 실행한다', () => {
-    expect(paletteKeyAction('Enter', state())).toEqual({ kind: 'run' });
-    expect(paletteKeyAction('Enter', state({ active: 1 }))).toEqual({ kind: 'none' });
-    expect(paletteKeyAction('Enter', state({ active: -1 }))).toEqual({ kind: 'none' });
-  });
-
-  it('Esc 는 닫고, 2단계에서는 1단계로 돌아간다', () => {
-    expect(paletteKeyAction('Escape', state())).toEqual({ kind: 'close' });
-    expect(paletteKeyAction('Escape', state({ step: true }))).toEqual({ kind: 'back' });
-  });
-
-  it('Backspace 는 2단계의 빈 칸에서만 뒤로 간다 — 글자를 지우는 키를 가로채지 않는다', () => {
-    expect(paletteKeyAction('Backspace', state({ step: true }))).toEqual({ kind: 'back' });
-    expect(paletteKeyAction('Backspace', state({ step: true, queryEmpty: false }))).toEqual({ kind: 'none' });
-    expect(paletteKeyAction('Backspace', state())).toEqual({ kind: 'none' });
-  });
-
-  it('한글 조합 중에는 어떤 키도 가로채지 않는다 — 조합을 확정하는 Enter 가 명령을 실행하지 않는다', () => {
-    for (const key of ['Enter', 'ArrowDown', 'ArrowUp', 'Escape', 'Backspace']) {
-      expect(paletteKeyAction(key, state({ composing: true, step: true })), key).toEqual({ kind: 'none' });
-    }
-  });
-
-  it('글자 키는 검색 칸에 맡긴다', () => {
-    for (const key of ['a', ' ', 'k', 'Tab', 'Home']) expect(paletteKeyAction(key, state()), key).toEqual({ kind: 'none' });
   });
 });
 

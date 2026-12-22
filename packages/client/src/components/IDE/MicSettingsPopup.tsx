@@ -1,9 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isComposingKeyEvent } from '../../utils/inputComposition.js';
-import { VOICE_INPUT } from '@vibisual/shared';
 import { useOutsidePressDismiss } from '../../hooks/usePopupDismiss.js';
-import { shortcutLabel } from '../../utils/platform.js';
+import { useBindingLabel } from '../Shortcuts/useBindingLabel.js';
 import { isBrowserMicSettingsHint } from '../../utils/microphoneSettings.js';
 
 /**
@@ -82,6 +81,7 @@ export function MicSettingsPopup({
   denoise, onDenoiseChange, respace, onRespaceChange, echoUnavailable,
 }: MicSettingsPopupProps): React.JSX.Element | null {
   const { t } = useTranslation();
+  const voiceShortcut = useBindingLabel('ide.voiceToggle') || '—';
   const ref = useRef<HTMLDivElement | null>(null);
 
   // 바깥 press 닫기는 공통 규약(`popupDismissContract`, 직접 리스너 ❌). `graceMs` 를 빼지 마라 — 우클릭으로 열려 뒤따르는 이벤트가 곧바로 닫는다.
@@ -197,7 +197,7 @@ export function MicSettingsPopup({
 
       <div className="mt-2.5 flex items-center justify-between gap-2">
         <span className="text-[12px] text-gray-600">
-          {t('ide.mainArea.voiceMicSettingsShortcutNote', { shortcut: shortcutLabel(VOICE_INPUT.SHORTCUT) })}
+          {t('ide.mainArea.voiceMicSettingsShortcutNote', { shortcut: voiceShortcut })}
         </span>
         {openable && (
           <button

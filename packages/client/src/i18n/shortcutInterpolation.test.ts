@@ -29,6 +29,8 @@ const SHORTCUT_STRINGS: ReadonlyArray<{ key: string; vars: readonly string[]; ev
   { key: 'panel.permissionPrompt.shortcutHint', vars: ['shortcut'], everyLocale: true },
   { key: 'panel.contiBoard.zoomReset', vars: ['shortcut'], everyLocale: true },
   { key: 'panel.guide.navigation.copyD', vars: ['copy', 'paste'], everyLocale: true },
+  { key: 'panel.guide.navigation.findD', vars: ['key'], everyLocale: true },
+  { key: 'common.palette.footer', vars: ['move', 'run', 'close'], everyLocale: true },
   { key: 'ide.imageAnnotate.hintDraw', vars: ['shortcut'], everyLocale: true },
   { key: 'ide.sketch.done', vars: ['shortcut'], everyLocale: true },
   { key: 'ide.tint.applyHint', vars: ['shortcut'], everyLocale: true },

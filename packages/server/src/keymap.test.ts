@@ -21,6 +21,8 @@ import {
   isCommandId,
   defaultBindingFor,
   bindingSpecificity,
+  keyPressForBinding,
+  placeholderDigits,
   type CommandId,
   type KeyEventLike,
 } from '@vibisual/shared';
@@ -417,4 +419,67 @@ describe('편집창 명령 — VS Code 와 같은 키, OS 마다 다른 기본�
       }
     }
   });
+});
+
+describe('이름으로 부르기 — 바인딩을 누른 것과 같은 키를 만든다 (§5.4 #43 (D))', () => {
+  it('등록된 명령 전부가 세 OS 에서 제 바인딩에 맞는 키가 된다', () => {
+    for (const platform of ['win32', 'darwin', 'linux'] as const) {
+      for (const id of COMMAND_IDS) {
+        const binding = defaultBindingFor(id, platform);
+        const digits = placeholderDigits(binding);
+        const press = keyPressForBinding(binding, platform, digits?.[0]);
+        expect(press, `${platform} ${id}`).not.toBeNull();
+        expect(matchesBinding(press as KeyEventLike, binding), `${platform} ${id}`).toBe(true);
+      }
+    }
+  });
+
+  it('mod 는 mac 에서 ⌘, 그 밖에서는 Ctrl 로 눌린다', () => {
+    expect(keyPressForBinding('Ctrl+Shift+P', 'darwin')).toEqual({ code: 'KeyP', metaKey: true, ctrlKey: false, shiftKey: true, altKey: false });
+    expect(keyPressForBinding('Ctrl+Shift+P', 'win32')).toEqual({ code: 'KeyP', metaKey: false, ctrlKey: true, shiftKey: true, altKey: false });
+    expect(keyPressForBinding('Control+Tab', 'darwin')).toMatchObject({ code: 'Tab', ctrlKey: true, metaKey: false });
+  });
+
+  it('자리표는 숫자를 고르지 않았거나 받지 않는 숫자면 만들지 않는다', () => {
+    expect(keyPressForBinding('Ctrl+Digit1To5', 'win32')).toBeNull();
+    expect(keyPressForBinding('Ctrl+Digit1To5', 'win32', '6')).toBeNull();
+    expect(keyPressForBinding('Ctrl+Digit1To5', 'win32', '5')).toMatchObject({ code: 'Digit5' });
+    expect(placeholderDigits('Ctrl+F')).toBeNull();
+    expect(placeholderDigits('Digit1To5')).toEqual(['1', '2', '3', '4', '5']);
+  });
+});
+
+describe('표로 옮긴 단축키 (§5.4 #43 (H))', () => {
+  it('받아쓰기는 세 OS 의 키로 켜지고 다른 조합에는 열리지 않는다', () => {
+    const voice = defaultBindingFor('ide.voiceToggle', 'win32');
+    expect(matchesBinding(ev('KeyM', { ctrlKey: true, shiftKey: true }), voice)).toBe(true);
+    expect(matchesBinding(ev('KeyM', { metaKey: true, shiftKey: true }), voice)).toBe(true);
+    expect(matchesBinding(ev('KeyM', { ctrlKey: true }), voice)).toBe(false);
+    expect(matchesBinding(ev('KeyM', { ctrlKey: true, shiftKey: true, altKey: true }), voice)).toBe(false);
+    expect(matchesBinding(ev('KeyM', { shiftKey: true }), voice)).toBe(false);
+  });
+
+  it('확대는 숫자패드 + 로도, 축소·원래 크기는 숫자패드 - 와 0 으로도 눌린다', () => {
+    expect(matchesBinding(ev('NumpadAdd', { ctrlKey: true }), 'Ctrl+=')).toBe(true);
+    expect(matchesBinding(ev('NumpadSubtract', { ctrlKey: true }), 'Ctrl+-')).toBe(true);
+    expect(matchesBinding(ev('Numpad0', { ctrlKey: true }), 'Ctrl+0')).toBe(true);
+    // 거꾸로는 아니다 — `+` 를 배정한 자리를 `=` 키가 대신하지 않는다.
+    expect(matchesBinding(ev('Equal', { ctrlKey: true }), 'Ctrl++')).toBe(false);
+  });
+
+  it('지휘통제실의 범위는 캔버스·IDE 와 형제라 같은 키(C)를 나눠 쓴다', () => {
+    expect(scopeChain('board')).toEqual(['board', 'global']);
+    expect(scopeRelation('board', 'canvas')).toBe('none');
+    expect(scopeRelation('board', 'ide')).toBe('none');
+    expect(defaultBindingFor('board.reply', 'win32')).toBe(defaultBindingFor('canvas.createCommentBox', 'win32'));
+  });
+
+  it('명령 찾기는 글을 쓰는 중에도 열리고 세 OS 의 어떤 기본 키와도 겹치지 않는다', () => {
+    expect(commandDef('global.commandPalette').typingSafe).toBe(true);
+    for (const platform of ['win32', 'darwin', 'linux'] as const) {
+      const resolved = resolveKeymap({}, platform);
+      expect(inspectBinding('global.commandPalette', resolved['global.commandPalette'] as string, resolved, platform)).toEqual([]);
+    }
+  });
+
 });

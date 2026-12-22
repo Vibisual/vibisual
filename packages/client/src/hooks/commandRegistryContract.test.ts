@@ -26,6 +26,8 @@ const MIGRATED = [
   'CodeEditorFindWidget.tsx',
   'useEditorFind.ts',
   'useEditorLineCommands.ts',
+  'useBoardCommands.ts',
+  'CommandCenterBoard.tsx',
 ];
 
 /**

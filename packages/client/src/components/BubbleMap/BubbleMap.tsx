@@ -63,7 +63,7 @@ import {
 import { DRAG_MOVE_THRESHOLD_PX, flushDeferredBubbleSelect, isInteractiveTarget } from './bubbleSelectGesture.js';
 import { BubbleContextMenu, BUBBLE_MENU_EVENT, type BubbleMenuRequest, type BubbleMenuTextField } from './BubbleContextMenu.js';
 import { useCommand } from '../../hooks/useCommand.js';
-import { isSingleBareKeyPress, isTypingKeyEvent } from './canvasBareKey.js';
+import { isSingleKeyPress, isTypingKeyEvent } from './canvasBareKey.js';
 import { CommentBoxNode } from './CommentBoxNode.js';
 import { CaptureNode, CAPTURE_REPICK_EVENT } from './CaptureNode.js';
 import { AppBubbleNode } from './AppBubbleNode.js';
@@ -3558,30 +3558,21 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
   }, [selectedCanvasItems]);
   useCommand('canvas.deleteSelection', handleDelete);
 
-  // C 키 → 다중 선택된 버블을 감싸는 Comment Box 생성(언리얼 블루프린트식).
-  useEffect(() => {
-    function handleCreateComment(e: KeyboardEvent): void {
-      if (e.code !== COMMENT_BOX_DEFAULTS.CREATE_HOTKEY) return;
-      // 단독 C 한 번만 — 글 쓰는 자리(서식 편집 칸·IME 조합)·자동 반복·수식 키 조합은 비켜선다(§6).
-      if (!isSingleBareKeyPress(e)) return;
-      e.preventDefault();
-      createCommentBoxFromSelection();
-    }
-    window.addEventListener('keydown', handleCreateComment);
-    return () => window.removeEventListener('keydown', handleCreateComment);
-  }, [createCommentBoxFromSelection]);
+  // 다중 선택된 버블을 감싸는 Comment Box 생성(언리얼 블루프린트식). 글 쓰는 자리·자동 반복은 비켜선다(§6).
+  useCommand('canvas.createCommentBox', (e) => {
+    if (!isSingleKeyPress(e)) return false;
+    createCommentBoxFromSelection();
+    return true;
+  });
 
-  // ~ 키 → 디버그 모드 토글
-  useEffect(() => {
-    function handleKey(e: KeyboardEvent): void {
-      if (isTypingKeyEvent(e)) return;
-      if (e.key === '`' || e.key === '~') {
-        useGraphStore.getState().toggleDebug();
-      }
-    }
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+  // 디버그 모드 토글 — `` ` `` 와 `~` 는 같은 물리 키의 두 모양이다.
+  const handleToggleDebug = useCallback((e: KeyboardEvent): boolean => {
+    if (isTypingKeyEvent(e)) return false;
+    useGraphStore.getState().toggleDebug();
+    return true;
   }, []);
+  useCommand('global.toggleDebug', handleToggleDebug);
+  useCommand('global.toggleDebugAlt', handleToggleDebug);
 
 
   // 언로드 때도 보낸다. sendBeacon 은 http(s) 전용이라 패키지 앱(file://)에선 throw — 그땐 keepalive fetch(패키지 transport 가 loopback 으로 보낸다).

@@ -5,6 +5,7 @@ import { confirmDialog } from '../../utils/appDialog.js';
 import { sessionStopUrl } from '../../hooks/useSessionStop.js';
 import { CommandCenterCard } from './CommandCenterCard.js';
 import { CommandCenterDetail, type CommandCenterDetailHandle } from './CommandCenterDetail.js';
+import { useBoardCommands } from './useBoardCommands.js';
 import { useCommandCenterHistorySearch } from './useCommandCenterHistorySearch.js';
 import {
   AUTO_TIDY_MINUTES,
@@ -32,6 +33,7 @@ import {
   type CommandCenterSettings,
   type CommandCenterView,
 } from './commandCenterSettings.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 // SCENARIO.md §5.12 (B)(C)(E)(H) — 레인 보드 + 검색 + 정리(전부 graph_snapshot 파생).
 // 분류 알약은 검색 문자열에 질의 토큰을 넣고 뺀다 — 알약 전용 상태를 두면 검색창과 어긋난다. 좁으면 board → list 로 접는다.
@@ -254,12 +256,6 @@ export function CommandCenterBoard({ projectId, settings, onUpdate: update }: Co
       const target = e.target as HTMLElement | null;
       const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
 
-      if ((e.key === 'f' || e.key === 'F') && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
-        return;
-      }
       if (e.key === 'Escape') {
         if (document.activeElement === searchRef.current) {
           e.preventDefault();
@@ -275,31 +271,29 @@ export function CommandCenterBoard({ projectId, settings, onUpdate: update }: Co
       }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
 
-      if (e.key === '/') { e.preventDefault(); searchRef.current?.focus(); return; }
-      if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); moveSelection(1); return; }
-      if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); moveSelection(-1); return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); moveSelection(1); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); moveSelection(-1); return; }
       if (e.key === 'Enter') {
         const item = ordered.find((i) => i.key === selectedKey);
         if (item) { e.preventDefault(); jumpTo(item); }
-        return;
       }
-      if (e.key === 'c') {
-        e.preventDefault();
-        if (!selectedKey && ordered[0]) setSelectedKey(ordered[0].key);
-        window.requestAnimationFrame(() => detailRef.current?.focusComposer());
-        return;
-      }
-      // 1~5 = 레인 알약, 0 = 전체(§5.12 (H) 분류 막대의 키보드 짝).
-      if (e.key >= '1' && e.key <= '5') {
-        const lane = COMMAND_CENTER_LANES[Number(e.key) - 1];
-        if (lane) { e.preventDefault(); setLaneFilter(lane); }
-        return;
-      }
-      if (e.key === '0') { e.preventDefault(); setLaneFilter(null); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [moveSelection, ordered, selectedKey, jumpTo, setLaneFilter]);
+  }, [moveSelection, ordered, selectedKey, jumpTo]);
+
+  useBoardCommands({
+    focusSearch: (selectAll) => {
+      searchRef.current?.focus();
+      if (selectAll) searchRef.current?.select();
+    },
+    move: moveSelection,
+    focusReply: () => {
+      if (!selectedKey && ordered[0]) setSelectedKey(ordered[0].key);
+      window.requestAnimationFrame(() => detailRef.current?.focusComposer());
+    },
+    toggleLane: setLaneFilter,
+  });
 
   const toggleLane = useCallback((lane: CommandCenterLane): void => {
     update({
@@ -331,11 +325,7 @@ export function CommandCenterBoard({ projectId, settings, onUpdate: update }: Co
       }
       for (const [agentId, ids] of byAgent) {
         for (const id of ids) store.optimisticRemoveSubAgent(agentId, id);
-        void fetch(`/api/subagents/${agentId}/remove-bulk`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids }),
-        }).catch(() => {});
+        void requestNotify(`/api/subagents/${agentId}/remove-bulk`, 'POST', { ids });
       }
     } finally {
       bulkActionPending.current = false;
@@ -355,7 +345,7 @@ export function CommandCenterBoard({ projectId, settings, onUpdate: update }: Co
       for (const agentId of agentIds) {
         if (!working.has(agentId)) continue;
         // 에이전트 단위 일괄 중지 — 경로는 카드 하나 중지와 같은 곳(`sessionStopUrl`)에서 낸다.
-        void fetch(sessionStopUrl(agentId, null), { method: 'POST' }).catch(() => {});
+        void requestNotify(sessionStopUrl(agentId, null), 'POST');
       }
     } finally {
       bulkActionPending.current = false;

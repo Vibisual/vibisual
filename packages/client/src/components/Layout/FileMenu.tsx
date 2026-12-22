@@ -7,6 +7,9 @@ import { isPackagedDesktop } from '../../transport/index.js';
 import { useOutsidePressDismiss } from '../../hooks/usePopupDismiss.js';
 import { alertDialog } from '../../utils/appDialog.js';
 import { projectFolderErrorText, type ProjectFolderOpenResult } from '../Auth/projectFolderGateFlow.js';
+import { useCommandPaletteStore } from '../../stores/commandPalette.js';
+import { useKeymapStore } from '../../stores/keymap.js';
+import { bindingLabel } from '../Shortcuts/bindingLabel.js';
 
 
 export function FileMenu(): React.JSX.Element {
@@ -17,6 +20,9 @@ export function FileMenu(): React.JSX.Element {
   const [loading, setLoading] = useState(false);
   /** §5.10 (O) — 옵션 창도 가이드처럼 스토어 문 하나로 연다(기억 정리 칸의 「활성화 하러 가기」가 같은 문을 쓴다). */
   const openOptions = useGraphStore((st) => st.openOptions);
+  /** §5.4 #43 (B) — 폰에는 키가 없어 여기가 명령 찾기의 유일한 입구다. */
+  const openPalette = useCommandPaletteStore((st) => st.openPalette);
+  const paletteKey = useKeymapStore((st) => bindingLabel(st.resolved['global.commandPalette']));
   const [pluginsOpen, setPluginsOpen] = useState(false);
   /** §4 — 폰 브라우저·텔레그램·디스코드 세 길을 한 창에서(종전 두 항목 병합). */
   const [remoteOpen, setRemoteOpen] = useState(false);
@@ -87,6 +93,17 @@ export function FileMenu(): React.JSX.Element {
             {t('panel.fileMenu.openFolder')}
           </button>
           <div className="my-1 border-t border-white/[0.05]" />
+          <button
+            type="button"
+            onClick={() => { setOpen(false); openPalette(); }}
+            className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] text-gray-300 transition-colors hover:bg-white/[0.08] hover:text-white"
+          >
+            <svg className="h-4 w-4 shrink-0 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.6-3.6" />
+            </svg>
+            {t('panel.fileMenu.findCommand')}
+            {paletteKey ? <span className="ml-auto pl-4 text-[12px] text-gray-500 pointer-coarse:hidden">{paletteKey}</span> : null}
+          </button>
           <button
             type="button"
             onClick={() => { setOpen(false); openOptions(); }}

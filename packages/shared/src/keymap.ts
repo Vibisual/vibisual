@@ -13,21 +13,22 @@ import type { PlatformName } from './pathCase.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** 단축키가 사는 범위 — 없으면 충돌 검사가 무의미하다(`Escape` 62곳·`Enter` 44곳). 형제 스코프(캔버스 ↔ 터미널)는 동시에 활성이 아니라 부딪히지 않는다. */
-export type CommandScope = 'global' | 'canvas' | 'ide' | 'editor' | 'terminal' | 'dialog';
+export type CommandScope = 'global' | 'canvas' | 'ide' | 'editor' | 'terminal' | 'dialog' | 'board';
 
-/** 스코프 트리(자식 → 부모). `null` = 뿌리. `dialog` 는 모달이 열려 있는 동안만 산다. */
+/** 스코프 트리(자식 → 부모). `null` = 뿌리. `dialog` 는 모달이 열려 있는 동안만, `board` 는 지휘통제실 창 전체에서 산다. */
 export const SCOPE_PARENT: Record<CommandScope, CommandScope | null> = {
   global: null,
   canvas: 'global',
   ide: 'global',
   dialog: 'global',
+  board: 'global',
   editor: 'ide',
   terminal: 'ide',
 };
 
 /** 모든 스코프(설정 화면 그룹 순서 = 넓은 것부터). */
 export const COMMAND_SCOPES: readonly CommandScope[] = [
-  'global', 'canvas', 'ide', 'editor', 'terminal', 'dialog',
+  'global', 'canvas', 'ide', 'editor', 'terminal', 'board', 'dialog',
 ];
 
 /** 자기 자신 → 부모 → … → `global`. */
@@ -121,12 +122,15 @@ export const PLACEHOLDER_KEYS: Record<string, string[]> = {
   Digit: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
   /** `1`~`9` — §5.5 #17-37 N번째 탭(9 = 마지막). */
   Digit1To9: ['1', '2', '3', '4', '5', '6', '7', '8', '9'],
+  /** `1`~`5` — §5.12 (H) 지휘통제실 분류 다섯. */
+  Digit1To5: ['1', '2', '3', '4', '5'],
 };
 
 /** 자리표 토큰의 화면 표기(`Alt+1…0`). */
 export const PLACEHOLDER_LABEL: Record<string, string> = {
   Digit: '1…0',
   Digit1To9: '1…9',
+  Digit1To5: '1…5',
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -169,7 +173,7 @@ const KEY_ALIAS: Record<string, string> = {
   down: 'Down', arrowdown: 'Down',
   left: 'Left', arrowleft: 'Left',
   right: 'Right', arrowright: 'Right',
-  digit: 'Digit', 'digit1to9': 'Digit1To9',
+  digit: 'Digit', 'digit1to9': 'Digit1To9', 'digit1to5': 'Digit1To5',
 };
 
 /** `'Ctrl+Shift+Z'` → 토큰 배열. 끝의 `+` 는 키 자체일 수 있어(`Ctrl++` = 확대) 쪼개지 않는다. `formatShortcut` 의 `splitCombo` 와 함께 고칠 것. */
@@ -274,7 +278,8 @@ export function matchesBinding(e: KeyEventLike, binding: string): boolean {
   const allowed = PLACEHOLDER_KEYS[b.key];
   if (allowed) {
     if (!allowed.includes(token)) return false;
-  } else if (token !== b.key) {
+  } else if (token !== b.key && !(token === '+' && b.key === '=')) {
+    // 숫자패드 `+` 는 `=` 자리로도 받는다 — 확대(`Ctrl+=`)를 숫자패드로 누르는 손버릇.
     return false;
   }
 
@@ -307,6 +312,27 @@ export function bindingFromEvent(e: KeyEventLike, platform: PlatformName): strin
     shift: e.shiftKey,
     key: token,
   });
+}
+
+/**
+ * 바인딩을 누른 것과 같은 키 — 이름으로 명령을 부를 때(§5.4 #43) 처리기에 건넬 값. `digit` 은 자리표(`Digit` …)에서 고른 키.
+ * 자리표인데 고르지 않았거나 받지 않는 숫자면 `null`.
+ */
+export function keyPressForBinding(binding: string, platform: PlatformName, digit?: string): KeyEventLike | null {
+  const parsed = parseBinding(binding);
+  if (!parsed) return null;
+  const allowed = PLACEHOLDER_KEYS[parsed.key];
+  if (allowed && (digit === undefined || !allowed.includes(digit))) return null;
+  const code = codesForKeyToken(allowed ? digit as string : parsed.key)[0];
+  if (!code) return null;
+  const mac = platform === 'darwin';
+  return { code, ctrlKey: parsed.control || (parsed.mod && !mac), metaKey: parsed.mod && mac, shiftKey: parsed.shift, altKey: parsed.alt };
+}
+
+/** 자리표 바인딩이면 고를 수 있는 숫자들, 아니면 `null`. */
+export function placeholderDigits(binding: string): readonly string[] | null {
+  const parsed = parseBinding(binding);
+  return parsed ? PLACEHOLDER_KEYS[parsed.key] ?? null : null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -347,6 +373,13 @@ export const COMMANDS = {
     labelKey: 'common.shortcuts.cmd.global.shortcutOverlay',
     typingSafe: true,
   },
+  // §5.4 #43 — 명령 찾기. 편집기·터미널에 글을 쓰는 중에도 열려야 한다.
+  'global.commandPalette': {
+    scope: 'global',
+    defaultBinding: 'Ctrl+Shift+P',
+    labelKey: 'common.shortcuts.cmd.global.commandPalette',
+    typingSafe: true,
+  },
   'global.projectImmersion': {
     scope: 'global',
     defaultBinding: 'F11',
@@ -358,6 +391,17 @@ export const COMMANDS = {
     scope: 'global',
     defaultBinding: 'Ctrl+Shift+T',
     labelKey: 'common.shortcuts.cmd.global.reopenClosedTab',
+  },
+  // 디버그 패널 — 같은 물리 키의 두 모양(`` ` `` · `~`)을 다 받는다.
+  'global.toggleDebug': {
+    scope: 'global',
+    defaultBinding: '`',
+    labelKey: 'common.shortcuts.cmd.global.toggleDebug',
+  },
+  'global.toggleDebugAlt': {
+    scope: 'global',
+    defaultBinding: 'Shift+`',
+    labelKey: 'common.shortcuts.cmd.global.toggleDebugAlt',
   },
 
   // ── canvas — 캔버스를 보고 있을 때 ────────────────────────────────────────
@@ -376,6 +420,12 @@ export const COMMANDS = {
     scope: 'canvas',
     defaultBinding: 'Ctrl+Shift+A',
     labelKey: 'common.shortcuts.cmd.canvas.createAgent',
+  },
+  // §6 — 고른 버블을 감싸는 메모 상자(고른 것이 없으면 화면 가운데 빈 상자).
+  'canvas.createCommentBox': {
+    scope: 'canvas',
+    defaultBinding: 'C',
+    labelKey: 'common.shortcuts.cmd.canvas.createCommentBox',
   },
   // §5.4 #34 — 고른 것을 지운다(`Backspace` 는 일부러 없다). window 리스너로 받지 마라 — 스코프·IME 판정이 없어 IDE 창·팝업 안의
   //   지우기가 캔버스 버블을 지운다(실측 2026-09-11). 이 표로는 `canvas` 밖·입력칸·`Ctrl+Delete` 에서 울리지 않는다.
@@ -440,6 +490,52 @@ export const COMMANDS = {
     scope: 'ide',
     defaultBinding: 'F2',
     labelKey: 'common.shortcuts.cmd.ide.renameTab',
+    typingSafe: true,
+  },
+
+  // ── IDE 대화 화면 — 키는 IDE 창 밖(캔버스·창 틀)에 초점이 있어도 받는다. 그래서 `global` 이고, 어느 판의 것인지는 처리기가 가른다.
+  //   편집창·터미널의 `Ctrl+F` 는 더 좁은 스코프라 그쪽이 먼저다.
+  'ide.find': {
+    scope: 'global',
+    defaultBinding: 'Ctrl+F',
+    labelKey: 'common.shortcuts.cmd.ide.find',
+    typingSafe: true,
+  },
+  'ide.textZoomIn': {
+    scope: 'global',
+    defaultBinding: 'Ctrl+=',
+    labelKey: 'common.shortcuts.cmd.ide.textZoomIn',
+    typingSafe: true,
+  },
+  'ide.textZoomInAlt': {
+    scope: 'global',
+    defaultBinding: 'Ctrl+Shift+=',
+    labelKey: 'common.shortcuts.cmd.ide.textZoomInAlt',
+    typingSafe: true,
+  },
+  'ide.textZoomOut': {
+    scope: 'global',
+    defaultBinding: 'Ctrl+-',
+    labelKey: 'common.shortcuts.cmd.ide.textZoomOut',
+    typingSafe: true,
+  },
+  'ide.textZoomOutAlt': {
+    scope: 'global',
+    defaultBinding: 'Ctrl+Shift+-',
+    labelKey: 'common.shortcuts.cmd.ide.textZoomOutAlt',
+    typingSafe: true,
+  },
+  'ide.textZoomReset': {
+    scope: 'global',
+    defaultBinding: 'Ctrl+0',
+    labelKey: 'common.shortcuts.cmd.ide.textZoomReset',
+    typingSafe: true,
+  },
+  // §5.5 #17-38 ③ — 받아쓰기 켜기/끄기(듣는 중 `Esc` 취소는 화면 몫).
+  'ide.voiceToggle': {
+    scope: 'global',
+    defaultBinding: 'Ctrl+Shift+M',
+    labelKey: 'common.shortcuts.cmd.ide.voiceToggle',
     typingSafe: true,
   },
 
@@ -714,6 +810,45 @@ export const COMMANDS = {
     defaultBinding: 'Ctrl+0',
     labelKey: 'common.shortcuts.cmd.terminal.fontReset',
     typingSafe: true,
+  },
+
+  // ── board — 지휘통제실(§5.12 (H)). 목록 안의 ↑↓·Enter·Esc 는 목록 조작이라 화면이 직접 받는다.
+  'board.search': {
+    scope: 'board',
+    defaultBinding: 'Ctrl+F',
+    labelKey: 'common.shortcuts.cmd.board.search',
+    typingSafe: true,
+  },
+  'board.searchAlt': {
+    scope: 'board',
+    defaultBinding: '/',
+    labelKey: 'common.shortcuts.cmd.board.searchAlt',
+  },
+  'board.next': {
+    scope: 'board',
+    defaultBinding: 'J',
+    labelKey: 'common.shortcuts.cmd.board.next',
+  },
+  'board.prev': {
+    scope: 'board',
+    defaultBinding: 'K',
+    labelKey: 'common.shortcuts.cmd.board.prev',
+  },
+  'board.reply': {
+    scope: 'board',
+    defaultBinding: 'C',
+    labelKey: 'common.shortcuts.cmd.board.reply',
+  },
+  'board.lane': {
+    scope: 'board',
+    defaultBinding: 'Digit1To5',
+    labelKey: 'common.shortcuts.cmd.board.lane',
+    hintKey: 'common.shortcuts.cmd.board.laneHint',
+  },
+  'board.allLanes': {
+    scope: 'board',
+    defaultBinding: '0',
+    labelKey: 'common.shortcuts.cmd.board.allLanes',
   },
 } as const satisfies Record<string, CommandDef>;
 

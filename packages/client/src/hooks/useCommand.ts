@@ -3,6 +3,8 @@ import {
   COMMANDS,
   bindingSpecificity,
   commandDef,
+  defaultBindingFor,
+  keyPressForBinding,
   matchesBinding,
   scopeChain,
   type CommandId,
@@ -10,6 +12,8 @@ import {
 } from '@vibisual/shared';
 import { useKeymapStore } from '../stores/keymap.js';
 import { isComposingKeyEvent } from '../utils/inputComposition.js';
+import { clientKeyPlatform } from '../utils/platform.js';
+import { installKeySurface } from './keySurface.js';
 
 /**
  * **단축키를 실제로 듣는 곳 한 군데** — 리스너 하나, 무엇을 들을지는 `COMMANDS` 표와 사용자 키맵.
@@ -66,6 +70,10 @@ export function resolveEventScopes(target: EventTarget | null): CommandScope[] {
     }
     return scopeChain('ide');
   }
+  // §5.4 #43 (I) — 앱 안 창(스튜디오·3D)은 제 단축키를 갖는다. 캔버스 명령이 그 안의 키를 가로채지 않는다.
+  if (el.closest('[data-app-window]')) return scopeChain('global');
+  // §5.12 (H) — 지휘통제실은 창 전체(body)가 판이다.
+  if (el.closest('[data-shortcut-scope="board"]')) return scopeChain('board');
   return scopeChain('canvas');
 }
 
@@ -135,6 +143,7 @@ function handleKeyDown(e: KeyboardEvent): void {
 function ensureListener(): void {
   if (listenerInstalled || typeof window === 'undefined') return;
   window.addEventListener('keydown', handleKeyDown, true);
+  installKeySurface();
   listenerInstalled = true;
 }
 
@@ -184,6 +193,61 @@ export function liveCommandIds(): CommandId[] {
     if (regs.some((r) => r.enabled)) out.push(id);
   }
   return out;
+}
+
+/** 명령 찾기(§5.4 #43)가 부른 실행인가 — 키가 난 자리로 가르는 문턱은 사용자가 이름으로 고른 명령에 걸지 않는다. */
+const invokedByName = new WeakSet<object>();
+
+export function isInvokedByName(e: object): boolean {
+  return invokedByName.has(e);
+}
+
+/** 이 명령을 부를 때 이벤트가 난 것으로 칠 자리 — 원래 초점이 그 범위 안이면 그 자리, 아니면 문서 몸. */
+function invocationTarget(id: CommandId, origin: EventTarget | null): EventTarget | null {
+  const body = typeof document === 'undefined' ? null : document.body;
+  if (!(origin instanceof HTMLElement) || !origin.isConnected) return body;
+  if (!resolveEventScopes(origin).includes(commandDef(id).scope)) return body;
+  // 편집기·터미널 명령은 그 칸 자체가 대상이다. 나머지는 글을 치던 칸에서 불렀어도 타이핑이 아니다 — 같은 범위의 바깥 요소로 올린다.
+  if (commandDef(id).scope === 'editor' || commandDef(id).scope === 'terminal') return origin;
+  let el: HTMLElement | null = origin;
+  while (el && isEditableTarget(el)) el = el.parentElement;
+  return el ?? body;
+}
+
+export interface RunCommandOptions {
+  /** 명령을 부르기 전 초점이 있던 자리(편집기·터미널 명령은 제 칸의 것만 받는다). */
+  origin?: EventTarget | null;
+  /** 자리표(`Digit` …) 명령에서 고른 숫자. */
+  digit?: string;
+}
+
+/**
+ * 키를 누르지 않고 명령을 부른다 — 바인딩을 누른 것과 같은 이벤트를 만들어 같은 처리기를 지난다(§5.4 #43 (D)).
+ * 해제된 명령은 기본 바인딩으로 만든다. 받은 처리기가 없거나 전부 `false` 면 `false`.
+ */
+export function runCommand(id: CommandId, opts: RunCommandOptions = {}): boolean {
+  const platform = clientKeyPlatform();
+  const binding = useKeymapStore.getState().resolved[id] ?? defaultBindingFor(id, platform);
+  const press = keyPressForBinding(binding, platform, opts.digit);
+  if (!press) return false;
+  const noop = (): void => {};
+  const event = {
+    ...press,
+    type: 'keydown', key: '', repeat: false, isComposing: false, keyCode: 0, defaultPrevented: false,
+    target: invocationTarget(id, opts.origin ?? null),
+    preventDefault: noop, stopPropagation: noop, stopImmediatePropagation: noop,
+  } as unknown as KeyboardEvent;
+  invokedByName.add(event);
+  const ordered = [...(registry.get(id) ?? [])].filter((r) => r.enabled).sort((a, b) => b.seq - a.seq);
+  return ordered.some((reg) => reg.handler(event) !== false);
+}
+
+/** 이 자리에서 이 명령을 부를 수 있는가. 편집기·터미널 명령은 제 칸에 초점이 있어야 무엇을 할지 안다. */
+export function isCommandRunnable(id: CommandId, origin: EventTarget | null): boolean {
+  if (!isCommandLive(id)) return false;
+  const { scope } = commandDef(id);
+  if (scope !== 'editor' && scope !== 'terminal') return true;
+  return resolveEventScopes(origin).includes(scope);
 }
 
 /** 테스트 전용 — 등록을 비운다(모듈 상태가 파일 사이로 새지 않게). */

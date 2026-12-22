@@ -1,6 +1,6 @@
 import { isEditableTarget } from '../../hooks/useCommand.js';
 
-type BareKeyEvent = Pick<KeyboardEvent, 'target' | 'isComposing' | 'repeat' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
+type CanvasKeyEvent = Pick<KeyboardEvent, 'target' | 'isComposing' | 'repeat'>;
 
 /**
  * 캔버스의 수식 키 없는 단축키가 비켜서야 하는 자리인가(§6 단축키 표).
@@ -13,8 +13,7 @@ export function isTypingKeyEvent(e: Pick<KeyboardEvent, 'target' | 'isComposing'
   return !!el?.closest?.('[data-capture-control="on"]'); // §5.9 제어 중 캡처 버블
 }
 
-/** 단독 키 한 번 누름인가 — 수식 키 조합(Ctrl+C 복사 등)과 누르고 있는 동안의 자동 반복은 아니다. */
-export function isSingleBareKeyPress(e: BareKeyEvent): boolean {
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
-  return !isTypingKeyEvent(e);
+/** 한 번 누름인가 — 누르고 있는 동안의 자동 반복은 아니다. 어떤 조합인지는 `COMMANDS` 표가 이미 맞춰 보낸다(재배정하면 수식 키가 붙을 수 있다). */
+export function isSingleKeyPress(e: CanvasKeyEvent): boolean {
+  return !e.repeat && !isTypingKeyEvent(e);
 }

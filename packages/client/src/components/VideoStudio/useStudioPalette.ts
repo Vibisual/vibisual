@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 
 import { studioCommand } from './studioCommands.js';
 import type { StudioCommandContext } from './studioCommandTypes.js';
-import { pushRecent } from './studioPaletteModel.js';
+import { pushRecent } from '../Palette/paletteModel.js';
 
 export interface StudioPaletteHost {
   readonly open: boolean;

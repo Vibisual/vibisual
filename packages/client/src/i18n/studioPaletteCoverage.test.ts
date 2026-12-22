@@ -42,7 +42,7 @@ function commandKeys(): string[] {
   return [...keys];
 }
 
-/** 판이 직접 그리는 문구(`StudioPalette.tsx` · `StudioPaletteRow.tsx`)와 2단계 목록의 이름. */
+/** 판이 직접 그리는 문구(`StudioPalette.tsx`)와 2단계 목록의 이름. */
 const PANEL_KEYS = [
   ...['title', 'placeholder', 'back', 'current', 'on', 'empty', 'nothing', 'footer'].map((k) => `${PALETTE}.${k}`),
   ...PALETTE_GROUP_ORDER.map((g) => `${PALETTE}.group.${g}`),
