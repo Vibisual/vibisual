@@ -15,6 +15,7 @@ import { BUBBLE_MENU_EVENT, type BubbleMenuRequest } from './BubbleContextMenu.j
 // §5.3 #12-3 — 자물쇠 표식(판정은 shared 한 벌, 언제 다시 재는지는 캐시 한 곳).
 import { bubbleLockBadge } from '../../utils/pathLockView.js';
 import { PathLockGlyph } from '../PathLockGlyph.js';
+import { CmdBubbleSignalMarks, useCmdBubbleSignal } from './CmdBubbleSignals.js';
 import { PluginBubbleBadgeSlot } from '../../plugins/host.js';
 // §5.19 (G) — 로컬 버블 정체 판정은 패널과 **같은 함수**를 쓴다(두 화면이 어긋나지 않게).
 import { localProviderOf, localModelLabelOf } from '../LocalModel/localModelEntry.js';
@@ -54,6 +55,7 @@ import { FileFaceLens } from './FileFaceLens.js';
 import { FileFaceRim } from './FileFaceRim.js';
 import { BUNDLE_GLYPH_PATH } from './bundleGlyph.js';
 import { FileFamilyGlyph } from './fileFaceGlyphs.js';
+import { WorktreeGlyph } from './WorktreeGlyph.js';
 import type { AppWorkFoldedBadge } from './appWorkFold.js';
 import { CommandAppIcon } from '../CommandAppIcon.js';
 
@@ -69,7 +71,8 @@ interface BubbleNodeComponentProps {
 
 type BubbleIconKind = BubbleStyleConfig['icon'] | 'claude' | 'codex';
 
-const ICON_PATHS: Record<BubbleIconKind, { viewBox: string; d: string; fill: boolean }> = {
+/** 워크트리는 두 색 그림이라 획 하나짜리 표에 들지 않는다(`WorktreeGlyph`). */
+const ICON_PATHS: Record<Exclude<BubbleIconKind, 'worktree'>, { viewBox: string; d: string; fill: boolean }> = {
   codex: {
     viewBox: '0 0 24 24',
     d: BRAND_ICON_PATHS.codex,
@@ -190,10 +193,14 @@ function isBrandIcon(icon: BubbleIconKind): boolean {
 const BRAND_ICON_SCALE = 0.74;
 const BRAND_ICON_FILL_OPACITY = 0.55;
 
+/** §5.7 #26 (B) — 대기 중 지름(70px)에서 기본 크기는 15px 라 칸 안이 뭉개진다. 하단 줄이 없는 버블이라 자리가 남는다. */
+const WORKTREE_ICON_SCALE = 1.5;
+
 /** §5.5 #17-50 — IDE 세션 버블 지도도 이 글리프를 쓴다(같은 종류 = 같은 획). */
 export function BubbleIcon({ icon, px }: { icon: BubbleIconKind; px?: number }): React.JSX.Element {
-  const cfg = ICON_PATHS[icon];
   const s = px ?? 20;
+  if (icon === 'worktree') return <WorktreeGlyph px={s} accent={BUBBLE_STYLES.worktree.glow} className="text-white" />;
+  const cfg = ICON_PATHS[icon];
   if (isBrandIcon(icon)) {
     return (
       <svg width={s} height={s} viewBox={cfg.viewBox} fill="white" fillOpacity={BRAND_ICON_FILL_OPACITY} fillRule="evenodd" aria-hidden="true" className="shrink-0">
@@ -356,6 +363,7 @@ export const BubbleNode = memo(function BubbleNode({
   const skin = useGraphStore((s) => resolveBubbleSkin(s.bubbleAppearancePending?.bubbleSkin ?? s.userDefaults?.appearance?.bubbleSkin));
   // §4 — CMD(인터랙티브 터미널) 에이전트면 'CMD' 배지로 구분.
   const isCmdAgent = useGraphStore((s) => data.bubbleType === 'agent' && s.agentConfigs[data.id]?.executionMode === 'interactive-terminal');
+  const cmdSignal = useCmdBubbleSignal(data.id, isCmdAgent);
   // §2.4 — idle 하단은 설정 모델명. §5.25 (J) — 모델 칸 + 엔진 축 둘을 본다(아니면 코덱스 버블이 `opus` 라 한다).
   // 원시값으로 집는다 — 객체를 새로 돌려주면 매번 리렌더된다.
   const configModel = useGraphStore((s) => data.bubbleType === 'agent' ? s.agentConfigs[data.id]?.model : undefined);
@@ -1115,7 +1123,7 @@ export const BubbleNode = memo(function BubbleNode({
   const bubbleIcon: BubbleIconKind = codexProvider ? 'codex' : isAgent && !localProvider ? 'claude' : style.icon;
   const bubbleIconPx = isBrandIcon(bubbleIcon)
     ? Math.max(10, Math.round(32 * ts * BRAND_ICON_SCALE))
-    : Math.max(12, Math.round(32 * ts));
+    : Math.max(12, Math.round(32 * ts * (bubbleIcon === 'worktree' ? WORKTREE_ICON_SCALE : 1)));
 
   /** §5.1 #2-1 (A) — 미디어 얼굴의 미리보기(앱 위성 화면과 같은 기억 장소). 미디어가 아니면 일감이 없다(구독도 없다). */
   const { state: faceThumb, target: faceTarget, blocked: faceBlocked } = useFileFaceThumbnail(
@@ -1421,7 +1429,7 @@ export const BubbleNode = memo(function BubbleNode({
         onPointerUp={handlePointerUp}
         onDoubleClick={handleDoubleClick}
         onContextMenu={handleContextMenu}
-        title={fileTitle ?? domainTitle}
+        title={fileTitle ?? domainTitle ?? cmdSignal.title}
         style={{
           ...surface.body,
           borderStyle: 'solid',
@@ -1596,6 +1604,8 @@ export const BubbleNode = memo(function BubbleNode({
           style={{ boxShadow: `0 0 0 2px var(--color-white), 0 0 0 5px ${style.glow}4D, 0 0 14px 2px ${style.glow}59` }}
         />
       )}
+
+      <CmdBubbleSignalMarks signal={cmdSignal} scale={ts} />
 
       {/* §4 — Notification 신호는 awaiting_permission(bell)만. 입력 대기는 표시하지 않는다(--resume 으로 늘 이어져 "대기"가 끊김으로 읽힌다). */}
       {isAwaitingPermission && (

@@ -19,6 +19,7 @@ import {
 } from './contextMenuSubmenu.js';
 import { EngineIcon } from '../Engine/engineIcons.js';
 import { useCanvasMenuPlacement } from './useCanvasMenuPlacement.js';
+import { WorktreeGlyph } from './WorktreeGlyph.js';
 
 interface CanvasContextMenuProps {
   x: number;
@@ -278,13 +279,7 @@ export const CanvasContextMenu = memo(function CanvasContextMenu({
                 className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-gray-200 hover:bg-gray-800 transition-colors"
                 onClick={handleCreateWorktree}
               >
-                <svg className="h-4 w-4 shrink-0 text-lime-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="6" cy="6" r="2.5" />
-                  <circle cx="18" cy="6" r="2.5" />
-                  <circle cx="12" cy="18" r="2.5" />
-                  <path d="M6 8.5v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-2" />
-                  <line x1="12" y1="13.5" x2="12" y2="15.5" />
-                </svg>
+                <WorktreeGlyph className="h-4 w-4 text-lime-400" />
                 <div className="flex flex-col">
                   <span>{t('canvas.contextMenu.createWorktree')}</span>
                   <span className="text-xs text-gray-500">{t('canvas.contextMenu.createWorktreeHint')}</span>
