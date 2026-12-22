@@ -82,22 +82,54 @@ export function listCoworkConfigHomes(now: number = Date.now()): ClaudeConfigHom
         for (const name of subdirs(userDir)) {
           if (!isCoworkSessionDirName(name)) continue;
           const sessionDir = path.join(userDir, name);
-          homes.push({
-            dir: coworkConfigHome(sessionDir),
-            source: 'cowork',
-            sessionDir,
-            mtimeMs: dirMtime(sessionDir),
-          });
+          homes.push(coworkHomeOf(sessionDir, dirMtime(sessionDir)));
         }
       }
     }
   }
+  return keepRecentHomes(homes, now);
+}
 
+function coworkHomeOf(sessionDir: string, mtimeMs: number): ClaudeConfigHome {
+  return { dir: coworkConfigHome(sessionDir), source: 'cowork', sessionDir, mtimeMs };
+}
+
+function keepRecentHomes(homes: ClaudeConfigHome[], now: number): ClaudeConfigHome[] {
   // 최근 것부터 — 오래된 세션은 이미 끝난 대화라 훅을 깔아도 발화하지 않는다.
   homes.sort((a, b) => b.mtimeMs - a.mtimeMs);
   const capped = homes.slice(0, COWORK_HOME_SCAN_MAX);
   coworkCache = { at: now, homes: capped };
   return capped;
+}
+
+async function subdirsAsync(dir: string): Promise<string[]> {
+  try {
+    return (await fs.promises.readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name);
+  } catch {
+    return [];
+  }
+}
+
+/** 위와 같은 목록·같은 캐시를 메인 스레드를 세우지 않고 — 2초·10초 스윕이 먼저 데워 두면 동기 호출도 캐시를 맞는다. */
+async function listCoworkConfigHomesAsync(now: number): Promise<ClaudeConfigHome[]> {
+  if (coworkCache && now - coworkCache.at < COWORK_HOME_CACHE_MS) return coworkCache.homes;
+
+  const homes: ClaudeConfigHome[] = [];
+  for (const root of coworkSessionRootDirs(HOST_PLATFORM, process.env)) {
+    for (const orgId of await subdirsAsync(root)) {
+      const orgDir = path.join(root, orgId);
+      for (const userId of await subdirsAsync(orgDir)) {
+        const userDir = path.join(orgDir, userId);
+        for (const name of await subdirsAsync(userDir)) {
+          if (!isCoworkSessionDirName(name)) continue;
+          const sessionDir = path.join(userDir, name);
+          const mtimeMs = await fs.promises.stat(sessionDir).then((st) => st.mtimeMs, () => 0);
+          homes.push(coworkHomeOf(sessionDir, mtimeMs));
+        }
+      }
+    }
+  }
+  return keepRecentHomes(homes, now);
 }
 
 /**
@@ -106,4 +138,9 @@ export function listCoworkConfigHomes(now: number = Date.now()): ClaudeConfigHom
  */
 export function listClaudeConfigHomes(now: number = Date.now()): ClaudeConfigHome[] {
   return [hostConfigHome(), ...listCoworkConfigHomes(now)];
+}
+
+/** `listClaudeConfigHomes` 와 같은 답 — 주기 작업용. */
+export async function listClaudeConfigHomesAsync(now: number = Date.now()): Promise<ClaudeConfigHome[]> {
+  return [hostConfigHome(), ...await listCoworkConfigHomesAsync(now)];
 }

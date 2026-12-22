@@ -122,6 +122,7 @@ import { isAppBubbleId, projectRelativePath } from '@vibisual/shared';
 import { appStateAddOpenProject, loadAppState, publicAppState } from './appState.js';
 import { apiCreditService, openaiCreditService } from './apiCreditService.js';
 import type { UsageLimitedSessionRef } from './usageLimitResume.js';
+import { scanSessionLiveness, type SessionLiveness } from './sessionDiscovery.js';
 import { diagnosticService } from './diagnosticService.js';
 import { modelRegistryService } from './modelRegistryService.js';
 import { peekEngineState } from './localEngineService.js';
@@ -1063,11 +1064,9 @@ export class ProjectGraphManager {
     return changed;
   }
 
-  /** 모든 인스턴스에서 JSONL 기반 background shell 복원 (startup 1회) */
-  rehydrateAllBackgroundShells(): void {
-    for (const inst of this.instances.values()) {
-      inst.rehydrateAllBackgroundShells();
-    }
+  /** 모든 인스턴스에서 JSONL 기반 background shell 복원 (기동 1회 + 10초 스윕). 한 프로젝트씩 — 기록을 한꺼번에 열지 않는다. */
+  async rehydrateAllBackgroundShells(): Promise<void> {
+    for (const inst of [...this.instances.values()]) await inst.rehydrateAllBackgroundShells();
   }
 
   /** DEBUG: background shell 복원 진단 정보 */
@@ -3010,11 +3009,11 @@ export class ProjectGraphManager {
     return ids;
   }
 
-  /** 모든 프로젝트의 세션 탐색 + 시딩 */
-  scanAllProjects(): boolean {
+  /** 모든 프로젝트의 세션 탐색 + 시딩. 세션 파일은 한 번만 읽어 프로젝트들이 나눠 쓴다(§9). */
+  scanAllProjects(liveness: readonly SessionLiveness[] = scanSessionLiveness()): boolean {
     let seeded = false;
     for (const inst of this.instances.values()) {
-      if (inst.scanAllProjects()) seeded = true;
+      if (inst.scanAllProjects(liveness)) seeded = true;
     }
     return seeded;
   }
@@ -3863,6 +3862,11 @@ export class ProjectGraphManager {
     }
     Object.assign(result, Object.fromEntries(this.taskEdges));
     return result;
+  }
+
+  isAgentInWorktree(agentId: string): boolean {
+    for (const inst of this.instances.values()) if (inst.isAgentInWorktree(agentId)) return true;
+    return false;
   }
 
   /** agentId → project basename (소속 확인용, 못 찾으면 null) */
@@ -5702,12 +5706,8 @@ export class ProjectGraphManager {
     return changed;
   }
 
-  findInterruptedActiveSessions(): string[] {
-    const result: string[] = [];
-    for (const inst of this.instances.values()) {
-      result.push(...inst.findInterruptedActiveSessions());
-    }
-    return result;
+  async sweepInterruptedSessions(onFound: (sessionId: string) => void): Promise<void> {
+    for (const inst of [...this.instances.values()]) await inst.sweepInterruptedSessions(onFound);
   }
 
   async checkAgentLiveness(): Promise<string[]> {

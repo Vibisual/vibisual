@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  followActiveBackgroundShells,
   scanActiveBackgroundShells,
   resetBackgroundShellScanCache,
   findBackgroundShellCommand,
@@ -270,5 +271,59 @@ describe('Monitor 감시 — 명령 원문은 찾되 포트 감시 목록에는 
     expect(findBackgroundShellCommand(fp, 'b2g2wii90')).toBe(MONITOR_CMD);
     resetBackgroundShellScanCache();
     expect(findBackgroundShellCommand(fp, 'b2g2wii90')).toBe(MONITOR_CMD);
+  });
+});
+
+describe('followActiveBackgroundShells — 비동기로 따라 읽어도 같은 답', () => {
+  /** 조각(256KB) 여러 개에 걸치는 기록. 셸은 앞·중간·끝에 흩어 두고, 한 줄은 조각보다 길다. */
+  const long = (): string[] => {
+    const filler = (n: number, size: number): string => JSON.stringify({ message: { content: [{ type: 'text', text: `${String(n)} ${'가나다 '.repeat(size)}` }] } });
+    const lines = [bashLine('tu1', 'npm run dev'), resultLine('tu1', 'sh1')];
+    for (let i = 0; i < 60; i++) lines.push(filler(i, 1_000));
+    lines.push(bashLine('tu2', 'pnpm start'), filler(99, 60_000), resultLine('tu2', 'sh2'));
+    for (let i = 0; i < 60; i++) lines.push(filler(i, 1_000));
+    lines.push(killLine('sh1'), bashLine('tu3', 'vite'), resultLine('tu3', 'sh3'));
+    return lines;
+  };
+
+  it('처음부터 끝까지 — 전량 동기 스캔과 같다', async () => {
+    append(long());
+    const followed = await followActiveBackgroundShells(fp);
+    expect(followed.map((s) => s.shellId)).toEqual(['sh2', 'sh3']);
+    expect(followed).toEqual(fullRescan());
+  });
+
+  it('도는 사이 동기 스캔이 끼어들어도 같은 줄을 두 번 먹지 않는다', async () => {
+    append(long());
+    const pending = followActiveBackgroundShells(fp);
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    const mid = scanActiveBackgroundShells(fp);
+    append([bashLine('tu4', 'node server.js'), resultLine('tu4', 'sh4')]);
+    const interleaved = scanActiveBackgroundShells(fp);
+    await pending;
+    expect(mid.map((s) => s.shellId)).toEqual(['sh2', 'sh3']);
+    expect(interleaved.map((s) => s.shellId)).toEqual(['sh2', 'sh3', 'sh4']);
+    expect(await followActiveBackgroundShells(fp)).toEqual(interleaved);
+    expect(interleaved).toEqual(fullRescan());
+  });
+
+  it('반쪽 줄은 온전해진 뒤에 먹고, 붙은 줄만 이어 읽는다', async () => {
+    append([bashLine('tu1', 'npm run dev')]);
+    const result = resultLine('tu1', 'sh1');
+    fs.appendFileSync(fp, result.slice(0, 40));
+    expect(await followActiveBackgroundShells(fp)).toEqual([]);
+    fs.appendFileSync(fp, `${result.slice(40)}\n`);
+    expect((await followActiveBackgroundShells(fp)).map((s) => s.shellId)).toEqual(['sh1']);
+  });
+
+  it('잘렸다가 다른 내용으로 다시 자라면 처음부터, 지워지면 빈 목록이다', async () => {
+    append([bashLine('tu1', 'npm run dev'), resultLine('tu1', 'sh1'), bashLine('tu2', 'pnpm start'), resultLine('tu2', 'sh2')]);
+    expect((await followActiveBackgroundShells(fp)).map((s) => s.shellId)).toEqual(['sh1', 'sh2']);
+    fs.writeFileSync(fp, `${bashLine('tu9', 'vite')}\n${resultLine('tu9', 'sh9')}\n`);
+    expect((await followActiveBackgroundShells(fp)).map((s) => s.shellId)).toEqual(['sh9']);
+    fs.rmSync(fp);
+    expect(await followActiveBackgroundShells(fp)).toEqual([]);
+    append([bashLine('tu5', 'vite'), resultLine('tu5', 'sh5')]);
+    expect((await followActiveBackgroundShells(fp)).map((s) => s.shellId)).toEqual(['sh5']);
   });
 });

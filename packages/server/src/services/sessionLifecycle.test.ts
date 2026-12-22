@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./sessionDiscovery.js', () => ({
-  readAliveSessionIds: vi.fn(() => new Set(['alive-1'])),
+  readAliveSessionIds: vi.fn(async () => new Set(['alive-1'])),
   findEntrypointBySession: vi.fn(() => null),
 }));
 vi.mock('./jsonlWatcher.js', () => ({
@@ -14,6 +14,7 @@ vi.mock('./jsonlWatcher.js', () => ({
 // 진단 로그는 사용자 디스크에 쓴다 — 시험에서는 막는다.
 vi.mock('./debugLog.js', () => ({ dbg: vi.fn(), dbgOnChange: vi.fn(() => false) }));
 
+import { readAliveSessionIds } from './sessionDiscovery.js';
 import { SessionLifecycleManager, type LifecycleCallbacks } from './sessionLifecycle.js';
 
 function rig(bubbles: string[]) {
@@ -42,6 +43,24 @@ describe('끝난 세션 정리 — 주기마다 한 번 마무리', () => {
     const { calls, poll } = rig(['alive-1']);
     await poll();
     expect(calls).toEqual([]);
+  });
+
+  it('세션 파일을 읽는 사이 태어난 버블은 지우지 않는다 — 읽기를 시작할 때는 그 파일이 없었을 뿐이다', async () => {
+    const bubbles = ['alive-1'];
+    const { calls, poll } = rig(bubbles);
+    vi.mocked(readAliveSessionIds).mockImplementationOnce(async () => { bubbles.push('born-while-reading'); return new Set(['alive-1']); });
+    await poll();
+    expect(calls).toEqual([]);
+    await poll(); // 다음 회차까지 파일이 안 생겼으면 그때 걷는다
+    expect(calls).toEqual(['dead:born-while-reading', 'settled']);
+  });
+
+  it('읽는 사이 이미 걷힌 버블은 두 번 걷지 않는다', async () => {
+    const bubbles = ['dead-1', 'dead-2'];
+    const { calls, poll } = rig(bubbles);
+    vi.mocked(readAliveSessionIds).mockImplementationOnce(async () => { bubbles.shift(); return new Set(); });
+    await poll();
+    expect(calls).toEqual(['dead:dead-2', 'settled']);
   });
 
   it('마무리 콜백이 없는 옛 호출자도 그대로 돈다', async () => {

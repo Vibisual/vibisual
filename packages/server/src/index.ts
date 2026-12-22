@@ -133,6 +133,7 @@ import { CodexApprovalMemory, codexApprovalKey, codexPermissionHooksRequired, pl
 import { findToolLockHitsOnHost, lockDenyReason, lockHitsForCard, unmanagedLockAnswer } from './services/pathLockGate.js';
 import { bumpHookPolicyEpoch, setHookPolicyLocksPresent } from './services/hookPolicy.js';
 import { bootStageMarker, mainTaskMiddleware, runMainTask } from './services/mainTaskLog.js';
+import { startSweep, SWEEP_PHASE_MS } from './services/sweepSchedule.js';
 import { normalizePathLockTarget, PATH_LOCK_MAX_PER_PROJECT } from '@vibisual/shared';
 import type { PathLockHit, PathLockTarget } from '@vibisual/shared';
 import type { AuditDecisionSource, AuditBoundaryConfig } from '@vibisual/shared';
@@ -443,7 +444,7 @@ import { listLoadedModels, verifyModelOutput } from './services/localRunner.js';
 import { getLocalSampling } from './services/localSamplingService.js';
 import { getClaudeVersionInfo, getClaudeInstallsInfo, installLatestClaude, getInflightInstall, invalidateLatestCache, autoUpdateClaudeIfEnabled, onClaudeInstallSettled } from './services/claudeVersionService.js';
 import { agentTracker, setSnapshotScheduler as setAgentTrackerSnapshotScheduler } from './services/agentTracker.js';
-import { carrySessionJsonl, discoverSessions, findPidBySession, getSessionJsonlPath, isProcessAlive, readContextInfo, readSessionTokenData, setLivenessProbeListener } from './services/sessionDiscovery.js';
+import { carrySessionJsonl, discoverSessions, findPidBySession, getSessionJsonlPath, isProcessAlive, readContextInfo, readSessionTokenData, scanSessionLivenessAsync, setLivenessProbeListener, type SessionLiveness } from './services/sessionDiscovery.js';
 import { SessionLifecycleManager } from './services/sessionLifecycle.js';
 import { subAgentManager, recordCmdTermSession } from './services/subAgentManager.js';
 import { normalizeCmdProvider, resolveCmdHookKind } from './services/cmdLaunchEnv.js';
@@ -3162,7 +3163,6 @@ export async function runServer(): Promise<RunServerHandle> {
     }
     // §5.3 #12 — 배지는 실제 집행 결과를 따라간다(박탈이 안전선에 걸려 취소됐을 수 있다).
     const stripDecision = computeDelegationStripDecision(agentId);
-    const allAgents = graphManager.getSnapshot().agents;
     // §3.7 — dispatch curl 은 외부 `claude` 프로세스가 실행하므로 hook loopback 리스너 포트(setHookListenerPort 주입)를 쓴다.
     // DEFAULT_PORT(4800)를 쓰지 마라 — listen 소켓이 없어 connection refused. 미주입 시 port 폴백(통합 모델에선 부팅 때 늘 주입된다).
     const serverBase = `http://127.0.0.1:${hookListenerPort ?? port}`;
@@ -3204,7 +3204,7 @@ export async function runServer(): Promise<RunServerHandle> {
       '## 엣지 목록',
     ];
     for (const edge of outbound) {
-      const target = allAgents.find((a) => a.id === edge.targetAgentId);
+      const target = graphManager.findSnapshotAgent(edge.targetAgentId);
       const cfg = graphManager.getAgentConfig(edge.targetAgentId);
       const targetLabel = target?.label ?? edge.targetAgentId;
       const modelStr = cfg?.provider?.kind === 'codex-cli' ? cfg.provider.modelId : cfg?.model ?? 'unknown';
@@ -3952,7 +3952,7 @@ export async function runServer(): Promise<RunServerHandle> {
    * 사용자 입력 라우트를 지나지 않으므로 다시 가로채이지 않는다.
    */
   function enqueueOrchestraSelfCommand(run: OrchestraRun, conductorCmd: QueuedCommand): void {
-    const agent = graphManager.getSnapshot().agents.find((a) => a.id === run.agentId);
+    const agent = graphManager.findSnapshotAgent(run.agentId);
     if (!agent) return;
     const sessionId = agent.path;
     const queue = commandQueues.get(sessionId) ?? [];
@@ -7887,9 +7887,11 @@ export async function runServer(): Promise<RunServerHandle> {
   async function maybeCreateReviewRequest(agentId: string, command: QueuedCommand): Promise<void> {
     const turnId = command.id;
     const subAgentId = command.subAgentId ?? undefined;
-    const snap = graphManager.getSnapshot();
-    const agent = snap.agents.find((a) => a.id === agentId);
+    const agent = graphManager.findSnapshotAgent(agentId);
     if (!agent || agent.customCreated !== true || agent.trashed === true) return;  // (a)
+    // §9 — 턴이 끝날 때마다 온다. 워크트리에서 도는 에이전트가 아니면 전량 스냅샷을 짓기 전에 여기서 끝난다.
+    if (!graphManager.isAgentInWorktree(agentId)) return;                           // (b)
+    const snap = graphManager.getSnapshot();
     const projectName = snap.agentProjects[agentId];
     if (!projectName) return;
     const info = graphManager.getProjectByName(projectName);
@@ -7954,7 +7956,7 @@ export async function runServer(): Promise<RunServerHandle> {
 
 
   function enqueueAgentCommand(agentId: string, text: string, idTag: string, subAgentId?: string, commandId?: string): boolean {
-    const agent = graphManager.getSnapshot().agents.find((a) => a.id === agentId);
+    const agent = graphManager.findSnapshotAgent(agentId);
     if (!agent) return false;
     const sessionId = agent.path;
     const sub = subAgentId ? subAgentManager.getSub(subAgentId)
@@ -9561,9 +9563,7 @@ export async function runServer(): Promise<RunServerHandle> {
       };
       // §5.3 #28 — Custom Mode 는 커스텀 에이전트(customCreated=true)에만 켤 수 있다. Hook 에이전트는 사용자가 만든 게 아니라 모드를 붙이지 않는다.
       if (config.customMode) {
-        const snap = graphManager.getSnapshot();
-        const agent = snap.agents.find((a) => a.id === agentId);
-        if (!agent || !agent.customCreated) {
+        if (!graphManager.findSnapshotAgent(agentId)?.customCreated) {
           res.status(400).json({ error: 'customMode is only allowed on custom-created agents' });
           return;
         }
@@ -12444,10 +12444,10 @@ export async function runServer(): Promise<RunServerHandle> {
 
   /**
    * GET /api/external-path — §5.5 #17-27 ⑬ (d) 프로젝트 루트 밖 경로의 존재·정체. `?path=<절대경로>` → `{ absPath, kind: 'file' | 'directory' }`, 없으면 404(화면은 평문 인라인 코드로 둔다).
-   * `isWithinOpenableRoots` 를 쓰지 않는다(루트 밖이 전제) — 경계는 누가 닿는가다: loopback 화이트리스트에 올리지 않으므로 외부 `claude` 는 404, 페어링 기기는 채팅 명령 파서로만 들어온다 → 렌더러만 부른다(§3.7).
+   * `isWithinOpenableRoots` 를 쓰지 않는다(루트 밖이 전제) — 경계는 누가 닿는가다: loopback 화이트리스트에 올리지 않으므로 외부 `claude` 는 404, 메신저 페어링은 명령 파서로만, 집 밖 폰은 리스너가 막는다(§4 `mobileExternalRoutes.ts`).
    * 답에 `executable` 이 없는 것은 설계다 — 루트 밖은 탐색기 한 갈래로만 가고, 실행 여부를 알려 주면 갈래가 는다. 조회 전용.
    */
-  app.get('/api/external-path', (req, res) => {
+  app.get('/api/external-path', async (req, res) => {
     try {
       const abs = req.query['path'];
       if (typeof abs !== 'string' || abs.length === 0) {
@@ -12455,7 +12455,7 @@ export async function runServer(): Promise<RunServerHandle> {
         return;
       }
 
-      const info = statExternalPath(abs);
+      const info = await statExternalPath(abs);
       if (!info) {
         res.status(404).json({ error: 'Path not found' });
         return;
@@ -12472,7 +12472,7 @@ export async function runServer(): Promise<RunServerHandle> {
    * 실행부는 기존 `editorLauncher.openFolder` 하나(새 열기 레일 ❌) — Windows `explorer /select` + 포그라운드 보정, macOS `open -R`, Linux FileManager1. 파일이면 상위 폴더에서 그 파일을 선택(미지원이면 폴더 열기). 여기서는 있는지만 한 번 더 본다.
    * 경계는 `GET /api/external-path` 와 같다(렌더러만). 여는 갈래를 늘리지 않는다 — 연결 프로그램(`openWithDefaultApp`)·실행(`startRun`)으로 가지 않는다(본문 글자를 눌러 임의 경로가 실행되면 안 된다).
    */
-  app.post('/api/reveal-path', (req, res) => {
+  app.post('/api/reveal-path', async (req, res) => {
     try {
       const { absPath } = req.body as { absPath?: string };
       if (typeof absPath !== 'string' || absPath.length === 0) {
@@ -12482,7 +12482,7 @@ export async function runServer(): Promise<RunServerHandle> {
 
       // 있는 것만 연다 — 없는 경로를 넘기면 탐색기가 제 나름의 오류 창을 띄우는데,
       // 그 창은 우리가 문구도 위치도 통제할 수 없다.
-      const info = statExternalPath(absPath);
+      const info = await statExternalPath(absPath);
       if (!info) {
         res.status(404).json({ error: 'Path not found' });
         return;
@@ -14414,7 +14414,7 @@ export async function runServer(): Promise<RunServerHandle> {
         res.status(404).json({ ok: false, error: 'agent-not-in-project' });
         return;
       }
-      const agent = graphManager.getSnapshot().agents.find((a) => a.id === agentId);
+      const agent = graphManager.findSnapshotAgent(agentId);
       const cfg = graphManager.getAgentConfig(agentId);
       const result = exportMemberSkill({
         projectCwd: root,
@@ -15995,8 +15995,7 @@ export async function runServer(): Promise<RunServerHandle> {
     }
 
     // 부모 에이전트 sessionId + cwd 조회 — `claude --resume <sessionId>` 로 부모 세션에 붙는다.
-    const snap = graphManager.getSnapshot();
-    const agent = snap.agents.find((a) => a.id === agentId);
+    const agent = graphManager.findSnapshotAgent(agentId);
     if (!agent) {
       res.status(404).json({ ok: false, error: 'agent not found' });
       return;
@@ -16225,7 +16224,7 @@ export async function runServer(): Promise<RunServerHandle> {
       res.status(409).json({ ok: false, error: 'already generating for this agent' });
       return;
     }
-    const agent = graphManager.getSnapshot().agents.find((a) => a.id === agentId);
+    const agent = graphManager.findSnapshotAgent(agentId);
     if (!agent) {
       res.status(404).json({ ok: false, error: 'agent not found' });
       return;
@@ -18780,12 +18779,11 @@ export async function runServer(): Promise<RunServerHandle> {
     const wait = parseDispatchWait(q.wait, jsonBody.wait);
     const fingerprint = dispatchRequestFingerprint(instruction, statusGrants);
 
-    const allAgents = graphManager.getSnapshot().agents;
     // 대기 여부: artifact 엣지의 target 이 실제 살아있는 에이전트면 결과 돌려줄 채널이 있음 → 홀드.
     // 없거나(returnFormat != 'both') artifact.targetAgentId 가 미등록이면 즉시 반환.
     const artifact = graphManager.getBundleArtifact(edgeId);
     const artifactTargetLive = artifact
-      ? Boolean(allAgents.find((a) => a.id === artifact.targetAgentId))
+      ? graphManager.findSnapshotAgent(artifact.targetAgentId) !== null
       : false;
     // 엣지 timeoutMs 가 양수면 그 ms, 미설정/0 이면 TASK_EDGE_DISPATCH_DEFAULT_TIMEOUT_MS(기본 0=무제한). 유효 timeout ≤0 이면 타이머 없이 타겟 완료까지 홀드(§5.3 미설정=무제한, i18n placeholder "unlimited").
     // §5.3 #10-2 — 제한시간이 지나면 대기만 푼다(엣지를 error 로 내리지 않는다).
@@ -18849,7 +18847,7 @@ export async function runServer(): Promise<RunServerHandle> {
       return;
     }
 
-    const targetAgent = allAgents.find((a) => a.id === edge.targetAgentId);
+    const targetAgent = graphManager.findSnapshotAgent(edge.targetAgentId);
     if (!targetAgent) { res.status(404).json({ ok: false, error: 'target agent not found' }); return; }
 
     const sessionId = targetAgent.path;
@@ -19115,6 +19113,9 @@ export async function runServer(): Promise<RunServerHandle> {
         const cp = graphManager.toProjectCheckpoint(targets[0] ?? fallbackProject);
         saveScheduler.forceCheckpoint(cp);
       } else {
+        // 첫 프로젝트만 이 틱에서 글자가 된다(`forceCheckpointAll`) — 바뀐 프로젝트를 앞에 세운다.
+        const changed = new Set(targets.filter((name) => lastSavedProjectState.get(name)?.version !== graphManager.getProjectMutationVersion(name)));
+        targets.sort((a, b) => Number(changed.has(b)) - Number(changed.has(a)));
         const checkpoints = targets.map((name) => graphManager.toProjectCheckpoint(name));
         saveScheduler.forceCheckpointAll(checkpoints);
       }
@@ -19371,8 +19372,9 @@ export async function runServer(): Promise<RunServerHandle> {
   // [DISABLED] 시작 시 활성 체크(`pruneStaleRestoredAgents` + 10초 주기)는 꺼 둔다 — 동시 다발 spawn 이 문제를 일으키는 것으로 보인다(조사 중). 다시 켜려면 동시성 제한(직렬 실행·p-limit)부터.
   const startupPrune = Promise.resolve();
 
-  // 이미 실행 중인 background shell(dev 서버 등) JSONL 스캔으로 복원
-  graphManager.rehydrateAllBackgroundShells();
+  // 이미 실행 중인 background shell(dev 서버 등) JSONL 스캔으로 복원. 첫 회는 기록 전량이라 뒤에서 읽고(§9), 다 되면 한 번 알린다.
+  const shellsRestored = graphManager.rehydrateAllBackgroundShells();
+  void shellsRestored.then(() => { broadcastSnapshot(); });
 
   // isSessionInUse 결과 → WS broadcast (클라 debug 콘솔용)
   setLivenessProbeListener((result) => {
@@ -19890,9 +19892,8 @@ export async function runServer(): Promise<RunServerHandle> {
       logger.debug?.(`[critique] skip dispatch — edge ${edge.id} already executing`);
       return;
     }
-    const allAgents = graphManager.getSnapshot().agents;
-    const watcher = allAgents.find((a) => a.id === edge.sourceAgentId);
-    const target = allAgents.find((a) => a.id === edge.targetAgentId);
+    const watcher = graphManager.findSnapshotAgent(edge.sourceAgentId);
+    const target = graphManager.findSnapshotAgent(edge.targetAgentId);
     if (!watcher) {
       logger.warn(`[critique] watcher agent not found: ${edge.sourceAgentId} (edge ${edge.id})`);
       return;
@@ -19997,7 +19998,7 @@ export async function runServer(): Promise<RunServerHandle> {
     const selfRun = orchestraRunId ? graphManager.findOrchestraRun(orchestraRunId)?.plan?.topology === 'self' : false;
 
     // §5.3 #10-3 — 이 판정의 검증 런을 찾아 증거를 서버에 적재한다. 대상(작업자) 세션 기준 — 검수받는 쪽이 런의 주인이다.
-    const targetAgent = graphManager.getSnapshot().agents.find((a) => a.id === edge.targetAgentId);
+    const targetAgent = graphManager.findSnapshotAgent(edge.targetAgentId);
     const runRef = orchestraRunId ? null : findActiveRunForAgentSession(targetAgent?.path);
     if (runRef) {
       for (const attempt of attempts) graphManager.appendVerificationAttempt(runRef.runId, attempt);
@@ -20065,9 +20066,8 @@ export async function runServer(): Promise<RunServerHandle> {
     if (!orchestraRunId) graphManager.bumpCritiqueReworkCount(edge.id, 'increment');
 
     // auto-rework 자매 엣지로 작업자에게 재작업 지시 dispatch
-    const allAgents = graphManager.getSnapshot().agents;
-    const worker = allAgents.find((a) => a.id === reworkEdge.targetAgentId);
-    const watcher = allAgents.find((a) => a.id === reworkEdge.sourceAgentId);
+    const worker = graphManager.findSnapshotAgent(reworkEdge.targetAgentId);
+    const watcher = graphManager.findSnapshotAgent(reworkEdge.sourceAgentId);
     if (!worker) {
       logger.warn(`[critique] rework target not found — edge=${reworkEdge.id}`);
       return;
@@ -20374,8 +20374,9 @@ export async function runServer(): Promise<RunServerHandle> {
       logger.warn(`[agent-view] postListen reattach failed: ${err instanceof Error ? err.message : String(err)}`);
     });
 
+    // 주기 작업은 전부 `startSweep` 으로 — 자리(`SWEEP_PHASE_MS`)를 나눠 같은 순간에 몰리지 않게 한다(§9). 여기서 `setInterval` 을 새로 걸지 않는다.
     // 주기적 세션 스캔 + 제목 해결 + SubAgent 대기열 처리 (통합 루프)
-    setInterval(timedMainTask('sweep:session-scan', () => {
+    const sessionScan = (liveness: readonly SessionLiveness[]): void => {
       let needsBroadcast = false;
 
       // A quiet canvas no longer resends unchanged positions. Retry failed
@@ -20385,7 +20386,7 @@ export async function runServer(): Promise<RunServerHandle> {
       // SCENARIO §5.7 #24: 모든 설정 홈(`~/.claude` + Cowork 세션 홈)의 `sessions/<PID>.json` 을
       // 10초마다 스캔하여 인터랙티브 진입점 + cwd 일치 + JSONL 활성 조건을 만족하는 신규 세션을 시딩.
       // SessionStart 훅이 놓친 케이스(창 재오픈, 훅 미설치 등)의 폴백.
-      const seeded = graphManager.scanAllProjects();
+      const seeded = graphManager.scanAllProjects(liveness);
       if (seeded) needsBroadcast = true;
 
       // §3.6 — 사용자가 Cowork 에서 새 대화를 열면 설정 홈이 하나 생긴다. 그 홈에 우리 블록이
@@ -20421,7 +20422,7 @@ export async function runServer(): Promise<RunServerHandle> {
       // §7.11 — background shell(dev 서버) 발견 안전망. PostToolUse 트리거가 어긋났거나(이벤트 미도달·tool_response 형식 변화) 세션 등록 뒤에 떠서
       // 놓친 dev 서버를 모든 세션 JSONL 에서 다시 잡는다. rehydrate·watcher.start·createIframeSatellite 가 멱등이라 매 주기 불러도 중복이 없다.
       // broadcast 는 watcher 콜백(onSnapshotChange) 몫이라 여기선 needsBroadcast 를 세우지 않는다.
-      graphManager.rehydrateAllBackgroundShells();
+      void graphManager.rehydrateAllBackgroundShells();
 
       // SubAgent: 대기열에 queued 명령 있으면 실행 — 큐 등록된 모든 세션(커스텀 포함) 대상
       for (const sessionId of commandQueues.keys()) {
@@ -20433,19 +20434,29 @@ export async function runServer(): Promise<RunServerHandle> {
         broadcastSnapshot();
         saveCheckpoint();
       }
-    }), SESSION_SCAN_INTERVAL);
+    };
+    // §9 — 세션 파일을 먼저 비동기로 읽고 그 한 벌로 훑는다. 앞 회차의 읽기가 안 끝났으면(디스크가 멎음) 이번은 건너뛴다.
+    let sessionScanReading = false;
+    startSweep(() => {
+      if (sessionScanReading) return;
+      sessionScanReading = true;
+      void scanSessionLivenessAsync()
+        .then((liveness) => { runMainTask('sweep:session-scan', () => { sessionScan(liveness); }); })
+        .catch((err: unknown) => { logger.warn(`session scan failed: ${err instanceof Error ? err.message : String(err)}`); })
+        .finally(() => { sessionScanReading = false; });
+    }, SESSION_SCAN_INTERVAL, SWEEP_PHASE_MS.sessionScan);
 
     // §5.21 — 비용·토큰 지도 스윕. 훅마다 재파싱하지 않고 이 주기에만 훑으며,
     //   활성 세션만 넘긴 뒤 JSONL 스캐너가 mtime·size 로 한 번 더 걸러 변화 없으면 파일을 열지 않는다.
-    setInterval(timedMainTask('sweep:cost-map', () => {
+    startSweep(timedMainTask('sweep:cost-map', () => {
       // §4 (상태바 모델 칸 ③(나)) — 모델 목록 주기 확인도 이 스윕에 얹는다(새 타이머 ❌). 기다리지 않는다 —
       //   할 일이 없으면 `stat` 한 번이고, 바뀐 것이 있으면 서비스 구독이 방송한다.
       void modelRegistryService.refreshIfDue();
       sweepCostMap();
-    }), COST_MAP_SWEEP_INTERVAL_MS);
+    }), COST_MAP_SWEEP_INTERVAL_MS, SWEEP_PHASE_MS.costMap);
 
     // 파일 존재 확인 + ghost 만료 제거 (별도 주기)
-    setInterval(timedMainTask('sweep:file-existence', () => {
+    startSweep(timedMainTask('sweep:file-existence', () => {
       // 파일/폴더 경로 검증 → 사라진 노드 ghost 전환
       sweepFileExistence(saveCheckpoint);
 
@@ -20454,10 +20465,10 @@ export async function runServer(): Promise<RunServerHandle> {
         broadcastSnapshot();
         saveCheckpoint();
       }
-    }), FILE_EXISTENCE_CHECK_INTERVAL);
+    }), FILE_EXISTENCE_CHECK_INTERVAL, SWEEP_PHASE_MS.fileExistence);
 
     // 자동 idle 전환 스윕 (부모 에이전트 + 서브에이전트) — 30초 간격
-    setInterval(timedMainTask('sweep:idle', () => {
+    startSweep(timedMainTask('sweep:idle', () => {
       const expiredParents = graphManager.sweepIdleAgents(AGENT_IDLE_THRESHOLD_MS);
       const expiredSubs = subAgentManager.sweepIdle(AGENT_IDLE_THRESHOLD_MS);
       // completed → idle 자동 페이드(AGENT_FADE_DURATION 60초 경과분) — 클릭 dismiss 가 없어도 글로우가 꺼진다.
@@ -20469,12 +20480,12 @@ export async function runServer(): Promise<RunServerHandle> {
         // §5.1 #3-4 (A) — 세션 간 메시지 선이 만료됐다(저장할 것은 없다 — 관찰이라 디스크에 없다).
         broadcastSnapshot();
       }
-    }), AGENT_IDLE_SWEEP_INTERVAL_MS);
+    }), AGENT_IDLE_SWEEP_INTERVAL_MS, SWEEP_PHASE_MS.idle);
 
     // §9 배경 탭 유휴 해제 — 아무 창도 안 보고 · 일하는 것 없고 · 오래 지난 프로젝트를 stub 으로 내린다.
     //   탭은 그대로 보이고(스냅샷의 stubProjects), 그 탭을 다시 고르면 구독 선언이 자동 hydrate 한다.
     //   힙 압력(§3.2.4 I축)이 걸려 있으면 임계값을 낮춰 먼저 내려놓는다 — 끈 경우(0)는 그대로 끈다.
-    setInterval(timedMainTask('sweep:project-unload', () => {
+    startSweep(timedMainTask('sweep:project-unload', () => {
       if (PROJECT_IDLE_UNLOAD_MS <= 0) return;
       const level = pressureLevelOf(sampleMemory());
       const idleMs = level === 'normal'
@@ -20487,12 +20498,12 @@ export async function runServer(): Promise<RunServerHandle> {
         );
         broadcastSnapshot();
       }
-    }), PROJECT_IDLE_UNLOAD_SWEEP_MS);
+    }), PROJECT_IDLE_UNLOAD_SWEEP_MS, SWEEP_PHASE_MS.projectUnload);
 
     // §3.2.4 J축 — 조용할 때 회수. 일 = 활성 에이전트 · 명령 처리 중 세션 · 끝나지 않은 대기 명령.
     //   백그라운드 셸은 세지 않는다 — 몇 시간 도는 개발 서버가 회수를 영영 막으면 안 되고, 회수는 그 셸을 건드리지 않는다.
     setQuietPurgeStatSource(getQuietPurgeStat);
-    setInterval(timedMainTask('sweep:quiet-purge', () => {
+    startSweep(timedMainTask('sweep:quiet-purge', () => {
       let liveWork = graphManager.getActiveAgentCountAll() > 0
         || subAgentManager.getRunningWorkSummary().sessions > 0;
       if (!liveWork) {
@@ -20501,7 +20512,7 @@ export async function runServer(): Promise<RunServerHandle> {
         }
       }
       tickQuietPurge(liveWork);
-    }), QUIET_PURGE_TICK_MS);
+    }), QUIET_PURGE_TICK_MS, SWEEP_PHASE_MS.quietPurge);
 
     // §5.5 #17-9 ⑭(g) — 저장된 판정 설정을 부팅 때 한 번 먹인다. 이후 갱신은 PUT 라우트가 한다.
     //   이 주입이 빠지면 사용자가 꺼 둔 기능이 재기동마다 되살아난다(설정이 저장돼도 안 읽히므로).
@@ -20534,13 +20545,14 @@ export async function runServer(): Promise<RunServerHandle> {
     graphManager.setWebGroupSettings(appStateGetWebGroup());
     // §2.4 — 실행 중 세션 생존 확인(`sessionLivenessProbe.ts`): 10분마다 한 건만 묻는다. `hasLivingWork` 이 참이라 다른 정리 장치가 못 걷는데
     // 실제로는 끝났거나 멈춘 세션을 잡는다 — 마지막 기록의 뜻을 읽어야 해서 코드가 아니라 모델이 답한다. 비동기라 착수만 하고 넘어간다.
-    setInterval(timedMainTask('sweep:session-probe', () => {
+    startSweep(timedMainTask('sweep:session-probe', () => {
       subAgentManager.maybeProbeRunningSessions(commandQueues);
-    }), SESSION_PROBE_INTERVAL_MS);
+    }), SESSION_PROBE_INTERVAL_MS, SWEEP_PHASE_MS.sessionProbe);
 
     // §5.3 — 인터럽트(Esc/Ctrl+C)·도구 거부 때 Claude Code 는 Stop 훅을 안 쏴 Hook 버블이 active 로 굳는다.
     // 세션 JSONL 마지막 줄이 인터럽트 sentinel 이면 Stop 을 대신 흉내 낸다(markStop → completed → 60초 fade). markStop 이 broadcast 한다.
-    setInterval(timedMainTask('sweep:interrupt', () => {
+    let interruptReading = false;
+    startSweep(timedMainTask('sweep:interrupt', () => {
       // 헤드리스 세션의 실행 표시를 실제 프로세스 생존과 대조해 5초 안에 바로잡는다(자식을 잃고 `active` 가 남으면 [중지]가 헛버튼이 된다).
       // 프로세스가 사라진 세션의 백그라운드 작업 표시를 **먼저** 걷는다 — 남아 있으면 생존 대조가 "아직 도는 중"으로 보고 건너뛰어 유령이 버블을 붙든다.
       const orphanParents = subAgentManager.sweepOrphanedBackgroundTasks();
@@ -20623,28 +20635,34 @@ export async function runServer(): Promise<RunServerHandle> {
         if (outcomeChanged || resumeChanged) saveCheckpoint();
       }
 
-      const interrupted = graphManager.findInterruptedActiveSessions();
-      if (interrupted.length === 0) return;
-      for (const sessionId of interrupted) {
-        agentTracker.markStop(sessionId);
+      if (interruptReading) return;
+      interruptReading = true;
+      let interrupted = 0;
+      void graphManager.sweepInterruptedSessions((sessionId) => {
+        interrupted += 1;
+        runMainTask('sweep:interrupt', () => { agentTracker.markStop(sessionId); });
         logger.info(`Interrupt reconcile: missing Stop hook → completed (session: ${sessionId.slice(0, 8)})`);
-      }
-      saveCheckpoint();
-    }), INTERRUPT_RECONCILE_INTERVAL_MS);
+      }).catch((err: unknown) => {
+        logger.warn(`Interrupt reconcile failed: ${err instanceof Error ? err.message : String(err)}`);
+      }).finally(() => {
+        interruptReading = false;
+        if (interrupted > 0) saveCheckpoint();
+      });
+    }), INTERRUPT_RECONCILE_INTERVAL_MS, SWEEP_PHASE_MS.interrupt);
 
     // iframe 생사 확인 (포트 TCP 핑) — 5초 간격
-    setInterval(timedMainTask('sweep:iframe-ping', () => {
+    startSweep(timedMainTask('sweep:iframe-ping', () => {
       void graphManager.checkIframesAlive().then((changed) => {
         if (changed) {
           broadcastSnapshot();
           saveCheckpoint();
         }
       });
-    }), 5000);
+    }), 5000, SWEEP_PHASE_MS.iframePing);
 
     // §5.14 — 플레이 버블 생사 확인: running 인데 포트가 죽었으면 idle 로. 버블은 지우지 않는다 — 사용자가 지울 때까지 남는 것이 이 기능의 약속이다
     // (§7.11 iframe 위성의 60초 grace 자동 제거와 다르다).
-    setInterval(timedMainTask('sweep:play-ping', () => {
+    startSweep(timedMainTask('sweep:play-ping', () => {
       const running = graphManager.getAllPlayBubbles().filter((b) => b.status === 'running');
       if (running.length === 0) return;
       void Promise.all(
@@ -20669,7 +20687,7 @@ export async function runServer(): Promise<RunServerHandle> {
           saveCheckpoint();
         }
       });
-    }), PLAY_ALIVE_SWEEP_MS);
+    }), PLAY_ALIVE_SWEEP_MS, SWEEP_PHASE_MS.playPing);
 
     // 비동기 감시 이벤트 (background shell 포트 탐지 등) → broadcast 연결
     graphManager.setOnSnapshotChange(() => {

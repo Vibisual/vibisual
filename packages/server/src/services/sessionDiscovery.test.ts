@@ -1,5 +1,5 @@
 /** §3.2.4 — `readUserMessages`·`readLastAssistantMessage` 의 증분 이어읽기가 전량 재스캔과 같은 결과인지 고정한다(최적화가 결과를 바꾸면 안 된다). */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,7 @@ import {
   readUserMessagesByPath,
   readLastAssistantMessageByPath,
   readLastAssistantEntryByPath,
+  isTranscriptInterrupted,
   __resetSessionCachesForTest,
 } from './sessionDiscovery.js';
 
@@ -211,5 +212,105 @@ describe('readLastAssistantMessage — 증분 == 전량 재스캔', () => {
     const after = readLastAssistantMessageByPath(fp);
     expect(after).toEqual(fullLastAssistant());
     expect(after).toBe('새 답');
+  });
+});
+
+describe('readLastAssistantMessage — 첫 조회는 꼬리부터 읽어도 전량 파싱과 같다', () => {
+  const KB = 1024;
+  /** 규칙을 그대로 옮긴 기준 답: 마지막 `user` 뒤 assistant 글을 모두 잇는다. */
+  const oracle = (): string | null => {
+    let parts: string[] = [];
+    for (const line of fs.readFileSync(fp, 'utf8').split('\n')) {
+      let d: { type?: string; message?: { content?: { text?: string }[] } };
+      try { d = JSON.parse(line) as typeof d; } catch { continue; }
+      if (d.type === 'user') parts = [];
+      else if (d.type === 'assistant') parts.push(d.message?.content?.[0]?.text ?? '');
+    }
+    return parts.length > 0 ? parts.join('\n\n') : null;
+  };
+  const bulk = (label: string, kb: number): string => assistantLine(`${label}${'x'.repeat(kb * KB)}`);
+
+  it.each([
+    ['마지막 user 가 첫 창 안에 있다', () => [userLine('q1'), bulk('old', 900), userLine('q2'), assistantLine('답')]],
+    ['마지막 user 가 첫 창 앞에 있다 — 창을 넓힌다', () => [userLine('q1'), bulk('old', 900), userLine('q2'), bulk('a', 200), bulk('b', 200), assistantLine('끝')]],
+    ['user 가 하나도 없다 — 처음까지 간다', () => [bulk('a', 200), bulk('b', 300), assistantLine('끝')]],
+    ['한 줄이 창보다 길다', () => [userLine('q1'), assistantLine('앞'), bulk('huge', 700), assistantLine('끝')]],
+    ['마지막 user 뒤에 글이 없다', () => [userLine('q1'), bulk('a', 400), userLine('q2')]],
+  ])('%s', (_name, lines) => {
+    append(lines());
+    expect(readLastAssistantMessageByPath(fp)).toBe(oracle());
+    // 이어 붙은 뒤에도 같다 — 꼬리에서 만든 상태가 증분의 출발점이다.
+    append([assistantLine('덧붙은 글')]);
+    expect(readLastAssistantMessageByPath(fp)).toBe(oracle());
+    append([userLine('q9'), assistantLine('새 턴')]);
+    expect(readLastAssistantMessageByPath(fp)).toBe('새 턴');
+  });
+
+  it('개행 없는 마지막 user 줄은 결과에만 반영하고, 온전해지면 한 번만 센다', () => {
+    append([userLine('q1'), bulk('a', 400), assistantLine('끝')]);
+    const half = userLine('q2');
+    fs.appendFileSync(fp, half);
+    expect(readLastAssistantMessageByPath(fp)).toBeNull();
+    fs.appendFileSync(fp, `\n${assistantLine('q2 의 답')}\n`);
+    expect(readLastAssistantMessageByPath(fp)).toBe('q2 의 답');
+  });
+});
+
+describe('isTranscriptInterrupted — 바뀐 기록만 다시 읽는다', () => {
+  const stopped = (): string => userLine('[Request interrupted by user]');
+  /** `stopped()` 와 글자 수가 같은 평범한 입력. */
+  const plain = (): string => userLine('[Request interrupted by USER]');
+  const settle = (): void => { const now = Date.now(); vi.spyOn(Date, 'now').mockReturnValue(now + 60_000); };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('마지막 대화가 인터럽트 표식이면 true, 이어서 일했거나 평범한 입력이면 false', async () => {
+    append([userLine('q'), assistantLine('a'), stopped()]);
+    expect(await isTranscriptInterrupted(fp)).toBe(true);
+    append([assistantLine('이어서')]);
+    expect(await isTranscriptInterrupted(fp)).toBe(false);
+    append([userLine('다음')]);
+    expect(await isTranscriptInterrupted(fp)).toBe(false);
+  });
+
+  it('서브에이전트 줄은 건너뛰고 본 대화의 마지막 줄로 판정한다', async () => {
+    append([assistantLine('a'), stopped()]);
+    append([JSON.stringify({ type: 'assistant', isSidechain: true, message: { content: [] } })]);
+    expect(await isTranscriptInterrupted(fp)).toBe(true);
+  });
+
+  it('긴 기록은 꼬리만 읽어 판정한다', async () => {
+    append([assistantLine('x'.repeat(400 * 1024)), stopped()]);
+    expect(await isTranscriptInterrupted(fp)).toBe(true);
+  });
+
+  it('그대로면 다시 열지 않고, 같은 크기로 바뀌거나 잘렸다 다시 자라면 다시 읽는다', async () => {
+    append([assistantLine('a'), stopped()]);
+    const { size } = fs.statSync(fp);
+    settle();
+    const open = vi.spyOn(fs.promises, 'open');
+    expect(await isTranscriptInterrupted(fp)).toBe(true);
+    expect(await isTranscriptInterrupted(fp)).toBe(true);
+    expect(open).toHaveBeenCalledTimes(1);
+
+    fs.writeFileSync(fp, `${assistantLine('a')}\n${plain()}\n`);
+    fs.utimesSync(fp, 1_000, 1_000);
+    expect(fs.statSync(fp).size).toBe(size);
+    expect(await isTranscriptInterrupted(fp)).toBe(false);
+
+    fs.truncateSync(fp, 5);
+    expect(await isTranscriptInterrupted(fp)).toBe(false);
+    fs.writeFileSync(fp, `${assistantLine('a')}\n${stopped()}\n`);
+    fs.utimesSync(fp, 2_000, 2_000);
+    expect(await isTranscriptInterrupted(fp)).toBe(true);
+  });
+
+  it('방금 고친 기록의 판정은 기억하지 않고, 지워진 기록은 false 다', async () => {
+    append([assistantLine('a'), stopped()]);
+    const open = vi.spyOn(fs.promises, 'open');
+    await isTranscriptInterrupted(fp);
+    await isTranscriptInterrupted(fp);
+    expect(open).toHaveBeenCalledTimes(2);
+    fs.rmSync(fp);
+    expect(await isTranscriptInterrupted(fp)).toBe(false);
   });
 });

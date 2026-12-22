@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -182,27 +182,47 @@ describe('isExecutableWorkspacePath', () => {
  * (b) 답에 실행 여부를 담지 않는다(담는 순간 루트 밖이 실행 갈래를 얻는다).
  */
 describe('statExternalPath', () => {
-  it('루트 밖이어도 파일과 폴더를 갈라 답한다', () => {
-    expect(statExternalPath(path.join(root, 'README.md'))?.kind).toBe('file');
-    expect(statExternalPath(root)?.kind).toBe('directory');
+  it('루트 밖이어도 파일과 폴더를 갈라 답한다', async () => {
+    expect((await statExternalPath(path.join(root, 'README.md')))?.kind).toBe('file');
+    expect((await statExternalPath(root))?.kind).toBe('directory');
   });
 
-  it('절대 경로를 정규화해 돌려준다 — 탐색기에 그대로 넘길 수 있게', () => {
-    const info = statExternalPath(path.join(root, 'packages', '..', 'README.md'));
+  it('절대 경로를 정규화해 돌려준다 — 탐색기에 그대로 넘길 수 있게', async () => {
+    const info = await statExternalPath(path.join(root, 'packages', '..', 'README.md'));
     expect(info?.absPath).toBe(path.resolve(root, 'README.md'));
   });
 
-  it('없는 경로는 null — 호출부가 404 로 옮긴다', () => {
-    expect(statExternalPath(path.join(root, 'nope.txt'))).toBeNull();
+  it('없는 경로는 null — 호출부가 404 로 옮긴다', async () => {
+    expect(await statExternalPath(path.join(root, 'nope.txt'))).toBeNull();
   });
 
-  it('[보안] 상대 경로는 받지 않는다 — 기준 없는 값이 서버 cwd 를 뿌리로 삼는 것을 막는다', () => {
-    expect(statExternalPath('README.md')).toBeNull();
-    expect(statExternalPath('../etc/passwd')).toBeNull();
-    expect(statExternalPath('')).toBeNull();
+  it('느린 경로가 겹쳐도 동시에 둘까지만 묻고, 기다린 것도 제 답을 받는다', async () => {
+    const real = fs.promises.stat;
+    let running = 0;
+    let peak = 0;
+    const stat = vi.spyOn(fs.promises, 'stat').mockImplementation((async (p: fs.PathLike) => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await new Promise((resolve) => { setTimeout(resolve, 5); });
+      running -= 1;
+      return real(p);
+    }) as typeof fs.promises.stat);
+    try {
+      const asked = ['README.md', 'nope-1', '', 'nope-2', 'README.md', 'nope-3'].map((name) => statExternalPath(path.join(root, name)));
+      expect((await Promise.all(asked)).map((info) => info?.kind ?? null)).toEqual(['file', null, 'directory', null, 'file', null]);
+      expect(peak).toBe(2);
+    } finally {
+      stat.mockRestore();
+    }
   });
 
-  it('답에는 absPath 와 kind 뿐이다 — 실행 여부를 알려 주면 갈래가 늘어난다', () => {
-    expect(Object.keys(statExternalPath(root) ?? {}).sort()).toEqual(['absPath', 'kind']);
+  it('[보안] 상대 경로는 받지 않는다 — 기준 없는 값이 서버 cwd 를 뿌리로 삼는 것을 막는다', async () => {
+    expect(await statExternalPath('README.md')).toBeNull();
+    expect(await statExternalPath('../etc/passwd')).toBeNull();
+    expect(await statExternalPath('')).toBeNull();
+  });
+
+  it('답에는 absPath 와 kind 뿐이다 — 실행 여부를 알려 주면 갈래가 늘어난다', async () => {
+    expect(Object.keys(await statExternalPath(root) ?? {}).sort()).toEqual(['absPath', 'kind']);
   });
 });

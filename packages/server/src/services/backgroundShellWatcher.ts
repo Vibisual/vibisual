@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { capMapSize, SESSION_KEYED_MAP_MAX } from '@vibisual/shared';
 import { logger } from '../logger.js';
-import { scanFileLines } from './jsonlChunkReader.js';
+import { followFileLines, scanFileLines } from './jsonlChunkReader.js';
 import { isPortAlive, isVibisualLauncherCommand } from './processChecker.js';
 
 const PORT_REGEX = /(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})/;
@@ -290,6 +290,125 @@ export function resetBackgroundShellScanCache(): void {
   scanStates.clear();
 }
 
+function feedShellLine(state: ShellScanState, line: string): void {
+  const { pending, shells, monitors, killed } = state;
+  let entry: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(line);
+    if (typeof parsed !== 'object' || parsed === null) return;
+    entry = parsed as Record<string, unknown>;
+  } catch { return; }
+
+  const msg = entry['message'] as Record<string, unknown> | undefined;
+  if (!msg || !Array.isArray(msg['content'])) return;
+  const ts = typeof entry['timestamp'] === 'string' ? Date.parse(entry['timestamp']) : Date.now();
+
+  for (const block of msg['content'] as unknown[]) {
+    if (typeof block !== 'object' || block === null) continue;
+    const b = block as Record<string, unknown>;
+
+    // assistant → tool_use(Bash) 또는 tool_use(KillShell)
+    if (b['type'] === 'tool_use') {
+      const name = typeof b['name'] === 'string' ? b['name'] : '';
+      const input = b['input'] as Record<string, unknown> | undefined;
+      const uid = typeof b['id'] === 'string' ? b['id'] : '';
+
+      // §5.5 #17-9 ⑰ — 깃발이 아니라 하니스의 답으로 판정한다(승격된 셸은 `run_in_background` 가 없다, 실측). 명령문만 들고 있다가 tool_result 가
+      // 백그라운드 모양으로 답할 때만 셸로 등록한다 — 깃발만 보면 승격 셸이 끝 표식도 조사도 없이 영원히 남는다.
+      if ((name === 'Bash' || name === 'Monitor') && uid) {
+        const cmd = typeof input?.['command'] === 'string' ? (input['command'] as string) : '';
+        pending.set(uid, name === 'Monitor' ? { command: cmd, startedAt: ts, monitor: true } : { command: cmd, startedAt: ts });
+        // 전경 Bash 까지 담으므로 상한을 둔다 — 짝이 오면 바로 지우지만, 답이 영영 안 오는
+        //   줄(중단된 턴)이 남을 수 있다. 결과는 대개 바로 다음 줄이라 이 상한에 안 닿는다.
+        capMapSize(pending, PENDING_BASH_MAX);
+      } else if (name === 'KillShell' && input) {
+        const sid = typeof input['shell_id'] === 'string' ? input['shell_id'] : '';
+        if (sid) killed.add(sid);
+      }
+      continue;
+    }
+
+    // user → tool_result: content 텍스트에서 ID + Output 경로 파싱
+    if (b['type'] === 'tool_result') {
+      const forUid = typeof b['tool_use_id'] === 'string' ? b['tool_use_id'] : '';
+      const meta = pending.get(forUid);
+      if (!meta) continue;
+
+      let text = '';
+      const content = b['content'];
+      if (typeof content === 'string') text = content;
+      else if (Array.isArray(content)) {
+        for (const c of content) {
+          if (typeof c === 'object' && c !== null && 'text' in c && typeof (c as Record<string, unknown>)['text'] === 'string') {
+            text += (c as Record<string, string>)['text'] + '\n';
+          }
+        }
+      }
+      if (meta.monitor) {
+        const taskId = meta.command ? parseMonitorStartResponse(text) : null;
+        if (taskId) {
+          monitors.set(taskId, meta.command);
+          capMapSize(monitors, MONITOR_COMMANDS_MAX);
+        }
+        pending.delete(forUid);
+        continue;
+      }
+      const parsed = parseBackgroundShellResponse(text);
+      if (parsed) {
+        shells.push({
+          shellId: parsed.shellId,
+          outputPath: parsed.outputPath,
+          command: meta.command,
+          toolUseId: forUid,
+          startedAt: meta.startedAt,
+        });
+      }
+      pending.delete(forUid);
+    }
+  }
+}
+
+/** 이어 먹일 상태 — 처음 보는 파일이거나 줄어들었으면(교체·잘림) 처음부터. */
+function stateToFollow(jsonlPath: string, size: number): ShellScanState {
+  const known = scanStates.get(jsonlPath);
+  if (known && size >= known.size && size >= known.offset) return known;
+  const state = freshScanState();
+  scanStates.set(jsonlPath, state);
+  // §3.2.4 F축 — 경로가 키라 켜 둘수록 는다. 버려도 다음 호출에서 다시 쌓인다.
+  capMapSize(scanStates, SESSION_KEYED_MAP_MAX);
+  return state;
+}
+
+/**
+ * §9 — `scanActiveBackgroundShells` 와 같은 답을 메인 스레드를 세우지 않고(주기 작업·되찾기용). 첫 회는 기록 전량이라 수십 MB 다.
+ * 상태는 동기 판과 한 벌이다 — 도는 사이 동기 판이 끼어들어도 이어 간다.
+ */
+export async function followActiveBackgroundShells(jsonlPath: string): Promise<ActiveBackgroundShell[]> {
+  const sizeBefore = scanStates.get(jsonlPath)?.size;
+  const st = await fs.promises.stat(jsonlPath).catch(() => null);
+  if (!st) {
+    scanStates.delete(jsonlPath);
+    return [];
+  }
+  if (!st.isFile()) return [];
+  const known = scanStates.get(jsonlPath);
+  // 기다리는 사이 동기 판이 더 최근 크기까지 읽었다 — 우리가 잰 옛 크기를 "줄었다"로 읽으면 처음부터 다시 읽는다.
+  if (known && known.size !== sizeBefore) return activeShellsOf(known);
+
+  const state = stateToFollow(jsonlPath, st.size);
+  if (st.size === state.size && st.mtimeMs === state.mtimeMs) return activeShellsOf(state);
+  try {
+    await followFileLines(jsonlPath, st.size, state, (line) => { feedShellLine(state, line); });
+  } catch {
+    return activeShellsOf(state); // 못 읽었다 — 크기를 적지 않아 다음 회차가 같은 자리부터 다시 읽는다
+  }
+  if (state.size <= st.size) {
+    state.size = st.size;
+    state.mtimeMs = st.mtimeMs;
+  }
+  return activeShellsOf(state);
+}
+
 export function scanActiveBackgroundShells(jsonlPath: string): ActiveBackgroundShell[] {
   let st: fs.Stats;
   try {
@@ -300,98 +419,14 @@ export function scanActiveBackgroundShells(jsonlPath: string): ActiveBackgroundS
   }
   if (!st.isFile()) return [];
 
-  let state = scanStates.get(jsonlPath);
-  if (!state || st.size < state.size) {
-    // 처음 보는 파일이거나 줄어들었다(교체·잘림) — 이어 읽기를 포기하고 처음부터.
-    state = freshScanState();
-    scanStates.set(jsonlPath, state);
-    // §3.2.4 F축 — 경로가 키라 켜 둘수록 는다. 버려도 다음 호출에서 다시 쌓인다.
-    capMapSize(scanStates, SESSION_KEYED_MAP_MAX);
-  } else if (st.size === state.size && st.mtimeMs === state.mtimeMs) {
+  const state = stateToFollow(jsonlPath, st.size);
+  if (st.size === state.size && st.mtimeMs === state.mtimeMs) {
     return activeShellsOf(state); // 새 줄 없음 — 디스크를 건드리지 않는다
   }
 
-  const consumeLine = (line: string): void => {
-    const { pending, shells, monitors, killed } = state!;
-    let entry: Record<string, unknown>;
-    try {
-      const parsed: unknown = JSON.parse(line);
-      if (typeof parsed !== 'object' || parsed === null) return;
-      entry = parsed as Record<string, unknown>;
-    } catch { return; }
-
-    const msg = entry['message'] as Record<string, unknown> | undefined;
-    if (!msg || !Array.isArray(msg['content'])) return;
-    const ts = typeof entry['timestamp'] === 'string' ? Date.parse(entry['timestamp']) : Date.now();
-
-    for (const block of msg['content'] as unknown[]) {
-      if (typeof block !== 'object' || block === null) continue;
-      const b = block as Record<string, unknown>;
-
-      // assistant → tool_use(Bash) 또는 tool_use(KillShell)
-      if (b['type'] === 'tool_use') {
-        const name = typeof b['name'] === 'string' ? b['name'] : '';
-        const input = b['input'] as Record<string, unknown> | undefined;
-        const uid = typeof b['id'] === 'string' ? b['id'] : '';
-
-        // §5.5 #17-9 ⑰ — 깃발이 아니라 하니스의 답으로 판정한다(승격된 셸은 `run_in_background` 가 없다, 실측). 명령문만 들고 있다가 tool_result 가
-        // 백그라운드 모양으로 답할 때만 셸로 등록한다 — 깃발만 보면 승격 셸이 끝 표식도 조사도 없이 영원히 남는다.
-        if ((name === 'Bash' || name === 'Monitor') && uid) {
-          const cmd = typeof input?.['command'] === 'string' ? (input['command'] as string) : '';
-          pending.set(uid, name === 'Monitor' ? { command: cmd, startedAt: ts, monitor: true } : { command: cmd, startedAt: ts });
-          // 전경 Bash 까지 담으므로 상한을 둔다 — 짝이 오면 바로 지우지만, 답이 영영 안 오는
-          //   줄(중단된 턴)이 남을 수 있다. 결과는 대개 바로 다음 줄이라 이 상한에 안 닿는다.
-          capMapSize(pending, PENDING_BASH_MAX);
-        } else if (name === 'KillShell' && input) {
-          const sid = typeof input['shell_id'] === 'string' ? input['shell_id'] : '';
-          if (sid) killed.add(sid);
-        }
-        continue;
-      }
-
-      // user → tool_result: content 텍스트에서 ID + Output 경로 파싱
-      if (b['type'] === 'tool_result') {
-        const forUid = typeof b['tool_use_id'] === 'string' ? b['tool_use_id'] : '';
-        const meta = pending.get(forUid);
-        if (!meta) continue;
-
-        let text = '';
-        const content = b['content'];
-        if (typeof content === 'string') text = content;
-        else if (Array.isArray(content)) {
-          for (const c of content) {
-            if (typeof c === 'object' && c !== null && 'text' in c && typeof (c as Record<string, unknown>)['text'] === 'string') {
-              text += (c as Record<string, string>)['text'] + '\n';
-            }
-          }
-        }
-        if (meta.monitor) {
-          const taskId = meta.command ? parseMonitorStartResponse(text) : null;
-          if (taskId) {
-            monitors.set(taskId, meta.command);
-            capMapSize(monitors, MONITOR_COMMANDS_MAX);
-          }
-          pending.delete(forUid);
-          continue;
-        }
-        const parsed = parseBackgroundShellResponse(text);
-        if (parsed) {
-          shells.push({
-            shellId: parsed.shellId,
-            outputPath: parsed.outputPath,
-            command: meta.command,
-            toolUseId: forUid,
-            startedAt: meta.startedAt,
-          });
-        }
-        pending.delete(forUid);
-      }
-    }
-  };
-
   // 새로 붙은 구간만 훑는다. `scanFileLines` 는 **완결된 줄만** 먹이고, 반쪽으로 끝난 꼬리는
   // 커밋하지 않으므로(nextOffset 이 그 앞) 다음 호출에서 온전한 줄로 다시 읽힌다.
-  const { nextOffset } = scanFileLines(jsonlPath, state.offset, st.size, consumeLine);
+  const { nextOffset } = scanFileLines(jsonlPath, state.offset, st.size, (line) => { feedShellLine(state, line); });
   state.offset = nextOffset;
   state.size = st.size;
   state.mtimeMs = st.mtimeMs;

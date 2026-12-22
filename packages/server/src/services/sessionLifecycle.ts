@@ -58,6 +58,7 @@ export class SessionLifecycleManager {
   private callbacks: LifecycleCallbacks;
   private timer: NodeJS.Timeout | null = null;
   private probing = false;
+  private stopped = false;
 
   constructor(callbacks: LifecycleCallbacks) {
     this.callbacks = callbacks;
@@ -67,12 +68,14 @@ export class SessionLifecycleManager {
   }
 
   start(): void {
+    this.stopped = false;
     this.jsonlWatcher.start();
     this.scheduleNextPoll();
     logger.info('SessionLifecycleManager started');
   }
 
   stop(): void {
+    this.stopped = true;
     this.jsonlWatcher.stop();
     if (this.timer) {
       clearTimeout(this.timer);
@@ -212,11 +215,14 @@ export class SessionLifecycleManager {
     this.probing = true;
     try {
       // §5.7 #24: sessions/<PID>.json + PID alive = 살아있음. 기준은 실제 버블 목록(복원 버블도 정리).
-      const aliveIds = readAliveSessionIds();
-      const bubbleIds = this.callbacks.listAgentSessionIds();
+      // ⚠ 버블 목록을 **먼저** 잡는다 — 읽기는 비동기라, 나중에 잡으면 그 사이 태어난 세션이 "파일 없음"으로 지워진다.
+      const bubbleIds = [...this.callbacks.listAgentSessionIds()];
+      const aliveIds = await readAliveSessionIds();
+      if (this.stopped) return;
+      const present = new Set(this.callbacks.listAgentSessionIds());
       const dead: string[] = [];
       for (const sessionId of bubbleIds) {
-        if (!aliveIds.has(sessionId)) dead.push(sessionId);
+        if (!aliveIds.has(sessionId) && present.has(sessionId)) dead.push(sessionId);
       }
 
       // 2초 폴링이라 달라졌을 때만 기록한다(실측 로그의 87%). dead 가 생긴 주기는 signature 가 반드시 바뀌어 진단 기록은 안 잃는다.

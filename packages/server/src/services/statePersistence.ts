@@ -1059,14 +1059,19 @@ export { fingerprintSource } from './checkpointFingerprintWorker.js';
 interface PendingFingerprint {
   seq: number;
   cp: ProjectCheckpoint;
-  coreJson: string;
-  /** `null` = 아직 글자로 만들지 않았다(다음 틱이 만든다). 읽을 때는 `activityJsonOf()` 를 지난다. */
+  /** `null` = 아직 글자로 만들지 않았다(다음 틱이 만든다). 읽을 때는 `coreJsonOf()`·`activityJsonOf()` 를 지난다. */
+  coreJson: string | null;
   activityJson: string | null;
   /** 같은 키의 다음 저장이 시작되면 false — 그 저장이 직렬화에서 실패해도 이 판본의 성공이 재시도 표시(`failedProjects`)를 지우지 않게. */
   ownsRetryMark: boolean;
 }
 
-/** 이력의 글자 — 미뤄 둔 것이면 지금 만든다. 종료·읽기 전 마무리도 이 길이라 미룬 저장이 빠지지 않는다. */
+/** 골격·이력의 글자 — 미뤄 둔 것이면 지금 만든다. 종료·읽기 전 마무리도 이 길이라 미룬 저장이 빠지지 않는다. */
+function coreJsonOf(entry: PendingFingerprint): string {
+  entry.coreJson ??= JSON.stringify(splitCheckpointForDisk(entry.cp).core);
+  return entry.coreJson;
+}
+
 function activityJsonOf(entry: PendingFingerprint): string {
   entry.activityJson ??= JSON.stringify(splitCheckpointForDisk(entry.cp).activity);
   return entry.activityJson;
@@ -1115,7 +1120,7 @@ export class SaveScheduler {
   /** 워커에 가 있는 요청의 키 — 키마다 한 건만 보내 워커 쪽 대기열도 프로젝트 수로 묶인다. */
   private fingerprintsInFlight = new Set<string>();
   private fingerprintSeq = 0;
-  /** 이력 직렬화를 다음 틱으로 넘긴 키 — 틱마다 하나씩 꺼낸다. */
+  /** 직렬화를 다음 틱으로 넘긴 키 — 틱마다 하나씩, 골격과 이력도 따로 꺼낸다. */
   private deferredKeys = new Set<string>();
   private deferredPump = false;
   private deferredCostMs = 0;
@@ -1147,21 +1152,25 @@ export class SaveScheduler {
         this.disownPendingRetryMark(key);
       }
     }
-    for (const cp of checkpoints) {
-      this.writeIfChanged(cp);
-    }
+    // §9 — 첫 프로젝트만 이 틱에서 글자로 만든다. 열어 둔 프로젝트가 많으면 골격만 모아도 한 번에 100ms 를 넘긴다.
+    checkpoints.forEach((cp, i) => { this.writeIfChanged(cp, i > 0); });
   }
 
   /** 프로젝트 경로별 마지막으로 디스크에 쓴 `activity.json` 의 **지문**(§3.2.2 · §3.2.4). */
   private lastWrittenActivity = new Map<string, string>();
 
-  private writeIfChanged(cp: ProjectCheckpoint): void {
+  /** @param deferCore 골격도 뒤 틱에서 글자로 만든다(디스크 워커가 돌 때만 — 아니면 지금처럼 전부 여기서). */
+  private writeIfChanged(cp: ProjectCheckpoint, deferCore = false): void {
     // 큐 접수 뒤의 비동기 실패는 저장 지문과 별개다. 내용 불변이어도 미저장분은 재시도한다.
     retryFailedDiskWrites();
     const key = cp.project?.path ?? cp.project?.name ?? '';
     if (key) {
       this.failedProjects.set(key, cp.project.name);
       this.disownPendingRetryMark(key);
+    }
+    if (key && deferCore && isAsyncDiskWriteEnabled()) {
+      this.deferVerdict(key, cp, null);
+      return;
     }
     // §3.2.2 — 골격과 이력을 나눠 **각자** 변경 감지한다. 둘은 바뀌는 시점이 달라서,
     // 한쪽만 바뀐 저장에서 다른 쪽의 백업 회전 + 원자적 쓰기를 통째로 아낀다.
@@ -1237,9 +1246,10 @@ export class SaveScheduler {
 
   /**
    * 판정을 뒤로 넘긴다. 골격과 이력은 따로 판정하는 두 파일이라, 이력은 다음 틱에 글자로 만들어도 어긋나지 않는다
-   * (실측: 22MB 프로젝트에서 한 번에 ~110ms 멈추던 저장이 둘로 나뉜다).
+   * (실측: 22MB 프로젝트에서 한 번에 ~110ms 멈추던 저장이 둘로 나뉜다). `coreJson` 이 null 이면 골격도 자기 틱에서 만든다 —
+   * 담을 것은 `cp` 에 이미 모였고, 종료·읽기 전 마무리(`settlePendingFingerprintsSync`)가 남은 것을 그 자리에서 만들어 앉힌다.
    */
-  private deferVerdict(key: string, cp: ProjectCheckpoint, coreJson: string): void {
+  private deferVerdict(key: string, cp: ProjectCheckpoint, coreJson: string | null): void {
     this.pendingFingerprints.set(key, { seq: ++this.fingerprintSeq, cp, coreJson, activityJson: null, ownsRetryMark: true });
     schedulersAwaitingFingerprints.add(this);
     this.deferredKeys.add(key);
@@ -1262,7 +1272,7 @@ export class SaveScheduler {
         // 이 판본은 버린다 — 재시도 표시가 남아 있어 다음 재시도 스윕이 새로 짓는다.
         this.dropPending(key);
         failedCheckpointPaths.add(key);
-        logger.error(`SaveScheduler: serializing the history of "${key}" failed`, err);
+        logger.error(`SaveScheduler: serializing "${key}" failed`, err);
       }
       this.deferredCostMs += performance.now() - start;
       this.pumpDeferred();
@@ -1272,10 +1282,15 @@ export class SaveScheduler {
   private sendDeferred(key: string): void {
     const entry = this.pendingFingerprints.get(key);
     if (!entry) return; // 그사이 동기로 마무리됐다
+    if (entry.coreJson === null) {
+      coreJsonOf(entry);
+      this.deferredKeys.add(key); // 이력은 차례를 다시 기다려 다른 틱에서
+      return;
+    }
     activityJsonOf(entry);
     // 앞 요청이 워커에 가 있으면 보내지 않고 기다린다 — 그 답이 오면 이 판본을 보낸다.
     if (this.fingerprintsInFlight.has(key) || this.postFingerprints(key, entry)) return;
-    this.commitPending(key, entry, computeCheckpointFingerprints(entry.coreJson, activityJsonOf(entry)));
+    this.commitPending(key, entry, computeCheckpointFingerprints(coreJsonOf(entry), activityJsonOf(entry)));
   }
 
   /** 다음 틱으로 넘긴 저장 비용(ms) — 읽으면 0 으로 돌아간다. 저장 간격이 이 몫까지 보고 늘어나야 한다. */
@@ -1292,7 +1307,7 @@ export class SaveScheduler {
 
   private postFingerprints(key: string, entry: PendingFingerprint): boolean {
     const seq = entry.seq; // 답 콜백이 직렬화 문자열을 붙들지 않게 번호만 잡는다
-    const posted = requestCheckpointFingerprints(entry.coreJson, activityJsonOf(entry), (result) => this.onFingerprints(key, seq, result));
+    const posted = requestCheckpointFingerprints(coreJsonOf(entry), activityJsonOf(entry), (result) => this.onFingerprints(key, seq, result));
     if (posted) this.fingerprintsInFlight.add(key);
     return posted;
   }
@@ -1308,12 +1323,12 @@ export class SaveScheduler {
     // 그사이 같은 키의 새 판본이 왔다 — 옛 답은 버리고 새 판본을 보낸다. 워커를 못 쓰면 메인에서 마무리한다.
     if (this.deferredKeys.has(key)) return; // 아직 이력을 글자로 만들기 전 — 차례가 오면 그 틱이 보낸다
     if (result && this.postFingerprints(key, entry)) return;
-    this.commitPending(key, entry, computeCheckpointFingerprints(entry.coreJson, activityJsonOf(entry)));
+    this.commitPending(key, entry, computeCheckpointFingerprints(coreJsonOf(entry), activityJsonOf(entry)));
   }
 
   private commitPending(key: string, entry: PendingFingerprint, fingerprints: CheckpointFingerprints): void {
     this.dropPending(key);
-    this.commitFingerprints(key, entry.cp, entry.coreJson, activityJsonOf(entry), fingerprints, entry.ownsRetryMark);
+    this.commitFingerprints(key, entry.cp, coreJsonOf(entry), activityJsonOf(entry), fingerprints, entry.ownsRetryMark);
   }
 
   /**
@@ -1327,7 +1342,7 @@ export class SaveScheduler {
       const entry = this.pendingFingerprints.get(k);
       if (!entry) continue;
       try {
-        this.commitPending(k, entry, computeCheckpointFingerprints(entry.coreJson, activityJsonOf(entry)));
+        this.commitPending(k, entry, computeCheckpointFingerprints(coreJsonOf(entry), activityJsonOf(entry)));
       } catch (err) {
         // 재시도 표시는 판정이 성공해야만 지워진다 — 다음 재시도 스윕이 다시 짓는다.
         failedCheckpointPaths.add(k);

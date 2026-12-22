@@ -6,18 +6,19 @@ import {
   INITIAL_AGENT_COUNT, MAX_AGENT_EVENTS, getModelContextLimit,
   TOKEN_BYTES_RATIO, TOKEN_FIXED_CATEGORIES,
   ByteBudgetCache, approximateStringBytes,
-  SESSION_CACHE_BYTE_BUDGET, SESSION_CACHE_MAX_ENTRIES,
-  entrypointFromConfigHome, isInteractiveEntrypoint, isPlaceholderModelId, parseSessionEntrypoint,
+  SESSION_CACHE_BYTE_BUDGET, SESSION_CACHE_MAX_ENTRIES, SESSION_KEYED_MAP_MAX, capMapSize,
+  isInteractiveEntrypoint, isPlaceholderModelId, parseSessionEntrypoint,
 } from '@vibisual/shared';
 // §5.7 #24 — 설정 홈은 하나가 아니다(호스트 + Cowork 세션별). 목록의 정본은 이 모듈.
-import { listClaudeConfigHomes, listCoworkConfigHomes } from './claudeConfigHomes.js';
+import { listCoworkConfigHomes } from './claudeConfigHomes.js';
+import { readSessionRecords, readSessionRecordsAsync, type SessionRecord } from './sessionRecordFiles.js';
 import { modelRegistryService } from './modelRegistryService.js';
 import type { AgentEvent, TodoItem, TurnTokenUsage, TokenCategoryEstimate, SessionTokenData } from '@vibisual/shared';
 import { logger } from '../logger.js';
 import { dbgOnChange } from './debugLog.js';
 import { claudeSpawnEnv, getClaudeBin, noteClaudeSpawnFailure } from './claudeBin.js';
 import { spawnEngineProcess } from './claudeCliRun.js';
-import { scanFileLines, scanWholeFileLines } from './jsonlChunkReader.js';
+import { followFileLines, scanFileLines, scanWholeFileLines } from './jsonlChunkReader.js';
 import { createTranscriptFeeders, type ContextCounts, type SessionMeta } from './transcriptScanCore.js';
 import { stripTranscriptMarkdown, stripTranscriptTags } from './transcriptPlainText.js';
 import { registerEvictableCache } from './memoryMonitor.js';
@@ -82,65 +83,9 @@ export const PROJECTS_DIR = path.join(os.homedir(), '.claude', 'projects');
 const { createSessionMeta, feedContextLine, feedTokenLine } = createTranscriptFeeders(isPlaceholderModelId);
 const MAX_TITLE_LENGTH = 40;
 
-/** 한 설정 홈의 세션 디렉터리. */
-function sessionsDirOf(home: string): string {
-  return path.join(home, 'sessions');
-}
-
-/** 세션 JSON 한 건 — 파일에서 뽑은 원시 필드 + **어느 홈에서 읽었는지**. */
-interface SessionRecord {
-  file: string;
-  sessionId: string;
-  pid: number;
-  cwd: string;
-  entrypoint: SessionEntrypoint;
-  startedAt: number;
-}
-
-/**
- * 모든 설정 홈(`~/.claude` + Cowork 홈)의 `sessions/*.json` 을 훑는 유일한 스캔(여러 벌이면 한쪽만 고쳐진다).
- * 진입점은 출처 홈이 정한다 — Cowork 의 `entrypoint` 값은 실측된 바 없어 추측하지 않는다.
- */
-function forEachSessionRecord(visit: (rec: SessionRecord) => void): void {
-  for (const home of listClaudeConfigHomes()) {
-    const dir = sessionsDirOf(home.dir);
-    let files: string[];
-    try {
-      files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
-    } catch {
-      continue; // 홈이 아직 없거나 못 읽는다 — 설치 안 된 기계가 정상이다
-    }
-    for (const file of files) {
-      try {
-        const raw: unknown = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
-        if (typeof raw !== 'object' || raw === null) {
-          visit({ file, sessionId: '', pid: 0, cwd: '', entrypoint: 'unknown', startedAt: 0 });
-          continue;
-        }
-        const d = raw as Record<string, unknown>;
-        visit({
-          file,
-          sessionId: typeof d['sessionId'] === 'string' ? d['sessionId'] : '',
-          pid: typeof d['pid'] === 'number' ? d['pid'] : 0,
-          cwd: typeof d['cwd'] === 'string' ? d['cwd'] : '',
-          entrypoint: entrypointFromConfigHome(d['entrypoint'], home.source),
-          startedAt: typeof d['startedAt'] === 'number' ? d['startedAt'] : 0,
-        });
-      } catch (e) {
-        visit({ file, sessionId: '', pid: 0, cwd: '', entrypoint: 'unknown', startedAt: -1 });
-        void e;
-      }
-    }
-  }
-}
-
 /** sessionId 로 세션 레코드 하나를 찾는다. 없으면 null. */
 function findSessionRecord(sessionId: string): SessionRecord | null {
-  let hit: SessionRecord | null = null;
-  forEachSessionRecord((rec) => {
-    if (hit === null && rec.sessionId === sessionId) hit = rec;
-  });
-  return hit;
+  return readSessionRecords().find((rec) => rec.sessionId === sessionId) ?? null;
 }
 
 /** sessionId → entrypoint 조회. 세션 파일이 없으면 'unknown' */
@@ -190,32 +135,36 @@ export interface SessionLiveness {
  * (b) cwd 일치는 discoverSessions 가 더한다.
  */
 export function scanSessionLiveness(): SessionLiveness[] {
-  const out: SessionLiveness[] = [];
-  forEachSessionRecord((rec) => {
-    const base = {
-      file: rec.file,
-      sessionId: rec.sessionId,
-      pid: rec.pid,
-      cwd: rec.cwd,
-      entrypoint: rec.entrypoint,
-      startedAt: Math.max(0, rec.startedAt),
-    };
-    // `startedAt === -1` 은 스캐너가 파싱에 실패했다는 표식(위 forEachSessionRecord).
-    if (rec.startedAt === -1) { out.push({ ...base, live: false, reason: 'parse-error' }); return; }
-    if (!rec.sessionId || !rec.pid) { out.push({ ...base, live: false, reason: 'missing-sid-or-pid' }); return; }
-    if (!isProcessAlive(rec.pid)) { out.push({ ...base, live: false, reason: 'pid-dead' }); return; }
-    if (!isInteractiveEntrypoint(rec.entrypoint)) {
-      out.push({ ...base, live: false, reason: `not-interactive:${rec.entrypoint}` });
-      return;
-    }
-    out.push({ ...base, live: true, reason: 'ok' });
-  });
-  return out;
+  return readSessionRecords().map(judgeLiveness);
+}
+
+/** 같은 판정을 메인 스레드를 세우지 않고(§9). 프로세스 생존은 다 읽은 뒤 **지금** 묻는다. */
+export async function scanSessionLivenessAsync(): Promise<SessionLiveness[]> {
+  return (await readSessionRecordsAsync()).map(judgeLiveness);
+}
+
+function judgeLiveness(rec: SessionRecord): SessionLiveness {
+  const base = {
+    file: rec.file,
+    sessionId: rec.sessionId,
+    pid: rec.pid,
+    cwd: rec.cwd,
+    entrypoint: rec.entrypoint,
+    startedAt: Math.max(0, rec.startedAt),
+  };
+  // `startedAt === -1` 은 파일을 못 읽었다는 표식(`sessionRecordFiles.ts`).
+  if (rec.startedAt === -1) return { ...base, live: false, reason: 'parse-error' };
+  if (!rec.sessionId || !rec.pid) return { ...base, live: false, reason: 'missing-sid-or-pid' };
+  if (!isProcessAlive(rec.pid)) return { ...base, live: false, reason: 'pid-dead' };
+  if (!isInteractiveEntrypoint(rec.entrypoint)) {
+    return { ...base, live: false, reason: `not-interactive:${rec.entrypoint}` };
+  }
+  return { ...base, live: true, reason: 'ok' };
 }
 
 /** Hook 버블로 노출 가능한 살아있는 세션 ID — 훅 버블 lifecycle 판정의 마스터 소스. */
-export function readAliveSessionIds(): Set<string> {
-  const scan = scanSessionLiveness();
+export async function readAliveSessionIds(): Promise<Set<string>> {
+  const scan = await scanSessionLivenessAsync();
   const result = new Set<string>();
   for (const s of scan) {
     if (s.live) result.add(s.sessionId);
@@ -665,8 +614,13 @@ export function transcriptRootsToScan(): string[] {
   return roots;
 }
 
+/** 그 cwd 로 연 세션의 기록이 생기는 기본 자리(있는지는 묻지 않는다). */
+export function transcriptPathAt(cwd: string, sessionId: string): string {
+  return path.join(PROJECTS_DIR, cwdToSlug(cwd), `${sessionId}.jsonl`);
+}
+
 export function resolveSessionJsonlPath(cwd: string, sessionId: string): string | null {
-  const direct = path.join(PROJECTS_DIR, cwdToSlug(cwd), `${sessionId}.jsonl`);
+  const direct = transcriptPathAt(cwd, sessionId);
   if (fs.existsSync(direct)) {
     sessionDirCache.set(sessionId, path.dirname(direct));
     sessionPathMissCache.delete(sessionId);
@@ -708,7 +662,7 @@ export function resolveSessionJsonlPath(cwd: string, sessionId: string): string 
 export function getSessionJsonlPath(cwd: string, sessionId: string): string {
   return (
     resolveSessionJsonlPath(cwd, sessionId)
-    ?? path.join(PROJECTS_DIR, cwdToSlug(cwd), `${sessionId}.jsonl`)
+    ?? transcriptPathAt(cwd, sessionId)
   );
 }
 
@@ -948,9 +902,6 @@ function userMessagesView(state: UserMessagesState): AgentEvent[] {
   return cloneAgentEvents(view.events);
 }
 
-/** 한 번에 메인 스레드를 잡는 양 — 읽기와 파싱을 합쳐 몇 ms 다. */
-const USER_MESSAGES_SLICE_BYTES = 256 * 1024;
-
 /**
  * §9 (D) — `readUserMessagesByPath` 와 같은 답을, 조각마다 이벤트 루프에 자리를 내주며 읽는다.
  * `have` 와 크기·시각이 같으면 `null`, 파일이 없으면 크기 -1 로 답한다. 도는 사이 동기 읽기가 끼어들어도 같은 상태를 이어 간다.
@@ -968,18 +919,14 @@ export async function followUserMessages(
     state = freshUserMessagesState(-1, -1);
     userMessagesCache.set(jsonlPath, state);
   }
-  let slice = USER_MESSAGES_SLICE_BYTES;
-  for (;;) {
-    const from = state.parsedBytes;
-    const end = Math.min(from + slice, stat.size);
-    state.parsedBytes = feedUserMessagesRange(state, jsonlPath, from, end);
-    if (end >= stat.size) break;
-    // 한 줄이 조각보다 길면 나아가지 못한다 — 그 줄이 들어올 때까지 넓힌다.
-    slice = state.parsedBytes === from ? slice * 2 : USER_MESSAGES_SLICE_BYTES;
-    await new Promise<void>((resolve) => { setImmediate(resolve); });
-  }
+  const following = state;
+  const tail = await followFileLines(jsonlPath, stat.size, {
+    get offset() { return following.parsedBytes; },
+    set offset(next) { following.parsedBytes = next; },
+  }, (line) => { feedUserMessageLine(following, line); });
   // 도는 사이 동기 읽기가 더 최근 크기까지 갔으면 그 표시를 되돌리지 않는다.
-  if (state.fileSize <= stat.size) {
+  if (tail !== null && state.fileSize <= stat.size) {
+    state.pendingTail = tail;
     state.fileSize = stat.size;
     state.mtimeMs = stat.mtimeMs;
   }
@@ -1053,28 +1000,53 @@ const lastAssistantCache = new ByteBudgetCache<string, LastAssistantState>({
   },
 });
 
-/** 한 줄을 누적 상태에 반영. 전량/증분 경로가 공유하는 유일한 파싱 지점. */
-function feedLastAssistantLine(state: LastAssistantState, line: string): void {
-  if (!line) return;
+/** 한 줄을 누적 상태에 반영. 전량/증분 경로가 공유하는 유일한 파싱 지점. `user` 줄이었으면 `true`. */
+function feedLastAssistantLine(state: LastAssistantState, line: string): boolean {
+  if (!line) return false;
   let d: Record<string, unknown>;
   try {
     const entry: unknown = JSON.parse(line);
-    if (typeof entry !== 'object' || entry === null) return;
+    if (typeof entry !== 'object' || entry === null) return false;
     d = entry as Record<string, unknown>;
   } catch {
-    return; // skip
+    return false; // skip
   }
   const type = typeof d['type'] === 'string' ? d['type'] : '';
   // user 를 만나면 모으던 것을 버린다 — 그래서 끝까지 먹이면 "마지막 user 이후"만 남는다.
-  if (type === 'user') { state.parts = []; state.ts = 0; return; }
-  if (type !== 'assistant') return;
+  if (type === 'user') { state.parts = []; state.ts = 0; return true; }
+  if (type !== 'assistant') return false;
   const text = extractText(d);
-  if (!text) return;
+  if (!text) return false;
   state.parts.push(text);
   // 이 글이 **언제** 쓰였는지도 같이 든다. 부르는 쪽은 "이번 턴에 쓰인 것인가"를 이 값으로 가른다
   //   — 답이 없는 턴(`/compact` 등)이 앞 턴의 답을 제 결과로 물려받던 자리를 막는 유일한 근거다.
   const at = typeof d['timestamp'] === 'string' ? Date.parse(d['timestamp']) : NaN;
   if (Number.isFinite(at) && at > state.ts) state.ts = at;
+  return false;
+}
+
+/** 요약 첫 조회의 꼬리 창(바이트)과 못 찾았을 때 넓히는 배수. */
+const LAST_ASSISTANT_TAIL = { bytes: 256 * 1024, grow: 4 } as const;
+
+/**
+ * 첫 조회 — 답은 마지막 `user` 줄 뒤에만 있어 꼬리에서 찾는다(수십 MB 기록을 통째로 파싱하면 턴이 끝날 때마다 메인 스레드가 선다).
+ * 창 안에 **완결된** `user` 줄이 없으면 넓힌다 — 그 앞은 버려질 글이라 남는 상태가 전량 파싱과 같다. 잘렸을 수 있는 창의 첫 줄은 세지 않는다.
+ */
+function scanLastAssistantFromTail(jsonlPath: string, size: number, mtimeMs: number): LastAssistantState {
+  for (let window: number = LAST_ASSISTANT_TAIL.bytes; ; window *= LAST_ASSISTANT_TAIL.grow) {
+    const start = Math.max(0, size - window);
+    const state: LastAssistantState = { fileSize: size, mtimeMs, parsedBytes: start, pendingTail: '', parts: [], ts: 0 };
+    let cutLine = start > 0;
+    let sawUser = start === 0;
+    const { nextOffset, pendingTail } = scanFileLines(jsonlPath, start, size, (line) => {
+      if (cutLine) { cutLine = false; return; }
+      if (feedLastAssistantLine(state, line)) sawUser = true;
+    });
+    if (!sawUser) continue;
+    state.parsedBytes = nextOffset;
+    state.pendingTail = pendingTail;
+    return state;
+  }
 }
 
 /** `[start, end)` 를 청크로 훑어 누적 상태에 먹이고 다음 시작 오프셋을 돌려준다(§3.2.4 G축). */
@@ -1118,9 +1090,8 @@ export function readLastAssistantEntryByPath(jsonlPath: string): LastAssistantEn
       // 제자리 변경 뒤에는 캐시에 크기를 다시 알려야 예산 회계가 어긋나지 않는다(§3.2.4 F축).
       lastAssistantCache.refresh(jsonlPath);
     } else {
-      // 첫 조회 또는 파일이 줄어듦(재작성/rotate) — 전체 재파싱.
-      state = { fileSize: stat.size, mtimeMs: stat.mtimeMs, parsedBytes: 0, pendingTail: '', parts: [], ts: 0 };
-      state.parsedBytes = feedLastAssistantRange(state, jsonlPath, 0, stat.size);
+      // 첫 조회 또는 파일이 줄어듦(재작성/rotate) — 꼬리부터 다시.
+      state = scanLastAssistantFromTail(jsonlPath, stat.size, stat.mtimeMs);
       lastAssistantCache.set(jsonlPath, state);
     }
 
@@ -1158,29 +1129,6 @@ export function readLastAssistantEntry(cwd: string, sessionId: string): LastAssi
   return readLastAssistantEntryByPath(jsonlPath);
 }
 
-/** 끝 maxBytes 만 읽어 완전한 줄만 돌려준다(마지막 엔트리 핫패스용 — 잘린 첫 줄은 버린다). */
-function readTailLines(jsonlPath: string, maxBytes = 128 * 1024): string[] {
-  let fd: number | null = null;
-  try {
-    const size = fs.statSync(jsonlPath).size;
-    const start = size > maxBytes ? size - maxBytes : 0;
-    const length = size - start;
-    if (length <= 0) return [];
-    const buf = Buffer.alloc(length);
-    fd = fs.openSync(jsonlPath, 'r');
-    fs.readSync(fd, buf, 0, length, start);
-    const lines = buf.toString('utf8').split('\n');
-    if (start > 0 && lines.length > 1) lines.shift();
-    return lines;
-  } catch {
-    return [];
-  } finally {
-    if (fd !== null) {
-      try { fs.closeSync(fd); } catch { /* ignore */ }
-    }
-  }
-}
-
 /** 인터럽트(Esc/Ctrl+C)·도구 거부 때 CLI 가 남기는 sentinel. Stop 훅은 인터럽트에 안 오므로(공식 명세) 이것이 마지막 user 엔트리면 인터럽트로 끝난 턴이다. */
 const INTERRUPT_SENTINELS = [
   "The user doesn't want to proceed with this tool use",
@@ -1188,35 +1136,68 @@ const INTERRUPT_SENTINELS = [
   'Tool interrupted by user',
 ];
 
-/**
- * 마지막 대화 엔트리가 sentinel 을 품은 `user` 면 true(Stop 훅 없는 인터럽트의 stuck-active 해소용).
- * 이어서 일하면(assistant) false, 진행 중이면 false — 긴 도구 호출을 조기 종료시키지 않는다.
- */
-export function isSessionInterrupted(cwd: string, sessionId: string): boolean {
+/** 끝 `maxBytes` 안의 완전한 줄만(잘린 첫 줄은 버린다). */
+async function readTailLines(file: fs.promises.FileHandle, size: number, maxBytes = 128 * 1024): Promise<string[]> {
+  const start = size > maxBytes ? size - maxBytes : 0;
+  const buf = Buffer.alloc(size - start);
+  if (buf.length === 0) return [];
+  const { bytesRead } = await file.read(buf, 0, buf.length, start);
+  const lines = buf.toString('utf8', 0, bytesRead).split('\n');
+  if (start > 0 && lines.length > 1) lines.shift();
+  return lines;
+}
+
+/** 마지막 대화 엔트리가 sentinel 을 품은 `user` 인가. 이어서 일하면(assistant)·진행 중이면 false — 긴 도구 호출을 조기 종료시키지 않는다. */
+function endsInterrupted(lines: readonly string[]): boolean {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (!line) continue;
+    let entry: unknown;
+    try { entry = JSON.parse(line); } catch { continue; }
+    if (typeof entry !== 'object' || entry === null) continue;
+    const d = entry as Record<string, unknown>;
+    // sidechain(서브에이전트 Task) 엔트리는 같은 JSONL 에 섞인다 — 마지막으로 읽으면 서브에이전트가 도는 동안 부모 버블이 인터럽트로 오판된다. 본 에이전트 턴만 본다.
+    if (d['isSidechain'] === true) continue;
+    const type = d['type'];
+    if (type !== 'user' && type !== 'assistant') continue;
+    // 마지막 대화 엔트리가 assistant 면 인터럽트로 끝난 턴이 아니다.
+    if (type === 'assistant') return false;
+    // user 엔트리 — message 직렬화 문자열에서 sentinel 포함 여부로 판정.
+    const serialized = JSON.stringify(d['message'] ?? d);
+    return INTERRUPT_SENTINELS.some((s) => serialized.includes(s));
+  }
+  return false;
+}
+
+/** 고친 지 이만큼 안 지난 기록의 판정은 다시 확인한다(ms) — 수정 시각 눈금(FAT 2초) 안에서 같은 크기로 바뀌면 지문이 같다. */
+const INTERRUPT_VERDICT_RACY_MS = 2_000;
+/** 기록 경로(`pathKey`) → 지난 판정. 5초 스윕이 활성 세션마다 묻는데, 조용한 기록은 `stat` 한 번이면 된다(§9). */
+const interruptVerdicts = new Map<string, { stamp: string; interrupted: boolean }>();
+
+/** Stop 훅 없이 끝난(인터럽트) 기록인가. 주기 스윕용이라 읽기는 전부 비동기다. */
+export async function isTranscriptInterrupted(jsonlPath: string): Promise<boolean> {
+  const key = pathKey(jsonlPath);
+  let file: fs.promises.FileHandle | null = null;
   try {
-    const jsonlPath = resolveSessionJsonlPath(cwd, sessionId);
-    if (!jsonlPath) return false;
-    const lines = readTailLines(jsonlPath);
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const line = lines[i];
-      if (!line) continue;
-      let entry: unknown;
-      try { entry = JSON.parse(line); } catch { continue; }
-      if (typeof entry !== 'object' || entry === null) continue;
-      const d = entry as Record<string, unknown>;
-      // sidechain(서브에이전트 Task) 엔트리는 같은 JSONL 에 섞인다 — 마지막으로 읽으면 서브에이전트가 도는 동안 부모 버블이 인터럽트로 오판된다. 본 에이전트 턴만 본다.
-      if (d['isSidechain'] === true) continue;
-      const type = d['type'];
-      if (type !== 'user' && type !== 'assistant') continue;
-      // 마지막 대화 엔트리가 assistant 면 인터럽트로 끝난 턴이 아니다.
-      if (type === 'assistant') return false;
-      // user 엔트리 — message 직렬화 문자열에서 sentinel 포함 여부로 판정.
-      const serialized = JSON.stringify(d['message'] ?? d);
-      return INTERRUPT_SENTINELS.some((s) => serialized.includes(s));
+    const st = await fs.promises.stat(jsonlPath);
+    const stamp = `${st.size}:${st.mtimeMs}:${st.ino}`;
+    const known = interruptVerdicts.get(key);
+    if (known?.stamp === stamp) return known.interrupted;
+    const settled = Date.now() - st.mtimeMs >= INTERRUPT_VERDICT_RACY_MS;
+    file = await fs.promises.open(jsonlPath, 'r');
+    const interrupted = endsInterrupted(await readTailLines(file, st.size));
+    if (settled) {
+      interruptVerdicts.set(key, { stamp, interrupted });
+      capMapSize(interruptVerdicts, SESSION_KEYED_MAP_MAX);
+    } else {
+      interruptVerdicts.delete(key);
     }
-    return false;
+    return interrupted;
   } catch {
+    interruptVerdicts.delete(key);
     return false;
+  } finally {
+    await file?.close().catch(() => { /* 이미 닫혔다 */ });
   }
 }
 
@@ -1260,6 +1241,7 @@ const contextScanCache = new ByteBudgetCache<string, ContextScanState>({
 /** 시험용 — 파생 캐시 전부 비우기(증분 vs 빈 캐시 전량 재스캔 비교). */
 export function __resetSessionCachesForTest(): void {
   for (const cache of EVICTABLE_SESSION_CACHES) cache.clear();
+  interruptVerdicts.clear();
   projectDirsListing = null;
 }
 
@@ -1635,13 +1617,17 @@ const lastDiscoverySignature = new Map<string, string>();
 /**
  * 같은 프로젝트의 살아있는 세션(startedAt 최신순, INITIAL_AGENT_COUNT 까지).
  * §5.7 #24: 생존은 `scanSessionLiveness` 에 위임해 제거 경로와 기준을 같게 하고, 여기서는 cwd 일치만 더한다.
+ * 여러 프로젝트를 한 번에 훑는 쪽은 스캔 하나를 넘겨 나눠 쓴다(§9) — 프로젝트마다 다시 읽으면 파일 수 × 프로젝트 수가 된다.
  */
-export function discoverSessions(projectCwd: string): LocalSession[] {
+export function discoverSessions(
+  projectCwd: string,
+  liveness: readonly SessionLiveness[] = scanSessionLiveness(),
+): LocalSession[] {
   try {
     const normalizedProject = normalizeCwd(projectCwd);
     const sessions: LocalSession[] = [];
 
-    for (const s of scanSessionLiveness()) {
+    for (const s of liveness) {
       // §5.7 #24 (a) PID alive + (c) 인터랙티브 진입점 — 추가/제거 공유 단일 판정.
       // 죽은 PID 의 stale 세션 JSON(완료된 스킬/서브에이전트 서브프로세스 등)을
       // 여기서 걸러내야 seedAgents 가 다시 띄우지 않는다(깜빡임 차단).

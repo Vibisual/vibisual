@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findTailLineOffset, scanFileLines, scanLinesBackward, scanTailLines, scanWholeFileLines } from './jsonlChunkReader.js';
+import { findTailLineOffset, followFileLines, scanFileLines, scanLinesBackward, scanTailLines, scanWholeFileLines } from './jsonlChunkReader.js';
 
 let dir: string;
 
@@ -274,5 +274,48 @@ describe('scanLinesBackward — 전량 읽기를 뒤집은 것과 같다', () =>
   it('빈 파일·없는 파일은 조용히 아무것도 안 한다', () => {
     expect(backward(write('back-empty.jsonl', ''), 8).lines).toEqual([]);
     expect(backward(path.join(dir, 'nope.jsonl'), 8).lines).toEqual([]);
+  });
+});
+
+describe('followFileLines — 비동기로 조각마다 쉬어도 같은 줄', () => {
+  const content = `${Array.from({ length: 60 }, (_, i) => JSON.stringify({ msg: '가나다😀'.repeat((i * 7) % 23), i })).join('\n')}\n\n{"tail":"끝`;
+
+  it('조각 크기와 무관하게 줄·다음 오프셋·남은 꼬리가 동기 판과 같다(한 줄이 조각보다 길어도)', async () => {
+    const fp = write('follow.jsonl', content);
+    const size = fs.statSync(fp).size;
+    const expected: string[] = [];
+    const { nextOffset, pendingTail } = scanFileLines(fp, 0, size, (line) => { expected.push(line); });
+    for (const slice of [1, 3, 16, 64, 1_000, 1 << 20]) {
+      const got: string[] = [];
+      const at = { offset: 0 };
+      const tail = await followFileLines(fp, size, at, (line) => { got.push(line); }, slice);
+      expect(got, `slice=${String(slice)}`).toEqual(expected);
+      expect([at.offset, tail], `slice=${String(slice)}`).toEqual([nextOffset, pendingTail]);
+    }
+  });
+
+  it('기다리는 사이 자리가 앞으로 갔으면 읽은 조각을 버리고 그 자리부터 잇는다', async () => {
+    const fp = write('moved.jsonl', 'a\nb\nc\nd\n');
+    const got: string[] = [];
+    const at = { offset: 0 };
+    const pending = followFileLines(fp, 8, at, (line) => { got.push(line); }, 2);
+    at.offset = 4; // 다른 쪽이 a·b 를 이미 먹었다
+    expect(await pending).toBe('');
+    expect(got).toEqual(['c', 'd']);
+
+    const passed = { offset: 0 };
+    const behind = followFileLines(fp, 8, passed, (line) => { got.push(line); }, 2);
+    passed.offset = 8;
+    expect(await behind).toBeNull();
+    expect(got).toEqual(['c', 'd']);
+  });
+
+  it('읽는 도중 줄어든 파일은 있는 데까지만 먹고, 없는 파일은 거절한다', async () => {
+    const fp = write('short.jsonl', 'a\nb');
+    const got: string[] = [];
+    const at = { offset: 0 };
+    expect(await followFileLines(fp, 100, at, (line) => { got.push(line); })).toBe('b');
+    expect([got, at.offset]).toEqual([['a'], 2]);
+    await expect(followFileLines(path.join(dir, 'none.jsonl'), 5, { offset: 0 }, () => { /* 안 온다 */ })).rejects.toThrow();
   });
 });

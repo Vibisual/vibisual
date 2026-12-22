@@ -98,16 +98,37 @@ export function statWorkspacePath(root: string, relPath: string): WorkspacePathI
  * §5.5 #17-27 ⑬ (d) — 루트 밖 절대 경로 한 개의 정체(없으면 null). `executable` 을 재지 않는다 — 실어 보내면 본문 글자로 임의 경로를 실행하는 길이 열린다.
  * 루트 검사 없음(루트 밖이 전제) — 라우트가 loopback 화이트리스트 밖이라 렌더러만 닿는다(§3.7). 상대 경로는 null(서버 cwd 기준으로 엉뚱한 곳을 가리킨다).
  */
-export function statExternalPath(absPath: string): ExternalPathInfo | null {
+export async function statExternalPath(absPath: string): Promise<ExternalPathInfo | null> {
   if (!path.isAbsolute(absPath)) return null;
   const resolved = path.resolve(absPath);
 
+  await takeExternalStatSlot();
   try {
-    const st = fs.statSync(resolved);
+    const st = await fs.promises.stat(resolved);
     return { absPath: resolved, kind: st.isDirectory() ? 'directory' : 'file' };
   } catch {
     return null;
+  } finally {
+    const next = externalStatWaiting.shift();
+    if (next) next();
+    else externalStatRunning -= 1;
   }
+}
+
+/**
+ * §9 — 네트워크 경로(`\\서버\…`)는 그 서버가 없으면 이름을 찾다 몇 초 뒤에야 실패한다. 동기로 물으면 그동안 창이 서고,
+ * 비동기라도 여럿이 겹치면 libuv 스레드(기본 4개)가 다 묶여 다른 파일 읽기까지 선다 — 그래서 이만큼만 동시에 묻는다.
+ */
+const EXTERNAL_STAT_PARALLEL = 2;
+let externalStatRunning = 0;
+const externalStatWaiting: (() => void)[] = [];
+
+function takeExternalStatSlot(): Promise<void> | void {
+  if (externalStatRunning < EXTERNAL_STAT_PARALLEL) {
+    externalStatRunning += 1;
+    return;
+  }
+  return new Promise((resolve) => { externalStatWaiting.push(resolve); });
 }
 
 /**

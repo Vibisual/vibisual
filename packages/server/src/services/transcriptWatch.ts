@@ -7,7 +7,7 @@ import { JSONL_SCAN_CHUNK_BYTES, isPlaceholderModelId, type AgentEvent, type Tur
 import { logger } from '../logger.js';
 import { BackgroundWorker, workerSource } from './backgroundWorker.js';
 import {
-  contextInfoOf, followUserMessages, readContextInfo, readSessionTokenData, readUserMessagesByPath, type AgentContextInfo,
+  contextInfoOf, followUserMessages, readContextInfo, readSessionTokenData, readUserMessagesByPath, transcriptPathAt, type AgentContextInfo,
 } from './sessionDiscovery.js';
 import { TranscriptIndex } from './transcriptIndex.js';
 import { createFileLineScanner, createTranscriptFeeders, type ContextCounts } from './transcriptScanCore.js';
@@ -242,6 +242,13 @@ function coldStamp(jsonlPath: string, cold: ColdBudget): Stamp | null {
 /** 세션 기록의 자리. 어디에도 없으면 `null`. 주기 스윕용 — 갓 생긴 기록은 다음 물음에 잡힌다. */
 export function locateTranscript(cwd: string, sessionId: string): string | null {
   return index.locate(cwd, sessionId);
+}
+
+/** 되찾기 스윕용 — cwd 자리는 지금 확인하고(새 기록은 거기 생긴다), 딴 폴더에 있는 것은 색인이 답한다. 메인 스레드를 세우지 않는다. */
+export async function locateTranscriptNow(cwd: string, sessionId: string): Promise<string | null> {
+  const direct = transcriptPathAt(cwd, sessionId);
+  const there = await fs.promises.access(direct).then(() => true, () => false);
+  return there ? direct : index.locate(cwd, sessionId);
 }
 
 /** 세션의 문맥 게이지 — 지난 답. 기록이 없거나 아직 못 읽었으면 `null`(읽히면 알린다). */

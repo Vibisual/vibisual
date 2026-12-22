@@ -251,6 +251,43 @@ describe('SaveScheduler — 디스크 워커가 돌면 지문은 워커가, 판�
     expect(hasPendingCheckpointFingerprints()).toBe(false);
   });
 
+  it('여러 프로젝트를 한 번에 저장하면 첫 골격만 지금, 나머지는 틱마다 한 덩이씩 글자로 만든다 — 결과는 같다', async () => {
+    enableAsyncDiskWrites();
+    const scheduler = new SaveScheduler();
+    const projects = ['tick-a', 'tick-b', 'tick-c'].map(makeProject);
+    const made: string[] = [];
+    let tick = 0;
+    const checkpoints = projects.map((project) => {
+      const cp = makeCheckpoint(project, 1_000, [`src/${project.name}.ts`]);
+      Object.defineProperty(cp.graph, 'toJSON', { enumerable: false, value() { made.push(`${project.name}@${String(tick)}`); return { ...this }; } });
+      return cp;
+    });
+    scheduler.forceCheckpointAll(checkpoints);
+    expect(made).toEqual(['tick-a@0']);
+    while (hasPendingCheckpointFingerprints()) { tick += 1; await new Promise((resolve) => { setImmediate(resolve); }); }
+    flushPendingDiskWritesSync();
+
+    expect(made.map((m) => m.split('@')[0])).toEqual(['tick-a', 'tick-b', 'tick-c']);
+    expect(new Set(made.map((m) => m.split('@')[1])).size).toBe(3);
+    for (const project of projects) expect(nodesOnDisk(project)).toEqual([`src/${project.name}.ts`]);
+    expect(scheduler.retryFailedWrites()).toEqual([]);
+  });
+
+  it('뒤 틱에서 골격을 글자로 만들지 못한 프로젝트만 재시도 목록에 남고, 나머지는 앉는다', async () => {
+    enableAsyncDiskWrites();
+    const scheduler = new SaveScheduler();
+    const [good, broken, last] = ['core-good', 'core-broken', 'core-last'].map(makeProject) as [ProjectInfo, ProjectInfo, ProjectInfo];
+    const bad = makeCheckpoint(broken, 1_000);
+    (bad.graph as unknown as Record<string, unknown>)['self'] = bad.graph;
+    scheduler.forceCheckpointAll([makeCheckpoint(good, 1_000), bad, makeCheckpoint(last, 1_000)]);
+    await waitForVerdicts();
+    flushPendingDiskWritesSync();
+    expect(nodesOnDisk(good)).toEqual(['file-a']);
+    expect(nodesOnDisk(last)).toEqual(['file-a']);
+    expect(fs.existsSync(cpPathOf(broken))).toBe(false);
+    expect(scheduler.retryFailedWrites()).toEqual([broken.name]);
+  });
+
   it('이력을 글자로 만들지 못하면 그 판본만 버리고 재시도 목록에 남긴다', async () => {
     enableAsyncDiskWrites();
     const scheduler = new SaveScheduler();

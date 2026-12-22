@@ -242,7 +242,7 @@ import {
   type ProcessStartInfo,
   type ServerEvidence,
 } from './serverOrigin.js';
-import { BackgroundShellWatcher, parseBackgroundShellResponse, scanActiveBackgroundShells, stripAnsi } from './backgroundShellWatcher.js';
+import { BackgroundShellWatcher, followActiveBackgroundShells, parseBackgroundShellResponse, scanActiveBackgroundShells, stripAnsi, type ActiveBackgroundShell } from './backgroundShellWatcher.js';
 import { subAgentManager, getCmdSessionIds } from './subAgentManager.js';
 import { CostMapService } from './costMap.js';
 import type { CostSweepSession } from './costMap.js';
@@ -265,11 +265,11 @@ import { sanitizeContiOnLoad } from './contiManager.js';
 import { isShortAlive as isAgentViewShortAlive, isShortWorking as isAgentViewShortWorking, readRoster as readAgentViewRoster } from './claudeAgentViewService.js';
 import { pipelineManager } from './pipelineManager.js';
 import type { LocalSession } from './sessionDiscovery.js';
-import { resolveSessionTitle, readLastAssistantMessage, readContextInfo, discoverSessions, findPidBySession, isSessionInUse, getSessionJsonlPath, listJsonlSessionIds, findEntrypointBySession, isSessionInterrupted, hasSessionJsonlAt, carrySessionJsonlTo } from './sessionDiscovery.js';
+import { resolveSessionTitle, readLastAssistantMessage, readLastAssistantMessageByPath, readContextInfo, discoverSessions, findPidBySession, isSessionInUse, getSessionJsonlPath, listJsonlSessionIds, findEntrypointBySession, scanSessionLiveness, type SessionLiveness, isTranscriptInterrupted, hasSessionJsonlAt, carrySessionJsonlTo } from './sessionDiscovery.js';
 import { readCodexContext, readCodexTokenUsage } from './codexContext.js';
 import { FileFacts } from './fileFacts.js';
 import { readGitLocation } from './gitLocation.js';
-import { locateTranscript, peekContextInfo, peekSessionTurns, peekTranscriptBytes, peekUserMessages } from './transcriptWatch.js';
+import { locateTranscript, locateTranscriptNow, peekContextInfo, peekSessionTurns, peekTranscriptBytes, peekUserMessages } from './transcriptWatch.js';
 import { logger } from '../logger.js';
 import { appStateGetRetention } from './appState.js';
 import { isLiveWorktreeDir, isWorktreeUnderConstruction, noteWorktreeRoot } from './worktreeLiveness.js';
@@ -2079,16 +2079,28 @@ export class ProjectGraph {
     return info;
   }
 
+  /** 주기 스캔이 도는 동안만 — 그 회차에 읽은 세션 파일 한 벌(§9). 등록된 워크트리마다 `discoverAndSeed` 가 다시 불린다. */
+  private scanLiveness: readonly SessionLiveness[] | undefined;
+
   /** 프로젝트 cwd에 해당하는 로컬 세션을 탐색하여 에이전트로 시딩 */
   discoverAndSeed(cwd: string): void {
-    const sessions = discoverSessions(cwd);
+    const sessions = discoverSessions(cwd, this.scanLiveness);
     if (sessions.length > 0) {
       this.seedAgents(sessions);
     }
   }
 
-  /** 등록된 모든 프로젝트에 대해 새 세션 탐색 + 시딩 (주기적 스캔용) */
-  scanAllProjects(): boolean {
+  /** 등록된 모든 프로젝트에 대해 새 세션 탐색 + 시딩 (주기적 스캔용). `liveness` 는 호출부가 방금 읽은 세션 파일 한 벌. */
+  scanAllProjects(liveness: readonly SessionLiveness[] = scanSessionLiveness()): boolean {
+    this.scanLiveness = liveness;
+    try {
+      return this.scanProjects(liveness);
+    } finally {
+      this.scanLiveness = undefined;
+    }
+  }
+
+  private scanProjects(liveness: readonly SessionLiveness[]): boolean {
     // 기존(체크포인트 복원 포함) 프로젝트 중 worktree 패턴을 뒤늦게 감지하여 부모 종속으로 마이그레이션.
     // projectGraph에 `registerProject` 변경 이전에 저장된 데이터를 최신 규칙으로 승격한다.
     // 하위 폴더 접기·커스텀 귀환은 세션 자동 로드와 무관하게 그래프를 바꾼다 — true 로 알려 방송·저장시킨다.
@@ -2104,7 +2116,7 @@ export class ProjectGraph {
     if (!this.autoLoadSessions) return changed;
     let seeded = false;
     for (const info of this.projects.values()) {
-      const sessions = discoverSessions(info.path);
+      const sessions = discoverSessions(info.path, liveness);
       const newSessions = sessions.filter((s) => !this.agents.has(s.sessionId));
       if (newSessions.length > 0) {
         this.seedAgents(newSessions);
@@ -4815,19 +4827,22 @@ export class ProjectGraph {
       logger.info(`Seeded agent "${label}" (PID ${session.pid})`);
 
       // JSONL 기반 background shell 복원 (이미 실행 중이던 dev 서버 등)
-      this.rehydrateBackgroundShells(session.sessionId, session.cwd);
+      void this.rehydrateBackgroundShells(session.sessionId, session.cwd);
     }
   }
 
-  /** background shell 복원 — 등록된 세션(sessionCwds)마다 스캔한다(JSONL 전역 스캔 ❌ — 아래 주석). */
-  rehydrateAllBackgroundShells(): void {
-    // §5.7 #24 — 기동 때 버블 소스는 체크포인트 하나다 — JSONL 전역 스캔으로 부활시키면 체크포인트에 없는 세션이 우르르 생겨 남의 프로젝트와 섞인다.
-    for (const [sessionId, cwd] of this.sessionCwds) {
-      this.rehydrateBackgroundShells(sessionId, cwd);
-    }
+  private shellRehydrate: Promise<void> | null = null;
 
-    // URL 단위 dedup — 같은 서버를 여러 에이전트가 열었으면 최신 것만 남김
-    this.dedupeAllIframeSatellites();
+  /** background shell 복원 — 등록된 세션(sessionCwds)마다 스캔한다(JSONL 전역 스캔 ❌ — 아래 주석). 앞 회차가 아직 돌면 그것을 함께 기다린다. */
+  rehydrateAllBackgroundShells(): Promise<void> {
+    this.shellRehydrate ??= (async () => {
+      // §5.7 #24 — 기동 때 버블 소스는 체크포인트 하나다 — JSONL 전역 스캔으로 부활시키면 체크포인트에 없는 세션이 우르르 생겨 남의 프로젝트와 섞인다.
+      for (const [sessionId, cwd] of [...this.sessionCwds]) await this.rehydrateBackgroundShells(sessionId, cwd);
+
+      // URL 단위 dedup — 같은 서버를 여러 에이전트가 열었으면 최신 것만 남김
+      this.dedupeAllIframeSatellites();
+    })().finally(() => { this.shellRehydrate = null; });
+    return this.shellRehydrate;
   }
 
   /** dead/expire된 세션을 JSONL 기반으로 최소 정보만 가지고 agent Map에 다시 등록 */
@@ -4875,8 +4890,9 @@ export class ProjectGraph {
     return out;
   }
 
-  /** 세션 JSONL을 스캔하여 살아있는 background shell을 iframe 위성으로 복원 */
-  private rehydrateBackgroundShells(sessionId: string, cwd: string): void {
+  /** 세션 JSONL을 스캔하여 살아있는 background shell을 iframe 위성으로 복원. 읽기는 비동기(§9)라, 위성이 새로 서면 스스로 알린다. */
+  private async rehydrateBackgroundShells(sessionId: string, cwd: string): Promise<void> {
+    const wasTracked = this.sessionCwds.has(sessionId);
     try {
       // §7.11 — 스캔 대상 = 오너 세션 + 매핑된 실제 워커 세션(bg shell JSONL 은 워커 이름이라 오너 키로만 훑으면 watcher 가 영영 안 붙는다).
       // 위성·ServerEntry 는 오너(sessionId)에 붙인다(`createIframeSatellite` 의 `this.agents.get(sessionId)` 가 성공하게).
@@ -4885,20 +4901,28 @@ export class ProjectGraph {
       const mapped = this.workerSessionsByOwner.get(sessionId);
       if (mapped) for (const [ws, wcwd] of mapped) scanTargets.set(ws, wcwd || cwd);
 
-      let servers = this.runningServers.get(sessionId);
-      if (!servers) { servers = []; this.runningServers.set(sessionId, servers); }
-
+      const running: { shells: ActiveBackgroundShell[]; scanCwd: string }[] = [];
       let totalActives = 0;
       for (const [scanId, scanCwd] of scanTargets) {
-        const jsonlPath = getSessionJsonlPath(scanCwd, scanId);
-        const actives = scanActiveBackgroundShells(jsonlPath);
-        if (actives.length === 0) continue;
+        const jsonlPath = await locateTranscriptNow(scanCwd, scanId);
+        if (!jsonlPath) continue;
+        const actives = await followActiveBackgroundShells(jsonlPath);
         totalActives += actives.length;
-
+        const shells: ActiveBackgroundShell[] = [];
         for (const s of actives) {
           // output 파일 자체가 없어졌으면 스킵
-          if (!fs.existsSync(s.outputPath)) continue;
+          if (await fs.promises.access(s.outputPath).then(() => true, () => false)) shells.push(s);
+        }
+        if (shells.length > 0) running.push({ shells, scanCwd });
+      }
+      if (wasTracked && !this.sessionCwds.has(sessionId)) return; // 읽는 사이 버블이 걷혔다
 
+      let servers = this.runningServers.get(sessionId);
+      if (!servers) { servers = []; this.runningServers.set(sessionId, servers); }
+      const satellitesBefore = this.agents.get(sessionId)?.persistSatellites?.length ?? 0;
+
+      for (const { shells, scanCwd } of running) {
+        for (const s of shells) {
           // §7.11 — probe 명령(curl/wget/nc 등)은 rehydrate 도 건너뛴다(명령 속 localhost:N 은 launch 가 아니라 probe 대상).
           if (isProbeCommand(s.command)) continue;
 
@@ -4938,6 +4962,7 @@ export class ProjectGraph {
       }
 
       if (totalActives > 0) logger.info(`Rehydrated ${totalActives} background shell(s) for owner=${sessionId} (scanned ${scanTargets.size} session(s))`);
+      if ((this.agents.get(sessionId)?.persistSatellites?.length ?? 0) > satellitesBefore) this.onSnapshotChange?.();
     } catch (err) {
       logger.warn(`rehydrateBackgroundShells failed for ${sessionId}: ${String(err)}`);
     }
@@ -10765,28 +10790,46 @@ export class ProjectGraph {
   }
 
   /**
-   * §5.3 — 인터럽트엔 Stop 훅이 안 온다(CLI 한계): active Hook 에이전트 중 JSONL 마지막 대화가 인터럽트·도구 거부 sentinel 인 세션 ID.
-   * 호출부(index.ts)가 markStop 으로 대신한다. 커스텀/서브는 별도 축이라 뺀다.
+   * §5.3 — 인터럽트엔 Stop 훅이 안 온다(CLI 한계): active Hook 에이전트 중 JSONL 마지막 대화가 인터럽트·도구 거부 sentinel 인 세션을 찾는다.
+   * 찾는 즉시 `onFound` 로 넘긴다(호출부 index.ts 가 markStop) — 모아서 돌려주면 다른 기록을 읽는 사이 다시 일을 시작한 세션까지 끝낸다. 커스텀/서브는 별도 축이라 뺀다.
    */
-  findInterruptedActiveSessions(): string[] {
-    const out: string[] = [];
-    for (const [sessionId, agent] of this.agents) {
-      if (agent.status !== 'active') continue;
-      if (agent.customCreated) continue;
+  async sweepInterruptedSessions(onFound: (sessionId: string) => void): Promise<void> {
+    for (const [sessionId, agent] of [...this.agents]) {
+      if (agent.status !== 'active' || agent.customCreated) continue;
       const cwd = this.sessionCwds.get(sessionId);
-      if (!cwd) continue;
-      if (isSessionInterrupted(cwd, sessionId)) out.push(sessionId);
+      const jsonlPath = cwd ? locateTranscript(cwd, sessionId) : null;
+      if (!jsonlPath) continue;
+      const seenAt = agent.lastActivity;
+      if (!await isTranscriptInterrupted(jsonlPath)) continue;
+      // 읽는 사이 새 활동이 왔으면 그 판정은 옛것이다 — 다음 회차가 다시 본다.
+      if (this.agents.get(sessionId) !== agent || agent.status !== 'active' || agent.lastActivity !== seenAt) continue;
+      onFound(sessionId);
     }
-    return out;
   }
 
-  /** completed 상태인데 summary가 없는 에이전트 → JSONL 재시도 */
+  /** 요약을 못 찾은 기록의 그때 크기·시각(sessionId →) — 그대로면 답도 그대로다. */
+  private readonly summaryTriedAt = new Map<string, string>();
+
+  /**
+   * completed 상태인데 summary가 없는 에이전트 → JSONL 재시도. 방송마다 불리므로 디스크는 사실판에게만 묻고(§9),
+   * 기록이 달라졌을 때만 읽는다 — 달라지면 사실판이 다음 방송을 부른다.
+   */
   private resolveMissingSummaries(): void {
     for (const [sessionId, agent] of this.agents) {
       if (agent.status !== 'completed' || agent.summary) continue;
       const cwd = this.sessionCwds.get(sessionId);
-      if (!cwd) continue;
-      agent.summary = readLastAssistantMessage(cwd, sessionId) ?? undefined;
+      const jsonlPath = cwd ? locateTranscript(cwd, sessionId) : null;
+      const fact = jsonlPath ? this.fileFacts.get(jsonlPath, 0) : undefined;
+      if (!jsonlPath || !fact) continue;
+      const stamp = `${fact.size}:${fact.mtimeMs}`;
+      if (this.summaryTriedAt.get(sessionId) === stamp) continue;
+      agent.summary = readLastAssistantMessageByPath(jsonlPath) ?? undefined;
+      if (agent.summary) {
+        this.summaryTriedAt.delete(sessionId);
+      } else {
+        this.summaryTriedAt.set(sessionId, stamp);
+        capMapSize(this.summaryTriedAt, SESSION_KEYED_MAP_MAX);
+      }
     }
   }
 
@@ -12308,6 +12351,14 @@ export class ProjectGraph {
     return null;
   }
 
+  /** 그 에이전트가 워크트리 프로젝트에서 도는가. */
+  isAgentInWorktree(agentId: string): boolean {
+    for (const [sessionId, cwd] of this.sessionCwds) {
+      if (this.agents.get(sessionId)?.id === agentId) return Boolean(this.getProjectForCwd(cwd)?.parentProjectPath);
+    }
+    return false;
+  }
+
   /** §5.5 #17-28 — agentId → 그 에이전트 세션이 실제로 도는 폴더. 못 찾으면 null. */
   getAgentCwdByAgentId(agentId: string): string | null {
     for (const [sessionId, cwd] of this.sessionCwds) {
@@ -13296,11 +13347,10 @@ export class ProjectGraph {
       const sessionId = payload.session_id;
       const cwd = this.sessionCwds.get(sessionId) ?? payload.cwd;
       if (cwd) {
-        this.rehydrateBackgroundShells(sessionId, cwd);
+        void this.rehydrateBackgroundShells(sessionId, cwd);
         setTimeout(() => {
           const cwdRetry = this.sessionCwds.get(sessionId) ?? cwd;
-          this.rehydrateBackgroundShells(sessionId, cwdRetry);
-          this.onSnapshotChange?.();
+          void this.rehydrateBackgroundShells(sessionId, cwdRetry).then(() => { this.onSnapshotChange?.(); });
         }, 2000);
       }
       return;
@@ -13529,7 +13579,7 @@ export class ProjectGraph {
       try {
         const jsonlPath = locateTranscript(cwd, sid);
         if (!jsonlPath) continue;
-        for (const sh of scanActiveBackgroundShells(jsonlPath)) {
+        for (const sh of await followActiveBackgroundShells(jsonlPath)) {
           activeShellIds.add(sh.shellId);
         }
       } catch { /* ignore — 한 세션 스캔 실패가 전체 sweep 을 막지 않게 */ }

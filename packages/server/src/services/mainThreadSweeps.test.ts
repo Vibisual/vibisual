@@ -8,7 +8,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { FILE_EXISTENCE_MISS_THRESHOLD, type HookEventPayload } from '@vibisual/shared';
 import { readCodexContext } from './codexContext.js';
-import { __resetSessionCachesForTest, readContextInfo, sessionPathRetryDelayMs } from './sessionDiscovery.js';
+import {
+  PROJECTS_DIR, __resetSessionCachesForTest, discoverSessions, readContextInfo, scanSessionLiveness, scanSessionLivenessAsync, sessionPathRetryDelayMs,
+} from './sessionDiscovery.js';
+import { __resetCoworkHomeCacheForTest } from './claudeConfigHomes.js';
+import { __resetSessionRecordFilesForTest } from './sessionRecordFiles.js';
 import { ProjectGraph } from './projectGraph.js';
 import { resetTranscriptWatchForTest, transcriptWatchSettled } from './transcriptWatch.js';
 
@@ -228,5 +232,173 @@ describe('파일 존재 스윕 — 메인 스레드 밖에서 돌아도 ghost �
     expect(await graph.checkFileExistence()).toBe(1);
     expect(nodeType(graph, projectName, 'gone.ts')).toBe('ghost');
     expect(nodeType(graph, projectName, 'kept.ts')).toBe('file');
+  });
+});
+
+describe('세션 스캔 — 한 번 읽은 세션 파일을 모든 프로젝트가 나눠 쓴다', () => {
+  let home: string;
+  let root: string;
+  let sessions: string;
+  let transcripts: string[] = [];
+  beforeEach(() => {
+    transcripts = [];
+    home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vibisual-scan-home-')));
+    for (const [name, dir] of [
+      ['USERPROFILE', home], ['HOME', home], ['XDG_CONFIG_HOME', path.join(home, '.config')], ['APPDATA', path.join(home, 'AppData', 'Roaming')],
+    ] as const) vi.stubEnv(name, dir);
+    root = path.join(home, 'work', 'app');
+    sessions = path.join(home, '.claude', 'sessions');
+    fs.mkdirSync(path.join(root, '.git'), { recursive: true });
+    fs.mkdirSync(sessions, { recursive: true });
+    for (const name of ['one', 'two']) {
+      const wt = path.join(root, '.claude', 'worktrees', name);
+      fs.mkdirSync(wt, { recursive: true });
+      fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${root}/.git/worktrees/${name}\n`);
+    }
+    __resetSessionRecordFilesForTest();
+    __resetCoworkHomeCacheForTest();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    __resetSessionRecordFilesForTest();
+    __resetCoworkHomeCacheForTest();
+    for (const file of transcripts) fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  const openSession = (file: string, sessionId: string, cwd: string, pid = process.pid): void => {
+    fs.writeFileSync(path.join(sessions, file), JSON.stringify({ pid, sessionId, cwd, startedAt: 1, entrypoint: 'claude-vscode' }));
+  };
+
+  it('비동기로 읽은 한 벌로 훑어도 각 프로젝트가 스스로 읽던 것과 같은 세션을 찾는다', async () => {
+    openSession('1.json', 'scan-root', root);
+    openSession('2.json', 'scan-wt', path.join(root, '.claude', 'worktrees', 'one'));
+    openSession('3.json', 'scan-dead', root, 2 ** 30);
+    const liveness = await scanSessionLivenessAsync();
+    expect(liveness).toEqual(scanSessionLiveness());
+    expect(discoverSessions(root, liveness).map((s) => s.sessionId).sort()).toEqual(['scan-root', 'scan-wt']);
+    for (const cwd of [root, path.join(root, '.claude', 'worktrees', 'one'), path.join(root, '.claude', 'worktrees', 'two')]) {
+      expect(discoverSessions(cwd, liveness)).toEqual(discoverSessions(cwd));
+    }
+  });
+
+  it('스캔 중에는 세션 폴더를 다시 읽지 않고, 새 세션은 다음 회차에 버블이 된다', async () => {
+    const graph = new ProjectGraph();
+    graph.registerProject(root);
+    const worktree = path.join(root, '.claude', 'worktrees', 'one');
+    openSession('1.json', 'scan-root', root);
+    openSession('2.json', 'scan-wt', worktree);
+    // 첫 입력이 있어야 버블이 된다. 기록 폴더의 뿌리는 모듈을 읽을 때 정해져 이 시험의 홈을 따르지 않는다.
+    transcripts = [[root, 'scan-root'], [worktree, 'scan-wt']].map(([cwd, sid]) => path.join(PROJECTS_DIR, cwd!.replace(/[/\\:._]/g, '-'), `${sid!}.jsonl`));
+    for (const file of transcripts) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `${JSON.stringify({ type: 'user', message: { content: [{ type: 'text', text: 'hi' }] } })}\n`);
+    }
+    const liveness = await scanSessionLivenessAsync();
+
+    const list = vi.spyOn(fs, 'readdirSync');
+    expect(graph.scanAllProjects(liveness)).toBe(true);
+    expect(list.mock.calls.filter(([dir]) => String(dir).startsWith(sessions))).toEqual([]);
+    expect(graph.getSessionIds().sort()).toEqual(['scan-root', 'scan-wt']);
+
+    // 턴 끝의 리뷰 판정이 전량 스냅샷 없이 묻는 값 — 스냅샷의 소속과 같은 답이다.
+    const snap = graph.getSnapshot();
+    for (const agent of snap.agents) {
+      const owner = graph.getProjectByName(snap.agentProjects[agent.id]!);
+      expect(graph.isAgentInWorktree(agent.id)).toBe(Boolean(owner?.parentProjectPath));
+    }
+    expect(snap.agents.filter((a) => graph.isAgentInWorktree(a.id)).map((a) => a.path)).toEqual(['scan-wt']);
+    expect(graph.isAgentInWorktree('no-such-agent')).toBe(false);
+  });
+});
+
+describe('답 없이 끝난 턴의 요약 — 방송마다 다시 읽지 않고, 기록이 자라면 채운다', () => {
+  it('기록이 그대로면 다시 열지 않고, 답이 뒤늦게 붙으면 다음 방송에 실린다', async () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vibisual-late-summary-')));
+    const sid = 'latesum0-0000-4000-8000-000000000001';
+    const jsonl = path.join(os.homedir(), '.claude', 'projects', root.replace(/[/\\:._]/g, '-'), `${sid}.jsonl`);
+    __resetSessionCachesForTest();
+    resetTranscriptWatchForTest();
+    try {
+      fs.mkdirSync(path.dirname(jsonl), { recursive: true });
+      fs.writeFileSync(jsonl, `${JSON.stringify({ type: 'user', message: { content: 'q' } })}\n`);
+      const graph = new ProjectGraph();
+      graph.registerProject(root);
+      const file = path.join(root, 'a.ts');
+      fs.writeFileSync(file, 'x');
+      graph.processHookEvent({ session_id: sid, hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: file }, cwd: root } as HookEventPayload);
+      graph.setAgentStatus(sid, 'completed');
+      const summary = (): string | undefined => {
+        graph.dropSnapshotCache();
+        return graph.getSnapshot().agents.find((a) => a.path === sid)?.summary;
+      };
+      expect(summary()).toBeUndefined();
+      await graph.fileFactsSettled();
+      await transcriptWatchSettled();
+
+      const open = vi.spyOn(fs, 'openSync');
+      expect(summary()).toBeUndefined();
+      expect(open.mock.calls.filter(([p]) => String(p) === jsonl)).toEqual([]);
+      open.mockRestore();
+      await graph.fileFactsSettled();
+
+      const changed = vi.fn();
+      graph.setOnAsyncChange(changed);
+      fs.appendFileSync(jsonl, `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '늦은 답' }] } })}\n`);
+      expect(summary()).toBeUndefined(); // 이 방송은 기다리지 않는다 — 확인만 걸어 둔다
+      await graph.fileFactsSettled();
+      expect(changed).toHaveBeenCalled();
+      expect(summary()).toBe('늦은 답');
+    } finally {
+      __resetSessionCachesForTest();
+      resetTranscriptWatchForTest();
+      fs.rmSync(path.dirname(jsonl), { recursive: true, force: true });
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('인터럽트 스윕 — 읽는 사이 다시 일한 세션은 끝내지 않는다', () => {
+  it('마지막 줄이 표식인 활성 세션만 알리고, 읽는 사이 새 활동이 온 것은 건너뛴다', async () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vibisual-interrupt-')));
+    const dir = path.join(os.homedir(), '.claude', 'projects', root.replace(/[/\\:._]/g, '-'));
+    const line = (type: string, text: string): string => `${JSON.stringify({ type, message: { content: [{ type: 'text', text }] } })}\n`;
+    const stopped = 'stopped0-0000-4000-8000-000000000001';
+    const busy = 'busy0000-0000-4000-8000-000000000001';
+    __resetSessionCachesForTest();
+    resetTranscriptWatchForTest();
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(root, 'a.ts');
+      fs.writeFileSync(file, 'x');
+      const graph = new ProjectGraph();
+      graph.registerProject(root);
+      const touch = (sid: string): void => {
+        graph.processHookEvent({ session_id: sid, hook_event_name: 'PostToolUse', tool_name: 'Read', tool_input: { file_path: file }, cwd: root } as HookEventPayload);
+      };
+      for (const sid of [stopped, busy]) {
+        fs.writeFileSync(path.join(dir, `${sid}.jsonl`), line('assistant', 'a') + (sid === busy ? '' : line('user', '[Request interrupted by user]')));
+        touch(sid);
+      }
+      const found: string[] = [];
+      await graph.sweepInterruptedSessions((sid) => { found.push(sid); });
+      expect(found).toEqual([stopped]);
+
+      // 읽기가 걸린 동안 새 활동이 왔다 — 방금 읽은 판정은 옛것이다.
+      const raced: string[] = [];
+      const racing = graph.sweepInterruptedSessions((sid) => { raced.push(sid); });
+      const seen = Date.now();
+      vi.spyOn(Date, 'now').mockReturnValue(seen + 1_000);
+      touch(stopped);
+      await racing;
+      expect(raced).toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
+      __resetSessionCachesForTest();
+      resetTranscriptWatchForTest();
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
