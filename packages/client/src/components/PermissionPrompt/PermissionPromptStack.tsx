@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useGraphStore } from '../../stores/graphStore.js';
-import { foldPermissionChoice, type PermissionChoice, type PermissionRequest } from '@vibisual/shared';
+import { foldPermissionChoice, type PermissionChoice, type PermissionRequest, type UserDefaults } from '@vibisual/shared';
 // §5.3 #12-1-B — 발 줄의 답 넷(순서·글자·"항상" 제목)은 순수 함수 한 곳에서 짓는다.
 import { permissionFooterButtons } from '../../utils/permissionChoices.js';
 import { restorePendingPrompts } from '../../utils/pendingPrompts.js';
@@ -22,6 +22,7 @@ import { detachedIDEAgentIds, isPermissionPopupWhenAway, resolvePermissionPlacem
 import { usePermissionViewers } from '../../stores/permissionViewers.js';
 import { AreaErrorBoundary } from '../Layout/AreaErrorBoundary.js';
 import { AreaFailurePanel } from '../Layout/AreaFailurePanel.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 /** §5.3 #12-1 — 스택 모달 간 z-index 시작값. */
 const BASE_Z = Z_LAYER.PERMISSION;
@@ -68,19 +69,10 @@ function PopupWhenAwayToggle(): React.JSX.Element {
   const change = async (next: boolean): Promise<void> => {
     if (saving) return;
     setSaving(true);
-    try {
-      const response = await fetch('/api/user-defaults', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ permissions: { popupWhenAway: next } }),
-      });
-      const data = await response.json();
-      if (response.ok && data.ok) applyUserDefaults(data.userDefaults);
-    } catch {
-      // 저장하지 못했으면 체크는 저장값 그대로 남는다 — 바뀐 척하지 않는다.
-    } finally {
-      setSaving(false);
-    }
+    // 저장하지 못했으면 체크는 저장값 그대로 남는다 — 바뀐 척하지 않는다.
+    const saved = await requestNotify<{ userDefaults?: UserDefaults } | undefined>('/api/user-defaults', 'PUT', { permissions: { popupWhenAway: next } });
+    if (saved.ok && saved.data?.userDefaults) applyUserDefaults(saved.data.userDefaults);
+    setSaving(false);
   };
 
   return (

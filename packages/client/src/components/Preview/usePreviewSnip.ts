@@ -4,6 +4,7 @@ import type { PreviewSnipRect } from '@vibisual/shared';
 import i18n from 'i18next';
 import { useGraphStore, agentSessionInputKey } from '../../stores/graphStore.js';
 import { snipFileName } from './snipRect.js';
+import { requestQuiet } from '../../utils/apiRequest.js';
 
 /** §5.17 (B) — 프리뷰 영역 캡처 → 그 에이전트 입력창 첨부. 통로는 `capture.pageRegion`(`capturePage`) + 붙여넣기와 같은 첨부 엔드포인트. 자동 전송 ❌. */
 
@@ -159,11 +160,8 @@ export function usePreviewSnip(hostAgentId: string | undefined): PreviewSnip {
         blobUrlsRef.current = blobUrlsRef.current.filter((u) => u !== target.previewUrl);
         if (target.serverPath && sessionId) {
           // 올려 둔 파일까지 함께 지운다(붙여넣기 첨부 지우기와 같은 경로).
-          fetch(`/api/agent-attachments/${encodeURIComponent(sessionId)}`, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ filePath: target.serverPath }),
-          }).catch(() => { /* 파일이 이미 없어도 화면은 그대로 */ });
+          // 조용히 — 그림은 화면에서 이미 빠졌고, 남은 파일은 보관 상한이 치운다.
+          void requestQuiet(`/api/agent-attachments/${encodeURIComponent(sessionId)}`, 'DELETE', { filePath: target.serverPath });
         }
       }
       return prev.filter((a) => a.tempId !== tempId);

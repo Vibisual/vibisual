@@ -14,6 +14,7 @@ import { AreaErrorBoundary } from './components/Layout/AreaErrorBoundary.js';
 import { AreaFailurePanel } from './components/Layout/AreaFailurePanel.js';
 import { GuardedOverlay } from './components/Layout/GuardedOverlay.js';
 import { HeaderFailureBar } from './components/Layout/HeaderFailureBar.js';
+import { ConnectionBand } from './components/Layout/ConnectionBand.js';
 import { BubbleMap } from './components/BubbleMap/BubbleMap.js';
 import { CanvasBreadcrumb } from './components/BubbleMap/CanvasBreadcrumb.js';
 import { CanvasLoadingHint } from './components/BubbleMap/CanvasLoadingHint.js';
@@ -141,6 +142,8 @@ export function App(): React.JSX.Element {
       <Header connectionStatus={status} agentPhase={agentPhase} />
       </AreaErrorBoundary>
       </div>
+      {/* §9 (F) — 끊긴 동안 서는 띠. 머리줄을 감춘 전체 화면에서도 보여야 해서 위 묶음 밖이다. */}
+      <ConnectionBand />
       <div className="relative flex flex-1 overflow-hidden">
         {/* DebugPanel — 평소엔 숨김, `~`/` 키로 debugMode 토글 시에만 마운트(꺼지면 비용 0).
             켜져 있을 때의 잦은 리렌더는 DebugPanel 내부 React.memo + 안정 onClose 로 완화. */}

@@ -38,7 +38,8 @@ import type { PathLock, PathLockTarget } from '@vibisual/shared';
 import { permissionPromptSync, askQuestionPromptSync, promptSendOutcome, type PromptSendError, type PromptSendOutcome } from '../utils/pendingPromptSync.js';
 import { restorePendingPrompts } from '../utils/pendingPrompts.js';
 import { registerPersistFlush } from '../utils/persistFlush.js';
-import { requestJson, type RequestResult } from '../utils/apiRequest.js';
+import { requestJson, requestNotify, requestQuiet, type RequestResult } from '../utils/apiRequest.js';
+import { ALREADY_GONE_IS_FINE, notifyError, notifyRequestFailed, type FailureNoticeOptions } from '../utils/appNotices.js';
 import { canvasHistory } from './canvasHistory.js';
 import { decodeSessionInputDrafts, encodeSessionInputDrafts } from './sessionInputDrafts.js';
 import { followIframeTabUrls } from '../utils/iframeTabFollow.js';
@@ -319,13 +320,8 @@ function notifyAgentTurnAck(subAgents: Record<string, SubAgent[]>, subAgentId: s
     if (hit) { status = hit.status; break; }
   }
   if (status !== 'idle' && status !== 'completed' && status !== 'error') return;
-  // `Promise.resolve` 로 감싸는 까닭: 이 손짓(탭 선택·본문 클릭)은 어떤 경우에도 막히면 안 된다 — 응답이 약속이 아닌
-  //   `fetch`(시험의 흉내 등)에서도 `.catch` 가 터지지 않게 한다.
-  void Promise.resolve(fetch('/api/agent-turn-ack', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subAgentId }),
-  })).catch(() => {});
+  // 조용히 — 탭을 고르면 따라가는 표식이라 사람이 시킨 일이 아니고, 다음 명령이 같은 턴을 닫는다.
+  void requestQuiet('/api/agent-turn-ack', 'POST', { subAgentId });
 }
 // 여운 타이머(세션 id → 걷어낼 예약)는 모듈 스코프가 든다 — 그리는 자리가 다섯이라 하나가 언마운트돼도 시계가 가야 하고,
 // 10초 뒤 스토어가 바뀌어야 다섯 자리가 함께 돌아온다.
@@ -380,11 +376,8 @@ function commitBreakpoints(
 ): void {
   // 화면에 먼저 반영 — 클릭이 서버 왕복만큼 늦게 보이면 "안 눌렸다" 로 느껴진다.
   set((s) => ({ debugBreakpoints: { ...s.debugBreakpoints, [projectName]: next } }));
-  void fetch('/api/debug/breakpoints', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ projectName, breakpoints: next }),
-  }).catch(() => { /* 스냅샷이 진실 — 실패하면 다음 방송에서 원래 값으로 돌아온다 */ });
+  // 저장이 안 되면 다음 방송이 원래 값으로 되돌린다 — 왜 사라졌는지는 알림이 말한다.
+  void requestNotify('/api/debug/breakpoints', 'PUT', { projectName, breakpoints: next });
   // 붙어 있는 세션에는 **지금 바로** 밀어 넣는다 — 저장만 하면 다음에 붙을 때부터 걸린다.
   const projectPath = get().projects[projectName]?.path;
   for (const session of Object.values(useDebugSessions.getState().sessions)) {
@@ -485,26 +478,16 @@ function requireProjectFolder(get: () => GraphState): boolean {
   return false;
 }
 
-/** 생성 REST 공통 전송 — 409("폴더부터")면 폴더 게이트를 연다. 클라 목록은 스냅샷이라 화면 판정을 통과하고도 막힐 수 있다. */
-async function postCreate(path: string, body: unknown, get: () => GraphState): Promise<Response | null> {
-  try {
-    const res = await fetch(`${API_BASE}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (res.status === 409) {
-      const data = await res.json().catch(() => null);
-      if (isNoProjectFolderError(data)) {
-        get().setProjectGate({ forced: true, dismissed: false, reason: 'create-blocked' });
-      }
-      return res;
-    }
-    return res;
-  } catch {
-    // 서버 끊김 — 종전처럼 조용히 넘긴다(연결 상태는 헤더가 이미 보여 준다).
-    return null;
+/** 생성 REST 공통 전송 — "폴더부터"(409)면 폴더 게이트를 연다(클라 목록은 스냅샷이라 화면 판정을 통과하고도 막힐 수 있다). 그 밖의 실패는 알림이 말한다. */
+async function postCreate(path: string, body: unknown, get: () => GraphState, notice?: FailureNoticeOptions): Promise<RequestResult> {
+  const result = await requestJson(`${API_BASE}${path}`, 'POST', body);
+  if (result.ok) return result;
+  if (isNoProjectFolderError({ error: result.detail })) {
+    get().setProjectGate({ forced: true, dismissed: false, reason: 'create-blocked' });
+  } else {
+    notifyRequestFailed(result, `POST ${path}`, notice);
   }
+  return result;
 }
 
 /**
@@ -1670,7 +1653,7 @@ interface GraphState extends LayoutBoundsState {
   openaiCredits: ApiCreditState | null;
   applyOpenaiCredits: (state: ApiCreditState | undefined) => void;
   /** 로그인 상태 즉시 재조회(`POST /api/auth/status/refresh`). 서버 폴링이 10분이라, 방금 바뀐 것을 아는 자리는 이걸로 확인한다. 실패하면 `null`. */
-  refreshClaudeAuth: () => Promise<ClaudeAuthStatus | null>;
+  refreshClaudeAuth: (pressed?: boolean) => Promise<ClaudeAuthStatus | null>;
   /** 사용자가 로그인 팝업을 "나중에"로 닫았는가 — 이 앱 실행 동안 다시 자동으로 뜨지 않게. */
   loginGateDismissed: boolean;
   /** 팝업 강제 열기(옵션창 Account 의 [로그인]) / 닫기. 요청이 없으면 자동 판정에 맡긴다. */
@@ -1712,7 +1695,7 @@ interface GraphState extends LayoutBoundsState {
   /** [설치하기] — 서버가 공식 네이티브 인스톨러를 실행한다. 진행은 WS 로 온다. */
   installClaudeSetup: () => Promise<void>;
   /** 설치 판정 재조회(수동 설치한 뒤 [다시 확인]). */
-  refreshClaudeSetup: () => Promise<void>;
+  refreshClaudeSetup: (pressed?: boolean) => Promise<void>;
   // ─── §5.25 — 코덱스(두 번째 엔진). 클로드 네 칸(설치·로그인·모델·게이트)의 대칭물이다. ───
   /** 코덱스 CLI 설치 판정. 글로벌·비영속. `ready` 가 아니면 코덱스 게이트가 뜬다. */
   codexSetup: CodexSetupState | null;
@@ -1750,9 +1733,10 @@ interface GraphState extends LayoutBoundsState {
   setCodexLoginGate: (state: { forced?: boolean; dismissed?: boolean }) => void;
   /** [설치하기] — 서버가 `npm install -g @openai/codex` 를 돌린다. 진행은 WS 로 온다. */
   installCodexSetup: () => Promise<void>;
-  refreshCodexSetup: () => Promise<void>;
-  refreshCodexAuth: () => Promise<CodexAuthStatus | null>;
-  refreshCodexModels: (force?: boolean) => Promise<void>;
+  refreshCodexSetup: (pressed?: boolean) => Promise<void>;
+  refreshCodexAuth: (pressed?: boolean) => Promise<CodexAuthStatus | null>;
+  /** `pressed` = 사람이 [다시 읽기]를 눌렀다 — 그때만 실패를 알린다. */
+  refreshCodexModels: (force?: boolean, pressed?: boolean) => Promise<void>;
   /** 훅 설치/제거 — 남의 전역 설정을 고치는 일이라 **사용자가 누를 때만** 돈다. */
   setCodexHooksInstalled: (install: boolean) => Promise<void>;
 
@@ -2262,7 +2246,8 @@ interface GraphState extends LayoutBoundsState {
   /** 휴지통 커스텀 에이전트 영구 삭제. */
   purgeTrashedAgent: (sessionId: string) => Promise<void>;
   /** §5.10 — 휴지통 일괄 영구 삭제(배치 1회 = 스냅샷 1회). 확인 팝업을 거친 뒤에만 호출. */
-  purgeTrashedAgents: (sessionIds: string[]) => Promise<void>;
+  /** 결과를 돌려준다 — 확인 창이 실패하면 닫지 않고 그 자리에서 까닭을 말한다. */
+  purgeTrashedAgents: (sessionIds: string[]) => Promise<RequestResult>;
   /** §5.10 — 휴지통 영구 삭제 확인 팝업 대상([모두 삭제]·Delete 키 공용). null 이면 안 뜬다. */
   trashPurgeTarget: { ids: string[] } | null;
   /** §5.19 (B) — All Model 설치 창. 그 버블에 매인다(좌표 ❌). 엔진 → 모델 → 고르기를 흘려보내고 끝나면 그 버블의 IDE 를 연다. */
@@ -2850,7 +2835,7 @@ interface GraphState extends LayoutBoundsState {
    * 서버가 실행본이 바뀌었으면 강도 등급을 다시 긁고, 키가 있으면 `/v1/models` 를 다시 받는다
    * (하한 안이면 건너뜀). 돌려받은 레지스트리를 곧장 반영한다 — 내용이 그대로여도 확인 시각은 옮는다.
    */
-  refreshModelRegistry: () => Promise<void>;
+  refreshModelRegistry: (pressed?: boolean) => Promise<void>;
   /** §5.19 — 스냅샷의 로컬 LLM 상태 반영. */
   applyLocalLlm: (state: LocalLlmState | undefined) => void;
   /** §5.19 — WS 진행 push 를 같은 슬라이스에 얹는다(스냅샷을 기다리지 않고 막대가 움직이게). */
@@ -3032,11 +3017,7 @@ function sendHeldAgentFields(
     const agentLinkViewHolds = settleLinkViewHold(s.agentLinkViewHolds, agentId, since, ok);
     return agentLinkViewHolds === s.agentLinkViewHolds ? s : { agentLinkViewHolds };
   });
-  void fetch(url, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  }).then((res) => settle(res.ok), () => settle(false));
+  void requestNotify(url, 'PATCH', body).then((sent) => settle(sent.ok));
 }
 
 // §9 — 스냅샷 1건은 `set()` 을 36번 부른다(loadSnapshot 1 + apply* 35). zustand 는 호출마다
@@ -3044,16 +3025,9 @@ function sendHeldAgentFields(
 //   `batchStoreNotify()` 로 감싼 구간은 통지가 1회로 접힌다 — 상태는 종전대로 즉시 갱신된다.
 /** §5.3 #12-1 · #12-2 — 카드 답 POST. 응답을 못 받으면(통신 실패·응답 유실) status 없이 판정한다. */
 async function postPromptDecision(url: string, body: unknown): Promise<PromptSendOutcome> {
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    return promptSendOutcome(res.status);
-  } catch {
-    return promptSendOutcome(null);
-  }
+  const sent = await requestJson(url, 'POST', body);
+  if (sent.ok) return 'accepted';
+  return promptSendOutcome(sent.status === 0 ? null : sent.status);
 }
 
 function withoutPromptFailure<T>(failures: Record<string, T>, requestId: string): Record<string, T> {
@@ -3207,28 +3181,16 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       // 다른 탭의 세션은 실려 오지 않으므로(구독 범위) 프로젝트 단위는 서버 집계로 본다.
     )) || (target.projects ?? []).some((name) => (projectAgentCounts[name]?.limited ?? 0) > 0);
     if (!worth) return;
-    void fetch('/api/usage-limit-ack', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...(target.subAgentIds?.length ? { subAgentIds: target.subAgentIds } : {}),
-        ...(target.agentIds?.length ? { agentIds: target.agentIds } : {}),
-        ...(target.projects?.length ? { projects: target.projects } : {}),
-      }),
-      // 표시 축이라 실패해도 화면을 막지 않는다 — 다음 확인이나 다음 명령이 같은 표식을 다시 걷는다.
-    }).catch(() => {});
+    // 조용히 — 세션을 보면 따라가는 표식이다. 다음 확인이나 다음 명령이 같은 표식을 다시 걷는다.
+    void requestQuiet('/api/usage-limit-ack', 'POST', {
+      ...(target.subAgentIds?.length ? { subAgentIds: target.subAgentIds } : {}),
+      ...(target.agentIds?.length ? { agentIds: target.agentIds } : {}),
+      ...(target.projects?.length ? { projects: target.projects } : {}),
+    });
   },
   resumeUsageLimited: async (project) => {
-    try {
-      const res = await fetch('/api/usage-limit-resume', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project }),
-      });
-      return res.ok;
-    } catch {
-      return false;
-    }
+    // 실패는 누른 알약이 붉게 바뀌며 말한다(`ResumeStoppedPills`).
+    return (await requestJson('/api/usage-limit-resume', 'POST', { project })).ok;
   },
   pipelineChildren: {},
   pipelines: {},
@@ -3419,43 +3381,31 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   removeCommand: (agentId, commandId) => {
     const sid = findSessionId(get().agents, agentId);
     if (!sid) return;
-    fetch(`${API_BASE}/api/commands/${sid}/${commandId}`, { method: 'DELETE' }).catch(() => {});
+    void requestNotify(`${API_BASE}/api/commands/${sid}/${commandId}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
   },
   setCommandDispatchMode: (agentId, commandId, mode) => {
     const sid = findSessionId(get().agents, agentId);
     if (!sid) return;
     // 서버가 SSOT — 성공하면 broadcast 로 돌아온 스냅샷이 칩을 갱신한다(낙관 반영 없음:
     // 즉시(immediate)는 서버가 실제로 끊었는지까지 판정하므로 화면이 앞서가면 거짓이 된다).
-    fetch(`${API_BASE}/api/commands/${sid}/${commandId}/mode`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dispatchMode: mode }),
-    }).catch(() => {});
+    void requestNotify(`${API_BASE}/api/commands/${sid}/${commandId}/mode`, 'PATCH', { dispatchMode: mode });
   },
   reorderCommands: (agentId, fromId, toId) => {
     const sid = findSessionId(get().agents, agentId);
     if (!sid) return;
-    fetch(`${API_BASE}/api/commands/${sid}/reorder`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fromId, toId }),
-    }).catch(() => {});
+    void requestNotify(`${API_BASE}/api/commands/${sid}/reorder`, 'PUT', { fromId, toId });
   },
   createTaskEdge: (sourceAgentId, targetAgentId, command, forwardMode, templateId, options) => {
-    canvasHistory.record(get().activeProject, 'createEdge', requestJson<{ data: TaskEdge }>(
+    canvasHistory.record(get().activeProject, 'createEdge', requestNotify<{ data: TaskEdge }>(
       `${API_BASE}/api/task-edges`, 'POST', { sourceAgentId, targetAgentId, command, forwardMode, templateId, ...options },
     ).then((made) => (made.ok ? [{ kind: 'createEdge', edge: made.data.data }] : [])));
   },
   updateTaskEdge: (id, updates) => {
-    fetch(`${API_BASE}/api/task-edges/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
-    }).catch(() => {});
+    void requestNotify(`${API_BASE}/api/task-edges/${id}`, 'PUT', updates);
   },
   deleteTaskEdge: (id) => {
     const edge = get().taskEdges[id];
-    canvasHistory.record(get().activeProject, 'deleteEdge', requestJson(`${API_BASE}/api/task-edges/${id}`, 'DELETE')
+    canvasHistory.record(get().activeProject, 'deleteEdge', requestNotify(`${API_BASE}/api/task-edges/${id}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE)
       .then((gone) => (gone.ok && edge ? [{ kind: 'deleteEdge', edge }] : [])));
   },
   patchCommentBoxLocal: (id, updates) => set((s) => ({
@@ -3469,7 +3419,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     return s;
   }),
   createCommentBox: async (input) => {
-    const request = requestJson<{ data?: CommentBox } | undefined>(`${API_BASE}/api/comment-boxes`, 'POST', input)
+    const request = requestNotify<{ data?: CommentBox } | undefined>(`${API_BASE}/api/comment-boxes`, 'POST', input)
       .then((made) => (made.ok ? made.data?.data ?? null : null));
     canvasHistory.record(get().activeProject, 'createBox', request.then((made) => (made ? [{ kind: 'createBox', box: made }] : [])));
     const box = await request;
@@ -3487,13 +3437,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     set((s) => ({
       commentBoxes: s.commentBoxes.map((b) => (b.id === id ? { ...b, ...updates } : b)),
     }));
-    try {
-      await fetch(`${API_BASE}/api/comment-boxes/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-    } catch { /* 서버 스냅샷이 다음 턴에 덮어씀 */ }
+    await requestNotify(`${API_BASE}/api/comment-boxes/${id}`, 'PATCH', updates);
   },
   deleteCommentBox: async (id) => {
     const box = get().commentBoxes.find((b) => b.id === id);
@@ -3503,7 +3447,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       selectedCommentBoxId: s.selectedCommentBoxId === id ? null : s.selectedCommentBoxId,
     }));
     // 서버에 닿지 못했으면 재연결 뒤 다음 snapshot 이 되돌려 놓는다.
-    const gone = requestJson(`${API_BASE}/api/comment-boxes/${id}`, 'DELETE');
+    const gone = requestNotify(`${API_BASE}/api/comment-boxes/${id}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
     canvasHistory.record(get().activeProject, 'deleteBox', gone.then((done) => (done.ok && box ? [{ kind: 'deleteBox', box }] : [])));
     await gone;
   },
@@ -3704,22 +3648,10 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       };
     });
     void (async () => {
-      try {
-        const res = await fetch(`${API_BASE}/api/app-bubbles`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id, ...input }),
-        });
-        if (!res.ok) {
-          drop();
-          return;
-        }
-        const body = (await res.json().catch(() => null)) as { data?: { id?: unknown } } | null;
-        // 서버가 id 를 새로 지었다(형식 밖·중복) — 진짜는 스냅샷으로 오고, 낙관본은 걷는다.
-        if (body?.data?.id !== id) drop();
-      } catch {
-        drop(); // 실제로는 만들어졌다면 다음 스냅샷이 같은 id 로 되돌려 놓는다.
-      }
+      const made = await requestNotify<{ data?: { id?: unknown } } | undefined>(`${API_BASE}/api/app-bubbles`, 'POST', { id, ...input });
+      // 거절이면 걷는다. 서버가 id 를 새로 지었을 때(형식 밖·중복)도 진짜는 스냅샷으로 오니 낙관본은 걷는다 —
+      // 답을 못 받았을 뿐 만들어졌다면 다음 스냅샷이 같은 id 로 되돌려 놓는다.
+      if (!made.ok || made.data?.data?.id !== id) drop();
     })();
     return id;
   },
@@ -3742,12 +3674,8 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     return s;
   }),
   deleteAppBubble: async (id) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/app-bubbles/${id}`, { method: 'DELETE' });
-      if (!res.ok) return false; // 409 = 핀으로 보호됨, 404 = 이미 없음
-    } catch {
-      return false; // 연결이 끊겼으면 지운 척하지 않는다 — 다음 스냅샷이 진실이다.
-    }
+    const gone = await requestNotify(`${API_BASE}/api/app-bubbles/${id}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
+    if (!gone.ok) return false; // 409 = 핀으로 보호됨, 404 = 이미 없음, 0 = 끊김(지운 척하지 않는다)
     set((s) => ({
       appBubbles: s.appBubbles.filter((b) => b.id !== id),
       selectedAppBubbleId: s.selectedAppBubbleId === id ? null : s.selectedAppBubbleId,
@@ -3759,30 +3687,18 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   renameAppBubble: (id, title) => {
     const next = title.trim();
     get().patchAppBubbleLocal(id, { title: next });
-    void fetch(`${API_BASE}/api/app-bubbles/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: next }),
-    }).catch(() => undefined);
+    void requestNotify(`${API_BASE}/api/app-bubbles/${id}`, 'PATCH', { title: next });
   },
   setAppBubblePin: (id, pinned) => {
     get().patchAppBubbleLocal(id, { preservePinned: pinned });
-    void fetch(`${API_BASE}/api/app-bubbles/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ preservePinned: pinned }),
-    }).catch(() => undefined);
+    void requestNotify(`${API_BASE}/api/app-bubbles/${id}`, 'PATCH', { preservePinned: pinned });
   },
   setAppBubbleRef: (id, ref, at) => {
     const bubble = get().appBubbles.find((b) => b.id === id);
     if (!bubble || bubble.ref === ref || ref === '') return;
     const move = at ? { x: at.x, y: at.y } : {};
     get().patchAppBubbleLocal(id, { ref, ...move });
-    void fetch(`${API_BASE}/api/app-bubbles/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ref, ...move }),
-    }).catch(() => undefined);
+    void requestNotify(`${API_BASE}/api/app-bubbles/${id}`, 'PATCH', { ref, ...move });
   },
   // §5.4 #36 (B) — 목록 전체를 보낸다(부분 페이로드가 다른 연결을 지우지 않게 — 다듬기 규칙은 shared 한 벌).
   linkAppBubbleAgent: (appBubbleId, agentId, at) => {
@@ -3793,11 +3709,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     // §5.4 #36 (F) — 형태가 바뀌면(명패 → 화면) 가운데를 지키는 자리로 함께 옮긴다. 같은 PATCH 한 번.
     const move = at ? { x: at.x, y: at.y } : {};
     get().patchAppBubbleLocal(appBubbleId, { linkedAgentIds: next, ...move });
-    void fetch(`${API_BASE}/api/app-bubbles/${appBubbleId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ linkedAgentIds: next, ...move }),
-    }).catch(() => undefined);
+    void requestNotify(`${API_BASE}/api/app-bubbles/${appBubbleId}`, 'PATCH', { linkedAgentIds: next, ...move });
   },
   unlinkAppBubbleAgent: (appBubbleId, agentId, at) => {
     const bubble = get().appBubbles.find((b) => b.id === appBubbleId);
@@ -3805,25 +3717,13 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     const next = withoutLinkedAgent(bubble.linkedAgentIds, agentId);
     const move = at ? { x: at.x, y: at.y } : {};
     get().patchAppBubbleLocal(appBubbleId, { linkedAgentIds: next, ...move });
-    void fetch(`${API_BASE}/api/app-bubbles/${appBubbleId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ linkedAgentIds: next, ...move }),
-    }).catch(() => undefined);
+    void requestNotify(`${API_BASE}/api/app-bubbles/${appBubbleId}`, 'PATCH', { linkedAgentIds: next, ...move });
   },
   // §5.4 #36 (G) — 크기·정한 형태·자리를 한 PATCH 로(부분 페이로드가 다른 칸을 건드리지 않는 것은 서버 규칙).
   commitAppBubbleSize: async (id, rect, form) => {
     const body = { x: rect.x, y: rect.y, width: rect.width, height: rect.height, sizedForm: form };
     get().patchAppBubbleLocal(id, body);
-    try {
-      await fetch(`${API_BASE}/api/app-bubbles/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-    } catch {
-      /* 다음 스냅샷이 서버 권위 값으로 정리한다 */
-    }
+    await requestNotify(`${API_BASE}/api/app-bubbles/${id}`, 'PATCH', body);
   },
   resetAppBubbleSize: (id, at) => {
     set((s) => ({
@@ -3833,11 +3733,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
         return at ? { ...rest, x: at.x, y: at.y } : rest;
       }),
     }));
-    void fetch(`${API_BASE}/api/app-bubbles/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sizedForm: null, ...(at ? { x: at.x, y: at.y } : {}) }),
-    }).catch(() => undefined);
+    void requestNotify(`${API_BASE}/api/app-bubbles/${id}`, 'PATCH', { sizedForm: null, ...(at ? { x: at.x, y: at.y } : {}) });
   },
   setAppBubbleStageAspect: (id, aspect, at) => {
     const move = at ? { x: at.x, y: at.y } : {};
@@ -3848,11 +3744,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
         return { ...rest, ...move, ...(aspect === null ? {} : { stageAspect: aspect }) };
       }),
     }));
-    void fetch(`${API_BASE}/api/app-bubbles/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ stageAspect: aspect, ...move }),
-    }).catch(() => undefined);
+    void requestNotify(`${API_BASE}/api/app-bubbles/${id}`, 'PATCH', { stageAspect: aspect, ...move });
   },
   // §5.4 #36 (A) — 형태는 버블의 데이터 칸이다(`agents` 배열). 바꾼 버블만 새 객체로 — 나머지는 참조 그대로.
   setAgentForm: (agentId, form) => {
@@ -3869,11 +3761,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       });
       return changed ? { agents } : s;
     });
-    void fetch(`${API_BASE}/api/bubble/${encodeURIComponent(agentId)}/form`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ form }),
-    }).catch(() => undefined);
+    void requestNotify(`${API_BASE}/api/bubble/${encodeURIComponent(agentId)}/form`, 'PATCH', { form });
   },
   // §5.4 #36 (H) — 연결 보기도 버블의 데이터 칸(`agents` 배열)이라 서버와 같은 모양으로 적는다(기본값은 칸을 지운다 — 다르면 한 번 더 그려진다).
   // 누른 칸은 붙든다 — 늦게 온 옛 스냅샷이 되돌리면 #31 (K) 초점이 깜빡인다. 적기와 덧씌우기는 같은 함수다.
@@ -3903,7 +3791,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   },
   // §5.4 #36 (H) ①-2 — 다시 세우는 일은 서버가 기존 라우팅으로 한다. 화면은 다음 스냅샷을 그린다(통합 앱은 IPC 직결 — 답을 기다리지 않는다).
   replayAgentLinks: (agentId) => {
-    void fetch(`${API_BASE}/api/bubble/${encodeURIComponent(agentId)}/link-replay`, { method: 'POST' }).catch(() => undefined);
+    void requestNotify(`${API_BASE}/api/bubble/${encodeURIComponent(agentId)}/link-replay`, 'POST');
   },
   appBubbleLinkViewHolds: NO_LINK_VIEW_HOLDS,
   setAppBubbleLinksHidden: (id, hidden) => {
@@ -3924,11 +3812,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       const appBubbleLinkViewHolds = settleLinkViewHold(s.appBubbleLinkViewHolds, id, since, ok);
       return appBubbleLinkViewHolds === s.appBubbleLinkViewHolds ? s : { appBubbleLinkViewHolds };
     });
-    void fetch(`${API_BASE}/api/app-bubbles/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ linksHidden: hidden }),
-    }).then((res) => settle(res.ok), () => settle(false));
+    void requestNotify(`${API_BASE}/api/app-bubbles/${id}`, 'PATCH', { linksHidden: hidden }).then((sent) => settle(sent.ok));
   },
   // ─── §5.9 캡처 버블 (CommentBox 패턴) ───
   patchCaptureBubbleLocal: (id, updates) => set((s) => ({
@@ -3942,36 +3826,20 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     return s;
   }),
   createCaptureBubble: async (input) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/capture-bubbles`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-      if (!res.ok) return null;
-      const data = await res.json() as { ok: boolean; data?: CaptureBubble };
-      const bubble = data.data ?? null;
-      if (bubble) {
-        set((s) => (s.captureBubbles.some((b) => b.id === bubble.id)
-          ? s
-          : { captureBubbles: [...s.captureBubbles, bubble] }));
-      }
-      return bubble;
-    } catch {
-      return null;
+    const made = await requestNotify<{ data?: CaptureBubble } | undefined>(`${API_BASE}/api/capture-bubbles`, 'POST', input);
+    const bubble = made.ok ? made.data?.data ?? null : null;
+    if (bubble) {
+      set((s) => (s.captureBubbles.some((b) => b.id === bubble.id)
+        ? s
+        : { captureBubbles: [...s.captureBubbles, bubble] }));
     }
+    return bubble;
   },
   updateCaptureBubble: async (id, updates) => {
     set((s) => ({
       captureBubbles: s.captureBubbles.map((b) => (b.id === id ? { ...b, ...updates } : b)),
     }));
-    try {
-      await fetch(`${API_BASE}/api/capture-bubbles/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-    } catch { /* 서버 스냅샷이 다음 턴에 덮어씀 */ }
+    await requestNotify(`${API_BASE}/api/capture-bubbles/${id}`, 'PATCH', updates);
   },
   deleteCaptureBubble: async (id) => {
     set((s) => ({
@@ -3980,9 +3848,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     }));
     // §5.9 플레이테스트 — 이 버블의 녹화 클립(렌더러 메모리 Blob)을 함께 반납한다.
     clearCapturePlaytest(id);
-    try {
-      await fetch(`${API_BASE}/api/capture-bubbles/${id}`, { method: 'DELETE' });
-    } catch { /* 재연결 후 다음 snapshot 에서 동기화 */ }
+    await requestNotify(`${API_BASE}/api/capture-bubbles/${id}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
   },
 
   // §5.14 플레이 버블 — 앱 버블 패턴(낙관 반영 + 드래그 락이 한 쌍)
@@ -4038,40 +3904,20 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     selectedShelfBubbleId: null,
   }),
   createPlayBubble: async (input) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/play-bubbles`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-      if (!res.ok) return null;
-      const data = await res.json() as { ok: boolean; data?: PlayBubble };
-      const bubble = data.data ?? null;
-      if (bubble) {
-        set((s) => (s.playBubbles.some((b) => b.id === bubble.id) ? s : { playBubbles: [...s.playBubbles, bubble] }));
-      }
-      return bubble;
-    } catch {
-      return null;
+    const made = await requestNotify<{ data?: PlayBubble } | undefined>(`${API_BASE}/api/play-bubbles`, 'POST', input);
+    const bubble = made.ok ? made.data?.data ?? null : null;
+    if (bubble) {
+      set((s) => (s.playBubbles.some((b) => b.id === bubble.id) ? s : { playBubbles: [...s.playBubbles, bubble] }));
     }
+    return bubble;
   },
   updatePlayBubble: async (id, updates) => {
     set((s) => ({ playBubbles: s.playBubbles.map((b) => (b.id === id ? { ...b, ...updates } : b)) }));
-    try {
-      await fetch(`${API_BASE}/api/play-bubbles/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-    } catch { /* 다음 스냅샷이 진실 */ }
+    await requestNotify(`${API_BASE}/api/play-bubbles/${id}`, 'PATCH', updates);
   },
   deletePlayBubble: async (id) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/play-bubbles/${id}`, { method: 'DELETE' });
-      if (!res.ok) return false; // 409 = 핀으로 보호됨, 404 = 이미 없음
-    } catch {
-      return false;
-    }
+    const gone = await requestNotify(`${API_BASE}/api/play-bubbles/${id}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
+    if (!gone.ok) return false; // 409 = 핀으로 보호됨, 404 = 이미 없음
     set((s) => ({
       playBubbles: s.playBubbles.filter((b) => b.id !== id),
       selectedPlayBubbleId: s.selectedPlayBubbleId === id ? null : s.selectedPlayBubbleId,
@@ -4081,45 +3927,24 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   startPlayBubble: async (id) => {
     // 낙관 반영 — 누른 즉시 버튼이 반응해야 한다(기동은 수십 초까지 걸린다).
     set((s) => ({ playBubbles: s.playBubbles.map((b) => (b.id === id ? { ...b, status: 'starting' as const, error: undefined } : b)) }));
-    try {
-      await fetch(`${API_BASE}/api/play-bubbles/${id}/start`, { method: 'POST' });
-    } catch { /* 실패는 서버가 status='failed' 로 알려 준다 */ }
+    // 켜다가 실패한 것은 서버가 status='failed' 로 보여 준다 — 여기 알림은 켜 달라는 말이 닿지 못한 때다.
+    await requestNotify(`${API_BASE}/api/play-bubbles/${id}/start`, 'POST');
   },
   stopPlayBubble: async (id) => {
     set((s) => ({ playBubbles: s.playBubbles.map((b) => (b.id === id ? { ...b, status: 'idle' as const, url: undefined } : b)) }));
-    try {
-      await fetch(`${API_BASE}/api/play-bubbles/${id}/stop`, { method: 'POST' });
-    } catch { /* 다음 스냅샷이 진실 */ }
+    await requestNotify(`${API_BASE}/api/play-bubbles/${id}/stop`, 'POST');
   },
   detectPlayRecipe: async (id, apply) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/play-bubbles/${id}/detect`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apply }),
-      });
-      if (!res.ok) return [];
-      const data = await res.json() as { candidates?: PlayRecipeCandidate[]; data?: PlayBubble };
-      if (data.data) {
-        const updated = data.data;
-        set((s) => ({ playBubbles: s.playBubbles.map((b) => (b.id === id ? updated : b)) }));
-      }
-      return data.candidates ?? [];
-    } catch {
-      return [];
-    }
+    // 조용히 — 빈손이면 부른 쪽이 에이전트에게 맡기고, 그것까지 안 되면 버블이 말한다(`PlayNode`).
+    const found = await requestQuiet<{ candidates?: PlayRecipeCandidate[]; data?: PlayBubble } | undefined>(`${API_BASE}/api/play-bubbles/${id}/detect`, 'POST', { apply });
+    if (!found.ok) return [];
+    const updated = found.data?.data;
+    if (updated) set((s) => ({ playBubbles: s.playBubbles.map((b) => (b.id === id ? updated : b)) }));
+    return found.data?.candidates ?? [];
   },
   askAgentForPlayRecipe: async (id, agentId) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/play-bubbles/${id}/ask-agent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ agentId }),
-      });
-      return res.ok;
-    } catch {
-      return false;
-    }
+    // 실패는 버블이 그 자리에서 말한다(`PlayNode`).
+    return (await requestJson(`${API_BASE}/api/play-bubbles/${id}/ask-agent`, 'POST', { agentId })).ok;
   },
 
   // ─── §5.15 스펙 보드 (플레이 버블 패턴 — 낙관 반영 + 드래그 락이 한 쌍) ───
@@ -4181,58 +4006,30 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   openSpecBoard: (id) => set({ specBoardOpenId: id }),
   closeSpecBoard: () => set({ specBoardOpenId: null }),
   createSpecDoc: async (input) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/spec-docs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-      if (!res.ok) return null;
-      const data = await res.json() as { ok: boolean; data?: SpecDoc };
-      const doc = data.data ?? null;
-      if (doc) {
-        set((s) => (s.specDocs.some((d) => d.id === doc.id) ? s : { specDocs: [...s.specDocs, doc] }));
-      }
-      return doc;
-    } catch {
-      return null;
+    const made = await requestNotify<{ data?: SpecDoc } | undefined>(`${API_BASE}/api/spec-docs`, 'POST', input);
+    const doc = made.ok ? made.data?.data ?? null : null;
+    if (doc) {
+      set((s) => (s.specDocs.some((d) => d.id === doc.id) ? s : { specDocs: [...s.specDocs, doc] }));
     }
+    return doc;
   },
   updateSpecDoc: async (id, updates) => {
     set((s) => ({ specDocs: s.specDocs.map((d) => (d.id === id ? { ...d, ...updates } : d)) }));
-    try {
-      const res = await fetch(`${API_BASE}/api/spec-docs/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-      if (!res.ok) return;
-      // 개정 번호·항목 id 는 서버가 발급한다 — 응답으로 덮어 로컬 낙관값을 진실로 되돌린다.
-      const data = await res.json() as { ok: boolean; data?: SpecDoc };
-      const doc = data.data;
-      if (doc) set((s) => ({ specDocs: s.specDocs.map((d) => (d.id === id ? doc : d)) }));
-    } catch { /* 다음 스냅샷이 진실 */ }
+    const saved = await requestNotify<{ data?: SpecDoc } | undefined>(`${API_BASE}/api/spec-docs/${id}`, 'PATCH', updates);
+    if (!saved.ok) return;
+    // 개정 번호·항목 id 는 서버가 발급한다 — 응답으로 덮어 로컬 낙관값을 진실로 되돌린다.
+    const doc = saved.data?.data;
+    if (doc) set((s) => ({ specDocs: s.specDocs.map((d) => (d.id === id ? doc : d)) }));
   },
   addSpecItem: async (id, text) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/spec-docs/${id}/items`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
-      });
-      if (!res.ok) return;
-      const data = await res.json() as { ok: boolean; data?: SpecDoc };
-      const doc = data.data;
-      if (doc) set((s) => ({ specDocs: s.specDocs.map((d) => (d.id === id ? doc : d)) }));
-    } catch { /* 다음 스냅샷이 진실 */ }
+    const saved = await requestNotify<{ data?: SpecDoc } | undefined>(`${API_BASE}/api/spec-docs/${id}/items`, 'POST', { text });
+    if (!saved.ok) return;
+    const doc = saved.data?.data;
+    if (doc) set((s) => ({ specDocs: s.specDocs.map((d) => (d.id === id ? doc : d)) }));
   },
   deleteSpecDoc: async (id) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/spec-docs/${id}`, { method: 'DELETE' });
-      if (!res.ok) return false; // 409 = 핀으로 보호됨, 404 = 이미 없음
-    } catch {
-      return false;
-    }
+    const gone = await requestNotify(`${API_BASE}/api/spec-docs/${id}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
+    if (!gone.ok) return false; // 409 = 핀으로 보호됨, 404 = 이미 없음
     set((s) => ({
       specDocs: s.specDocs.filter((d) => d.id !== id),
       selectedSpecDocId: s.selectedSpecDocId === id ? null : s.selectedSpecDocId,
@@ -4241,29 +4038,18 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     return true;
   },
   generateSpecTasks: async (id, itemIds, regenerate) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/spec-docs/${id}/generate-tasks`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...(itemIds ? { itemIds } : {}),
-          ...(regenerate === true ? { regenerate: true } : {}),
-        }),
-      });
-      if (!res.ok) return false;
-      const data = await res.json() as { ok: boolean; data?: SpecDoc };
-      const doc = data.data;
-      if (doc) set((s) => ({ specDocs: s.specDocs.map((d) => (d.id === id ? doc : d)) }));
-      return true;
-    } catch {
-      return false;
-    }
+    const made = await requestNotify<{ data?: SpecDoc } | undefined>(`${API_BASE}/api/spec-docs/${id}/generate-tasks`, 'POST', {
+      ...(itemIds ? { itemIds } : {}),
+      ...(regenerate === true ? { regenerate: true } : {}),
+    });
+    if (!made.ok) return false;
+    const doc = made.data?.data;
+    if (doc) set((s) => ({ specDocs: s.specDocs.map((d) => (d.id === id ? doc : d)) }));
+    return true;
   },
   detachSpecTask: async (id, itemId) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/spec-docs/${id}/items/${itemId}/task`, { method: 'DELETE' });
-      if (!res.ok) return;
-    } catch { return; }
+    const detached = await requestNotify(`${API_BASE}/api/spec-docs/${id}/items/${itemId}/task`, 'DELETE');
+    if (!detached.ok) return;
     set((s) => ({
       specDocs: s.specDocs.map((d) => (d.id === id
         ? {
@@ -4336,114 +4122,58 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   openLabPanel: (id) => set({ labPanelOpenId: id }),
   closeLabPanel: () => set({ labPanelOpenId: null }),
   createLabRun: async (input) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/lab-runs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-      if (!res.ok) return null;
-      const data = await res.json() as { ok: boolean; data?: LabRun };
-      const run = data.data ?? null;
-      if (run) {
-        set((s) => (s.labRuns.some((r) => r.id === run.id) ? s : { labRuns: [...s.labRuns, run] }));
-      }
-      return run;
-    } catch {
-      return null;
+    const made = await requestNotify<{ data?: LabRun } | undefined>(`${API_BASE}/api/lab-runs`, 'POST', input);
+    const run = made.ok ? made.data?.data ?? null : null;
+    if (run) {
+      set((s) => (s.labRuns.some((r) => r.id === run.id) ? s : { labRuns: [...s.labRuns, run] }));
     }
+    return run;
   },
   updateLabRun: async (id, updates) => {
-    if (updates.task === undefined && updates.acceptanceCriteria === undefined) {
-      set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? { ...r, ...updates } : r)) }));
-    }
-    try {
-      const res = await fetch(`${API_BASE}/api/lab-runs/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-      if (!res.ok) return null;
-      const data = await res.json() as { ok: boolean; data?: LabRun };
-      const run = data.data;
-      if (run) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? run : r)) }));
-      return run ?? null;
-    } catch { return null; }
+    // 과제·합격 기준은 패널이 칸 옆에서 저장 실패를 말한다(`LabPanel`). 나머지 칸은 알림이 말한다.
+    const typed = updates.task !== undefined || updates.acceptanceCriteria !== undefined;
+    if (!typed) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? { ...r, ...updates } : r)) }));
+    const saved = await (typed ? requestJson : requestNotify)<{ data?: LabRun } | undefined>(`${API_BASE}/api/lab-runs/${id}`, 'PATCH', updates);
+    if (!saved.ok) return null;
+    const run = saved.data?.data;
+    if (run) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? run : r)) }));
+    return run ?? null;
   },
   setLabVariants: async (id, variants) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/lab-runs/${id}/variants`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ variants }),
-      });
-      if (!res.ok) return;
-      const data = await res.json() as { ok: boolean; data?: LabRun };
-      const run = data.data;
-      if (run) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? run : r)) }));
-    } catch { /* 다음 스냅샷이 진실 */ }
+    const saved = await requestNotify<{ data?: LabRun } | undefined>(`${API_BASE}/api/lab-runs/${id}/variants`, 'PUT', { variants });
+    if (!saved.ok) return;
+    const run = saved.data?.data;
+    if (run) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? run : r)) }));
   },
   addLabVariant: async (id, label, config) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/lab-runs/${id}/variants`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...(label ? { label } : {}), ...(config ? { config } : {}) }),
-      });
-      if (!res.ok) return;
-      const data = await res.json() as { ok: boolean; data?: LabRun };
-      const run = data.data;
-      if (run) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? run : r)) }));
-    } catch { /* 다음 스냅샷이 진실 */ }
+    const saved = await requestNotify<{ data?: LabRun } | undefined>(`${API_BASE}/api/lab-runs/${id}/variants`, 'POST', { ...(label ? { label } : {}), ...(config ? { config } : {}) });
+    if (!saved.ok) return;
+    const run = saved.data?.data;
+    if (run) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? run : r)) }));
   },
   removeLabVariant: async (id, variantId) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/lab-runs/${id}/variants/${variantId}`, { method: 'DELETE' });
-      if (!res.ok) return;
-      const data = await res.json() as { ok: boolean; data?: LabRun };
-      const run = data.data;
-      if (run) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? run : r)) }));
-    } catch { /* 다음 스냅샷이 진실 */ }
+    const saved = await requestNotify<{ data?: LabRun } | undefined>(`${API_BASE}/api/lab-runs/${id}/variants/${variantId}`, 'DELETE');
+    if (!saved.ok) return;
+    const run = saved.data?.data;
+    if (run) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? run : r)) }));
   },
   startLabRun: async (id, variantIds) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/lab-runs/${id}/start`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(variantIds ? { variantIds } : {}),
-      });
-      if (!res.ok) return false;
-      const data = await res.json() as { ok: boolean; data?: LabRun };
-      const run = data.data;
-      if (run) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? run : r)) }));
-      return true;
-    } catch {
-      return false;
-    }
+    const saved = await requestNotify<{ data?: LabRun } | undefined>(`${API_BASE}/api/lab-runs/${id}/start`, 'POST', variantIds ? { variantIds } : {});
+    if (!saved.ok) return false;
+    const run = saved.data?.data;
+    if (run) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? run : r)) }));
+    return true;
   },
   promoteLabVariant: async (id, variantId, targetAgentId) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/lab-runs/${id}/variants/${variantId}/promote`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(targetAgentId ? { targetAgentId } : {}),
-      });
-      if (!res.ok) return false;
-      const data = await res.json() as { ok: boolean; data?: LabRun };
-      const run = data.data;
-      if (run) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? run : r)) }));
-      return true;
-    } catch {
-      return false;
-    }
+    const saved = await requestNotify<{ data?: LabRun } | undefined>(`${API_BASE}/api/lab-runs/${id}/variants/${variantId}/promote`, 'POST', targetAgentId ? { targetAgentId } : {});
+    if (!saved.ok) return false;
+    const run = saved.data?.data;
+    if (run) set((s) => ({ labRuns: s.labRuns.map((r) => (r.id === id ? run : r)) }));
+    return true;
   },
   deleteLabRun: async (id) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/lab-runs/${id}`, { method: 'DELETE' });
-      if (!res.ok) return false; // 409 = 핀으로 보호됨, 404 = 이미 없음
-    } catch {
-      return false;
-    }
+    const gone = await requestNotify(`${API_BASE}/api/lab-runs/${id}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
+    if (!gone.ok) return false; // 409 = 핀으로 보호됨, 404 = 이미 없음
     set((s) => ({
       labRuns: s.labRuns.filter((r) => r.id !== id),
       selectedLabRunId: s.selectedLabRunId === id ? null : s.selectedLabRunId,
@@ -4482,17 +4212,8 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   insurancePopupTab: null,
   setInsurancePopupOpen: (open, tab) => set({ insurancePopupOpen: open, insurancePopupTab: open ? tab ?? null : null }),
   setAuditBoundary: async (projectName, patch) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/audit-boundary/${encodeURIComponent(projectName)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch),
-      });
-      if (!res.ok) return;
-      // 서버가 broadcastSnapshot 하므로 여기서 상태를 직접 만지지 않는다(§3.1).
-    } catch {
-      // 서버 끊김 — 다음 스냅샷에서 실제 상태가 온다.
-    }
+    // 서버가 broadcastSnapshot 하므로 여기서 상태를 직접 만지지 않는다(§3.1).
+    await requestNotify(`${API_BASE}/api/audit-boundary/${encodeURIComponent(projectName)}`, 'POST', patch);
   },
 
   // ─── §5.20 스크립트 선반 (Shelf) ───
@@ -4555,120 +4276,66 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   openShelfPanel: (id) => set({ shelfPanelOpenId: id }),
   closeShelfPanel: () => set({ shelfPanelOpenId: null }),
   createShelfBubble: async (input) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/shelf-bubbles`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-      if (!res.ok) return null;
-      const data = await res.json() as { ok: boolean; data?: ShelfBubble };
-      const bubble = data.data ?? null;
-      if (bubble) {
-        set((s) => (s.shelfBubbles.some((b) => b.id === bubble.id) ? s : { shelfBubbles: [...s.shelfBubbles, bubble] }));
-      }
-      return bubble;
-    } catch {
-      return null;
+    const made = await requestNotify<{ data?: ShelfBubble } | undefined>(`${API_BASE}/api/shelf-bubbles`, 'POST', input);
+    const bubble = made.ok ? made.data?.data ?? null : null;
+    if (bubble) {
+      set((s) => (s.shelfBubbles.some((b) => b.id === bubble.id) ? s : { shelfBubbles: [...s.shelfBubbles, bubble] }));
     }
+    return bubble;
   },
   updateShelfBubble: async (id, updates) => {
     set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? { ...b, ...updates } : b)) }));
-    try {
-      const res = await fetch(`${API_BASE}/api/shelf-bubbles/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-      if (!res.ok) return;
-      const data = await res.json() as { ok: boolean; data?: ShelfBubble };
-      const bubble = data.data;
-      if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
-    } catch { /* 다음 스냅샷이 진실 */ }
+    const saved = await requestNotify<{ data?: ShelfBubble } | undefined>(`${API_BASE}/api/shelf-bubbles/${id}`, 'PATCH', updates);
+    if (!saved.ok) return;
+    const bubble = saved.data?.data;
+    if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
   },
   addShelfItem: async (id, draft) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/shelf-bubbles/${id}/items`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(draft),
-      });
-      if (!res.ok) return;
-      const data = await res.json() as { ok: boolean; data?: ShelfBubble };
-      const bubble = data.data;
-      if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
-    } catch { /* 다음 스냅샷이 진실 */ }
+    const saved = await requestNotify<{ data?: ShelfBubble } | undefined>(`${API_BASE}/api/shelf-bubbles/${id}/items`, 'POST', draft);
+    if (!saved.ok) return;
+    const bubble = saved.data?.data;
+    if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
   },
   updateShelfItem: async (id, itemId, updates) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/shelf-bubbles/${id}/items/${itemId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-      if (!res.ok) return;
-      const data = await res.json() as { ok: boolean; data?: ShelfBubble };
-      const bubble = data.data;
-      if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
-    } catch { /* 다음 스냅샷이 진실 */ }
+    const saved = await requestNotify<{ data?: ShelfBubble } | undefined>(`${API_BASE}/api/shelf-bubbles/${id}/items/${itemId}`, 'PATCH', updates);
+    if (!saved.ok) return;
+    const bubble = saved.data?.data;
+    if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
   },
   removeShelfItem: async (id, itemId) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/shelf-bubbles/${id}/items/${itemId}`, { method: 'DELETE' });
-      if (!res.ok) return;
-      const data = await res.json() as { ok: boolean; data?: ShelfBubble };
-      const bubble = data.data;
-      if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
-    } catch { /* 다음 스냅샷이 진실 */ }
+    const saved = await requestNotify<{ data?: ShelfBubble } | undefined>(`${API_BASE}/api/shelf-bubbles/${id}/items/${itemId}`, 'DELETE');
+    if (!saved.ok) return;
+    const bubble = saved.data?.data;
+    if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
   },
   reorderShelfItems: async (id, order) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/shelf-bubbles/${id}/items/order`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ order }),
-      });
-      if (!res.ok) return;
-      const data = await res.json() as { ok: boolean; data?: ShelfBubble };
-      const bubble = data.data;
-      if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
-    } catch { /* 다음 스냅샷이 진실 */ }
+    const saved = await requestNotify<{ data?: ShelfBubble } | undefined>(`${API_BASE}/api/shelf-bubbles/${id}/items/order`, 'PUT', { order });
+    if (!saved.ok) return;
+    const bubble = saved.data?.data;
+    if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
   },
   runShelfItem: async (id, itemId) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/shelf-bubbles/${id}/items/${itemId}/run`, { method: 'POST' });
-      if (!res.ok) return false;
-      const data = await res.json() as { ok: boolean; data?: ShelfBubble };
-      const bubble = data.data;
-      if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
-      return true;
-    } catch {
-      return false;
-    }
+    const saved = await requestNotify<{ data?: ShelfBubble } | undefined>(`${API_BASE}/api/shelf-bubbles/${id}/items/${itemId}/run`, 'POST');
+    if (!saved.ok) return false;
+    const bubble = saved.data?.data;
+    if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
+    return true;
   },
   importShelfItems: async (id, payload, replace) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/shelf-bubbles/${id}/import`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ payload, replace }),
-      });
-      if (!res.ok) return null;
-      const data = await res.json() as { ok: boolean; data?: ShelfBubble; added?: number; dropped?: number };
-      const bubble = data.data;
-      if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
-      return { added: data.added ?? 0, dropped: data.dropped ?? 0 };
-    } catch {
+    const got = await requestJson<{ data?: ShelfBubble; added?: number; dropped?: number } | undefined>(`${API_BASE}/api/shelf-bubbles/${id}/import`, 'POST', { payload, replace });
+    if (!got.ok) {
+      // 400 = 고른 파일이 선반 파일이 아니다 — "값을 확인하라"로는 무엇을 고칠지 알 수 없다.
+      if (got.status === 400) notifyError('canvas.shelf.importFailed', { ...(got.detail ? { detail: got.detail } : {}) });
+      else notifyRequestFailed(got, 'POST /api/shelf-bubbles/import');
       return null;
     }
+    const bubble = got.data?.data;
+    if (bubble) set((s) => ({ shelfBubbles: s.shelfBubbles.map((b) => (b.id === id ? bubble : b)) }));
+    return { added: got.data?.added ?? 0, dropped: got.data?.dropped ?? 0 };
   },
   deleteShelfBubble: async (id) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/shelf-bubbles/${id}`, { method: 'DELETE' });
-      if (!res.ok) return false; // 409 = 핀으로 보호됨, 404 = 이미 없음
-    } catch {
-      return false;
-    }
+    const gone = await requestNotify(`${API_BASE}/api/shelf-bubbles/${id}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
+    if (!gone.ok) return false; // 409 = 핀으로 보호됨, 404 = 이미 없음
     set((s) => ({
       shelfBubbles: s.shelfBubbles.filter((b) => b.id !== id),
       selectedShelfBubbleId: s.selectedShelfBubbleId === id ? null : s.selectedShelfBubbleId,
@@ -4850,59 +4517,32 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     }),
   generateConti: async (agentId) => {
     set((s) => ({ contiGenerating: { ...s.contiGenerating, [agentId]: true } }));
-    try {
-      await fetch(`${API_BASE}/api/conti/generate?agentId=${encodeURIComponent(agentId)}`, { method: 'POST' });
-    } catch { /* snapshot 으로 동기화 */ }
-    finally {
-      set((s) => {
-        const next = { ...s.contiGenerating };
-        delete next[agentId];
-        return { contiGenerating: next };
-      });
-    }
+    await requestNotify(`${API_BASE}/api/conti/generate?agentId=${encodeURIComponent(agentId)}`, 'POST');
+    set((s) => {
+      const next = { ...s.contiGenerating };
+      delete next[agentId];
+      return { contiGenerating: next };
+    });
   },
   patchContiElement: async (contiId, frameId, elementId, prompt) => {
     const key = `${contiId}::${frameId}::${elementId}`;
     set((s) => ({ contiElementPatching: { ...s.contiElementPatching, [key]: true } }));
-    try {
-      const r = await fetch(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}/patch-element`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ frameId, elementId, prompt }),
-      });
-      return r.ok;
-    } catch {
-      return false;
-    } finally {
-      set((s) => {
-        const next = { ...s.contiElementPatching };
-        delete next[key];
-        return { contiElementPatching: next };
-      });
-    }
+    const sent = await requestNotify(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}/patch-element`, 'POST', { frameId, elementId, prompt });
+    set((s) => {
+      const next = { ...s.contiElementPatching };
+      delete next[key];
+      return { contiElementPatching: next };
+    });
+    return sent.ok;
   },
   addContiFrame: async (contiId, title, action) => {
-    try {
-      await fetch(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}/frames`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, action }),
-      });
-    } catch { /* snapshot */ }
+    await requestNotify(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}/frames`, 'POST', { title, action });
   },
   deleteContiFrame: async (contiId, frameIndex) => {
-    try {
-      await fetch(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}/frames/${frameIndex}`, { method: 'DELETE' });
-    } catch { /* snapshot */ }
+    await requestNotify(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}/frames/${frameIndex}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
   },
   patchContiFrame: async (contiId, frameIndex, updates) => {
-    try {
-      await fetch(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}/frames/${frameIndex}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-    } catch { /* snapshot */ }
+    await requestNotify(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}/frames/${frameIndex}`, 'PATCH', updates);
   },
   reorderContiFrame: async (contiId, fromIndex, toIndex) => {
     if (fromIndex === toIndex) return;
@@ -4918,13 +4558,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       nextFrames.splice(toIndex, 0, moved);
       return { contis: { ...state.contis, [contiId]: { ...c, frames: nextFrames } } };
     });
-    try {
-      await fetch(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}/frames/reorder`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fromIndex, toIndex }),
-      });
-    } catch { /* snapshot 으로 자연 reconcile */ }
+    await requestNotify(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}/frames/reorder`, 'POST', { fromIndex, toIndex });
   },
   contiScriptGenerating: {},
   generateContiFromScript: async (agentId, script, presetId, frameCount) => {
@@ -4957,22 +4591,11 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       if (!c) return s;
       return { contis: { ...s.contis, [contiId]: { ...c, presetId } } };
     });
-    try {
-      await fetch(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ presetId }),
-      });
-    } catch { /* snapshot 으로 자연 reconcile */ }
+    await requestNotify(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}`, 'PATCH', { presetId });
   },
   linkContiRender: async (contiId, link) => {
-    try {
-      await fetch(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}/render-link`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(link),
-      });
-    } catch { /* 표시용 기록이라 실패해도 렌더 자체는 이미 걸렸다 */ }
+    // 조용히 — 렌더가 걸린 뒤 따라가는 표시용 기록이라, 못 남겨도 시킨 렌더는 이미 돈다.
+    await requestQuiet(`${API_BASE}/api/conti/${encodeURIComponent(contiId)}/render-link`, 'POST', link);
   },
   agentPhase: 'waiting',
   activeAgentCount: 0,
@@ -5261,17 +4884,9 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     }));
   },
   stopProjectAgents: async (projectId, scope = 'project') => {
-    try {
-      await fetch(`${API_BASE}/api/projects/${encodeURIComponent(projectId)}/stop-agents`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scope }),
-      });
-    } catch (err) {
-      // 중지에 실패해도 닫기 자체는 진행한다 — 사용자가 누른 것은 "닫기"이고, 여기서 멈추면
-      // 탭이 안 닫히는 것으로 보인다. 실패는 콘솔에만 남긴다(표시 전용 토스트 ❌).
-      console.error('[graphStore] stopProjectAgents failed', err);
-    }
+    // 중지에 실패해도 닫기 자체는 진행한다(여기서 멈추면 탭이 안 닫히는 것으로 보인다). 대신 알린다 —
+    //   말이 없으면 다 멈춘 줄 알고 탭을 닫은 채 에이전트가 계속 돈다.
+    await requestNotify(`${API_BASE}/api/projects/${encodeURIComponent(projectId)}/stop-agents`, 'POST', { scope }, { title: 'header.tab.stopAgentsFailed' });
   },
   closeProject: async (projectId, name) => {
     // 표시명(로컬 활성탭 전환용) — 생략 시 projectId 로 역추론.
@@ -5312,21 +4927,19 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       return { closingProjectPaths: next };
     });
 
-    try {
-      // 식별 = projectId(경로). 서버 resolveProjectRef 가 path 를 해소한다.
-      const res = await fetch(`${API_BASE}/api/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
+    // 식별 = projectId(경로). 서버 resolveProjectRef 가 path 를 해소한다.
+    const closed = await requestNotify(`${API_BASE}/api/projects/${encodeURIComponent(projectId)}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
+    if (!closed.ok) {
       // 404 = 서버가 이미 모르는 프로젝트 = 닫힌 것이므로 표시를 걷지 않는다(같은 탭을 두 번
-      // 닫는 요청이 겹쳐도 탭이 도로 나타나지 않게). 그 밖의 실패만 되돌린다.
-      if (!res.ok) { if (res.status !== 404) unmark(); return; }
-      // unload-project WS 발송 — 서버가 인메모리 그래프 해제 + broadcast.
-      // projectName 에 projectId(경로) 전달 — 서버 unloadProject 가 ref 해소.
-      const wsSend = get()._wsSend;
-      if (wsSend) {
-        wsSend({ type: 'unload-project', timestamp: Date.now(), payload: { projectName: projectId } });
-      }
-    } catch {
-      // 요청 자체가 못 나갔으면 서버는 아무것도 모른다 — 감춘 탭을 되돌린다.
-      unmark();
+      // 닫는 요청이 겹쳐도 탭이 도로 나타나지 않게). 그 밖의 실패·끊김만 되돌린다.
+      if (closed.status !== 404) unmark();
+      return;
+    }
+    // unload-project WS 발송 — 서버가 인메모리 그래프 해제 + broadcast.
+    // projectName 에 projectId(경로) 전달 — 서버 unloadProject 가 ref 해소.
+    const wsSend = get()._wsSend;
+    if (wsSend) {
+      wsSend({ type: 'unload-project', timestamp: Date.now(), payload: { projectName: projectId } });
     }
   },
   hydrateProject: (name) => {
@@ -5460,18 +5073,15 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     // `set()` **밖에서** 한다(업데이터는 순수해야 한다). 실패해도 탭은 닫는다.
     const closed = get().iframeTabs.find((t) => t.id === id);
     if (closed) {
-      void fetch(`${API_BASE}/api/closed-tabs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          key: `i:${closed.id}`,
-          label: closed.label,
-          url: closed.url,
-          serverKind: closed.serverKind,
-          // §7.11 / §3.5 — 되연 탭도 연 프로젝트 기준으로 소속을 묻는다.
-          projectPath: closed.projectPath,
-        }),
-      }).catch(() => { /* 표시용 목록이라 실패는 삼킨다 */ });
+      // 조용히 — 탭은 이미 닫혔고, 못 적으면 "다시 열기" 목록에 한 줄이 덜 남을 뿐이다.
+      void requestQuiet(`${API_BASE}/api/closed-tabs`, 'POST', {
+        key: `i:${closed.id}`,
+        label: closed.label,
+        url: closed.url,
+        serverKind: closed.serverKind,
+        // §7.11 / §3.5 — 되연 탭도 연 프로젝트 기준으로 소속을 묻는다.
+        projectPath: closed.projectPath,
+      });
     }
     set((state) => ({
       iframeTabs: state.iframeTabs.filter((t) => t.id !== id),
@@ -5479,55 +5089,49 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     }));
   },
   reopenClosedTab: async (key) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/closed-tabs/reopen`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(key ? { key } : {}),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean; error?: string; entry?: ClosedTabEntry; project?: { name: string };
-      };
-      if (!res.ok || !data.ok) {
-        // 404 = 되열 것이 없음(빈 스택), 410 = 폴더가 사라져 서버가 항목을 버림.
-        if (res.status === 404) return 'empty';
-        return res.status === 410 || data.error === 'missing' ? 'missing' : 'error';
-      }
-      const entry = data.entry;
-      if (!entry) return 'error';
-      if (entry.kind === 'iframe') {
-        if (!entry.url) return 'error';
-        get().openIframeTab({
-          id: entry.key.slice(2),
-          url: entry.url,
-          label: entry.label,
-          serverKind: entry.serverKind ?? 'frontend',
-          ...(entry.projectPath ? { projectPath: entry.projectPath } : {}),
-        });
-        return 'ok';
-      }
-      // ⚠ **닫는 중 표시를 먼저 걷는다** — 닫자마자 되열면 서버 truth 에 도로 실려 와 `pruneClosingProjects` 조건이 안 서고 유예 5초 뒤에야 탭이 보인다.
-      if (entry.path) {
-        const pk = npStore(entry.path);
-        set((state) => {
-          if (!state.closingProjectPaths[pk]) return {};
-          const next = { ...state.closingProjectPaths };
-          delete next[pk];
-          return { closingProjectPaths: next };
-        });
-      }
-      // 프로젝트는 서버가 registerProject + showProject 까지 끝냈다. 스냅샷을 기다리지 않고
-      //   그 탭을 활성으로 세운다(폴더 열기와 같은 경로 — 탭 전환의 부수 효과까지 함께 탄다).
-      if (data.project?.name) get().setActiveProject(data.project.name);
-      return 'ok';
-    } catch {
+    const sent = await requestJson<{ ok?: boolean; entry?: ClosedTabEntry; project?: { name: string } } | undefined>(
+      `${API_BASE}/api/closed-tabs/reopen`, 'POST', key ? { key } : {},
+    );
+    if (!sent.ok) {
+      // 404 = 되열 것이 없음(빈 스택) — 키를 한 번 더 누른 것이라 알리지 않는다. 410 = 폴더가 사라져 서버가 항목을 버림.
+      if (sent.status === 404) return 'empty';
+      const missing = sent.status === 410 || sent.detail === 'missing';
+      if (missing) notifyError('header.tab.reopenMissing');
+      else notifyRequestFailed(sent, 'POST /api/closed-tabs/reopen');
+      return missing ? 'missing' : 'error';
+    }
+    const entry = sent.data?.entry;
+    if (!entry || (entry.kind === 'iframe' && !entry.url)) {
+      notifyError('common.requestFailed.failed');
       return 'error';
     }
+    if (entry.kind === 'iframe') {
+      get().openIframeTab({
+        id: entry.key.slice(2),
+        url: entry.url ?? '',
+        label: entry.label,
+        serverKind: entry.serverKind ?? 'frontend',
+        ...(entry.projectPath ? { projectPath: entry.projectPath } : {}),
+      });
+      return 'ok';
+    }
+    // ⚠ **닫는 중 표시를 먼저 걷는다** — 닫자마자 되열면 서버 truth 에 도로 실려 와 `pruneClosingProjects` 조건이 안 서고 유예 5초 뒤에야 탭이 보인다.
+    if (entry.path) {
+      const pk = npStore(entry.path);
+      set((state) => {
+        if (!state.closingProjectPaths[pk]) return {};
+        const next = { ...state.closingProjectPaths };
+        delete next[pk];
+        return { closingProjectPaths: next };
+      });
+    }
+    // 프로젝트는 서버가 registerProject + showProject 까지 끝냈다. 스냅샷을 기다리지 않고
+    //   그 탭을 활성으로 세운다(폴더 열기와 같은 경로 — 탭 전환의 부수 효과까지 함께 탄다).
+    if (sent.data?.project?.name) get().setActiveProject(sent.data.project.name);
+    return 'ok';
   },
   clearClosedTabs: async () => {
-    try {
-      await fetch(`${API_BASE}/api/closed-tabs`, { method: 'DELETE' });
-    } catch { /* 표시용 목록이라 실패는 삼킨다 */ }
+    await requestNotify(`${API_BASE}/api/closed-tabs`, 'DELETE');
   },
   setActiveIframeTab: (id) => set({ activeIframeId: id }),
   tabPins: loadJSON<Record<string, true>>(TAB_PINS_KEY, {}),
@@ -5616,29 +5220,12 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   appState: null,
   applyAppState: (appState) => set((s) => ({ appState: structuralShare(s.appState, appState ?? null) })),
   patchAppState: async (patch) => {
-    try {
-      await fetch(`${API_BASE}/api/app-state`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch),
-      });
-      // 서버가 broadcast snapshot 하므로 별도 로컬 set 불필요 — WS로 돌아옴
-    } catch {
-      // offline 등 — 서버 복구 후 다음 snapshot으로 재동기화되므로 무시
-    }
+    // 서버가 broadcast snapshot 하므로 별도 로컬 set 불필요 — WS로 돌아옴
+    await requestNotify(`${API_BASE}/api/app-state`, 'PATCH', patch);
   },
   reorderProjectTabs: async (order) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/projects/order`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ order }),
-      });
-      return res.ok;
-    } catch {
-      // 요청이 못 나갔다 — 서버는 옛 순서 그대로다. 탭 줄이 붙들기를 놓아 서버 순서로 돌아간다.
-      return false;
-    }
+    // 실패하면 서버는 옛 순서 그대로다 — 탭 줄이 붙들기를 놓아 서버 순서로 돌아가고, 까닭은 알림이 말한다.
+    return (await requestNotify(`${API_BASE}/api/projects/order`, 'PATCH', { order })).ok;
   },
   debugMode: false,
   toggleDebug: () => set((s) => ({ debugMode: !s.debugMode })),
@@ -5662,11 +5249,8 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       }
       return { pathLocks: { ...s.pathLocks, [projectName]: next } };
     });
-    void fetch(`${API_BASE}/api/path-locks`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ projectName, lock, unlock }),
-    }).catch(() => { /* 서버가 정본 — 다음 스냅샷이 실제 상태로 되돌린다 */ });
+    // 서버가 정본 — 실패하면 다음 스냅샷이 자물쇠를 실제 상태로 되돌린다.
+    void requestNotify(`${API_BASE}/api/path-locks`, 'POST', { projectName, lock, unlock });
   },
   connectingFrom: null,
   taskEdgeDrag: null,
@@ -5716,36 +5300,23 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   openOptions: (category) => set({ optionsCategory: category ?? 'agent' }),
   closeOptions: () => set({ optionsCategory: null }),
   // §5.10 — 인자는 세션 키(`custom-…`)·버블 id(`agent-…`) 둘 다 허용(서버가 해소). 실패(404 등)면
-  //   선택을 유지해 패널이 닫히지 않게 한다 — "눌렀는데 아무 일도 없다"를 조용히 성공처럼 보이지 않도록.
+  //   선택을 유지해 패널이 닫히지 않게 한다 — 닫히면 실패가 성공처럼 보인다.
   restoreTrashedAgent: async (sessionId) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/trash/restore`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId }),
-      });
-      if (!res.ok) { console.warn('[trash] restore failed', res.status, sessionId); return; }
-    } catch { return; }
-    set({ selectedNodeId: null, selectIntentId: null });
+    const sent = await requestNotify(`${API_BASE}/api/trash/restore`, 'POST', { sessionId });
+    if (sent.ok) set({ selectedNodeId: null, selectIntentId: null });
   },
   purgeTrashedAgent: async (sessionId) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/trash/agent/${encodeURIComponent(sessionId)}`, { method: 'DELETE' });
-      if (!res.ok) { console.warn('[trash] purge failed', res.status, sessionId); return; }
-    } catch { return; }
-    set({ selectedNodeId: null, selectIntentId: null });
+    const sent = await requestNotify(`${API_BASE}/api/trash/agent/${encodeURIComponent(sessionId)}`, 'DELETE');
+    if (sent.ok) set({ selectedNodeId: null, selectIntentId: null });
   },
   // §5.10 — [모두 삭제] / Delete 키 공용. 개별 DELETE N 번이면 스냅샷 N 번에 버블이 나눠 사라지므로 서버 배치 경로로 한 번에 보낸다.
   purgeTrashedAgents: async (sessionIds) => {
     const ids = sessionIds.filter(Boolean);
-    if (ids.length === 0) return;
-    try {
-      const res = await fetch(`${API_BASE}/api/trash/purge`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionIds: ids }),
-      });
-      if (!res.ok) { console.warn('[trash] batch purge failed', res.status, ids.length); return; }
-    } catch { return; }
-    set({ selectedNodeId: null, selectIntentId: null });
+    if (ids.length === 0) return { ok: true, data: undefined };
+    // 실패는 확인 창이 닫히지 않고 그 자리에서 말한다(`TrashPurgeDialog`).
+    const sent = await requestJson(`${API_BASE}/api/trash/purge`, 'POST', { sessionIds: ids });
+    if (sent.ok) set({ selectedNodeId: null, selectIntentId: null });
+    return sent;
   },
   trashPurgeTarget: null,
   localModelWindow: null,
@@ -5779,38 +5350,25 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     const provider = { ...prev.provider, contextSize };
     // 설정 저장은 **설정 전체**를 실어 보낸다 — 한 필드만 보내면 서버가 body 로 config 를
     //   통째로 다시 세우면서 tools 같은 다른 칸이 빈 값으로 덮인다.
-    fetch(`${API_BASE}/api/agent-config/${encodeURIComponent(agentId)}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...prev, provider }),
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(String(res.status));
-        set((s) => ({
-          agentConfigs: { ...s.agentConfigs, [agentId]: { ...(s.agentConfigs[agentId] ?? prev), provider } },
-        }));
-      })
-      .catch(() => undefined);
+    void requestNotify(`${API_BASE}/api/agent-config/${encodeURIComponent(agentId)}`, 'PUT', { ...prev, provider }).then((saved) => {
+      if (!saved.ok) return;
+      set((s) => ({
+        agentConfigs: { ...s.agentConfigs, [agentId]: { ...(s.agentConfigs[agentId] ?? prev), provider } },
+      }));
+    });
   },
   setLocalAssist: async (agentId, assist) => {
     const prev = get().agentConfigs[agentId];
     if (prev?.provider?.kind !== 'local-llama') return false;
     // 저장하는 순간의 최신값 위에 이 칸만 얹는다 — 창을 연 시점 사본이면 게이지·누적 토큰이 뒤로 간다.
     const provider = { ...prev.provider, assist };
-    try {
-      const res = await fetch(`${API_BASE}/api/agent-config/${encodeURIComponent(agentId)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...prev, provider }),
-      });
-      if (!res.ok) return false;
-      set((s) => ({
-        agentConfigs: { ...s.agentConfigs, [agentId]: { ...(s.agentConfigs[agentId] ?? prev), provider } },
-      }));
-      return true;
-    } catch {
-      return false;
-    }
+    // 실패는 화면이 그 자리에서 말한다(`IDELocalAssistView`).
+    const saved = await requestJson(`${API_BASE}/api/agent-config/${encodeURIComponent(agentId)}`, 'PUT', { ...prev, provider });
+    if (!saved.ok) return false;
+    set((s) => ({
+      agentConfigs: { ...s.agentConfigs, [agentId]: { ...(s.agentConfigs[agentId] ?? prev), provider } },
+    }));
+    return true;
   },
   runLocalPlanAction: async (agentId, subAgentId, action) => {
     try {
@@ -5897,25 +5455,13 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     void postCreate('/api/create-auto-agent', { label: '', x: canvasX, y: canvasY, project }, get);
   },
   sendMessageToAutoAgent: (autoAgentSessionId, text) => {
-    fetch(`${API_BASE}/api/auto-agent/${encodeURIComponent(autoAgentSessionId)}/message`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
-    }).catch(() => {});
+    void requestNotify(`${API_BASE}/api/auto-agent/${encodeURIComponent(autoAgentSessionId)}/message`, 'POST', { text });
   },
   toggleAutoAgentQuestions: (autoAgentSessionId, enabled) => {
-    fetch(`${API_BASE}/api/auto-agent/${encodeURIComponent(autoAgentSessionId)}/toggle-questions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled }),
-    }).catch(() => {});
+    void requestNotify(`${API_BASE}/api/auto-agent/${encodeURIComponent(autoAgentSessionId)}/toggle-questions`, 'POST', { enabled });
   },
   answerAutoAgentQuestions: (autoAgentSessionId, answers) => {
-    fetch(`${API_BASE}/api/auto-agent/${encodeURIComponent(autoAgentSessionId)}/answer-questions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ answers }),
-    }).catch(() => {});
+    void requestNotify(`${API_BASE}/api/auto-agent/${encodeURIComponent(autoAgentSessionId)}/answer-questions`, 'POST', { answers });
   },
   createPipeline: (type, canvasX, canvasY) => {
     if (!requireProjectFolder(get)) return;
@@ -5927,14 +5473,14 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     if (!requireProjectFolder(get)) return;
     const project = selectEffectiveProject(get());
     // §5.7 #26 — **생성 연출 없음**(스탠드인을 세우면 실물과 잠시 공존해 새 버블이 튄다). 다 만든 워크트리 버블이 우클릭한 자리에 나타난다(좌표는 서버가).
-    void postCreate('/api/create-worktree', { x: canvasX, y: canvasY, project }, get)
+    // 실패 까닭은 git 이 한 말이 곧 답이라 알림에 펼쳐 싣는다.
+    void postCreate('/api/create-worktree', { x: canvasX, y: canvasY, project }, get, { title: 'canvas.worktree.createFailed', showDetail: true })
       // 폴더가 없어 막힌 것(409)은 게이트가 이미 설명하고 있다 — 그 위에 붉은 실패 표식까지
       // 겹치면 "무언가 고장났다"로 읽힌다. 그때는 표식을 내지 않는다.
-      .then((res) => {
-        if (!res || res.ok || res.status === 409) return;
+      .then((made) => {
+        if (made.ok || made.status === 409) return;
         get().reportWorktreeCreateFailure(canvasX, canvasY);
-      })
-      .catch(() => { get().reportWorktreeCreateFailure(canvasX, canvasY); });
+      });
   },
   failedWorktrees: [],
   reportWorktreeCreateFailure: (canvasX, canvasY) => {
@@ -7188,17 +6734,12 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     const next = structuralShare(s.claudeAccounts, state ?? null);
     return next === s.claudeAccounts ? {} : { claudeAccounts: next };
   }),
-  refreshClaudeAuth: async () => {
-    try {
-      const r = await fetch(`${API_BASE}/api/auth/status/refresh`, { method: 'POST' });
-      if (!r.ok) return null;
-      const next = await r.json() as ClaudeAuthStatus;
-      if (typeof next?.loggedIn !== 'boolean') return null;
-      get().applyClaudeAuth(next);
-      return next;
-    } catch {
-      return null;
-    }
+  refreshClaudeAuth: async (pressed = false) => {
+    // 저절로 묻는 길(로그인 감시·창이 열릴 때)은 조용히 — 답은 스냅샷으로도 온다. 단추로 부른 것만 알린다.
+    const got = await (pressed ? requestNotify : requestQuiet)<ClaudeAuthStatus | undefined>(`${API_BASE}/api/auth/status/refresh`, 'POST');
+    if (!got.ok || typeof got.data?.loggedIn !== 'boolean') return null;
+    get().applyClaudeAuth(got.data);
+    return got.data;
   },
   loginGateDismissed: false,
   loginGateForced: false,
@@ -7246,22 +6787,14 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     ...(state.dismissed === true ? { claudeEntryAgentId: null } : {}),
   })),
   installClaudeSetup: async () => {
-    try {
-      const r = await fetch(`${API_BASE}/api/claude-setup/install`, { method: 'POST' });
-      const data = await r.json() as { ok: boolean; progress?: ClaudeSetupProgress };
-      if (data.progress) set({ claudeSetupProgress: data.progress });
-    } catch {
-      // WS 가 진행을 push 하므로 REST 실패는 무시한다(설치 자체는 서버에서 이미 시작됐을 수 있다).
-    }
+    // 진행과 설치 실패는 WS 가 밀어 주는 진행 칸이 말한다 — 여기 알림은 시키는 말이 서버에 닿지 못한 때다.
+    const sent = await requestNotify<{ progress?: ClaudeSetupProgress } | undefined>(`${API_BASE}/api/claude-setup/install`, 'POST');
+    if (sent.ok && sent.data?.progress) set({ claudeSetupProgress: sent.data.progress });
   },
-  refreshClaudeSetup: async () => {
-    try {
-      const r = await fetch(`${API_BASE}/api/claude-setup/refresh`, { method: 'POST' });
-      const data = await r.json() as ClaudeSetupState;
-      if (data && typeof data.phase === 'string') get().applyClaudeSetup(data);
-    } catch {
-      // 서버 끊김 — 다음 스냅샷에서 따라온다.
-    }
+  refreshClaudeSetup: async (pressed = false) => {
+    // 저절로 묻는 길은 조용히 — 판정은 다음 스냅샷에서 따라온다. 단추로 부른 것만 알린다.
+    const got = await (pressed ? requestNotify : requestQuiet)<ClaudeSetupState | undefined>(`${API_BASE}/api/claude-setup/refresh`, 'POST');
+    if (got.ok && typeof got.data?.phase === 'string') get().applyClaudeSetup(got.data);
   },
 
   // ─── §5.25 — 코덱스. 클로드 네 칸의 대칭물이라 **같은 규약**을 쓴다(새 패턴 발명 ❌). ───
@@ -7300,6 +6833,8 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     try {
       const client = section === 'skills' ? codexSkillsClient : codexInventoryClient;
       const inventory = await client.refresh(scope, agentId, force, () => current);
+      // 저절로 읽는 길은 `force` 가 없다 — [다시 읽기]를 눌렀는데 그대로면 고장으로 보인다.
+      if (!inventory && current && force) notifyError('common.requestFailed.failed');
       if (!inventory || !current) return;
       // Another pane may be active, but this agent must still own the requested scope.
       set((s) => {
@@ -7341,49 +6876,33 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     codexLoginGateDismissed: state.dismissed ?? s.codexLoginGateDismissed,
   })),
   installCodexSetup: async () => {
-    try {
-      const r = await fetch(`${API_BASE}/api/codex-setup/install`, { method: 'POST' });
-      const data = await r.json() as { ok: boolean; progress?: CodexSetupProgress };
-      if (data.progress) set({ codexSetupProgress: data.progress });
-    } catch {
-      // 진행은 WS 가 밀어 준다 — REST 실패로 설치를 멈추지 않는다(이미 시작됐을 수 있다).
-    }
+    // 진행과 설치 실패는 WS 가 밀어 주는 진행 칸이 말한다 — 여기 알림은 시키는 말이 서버에 닿지 못한 때다.
+    const sent = await requestNotify<{ progress?: CodexSetupProgress } | undefined>(`${API_BASE}/api/codex-setup/install`, 'POST');
+    if (sent.ok && sent.data?.progress) set({ codexSetupProgress: sent.data.progress });
   },
-  refreshCodexSetup: async () => {
-    try {
-      const r = await fetch(`${API_BASE}/api/codex-setup/refresh`, { method: 'POST' });
-      const data = await r.json() as CodexSetupState;
-      if (data && typeof data.phase === 'string') get().applyCodexSetup(data);
-    } catch {
-      // 서버 끊김 — 다음 스냅샷에서 따라온다.
-    }
+  refreshCodexSetup: async (pressed = false) => {
+    // 저절로 묻는 길은 조용히 — 판정은 다음 스냅샷에서 따라온다. 단추로 부른 것만 알린다.
+    const got = await (pressed ? requestNotify : requestQuiet)<CodexSetupState | undefined>(`${API_BASE}/api/codex-setup/refresh`, 'POST');
+    if (got.ok && typeof got.data?.phase === 'string') get().applyCodexSetup(got.data);
   },
-  refreshCodexAuth: async () => {
-    try {
-      const r = await fetch(`${API_BASE}/api/codex-auth/refresh`, { method: 'POST' });
-      if (!r.ok) return null;
-      const next = await r.json() as CodexAuthStatus;
-      if (typeof next?.loggedIn !== 'boolean') return null;
-      get().applyCodexAuth(next);
-      return next;
-    } catch {
-      return null;
-    }
+  refreshCodexAuth: async (pressed = false) => {
+    // 저절로 묻는 길(로그인 감시·창이 열릴 때)은 조용히 — 답은 스냅샷으로도 온다. 단추로 부른 것만 알린다.
+    const got = await (pressed ? requestNotify : requestQuiet)<CodexAuthStatus | undefined>(`${API_BASE}/api/codex-auth/refresh`, 'POST');
+    if (!got.ok || typeof got.data?.loggedIn !== 'boolean') return null;
+    get().applyCodexAuth(got.data);
+    return got.data;
   },
-  refreshCodexModels: async (force = true) => {
+  refreshCodexModels: async (force = true, pressed = false) => {
     const catalog = await codexModelCatalogClient.refresh(force);
+    if (!catalog && pressed) notifyError('common.requestFailed.failed');
     const current = get().codexModels;
     // A delayed HTTP response must not undo a newer WebSocket refresh/auth invalidation.
     if (catalog && (!current || catalog.checkedAt >= current.checkedAt)) get().applyCodexModels(catalog);
   },
   setCodexHooksInstalled: async (install) => {
-    try {
-      const r = await fetch(`${API_BASE}/api/codex-hooks/${install ? 'install' : 'uninstall'}`, { method: 'POST' });
-      const data = await r.json() as CodexHookState;
-      if (data && typeof data.installed === 'boolean') get().applyCodexHooks(data);
-    } catch {
-      // 실패하면 상태가 그대로 남는다 — 토글이 켜진 척하지 않는다.
-    }
+    // 실패하면 상태가 그대로 남는다 — 토글이 켜진 척하지 않고, 까닭은 알림이 말한다.
+    const sent = await requestNotify<CodexHookState | undefined>(`${API_BASE}/api/codex-hooks/${install ? 'install' : 'uninstall'}`, 'POST');
+    if (sent.ok && typeof sent.data?.installed === 'boolean') get().applyCodexHooks(sent.data);
   },
 
   // ─── §5.25 (C) — 첫 진입 엔진 선택. **기본값만** 정하고 나머지 둘을 잠그지 않는다. ───
@@ -7508,7 +7027,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     }
   },
   deleteVerificationDemo: async (demoId) => {
-    await fetch(`${API_BASE}/api/verification-demos/${encodeURIComponent(demoId)}`, { method: 'DELETE' }).catch(() => {});
+    await requestNotify(`${API_BASE}/api/verification-demos/${encodeURIComponent(demoId)}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
   },
   startVerification: async (input) => {
     // §5.5 #17-29 — 검증은 그 탭 큐에 명령을 넣는 입력구다. 훅 버블에는 걸지 않는다
@@ -7549,13 +7068,13 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     }
   },
   stopVerification: async (runId) => {
-    await fetch(`${API_BASE}/api/verification-runs/${encodeURIComponent(runId)}/stop`, { method: 'POST' }).catch(() => {});
+    await requestNotify(`${API_BASE}/api/verification-runs/${encodeURIComponent(runId)}/stop`, 'POST');
   },
   reworkVerification: async (runId) => {
-    await fetch(`${API_BASE}/api/verification-runs/${encodeURIComponent(runId)}/rework`, { method: 'POST' }).catch(() => {});
+    await requestNotify(`${API_BASE}/api/verification-runs/${encodeURIComponent(runId)}/rework`, 'POST');
   },
   deleteVerificationRun: async (runId) => {
-    await fetch(`${API_BASE}/api/verification-runs/${encodeURIComponent(runId)}`, { method: 'DELETE' }).catch(() => {});
+    await requestNotify(`${API_BASE}/api/verification-runs/${encodeURIComponent(runId)}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
   },
   saveSessionLoop: async (input) => {
     // §5.5 #17-29 — 루프는 회차마다 큐에 명령을 넣는 또 하나의 입력구다. 훅 버블에는 걸지 않는다
@@ -7613,74 +7132,49 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       return { goalActions: next };
     }),
   saveSessionGoal: async (input) => {
-    await fetch(`${API_BASE}/api/session-goal/${encodeURIComponent(input.agentId)}/${encodeURIComponent(input.subAgentId)}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: input.text, ...(input.status ? { status: input.status } : {}) }),
-    }).catch(() => {});
+    await requestNotify(
+      `${API_BASE}/api/session-goal/${encodeURIComponent(input.agentId)}/${encodeURIComponent(input.subAgentId)}`,
+      'PUT',
+      { text: input.text, ...(input.status ? { status: input.status } : {}) },
+    );
   },
   setUserGoalSteps: async (input) => {
-    await fetch(
+    await requestNotify(
       `${API_BASE}/api/session-goal/${encodeURIComponent(input.agentId)}/${encodeURIComponent(input.subAgentId)}/steps`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ steps: input.steps }),
-      },
-    ).catch(() => {});
+      'PUT',
+      { steps: input.steps },
+    );
   },
   setGoalStepKind: async (input) => {
     const { agentId, subAgentId, stepId, kind } = input;
-    await fetch(
+    await requestNotify(
       `${API_BASE}/api/session-goal/${encodeURIComponent(agentId)}/${encodeURIComponent(subAgentId)}/steps/${encodeURIComponent(stepId)}/kind`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind }),
-      },
-    ).catch(() => {});
+      'PUT',
+      { kind },
+    );
   },
   setGoalActionPinned: async (id, pinned) => {
-    await fetch(`${API_BASE}/api/goal-action/pin`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, pinned }),
-    }).catch(() => {});
+    await requestNotify(`${API_BASE}/api/goal-action/pin`, 'POST', { id, pinned });
   },
   setVisualKindPinned: async (key, pinned) => {
-    await fetch(`${API_BASE}/api/visual-kind/${encodeURIComponent(key)}/pin`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pinned }),
-    }).catch(() => {});
+    await requestNotify(`${API_BASE}/api/visual-kind/${encodeURIComponent(key)}/pin`, 'POST', { pinned });
   },
   setVisualKindTrashed: async (key, trashed) => {
-    await fetch(`${API_BASE}/api/visual-kind/${encodeURIComponent(key)}/trash`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ trashed }),
-    }).catch(() => {});
+    await requestNotify(`${API_BASE}/api/visual-kind/${encodeURIComponent(key)}/trash`, 'POST', { trashed });
   },
   endSessionGoal: async (agentId, subAgentId) => {
-    await fetch(`${API_BASE}/api/session-goal/${encodeURIComponent(agentId)}/${encodeURIComponent(subAgentId)}`, {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-    }).catch(() => {});
+    await requestNotify(`${API_BASE}/api/session-goal/${encodeURIComponent(agentId)}/${encodeURIComponent(subAgentId)}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
   },
   setFeedback: (input) => {
-    fetch(`${API_BASE}/api/agent-feedback`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        agentId: input.agentId,
-        ...(input.subAgentId ? { subAgentId: input.subAgentId } : {}),
-        targetType: input.targetType,
-        targetId: input.targetId,
-        verdict: input.verdict,
-        ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
-        summary: input.summary,
-      }),
-    }).catch(() => {});
+    void requestNotify(`${API_BASE}/api/agent-feedback`, 'POST', {
+      agentId: input.agentId,
+      ...(input.subAgentId ? { subAgentId: input.subAgentId } : {}),
+      targetType: input.targetType,
+      targetId: input.targetId,
+      verdict: input.verdict,
+      ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
+      summary: input.summary,
+    });
   },
   applyDiagnosticLog: (log) => {
     const arr = log ?? [];
@@ -7689,15 +7183,10 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     set((st) => ({ diagnosticLog: structuralShare(st.diagnosticLog, trimmed) }));
   },
   applyModelRegistry: (reg) => set((s) => ({ modelRegistry: structuralShare(s.modelRegistry, reg ?? null) })),
-  refreshModelRegistry: async () => {
-    try {
-      const r = await fetch(`${API_BASE}/api/models/refresh`, { method: 'POST' });
-      if (!r.ok) return;
-      const data = await r.json() as { ok?: boolean; registry?: ModelRegistry };
-      if (data?.ok && data.registry && Array.isArray(data.registry.entries)) get().applyModelRegistry(data.registry);
-    } catch {
-      // 확인을 못 해도 목록은 스냅샷이 계속 나른다 — 화면은 마지막으로 받은 목록과 그 확인 시각을 그대로 보인다.
-    }
+  refreshModelRegistry: async (pressed = false) => {
+    // 모델 칸이 열릴 때 저절로 묻는 것은 조용히 — 못 물어도 마지막 목록과 그 확인 시각이 그대로 보인다.
+    const got = await (pressed ? requestNotify : requestQuiet)<{ registry?: ModelRegistry } | undefined>(`${API_BASE}/api/models/refresh`, 'POST');
+    if (got.ok && got.data?.registry && Array.isArray(got.data.registry.entries)) get().applyModelRegistry(got.data.registry);
   },
   applyLocalLlm: (state) => set((s) => ({ localLlm: structuralShare(s.localLlm, state ?? null) })),
   applyLocalEngineProgress: (p) => {
@@ -7750,14 +7239,8 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     }));
   },
   setUiLocale: async (locale) => {
-    const res = await fetch(`${API_BASE}/api/ui-locale`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ locale }),
-    });
-    if (res.ok) {
-      get().applyUiLocale(locale);
-    }
+    const saved = await requestNotify(`${API_BASE}/api/ui-locale`, 'PUT', { locale });
+    if (saved.ok) get().applyUiLocale(locale);
   },
   // ─── §4 앱 테마 ───
   applyAppThemes: (catalog) => set({ appThemes: catalog }),
@@ -7929,15 +7412,8 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   setClaudeInstallProgress: (p) => set({ claudeInstallProgress: p }),
 
   installClaudeVersion: async () => {
-    try {
-      const r = await fetch(`${API_BASE}/api/claude-version/install`, { method: 'POST' });
-      const data = await r.json() as { ok: boolean; progress?: import('@vibisual/shared').ClaudeInstallProgress };
-      if (data.ok && data.progress) {
-        set({ claudeInstallProgress: data.progress });
-      }
-    } catch {
-      // WS 가 진행 push 하므로 REST 실패해도 무시
-    }
+    const sent = await requestNotify<{ progress?: import('@vibisual/shared').ClaudeInstallProgress } | undefined>(`${API_BASE}/api/claude-version/install`, 'POST');
+    if (sent.ok && sent.data?.progress) set({ claudeInstallProgress: sent.data.progress });
   },
 
 })));

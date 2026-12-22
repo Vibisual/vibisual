@@ -11,7 +11,9 @@
       "connecting": "连接中",
       "connected": "已连接",
       "disconnected": "已断开",
-      "viewLogs": "查看服务器日志"
+      "viewLogs": "查看服务器日志",
+      "lost": "连接已断开，正在重新连接…",
+      "reconnect": "重新连接"
     },
     "rightTools": {
       "expand": "显示顶栏工具",
@@ -65,7 +67,9 @@
       "confirmCloseConfirm": "关闭",
       "confirmCloseCancel": "取消",
       "confirmCloseForceAll": "强制停止所有代理",
-      "confirmCloseForceAllHint": "停止所有已打开项目中的代理后再关闭。"
+      "confirmCloseForceAllHint": "停止所有已打开项目中的代理后再关闭。",
+      "stopAgentsFailed": "未能停止智能体。{{reason}}",
+      "reopenMissing": "项目文件夹已不存在，无法重新打开该标签页。"
     },
     "usage": {
       "tooltip": "已用 5 小时额度的 {{percent}}% — 点击查看详情",
@@ -1243,7 +1247,8 @@
       "close": "关闭",
       "partialTitle": "文件夹仅被部分删除",
       "partialDesc": "文件夹未被完全删除 — {{path}} 中仍有 {{files}} 项。请关闭正在占用这些文件的程序（编辑器、终端、开发服务器）后重试。",
-      "retryDelete": "重试删除"
+      "retryDelete": "重试删除",
+      "deleteFailed": "删除失败"
     },
     "agentConfig": {
       "autoEdge": {
@@ -3050,7 +3055,6 @@
         "need_refresh": "请重新检查 {{engine}}。"
       },
       "errors": {
-        "details": "详情",
         "offline": "无法连接到 Vibisual 服务器。请确认应用正在运行。",
         "conflict": "文档在同一时刻被修改。请重试。",
         "missingDoc": "此文档或版本已不存在。",
@@ -9176,7 +9180,8 @@
       "replayLinksNote_one": "{{count}} 个气泡，再次点击 Agent 即可清除",
       "replayLinksNote_other": "{{count}} 个气泡，再次点击 Agent 即可清除",
       "replayLinksRunning": "运行期间，当前连线已在显示",
-      "replayLinksEmpty": "暂无之前的连线可显示"
+      "replayLinksEmpty": "暂无之前的连线可显示",
+      "pinnedKept": "已保留 {{count}} 个固定的气泡。如需删除，请先取消固定。"
     },
     "pathLock": {
       "badgeSelf": "已锁定——任何 AI 打开前都必须先询问你",
@@ -9686,7 +9691,10 @@
       "invalid": "服务器未接受该值。请检查输入内容。",
       "failed": "未能完成请求。请重试。",
       "notSaved": "未保存。你的更改仍保留在此处。{{reason}}",
-      "external": "在家庭网络之外无法使用。请连接到与此电脑相同的网络，或直接在电脑上操作。"
+      "external": "在家庭网络之外无法使用。请连接到与此电脑相同的网络，或直接在电脑上操作。",
+      "pinned": "该项已固定，无法删除。请先取消固定。",
+      "refused": "当前状态下无法执行。可在“详情”中查看原因。",
+      "openBlocked": "它位于已打开的项目之外，无法从此处打开。"
     },
     "palette": {
       "title": "查找命令",
@@ -9712,6 +9720,9 @@
       "description": "只有这里停止了，其他部分可以照常使用。",
       "repeated": "刚刚又停止了。请先关闭，稍后再打开。",
       "denyAndClose": "拒绝并关闭"
+    },
+    "notice": {
+      "details": "详情"
     }
   },
   "commandCenter": {
@@ -9905,7 +9916,8 @@
     "trashDeleteHint": "选中后按 Delete · 按 Shift 多选",
     "purgeConfirmMany": "将删除 {{count}} 个智能体及其 {{n}} 条独立记忆。",
     "purgeIrreversible": "此操作无法撤销。",
-    "trashItemsMore": "另有 {{n}} 个"
+    "trashItemsMore": "另有 {{n}} 个",
+    "purgeFailed": "未能删除。{{reason}}"
   },
   "providers": {
     "settingsScope": "设置范围",

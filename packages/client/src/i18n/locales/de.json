@@ -11,7 +11,9 @@
       "connecting": "Verbinden",
       "connected": "Verbunden",
       "disconnected": "Getrennt",
-      "viewLogs": "Server-Logs anzeigen"
+      "viewLogs": "Server-Logs anzeigen",
+      "lost": "Verbindung getrennt. Wird wiederhergestellt …",
+      "reconnect": "Jetzt verbinden"
     },
     "rightTools": {
       "expand": "Kopfzeilen-Werkzeuge einblenden",
@@ -65,7 +67,9 @@
       "confirmCloseConfirm": "Schließen",
       "confirmCloseCancel": "Abbrechen",
       "confirmCloseForceAll": "Alle Agenten zwangsweise beenden",
-      "confirmCloseForceAllHint": "Stoppt die Agenten aller geöffneten Projekte und schließt dann."
+      "confirmCloseForceAllHint": "Stoppt die Agenten aller geöffneten Projekte und schließt dann.",
+      "stopAgentsFailed": "Die Agenten wurden nicht gestoppt. {{reason}}",
+      "reopenMissing": "Der Projektordner existiert nicht mehr, daher lässt sich der Tab nicht wieder öffnen."
     },
     "usage": {
       "tooltip": "{{percent}} % des 5-Stunden-Limits verbraucht – für Details klicken",
@@ -1243,7 +1247,8 @@
       "close": "Schließen",
       "partialTitle": "Ordner nur teilweise gelöscht",
       "partialDesc": "Der Ordner wurde nicht vollständig entfernt — {{files}} Element(e) verbleiben in {{path}}. Schließen Sie das Programm, das sie belegt (Editor, Terminal, Dev-Server), und versuchen Sie es erneut.",
-      "retryDelete": "Löschen wiederholen"
+      "retryDelete": "Löschen wiederholen",
+      "deleteFailed": "Löschen fehlgeschlagen"
     },
     "agentConfig": {
       "autoEdge": {
@@ -3050,7 +3055,6 @@
         "need_refresh": "{{engine}} erneut prüfen."
       },
       "errors": {
-        "details": "Details",
         "offline": "Der Vibisual-Server ist nicht erreichbar. Bitte prüfen, ob die App läuft.",
         "conflict": "Das Dokument wurde gleichzeitig geändert. Bitte erneut versuchen.",
         "missingDoc": "Dieses Dokument oder diese Version existiert nicht mehr.",
@@ -9176,7 +9180,8 @@
       "replayLinksNote_one": "{{count}} Bubble – zum Entfernen erneut auf den Agent klicken",
       "replayLinksNote_other": "{{count}} Bubbles – zum Entfernen erneut auf den Agent klicken",
       "replayLinksRunning": "Solange der Agent läuft, werden seine aktuellen Verknüpfungen bereits angezeigt",
-      "replayLinksEmpty": "Noch keine vorherigen Verknüpfungen zum Anzeigen"
+      "replayLinksEmpty": "Noch keine vorherigen Verknüpfungen zum Anzeigen",
+      "pinnedKept": "{{count}} angeheftete Blase(n) wurden behalten. Löse sie, um sie zu löschen."
     },
     "pathLock": {
       "badgeSelf": "Gesperrt – jede AI muss vor dem Öffnen bei dir nachfragen",
@@ -9686,7 +9691,10 @@
       "invalid": "Der Server hat den Wert nicht angenommen. Prüfe deine Eingabe.",
       "failed": "Die Anfrage konnte nicht abgeschlossen werden. Versuche es noch einmal.",
       "notSaved": "Nicht gespeichert. Deine Änderungen bleiben erhalten. {{reason}}",
-      "external": "Außerhalb deines Heimnetzwerks ist das nicht möglich. Verbinde dich mit demselben Netzwerk wie dieser PC oder erledige es direkt am PC."
+      "external": "Außerhalb deines Heimnetzwerks ist das nicht möglich. Verbinde dich mit demselben Netzwerk wie dieser PC oder erledige es direkt am PC.",
+      "pinned": "Das Element ist angeheftet und lässt sich nicht löschen. Löse es zuerst.",
+      "refused": "Das ist im aktuellen Zustand nicht möglich. Den Grund findest du unter „Details“.",
+      "openBlocked": "Es liegt außerhalb des geöffneten Projekts und lässt sich hier nicht öffnen."
     },
     "palette": {
       "title": "Befehl suchen",
@@ -9712,6 +9720,9 @@
       "description": "Nur dieser Bereich ist ausgefallen. Alles andere funktioniert weiter.",
       "repeated": "Er ist gerade erneut ausgefallen. Schließe ihn und öffne ihn später wieder.",
       "denyAndClose": "Ablehnen und schließen"
+    },
+    "notice": {
+      "details": "Details"
     }
   },
   "commandCenter": {
@@ -9905,7 +9916,8 @@
     "trashDeleteHint": "Auswählen und Entf drücken · Umschalt für mehrere",
     "purgeConfirmMany": "Damit werden {{count}} Agenten und alle {{n}} Erinnerungskarten gelöscht.",
     "purgeIrreversible": "Das kann nicht rückgängig gemacht werden.",
-    "trashItemsMore": "+{{n}} weitere"
+    "trashItemsMore": "+{{n}} weitere",
+    "purgeFailed": "Es wurde nichts gelöscht. {{reason}}"
   },
   "providers": {
     "settingsScope": "Geltungsbereich",

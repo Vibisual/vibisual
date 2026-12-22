@@ -407,9 +407,9 @@ describe('(H-27) ⑦ 세션을 골라 여는 손짓 — 세울 세션을 여는 
     // 콘티는 새 세션을 받은 뒤 **한 번** 연다 — 두 번 열면 밖의 창이 두 번 앞으로 서며 두 번 비친다.
     const conti = sourceEndingWith('/components/Panel/ContiHistoryDetail.tsx');
     const generate = block(conti, 'const handleGenerate = useCallback(() => {', '}, [agentId, openIDEOverlay]);');
-    expect(generate).toContain('openIDEOverlay(agentId, data.subAgent ? { focus: { sessionId: data.subAgent.id } } : undefined);');
-    expect(generate.split('openIDEOverlay(agentId').length - 1).toBe(2); // 성공 한 번 + 실패 폴백 한 번
-    expect(generate.indexOf('openIDEOverlay(')).toBeGreaterThan(generate.indexOf("fetch(`/api/subagents/${agentId}`"));
+    expect(generate).toContain('openIDEOverlay(agentId, sessionId ? { focus: { sessionId } } : undefined);');
+    expect(generate.split('openIDEOverlay(agentId').length - 1).toBe(1); // 성공과 실패가 같은 한 줄에서 연다
+    expect(generate.indexOf('openIDEOverlay(')).toBeGreaterThan(generate.indexOf('(`/api/subagents/${agentId}`'));
     const windows = sourceEndingWith('/components/Layout/IDEWindowsMenu.tsx');
     const openNew = block(windows, "useGraphStore.getState().openIDEOverlay(agentId, {", '});');
     expect(openNew).toContain("pane: 'new',");

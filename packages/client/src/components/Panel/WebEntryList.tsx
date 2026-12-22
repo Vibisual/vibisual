@@ -5,6 +5,7 @@ import { ScrollFade } from '../ScrollFade.js';
 import { SatelliteMaxPopup } from './SatelliteMaxPopup.js';
 import { KindGlyph, TrashGlyph, WebEntryDetailPopup } from './WebEntryDetailPopup.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 interface Props {
   /** 도메인 버블의 노드 ID — 서버 API 가 이걸로 버블을 찾는다. */
@@ -28,11 +29,7 @@ function middleEllipsis(text: string, max = 56): string {
 }
 
 function post(path: string, body: unknown): void {
-  fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  }).catch(() => {});
+  void requestNotify(path, 'POST', body);
 }
 
 /** §7.22 — 도메인 버블 웹 이력 목록. 줄을 누르면 `WebEntryDetailPopup` 에서 읽는다. 지우기는 휴지통 버튼(`/api/domain-entries/check`, 되돌리기 없음 — 관찰 이력만 지운다). */

@@ -7,6 +7,7 @@ import {
 } from '@vibisual/shared';
 import { DEFAULT_ACTIVITY_ORDER, DEFAULT_HIDDEN_ACTIVITIES } from '../components/IDE/ideActivityItems.js';
 import type { IDEViewType } from './graphStore.js';
+import { requestNotify } from '../utils/apiRequest.js';
 
 /**
  * §5.5 #16-1 — 사용자가 만든 IDE 활동바 배치(순서 + 내려놓은 항목). `graphStore` 밖(사람의 값 · 저쪽은 스냅샷마다 `set()` 수십 번).
@@ -48,19 +49,10 @@ function knownViews(list: readonly string[] | undefined): IDEViewType[] {
   return (list ?? []).filter((v): v is IDEViewType => known.has(v));
 }
 
-/** 서버에 보낼 본문. 실패해도 화면은 이미 옮겨 놓았다(다음 조회·WS 가 진짜 값을 되돌린다). */
+/** 서버에 보낼 본문. 실패해도 화면은 이미 옮겨 놓았다(다음 조회·WS 가 진짜 값을 되돌린다) — 안 남았다는 사실은 알림이 말한다. */
 async function put(body: Record<string, unknown>): Promise<unknown> {
-  try {
-    const r = await fetch('/api/ide-activity-bar', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const data = await r.json() as { prefs?: unknown };
-    return data?.prefs;
-  } catch {
-    return undefined; // 저장 실패 — 서버가 진짜 값을 다시 보내 줄 때 맞춰진다.
-  }
+  const saved = await requestNotify<{ prefs?: unknown } | undefined>('/api/ide-activity-bar', 'PUT', body);
+  return saved.ok ? saved.data?.prefs : undefined;
 }
 
 export const useIDEActivityBarStore = create<IDEActivityBarState>((set, get) => ({

@@ -14,7 +14,7 @@ import { DetachedAppWindow } from './apps/DetachedAppWindow.js';
 import { InspectorOverlay } from './components/Inspector/InspectorOverlay.js';
 import { GlobalTextFieldContextMenu } from './components/Layout/GlobalTextFieldContextMenu.js';
 import { ExternalOpenNotice } from './components/Layout/ExternalOpenNotice.js';
-import { ExternalBlockedNotice } from './components/Layout/ExternalBlockedNotice.js';
+import { AppNoticeHost } from './components/Layout/AppNoticeHost.js';
 import { AppDialogHost } from './components/Layout/AppDialogHost.js';
 import { installAppDialogKeyboardGuard } from './utils/appDialog.js';
 import { installRendererDiagnostics } from './utils/diagnostics.js';
@@ -96,7 +96,8 @@ const renderApp = (): void => root.render(
           (로그인 창·IDE 별창·내부 앱 창 …) 리눅스에서는 shell.openExternal 이 실패해도 resolve 해
           renderer 가 스스로는 알 수 없다 — main 이 알려 준다. 위 둘과 같은 이유로 부팅 지점에 둔다. */}
       <ExternalOpenNotice />
-      <ExternalBlockedNotice />
+      {/* §9 「누른 일이 안 되면 말한다」 — 실패 알림. 어느 창의 단추든 실패할 수 있어 위와 같은 이유로 부팅 지점에 둔다. */}
+      <AppNoticeHost />
       {/* §6 — 단축키 판(`Ctrl+/`)과 "이건 키로도 됩니다" 알림. 위 셋과 같은 이유로 부팅 지점에 둔다
           — 어느 창에서든 물어볼 수 있어야 하고, shell 안에 두면 별창에서는 답이 없다. */}
       <ShortcutsHost />

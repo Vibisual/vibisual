@@ -14,6 +14,8 @@ import type {
   DebugSessionState,
   DebugVariable,
 } from '@vibisual/shared';
+import { requestNotify } from '../utils/apiRequest.js';
+import { type FailureNoticeOptions } from '../utils/appNotices.js';
 
 /** 세션 하나가 남기는 콘솔 줄 수 상한(곁눈 확인용 — 본 출력은 실행 출력 패널이 그린다). */
 const DEBUG_CONSOLE_LINES = 200;
@@ -162,22 +164,17 @@ export async function attachDebugSession(opts: {
   }
 }
 
+/** 디버거가 준 문장(식 오류·이미 끝난 세션)이 곧 까닭이다. */
+const DEBUGGER_SAYS: FailureNoticeOptions = { showDetail: true };
+
 /** 세션만 끊는다(디버기는 계속 달린다). */
 export async function detachDebugSession(sessionId: string): Promise<void> {
-  await fetch('/api/debug/detach', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId }),
-  }).catch(() => undefined);
+  await requestNotify('/api/debug/detach', 'POST', { sessionId }, DEBUGGER_SAYS);
 }
 
 /** 계속·일시정지·스텝. */
 export async function controlDebugSession(sessionId: string, action: DebugControlActionWire): Promise<void> {
-  await fetch('/api/debug/control', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId, action }),
-  }).catch(() => undefined);
+  await requestNotify('/api/debug/control', 'POST', { sessionId, action }, DEBUGGER_SAYS);
 }
 
 /** ⑫ — 붙지 않고 그냥 진행(멈춰 선 Node 프로세스를 풀어 준다). */
@@ -203,11 +200,7 @@ export async function pushBreakpointsToSession(
   sessionId: string,
   breakpoints: { file: string; line: number; enabled: boolean }[],
 ): Promise<void> {
-  await fetch('/api/debug/breakpoints/push', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId, breakpoints }),
-  }).catch(() => undefined);
+  await requestNotify('/api/debug/breakpoints/push', 'POST', { sessionId, breakpoints }, DEBUGGER_SAYS);
 }
 
 /** 멈춘 프레임의 변수 묶음. */
@@ -242,18 +235,10 @@ export async function evaluateDebugExpression(
   expression: string,
   frameId?: number,
 ): Promise<DebugVariable | null> {
-  try {
-    const res = await fetch('/api/debug/evaluate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId, expression, ...(frameId === undefined ? {} : { frameId }) }),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { result?: DebugVariable };
-    return data.result ?? null;
-  } catch {
-    return null;
-  }
+  const got = await requestNotify<{ result?: DebugVariable } | undefined>(
+    '/api/debug/evaluate', 'POST', { sessionId, expression, ...(frameId === undefined ? {} : { frameId }) }, DEBUGGER_SAYS,
+  );
+  return got.ok ? got.data?.result ?? null : null;
 }
 
 /** ⑫ — 실제로 비어 있는 포트를 서버에서 받는다(우리 세션끼리만 보면 바깥 프로세스와 부딪힌다). */

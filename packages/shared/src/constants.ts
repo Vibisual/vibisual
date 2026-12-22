@@ -31,8 +31,9 @@ export const LOCALE_META: Record<UiLocale, { nativeName: string }> = {
 
 export const DEFAULT_PORT = 4800;
 export const WS_PATH = '/ws';
-export const MAX_RECONNECT_ATTEMPTS = 10;
 export const RECONNECT_BASE_DELAY = 1000;
+/** 재연결 간격의 상한(ms). 횟수 상한은 없다 — 붙을 때까지 잇는다. */
+export const RECONNECT_MAX_DELAY = 30_000;
 export const WS_BATCH_INTERVAL = 16;
 
 /**

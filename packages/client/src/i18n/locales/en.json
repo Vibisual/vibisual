@@ -11,7 +11,9 @@
       "connecting": "Connecting",
       "connected": "Connected",
       "disconnected": "Disconnected",
-      "viewLogs": "View server logs"
+      "viewLogs": "View server logs",
+      "lost": "Connection lost. Reconnecting…",
+      "reconnect": "Reconnect now"
     },
     "rightTools": {
       "expand": "Show header tools",
@@ -65,7 +67,9 @@
       "confirmCloseConfirm": "Close",
       "confirmCloseCancel": "Cancel",
       "confirmCloseForceAll": "Force-stop every agent",
-      "confirmCloseForceAllHint": "Stops the agents in every open project, then closes."
+      "confirmCloseForceAllHint": "Stops the agents in every open project, then closes.",
+      "stopAgentsFailed": "The agents were not stopped. {{reason}}",
+      "reopenMissing": "The project folder is gone, so the tab cannot be reopened."
     },
     "usage": {
       "tooltip": "{{percent}}% of your 5-hour limit used — click for details",
@@ -1243,7 +1247,8 @@
       "close": "Close",
       "partialTitle": "Folder only partially deleted",
       "partialDesc": "The folder was not fully removed — {{files}} item(s) remain at {{path}}. Close whatever is holding them (editor, terminal, dev server) and retry.",
-      "retryDelete": "Retry Delete"
+      "retryDelete": "Retry Delete",
+      "deleteFailed": "Delete failed"
     },
     "agentConfig": {
       "autoEdge": {
@@ -3050,7 +3055,6 @@
         "need_refresh": "Check {{engine}} again."
       },
       "errors": {
-        "details": "Details",
         "offline": "Can't reach the Vibisual server. Check that the app is running.",
         "conflict": "The document was changed at the same moment. Try again.",
         "missingDoc": "This document or version no longer exists.",
@@ -9176,7 +9180,8 @@
       "replayLinksNote_one": "{{count}} bubble — click the agent again to clear it",
       "replayLinksNote_other": "{{count}} bubbles — click the agent again to clear them",
       "replayLinksRunning": "While it runs, its current links are already showing",
-      "replayLinksEmpty": "No previous links to show yet"
+      "replayLinksEmpty": "No previous links to show yet",
+      "pinnedKept": "{{count}} pinned bubble(s) were kept. Unpin them to delete them."
     },
     "pathLock": {
       "badgeSelf": "Locked — any AI must ask you before opening it",
@@ -9686,7 +9691,10 @@
       "invalid": "The server did not accept the value. Check what you entered.",
       "failed": "The request could not be completed. Try again.",
       "notSaved": "Not saved. Your changes are still here. {{reason}}",
-      "external": "This is not available outside your home network. Connect to the same network as this computer, or do it on the computer itself."
+      "external": "This is not available outside your home network. Connect to the same network as this computer, or do it on the computer itself.",
+      "pinned": "It is pinned, so it cannot be deleted. Unpin it first.",
+      "refused": "It cannot be done in the current state. Open the details to see why.",
+      "openBlocked": "It is outside the open project, so it cannot be opened from here."
     },
     "palette": {
       "title": "Find a command",
@@ -9712,6 +9720,9 @@
       "description": "Only this area stopped. Everything else keeps working.",
       "repeated": "It stopped again just now. Close it and reopen it later.",
       "denyAndClose": "Deny and close"
+    },
+    "notice": {
+      "details": "Details"
     }
   },
   "commandCenter": {
@@ -9905,7 +9916,8 @@
     "trashDeleteHint": "Select and press Delete · Shift for several",
     "purgeConfirmMany": "This deletes {{count}} agents and all {{n}} agent memory cards.",
     "purgeIrreversible": "This cannot be undone.",
-    "trashItemsMore": "+{{n}} more"
+    "trashItemsMore": "+{{n}} more",
+    "purgeFailed": "Nothing was deleted. {{reason}}"
   },
   "providers": {
     "settingsScope": "Settings scope",

@@ -225,3 +225,17 @@ describe('Header logo uses the shared native titlebar and DOM fallback', () => {
     expect(rig.listeners.map(({ type }) => type)).toEqual(['mousedown']);
   });
 });
+
+describe('connection dot on a phone', () => {
+  it('stays in sight and says the state while the tool group is folded', () => {
+    setup();
+    act(() => view!.update(<Header connectionStatus="disconnected" agentPhase="waiting" />));
+    const dot = view!.root.findByProps({ 'aria-label': 'header.conn.disconnected · header.conn.viewLogs' });
+    expect(dot.findByType('span').props['className']).toContain('bg-red-400');
+    expect(String(dot.props['className']).split(' ')).toContain('max-md:flex');
+    const around: string[] = [];
+    for (let node = dot.parent; node; node = node.parent) if (typeof node.type === 'string') around.push(String(node.props['className'] ?? ''));
+    expect(around.length).toBeGreaterThan(1);
+    expect(around.filter((classes) => classes.includes('max-md:hidden'))).toEqual([]);
+  });
+});

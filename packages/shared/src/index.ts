@@ -560,8 +560,8 @@ export type { ContextOverrideLayers, ContextScopeKeys } from './constants.js';
 export {
   DEFAULT_PORT,
   WS_PATH,
-  MAX_RECONNECT_ATTEMPTS,
   RECONNECT_BASE_DELAY,
+  RECONNECT_MAX_DELAY,
   WS_BATCH_INTERVAL,
   WS_STREAM_BATCH_INTERVAL,
   WS_BATCH_INTERVAL_MAX,

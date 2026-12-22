@@ -9,6 +9,7 @@ import {
   type KeymapOverrides,
 } from '@vibisual/shared';
 import { clientKeyPlatform } from '../utils/platform.js';
+import { requestNotify } from '../utils/apiRequest.js';
 
 /**
  * §6 — **지금 도는 단축키.** 정본 표는 `shared/keymap.ts` 의 `COMMANDS`, 여기는 **사용자가 바꾼 것만**(`overrides`) — 기본값을 담지 않아야
@@ -44,6 +45,17 @@ function sameOverrides(a: KeymapOverrides, b: KeymapOverrides): boolean {
   return ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && a[k] === b[k]);
 }
 
+type SavedKeymap = { overrides?: unknown } | undefined;
+
+/** 저장 실패 — 그 요청이 바꾼 칸만 앞 값으로 되돌린다. 통째로 되돌리면 그 사이 바꾼 다른 칸까지 지워진다. */
+function restoreBinding(id: CommandId, before: KeymapOverrides, get: () => KeymapState): void {
+  const next: KeymapOverrides = { ...get().overrides };
+  const was = before[id];
+  if (was === undefined) delete next[id];
+  else next[id] = was;
+  get().applyOverrides(next);
+}
+
 export const useKeymapStore = create<KeymapState>((set, get) => ({
   overrides: {},
   resolved: resolveKeymap({}, clientKeyPlatform()),
@@ -69,42 +81,31 @@ export const useKeymapStore = create<KeymapState>((set, get) => ({
   },
 
   setBinding: async (id, binding) => {
-    // 화면을 기다리게 하지 않는다. 저장이 실패하면 다음 `keymap_updated`·재조회가 되돌린다.
+    // 화면을 기다리게 하지 않는다. 저장이 실패하면 그 칸만 앞 값으로 되돌리고 까닭은 알림이 말한다.
+    const before = get().overrides;
     const next: KeymapOverrides = { ...get().overrides, [id]: binding };
     set({ overrides: next, resolved: resolveKeymap(next, clientKeyPlatform()) });
-    try {
-      const r = await fetch('/api/keymap', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ overrides: { [id]: binding } }),
-      });
-      const data = await r.json() as { overrides?: unknown };
-      if (data?.overrides) get().applyOverrides(data.overrides);
-    } catch { /* 저장 실패 — 서버가 진짜 값을 다시 보내 줄 때 맞춰진다 */ }
+    const saved = await requestNotify<SavedKeymap>('/api/keymap', 'PUT', { overrides: { [id]: binding } });
+    if (!saved.ok) restoreBinding(id, before, get);
+    else if (saved.data?.overrides) get().applyOverrides(saved.data.overrides);
   },
 
   resetBinding: async (id) => {
-    const next = { ...get().overrides };
+    const before = get().overrides;
+    const next = { ...before };
     delete next[id];
     set({ overrides: next, resolved: resolveKeymap(next, clientKeyPlatform()) });
-    try {
-      const r = await fetch('/api/keymap', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reset: [id] }),
-      });
-      const data = await r.json() as { overrides?: unknown };
-      if (data?.overrides) get().applyOverrides(data.overrides);
-    } catch { /* 위와 같음 */ }
+    const saved = await requestNotify<SavedKeymap>('/api/keymap', 'PUT', { reset: [id] });
+    if (!saved.ok) restoreBinding(id, before, get);
+    else if (saved.data?.overrides) get().applyOverrides(saved.data.overrides);
   },
 
   resetAll: async () => {
+    const before = get().overrides;
     set({ overrides: {}, resolved: resolveKeymap({}, clientKeyPlatform()) });
-    try {
-      const r = await fetch('/api/keymap', { method: 'DELETE' });
-      const data = await r.json() as { overrides?: unknown };
-      if (data?.overrides) get().applyOverrides(data.overrides);
-    } catch { /* 위와 같음 */ }
+    const saved = await requestNotify<SavedKeymap>('/api/keymap', 'DELETE');
+    if (!saved.ok) get().applyOverrides({ ...before, ...get().overrides });
+    else if (saved.data?.overrides) get().applyOverrides(saved.data.overrides);
   },
 }));
 

@@ -121,7 +121,7 @@ export function ClaudeSetupGate(): React.JSX.Element | null {
 
   const handleRecheck = useCallback(() => {
     setRechecking(true);
-    void refresh().finally(() => setRechecking(false));
+    void refresh(true).finally(() => setRechecking(false));
   }, [refresh]);
 
   // 백드롭 닫기는 공통 규약(useBackdropDismiss)에 위임한다 — 창 안에서 시작한 제스처(드래그·

@@ -11,7 +11,9 @@
       "connecting": "Connexion en cours",
       "connected": "Connecté",
       "disconnected": "Déconnecté",
-      "viewLogs": "Voir les journaux du serveur"
+      "viewLogs": "Voir les journaux du serveur",
+      "lost": "Connexion perdue. Reconnexion en cours…",
+      "reconnect": "Reconnecter"
     },
     "rightTools": {
       "expand": "Afficher les outils de l'en-tête",
@@ -65,7 +67,9 @@
       "confirmCloseConfirm": "Fermer",
       "confirmCloseCancel": "Annuler",
       "confirmCloseForceAll": "Forcer l’arrêt de tous les agents",
-      "confirmCloseForceAllHint": "Arrête les agents de tous les projets ouverts, puis ferme."
+      "confirmCloseForceAllHint": "Arrête les agents de tous les projets ouverts, puis ferme.",
+      "stopAgentsFailed": "Les agents n’ont pas été arrêtés. {{reason}}",
+      "reopenMissing": "Le dossier du projet n’existe plus, l’onglet ne peut pas être rouvert."
     },
     "usage": {
       "tooltip": "{{percent}} % de la limite de 5 heures utilisée — cliquez pour les détails",
@@ -1243,7 +1247,8 @@
       "close": "Fermer",
       "partialTitle": "Dossier partiellement supprimé",
       "partialDesc": "Le dossier n'a pas été entièrement supprimé — {{files}} élément(s) subsistent dans {{path}}. Fermez le programme qui les utilise (éditeur, terminal, serveur de dev) puis réessayez.",
-      "retryDelete": "Réessayer la suppression"
+      "retryDelete": "Réessayer la suppression",
+      "deleteFailed": "Échec de la suppression"
     },
     "agentConfig": {
       "autoEdge": {
@@ -3050,7 +3055,6 @@
         "need_refresh": "Vérifiez {{engine}} à nouveau."
       },
       "errors": {
-        "details": "Détails",
         "offline": "Impossible de joindre le serveur Vibisual. Vérifiez que l'application est lancée.",
         "conflict": "Le document a été modifié en même temps. Réessayez.",
         "missingDoc": "Ce document ou cette version n'existe plus.",
@@ -9176,7 +9180,8 @@
       "replayLinksNote_one": "{{count}} bulle — cliquez à nouveau sur l'agent pour l'effacer",
       "replayLinksNote_other": "{{count}} bulles — cliquez à nouveau sur l'agent pour les effacer",
       "replayLinksRunning": "Pendant son exécution, ses liens actuels sont déjà affichés",
-      "replayLinksEmpty": "Aucun lien précédent à afficher pour l'instant"
+      "replayLinksEmpty": "Aucun lien précédent à afficher pour l'instant",
+      "pinnedKept": "{{count}} bulle(s) épinglée(s) conservée(s). Désépinglez-les pour les supprimer."
     },
     "pathLock": {
       "badgeSelf": "Verrouillé — toute IA doit vous demander avant de l'ouvrir",
@@ -9686,7 +9691,10 @@
       "invalid": "Le serveur a refusé cette valeur. Vérifiez votre saisie.",
       "failed": "La demande n’a pas pu aboutir. Réessayez.",
       "notSaved": "Non enregistré. Vos modifications sont conservées. {{reason}}",
-      "external": "Indisponible en dehors de votre réseau domestique. Connectez-vous au même réseau que ce PC ou faites-le directement sur le PC."
+      "external": "Indisponible en dehors de votre réseau domestique. Connectez-vous au même réseau que ce PC ou faites-le directement sur le PC.",
+      "pinned": "Cet élément est épinglé et ne peut pas être supprimé. Désépinglez-le d’abord.",
+      "refused": "Impossible dans l’état actuel. Ouvrez « Détails » pour en voir la raison.",
+      "openBlocked": "Cet élément se trouve en dehors du projet ouvert et ne peut pas être ouvert d’ici."
     },
     "palette": {
       "title": "Trouver une commande",
@@ -9712,6 +9720,9 @@
       "description": "Seule cette zone s’est arrêtée. Tout le reste continue de fonctionner.",
       "repeated": "Elle vient de s’arrêter à nouveau. Fermez-la et rouvrez-la plus tard.",
       "denyAndClose": "Refuser et fermer"
+    },
+    "notice": {
+      "details": "Détails"
     }
   },
   "commandCenter": {
@@ -9905,7 +9916,8 @@
     "trashDeleteHint": "Sélectionnez puis Suppr · Maj pour plusieurs",
     "purgeConfirmMany": "Cela supprime {{count}} agents et leurs {{n}} fiches de mémoire.",
     "purgeIrreversible": "Cette action est irréversible.",
-    "trashItemsMore": "+{{n}} autres"
+    "trashItemsMore": "+{{n}} autres",
+    "purgeFailed": "Rien n’a été supprimé. {{reason}}"
   },
   "providers": {
     "settingsScope": "Portée des réglages",

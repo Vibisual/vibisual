@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import type { CodexAuthStatus, CodexHookState } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { engineForGating } from '../Engine/engineChoiceFlow.js';
+import { requestNotify } from '../../utils/apiRequest.js';
+import { notifyError } from '../../utils/appNotices.js';
 
 const API_BASE = '';
 
@@ -39,15 +41,12 @@ export function EnginesSection(): React.JSX.Element {
 
   const handleCodexLogout = useCallback(async () => {
     setCodexBusy(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/codex-auth/logout`, { method: 'POST' });
-      const data = await res.json() as { ok?: boolean; status?: CodexAuthStatus };
-      if (data.status) applyCodexAuth(data.status);
-    } catch {
-      // 실패하면 상태가 그대로 남는다 — 로그아웃된 척하지 않는다.
-    } finally {
-      setCodexBusy(false);
-    }
+    // 실패하면 상태가 그대로 남는다 — 로그아웃된 척하지 않고, 까닭은 알림이 말한다.
+    const out = await requestNotify<{ ok?: boolean; status?: CodexAuthStatus; error?: string } | undefined>(`${API_BASE}/api/codex-auth/logout`, 'POST');
+    // CLI 가 로그아웃을 못 한 것은 200 에 `ok: false` 로 온다.
+    if (out.ok && out.data?.ok === false) notifyError('common.requestFailed.failed', out.data.error ? { detail: out.data.error } : {});
+    if (out.ok && out.data?.status) applyCodexAuth(out.data.status);
+    setCodexBusy(false);
   }, [applyCodexAuth]);
 
   return (

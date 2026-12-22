@@ -21,6 +21,7 @@ import {
 import { ScrollFade } from '../ScrollFade.js';
 import { AuditShieldGlyph } from '../AuditShieldGlyph.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 // SCENARIO.md §5.22 / §7.20 — 감사 타임라인 팝업. 서버가 접은 것을 그대로 그린다(§3.1). 경계 스위치는 묻기만 끈다(기록 끄기 ❌).
 // 관계 설명이 먼저다 — 권한 모드와 별개로 도는 두 번째 검문소라는 말이 없으면 "전부 허용인데 왜 뜨나"가 된다.
@@ -152,11 +153,7 @@ export function AuditTimelinePopup({ onClose }: AuditTimelinePopupProps): React.
     if (next > 0) lastLimitRef.current = next;
     if (putTimerRef.current !== undefined) window.clearTimeout(putTimerRef.current);
     putTimerRef.current = window.setTimeout(() => {
-      void fetch('/api/retention-settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [RETENTION_KEY]: next }),
-      }).catch(() => undefined);
+      void requestNotify('/api/retention-settings', 'PUT', { [RETENTION_KEY]: next });
     }, RETENTION_PUT_DEBOUNCE_MS);
   }, []);
 

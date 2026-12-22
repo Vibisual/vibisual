@@ -49,6 +49,8 @@ import { IDETabSortMenu } from './IDETabSortMenu.js';
 import { IDEPaneLauncherMenu } from './IDEPaneLauncherMenu.js';
 import { useActiveSessionTabScroll } from './useActiveSessionTabScroll.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
+import { requestNotify } from '../../utils/apiRequest.js';
+import { ALREADY_GONE_IS_FINE } from '../../utils/appNotices.js';
 
 interface IDETabBarProps {
   subAgents: SubAgent[];
@@ -192,14 +194,9 @@ export const IDETabBar = memo(function IDETabBar({
     if (!agentId) return;
     if (sameOrder(subAgents.map((s) => s.id), order)) { setLocalOrder(null); return; }
     setLocalOrder(order);
-    fetch(`/api/subagents/${agentId}/order`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ order }),
-    })
-      // snapshot 이 권위 — 커밋이 거절되면 로컬 순서를 놓아 서버 순서로 되돌아간다.
-      .then((r) => { if (!r.ok) setLocalOrder(null); })
-      .catch(() => setLocalOrder(null));
+    // snapshot 이 권위 — 커밋이 거절되면 로컬 순서를 놓아 서버 순서로 되돌아간다.
+    void requestNotify(`/api/subagents/${agentId}/order`, 'PATCH', { order })
+      .then((saved) => { if (!saved.ok) setLocalOrder(null); });
   }, [agentId, subAgents]);
 
   /*
@@ -332,8 +329,7 @@ export const IDETabBar = memo(function IDETabBar({
     if (!agentId) return;
     reassignActiveIfClosing(new Set([subId]));
     purgeSubLocal(subId);
-    fetch(`/api/subagents/${agentId}/${subId}`, { method: 'DELETE' })
-      .catch(() => { /* snapshot이 권위 — 인텐트가 정리될 때까지 유지 */ });
+    void requestNotify(`/api/subagents/${agentId}/${subId}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
   }, [agentId, reassignActiveIfClosing, purgeSubLocal]);
 
   // 여러 탭 일괄 닫기 — 개별 DELETE(매번 broadcast+checkpoint) 대신 1회 일괄 POST 로 서버 부하/지연을
@@ -343,11 +339,7 @@ export const IDETabBar = memo(function IDETabBar({
     if (ids.length === 1) { deleteSubAgent(ids[0]!); return; }
     reassignActiveIfClosing(new Set(ids));
     for (const id of ids) purgeSubLocal(id);
-    fetch(`/api/subagents/${agentId}/remove-bulk`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids }),
-    }).catch(() => { /* snapshot이 권위 — 인텐트가 정리될 때까지 유지 */ });
+    void requestNotify(`/api/subagents/${agentId}/remove-bulk`, 'POST', { ids });
   }, [agentId, reassignActiveIfClosing, purgeSubLocal, deleteSubAgent]);
 
   // --- 동작 중 세션 닫기 확인 ---
@@ -1028,11 +1020,7 @@ function HistoryButton(): React.JSX.Element | null {
     useGraphStore.getState().optimisticRestoreSubAgent(agentId, stub);
     setSession(stub.id);
     setOpen(false);
-    fetch(`/api/subagents/${agentId}/restore`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subAgentId: item.subAgentId }),
-    }).catch(() => {});
+    void requestNotify(`/api/subagents/${agentId}/restore`, 'POST', { subAgentId: item.subAgentId });
   }, [agentId, setSession]);
 
   const backdrop = useBackdropDismiss(() => setOpen(false));

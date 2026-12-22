@@ -120,6 +120,7 @@ import { TransportRecoveryLine } from './TransportRecoveryLine.js';
 import { ProcessGuardLine } from './ProcessGuardLine.js';
 import { parseProcessGuardNotice } from '@vibisual/shared';
 import { formatLocaleTime } from '../../utils/localeTime.js';
+import { requestQuiet } from '../../utils/apiRequest.js';
 
 /** SDK 가 생각 중 반복 송출하는 system 펄스 subtype — 본문에 쌓이지 않게 라이브 1줄로 대체. */
 const THINKING_PULSE_SUBTYPE = 'thinking_tokens';
@@ -1600,11 +1601,8 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
         URL.revokeObjectURL(target.previewUrl);
         const s = sidRef.current;
         if (target.serverPath && s) {
-          fetch(`${API_BASE}/api/agent-attachments/${s}`, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ filePath: target.serverPath }),
-          }).catch(() => {});
+          // 조용히 — 그림은 입력창에서 이미 빠졌고, 남은 파일은 보관 상한이 치운다.
+          void requestQuiet(`${API_BASE}/api/agent-attachments/${s}`, 'DELETE', { filePath: target.serverPath });
         }
       }
       return prev.filter((a) => a.tempId !== tempId);

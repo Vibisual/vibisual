@@ -12,6 +12,8 @@ import { editorFileFromAbsPath } from './editorModel.js';
 import type { EditorLineRange } from './editorLineRange.js';
 import { runExecutableFile } from './runExecutableFile.js';
 import { openFolderByPath } from './useWorkspaceExplorer.js';
+import { requestNotify } from '../../utils/apiRequest.js';
+import { OPENING } from '../../utils/appNotices.js';
 
 export interface WorkspaceOpenTarget {
   /** 프로젝트 루트 기준 상대 경로. */
@@ -107,17 +109,9 @@ export async function openWorkspaceTarget(
 }
 
 /**
- * OS 연결 프로그램으로 넘긴다(§5.13 (R-6), 실패해도 화면을 막지 않는다). 편집창 [바깥 브라우저](#17-27 ⑮ (b))도 이걸 쓴다(.html 연결 프로그램 = 기본 브라우저, 새 레일 ❌).
+ * OS 연결 프로그램으로 넘긴다(§5.13 (R-6)). 실패해도 호출부의 다음 행동을 막지 않고 알림이 말한다. 편집창 [바깥 브라우저](#17-27 ⑮ (b))도 이걸 쓴다(.html 연결 프로그램 = 기본 브라우저, 새 레일 ❌).
  * `openFileByPath`(외부 에디터)와 헷갈리지 말 것.
  */
 export async function openExternally(absPath: string): Promise<void> {
-  try {
-    await fetch('/api/open-external', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ absolutePath: absPath }),
-    });
-  } catch {
-    /* 서버가 잠깐 끊긴 경우 — 조용히 넘어간다(호출부가 다음 행동을 막지 않게) */
-  }
+  await requestNotify('/api/open-external', 'POST', { absolutePath: absPath }, OPENING);
 }

@@ -6,6 +6,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { specReadingScopeStates } from '@vibisual/shared';
 import type { SpecReadingScope, SpecReadingScopeState, SpecReadingSettings } from '@vibisual/shared';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 /** 한 층에 값을 적거나(`true`/`false`) 지운다(`null` = 위 층에서 물려받기). */
 export type SpecScopeWrite = (scope: SpecReadingScope, enabled: boolean | null) => void;
@@ -70,17 +71,13 @@ export function useSpecScope(
     owner.busy = true;
     const version = ++owner.version;
     setState((prev) => ({ owner, settings: prev.owner === owner ? prev.settings : null, loading: false, saving: true }));
-    void fetch(`/api/spec-reading/${endpoint}`, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ projectPath: rootPath, ...body }),
-    })
-      .then((r) => r.json())
-      .then((response: { ok?: boolean; settings?: SpecReadingSettings }) => {
-        if (activeOwner.current !== owner || owner.version !== version || !response.ok || !response.settings) return;
-        setState({ owner, settings: response.settings, loading: false, saving: true });
+    void requestNotify<{ settings?: SpecReadingSettings } | undefined>(`/api/spec-reading/${endpoint}`, method, { projectPath: rootPath, ...body })
+      .then((saved) => {
+        // 거절이면 마지막으로 확인된 설정을 그대로 둔다 — 스위치를 다시 누를 수 있다.
+        const settings = saved.ok ? saved.data?.settings : undefined;
+        if (activeOwner.current !== owner || owner.version !== version || !settings) return;
+        setState({ owner, settings, loading: false, saving: true });
       })
-      .catch(() => { /* Preserve the last acknowledged settings; the control can retry. */ })
       .finally(() => {
         owner.busy = false;
         if (activeOwner.current === owner && owner.version === version) setState((prev) => ({ ...prev, saving: false }));

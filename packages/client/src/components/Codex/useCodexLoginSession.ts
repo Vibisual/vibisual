@@ -7,7 +7,7 @@ import { buildCodexLoginCommand, codexLoginPlatform } from './codexLoginCommand.
 
 export function useCodexLoginSession(
   transport: PackagedTerminalApi | null,
-  refreshAuth: () => Promise<CodexAuthStatus | null>,
+  refreshAuth: (pressed?: boolean) => Promise<CodexAuthStatus | null>,
   refreshModels: () => Promise<unknown>,
 ) {
   const session = useLoginSession(transport, refreshAuth, CODEX_AUTH_LOGIN_TERM_ID, CODEX_AUTH_LOGIN_POLL_INTERVAL_MS, refreshModels);

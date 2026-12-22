@@ -12,6 +12,7 @@ import { followUpDeliveryOf, isFollowUpDeliveryLocked } from '../IDE/followUpDel
 import { FollowUpDeliveryNotice } from '../IDE/FollowUpDeliveryNotice.js';
 import { LayerRoot } from '../Layout/LayerRoot.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
+import { requestQuiet } from '../../utils/apiRequest.js';
 
 const EMPTY_COMMANDS: QueuedCommand[] = [];
 const API_BASE = '';
@@ -76,11 +77,8 @@ function CommandInputPopup({ agentId, onSubmit, onClose }: CommandInputPopupProp
       if (!sid) return;
       for (const a of list) {
         if (!a.serverPath) continue;
-        fetch(`${API_BASE}/api/agent-attachments/${sid}`, {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ filePath: a.serverPath }),
-        }).catch(() => {});
+        // 조용히 — 보내지 않고 닫은 첨부를 치우는 뒷정리다. 남아도 화면은 달라지지 않는다.
+        void requestQuiet(`${API_BASE}/api/agent-attachments/${sid}`, 'DELETE', { filePath: a.serverPath });
       }
     };
   }, []);
@@ -152,11 +150,8 @@ function CommandInputPopup({ agentId, onSubmit, onClose }: CommandInputPopupProp
           URL.revokeObjectURL(target.previewUrl);
           const sid = sessionIdRef.current;
           if (target.serverPath && sid) {
-            fetch(`${API_BASE}/api/agent-attachments/${sid}`, {
-              method: 'DELETE',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ filePath: target.serverPath }),
-            }).catch(() => {});
+            // 조용히 — 그림은 입력창에서 이미 빠졌고, 남은 파일은 보관 상한이 치운다.
+            void requestQuiet(`${API_BASE}/api/agent-attachments/${sid}`, 'DELETE', { filePath: target.serverPath });
           }
         }
         return prev.filter((a) => a.tempId !== tempId);

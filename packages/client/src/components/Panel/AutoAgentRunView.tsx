@@ -6,6 +6,7 @@ import type { AutoAgentRun, VerificationAttempt } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { computeRunMetrics, summarizeSelfTest, type SelfTestCheck } from './autoAgentRunMetrics.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 const EMPTY_RUNS: AutoAgentRun[] = [];
 
@@ -34,13 +35,9 @@ export const AutoAgentRunView = memo(function AutoAgentRunView({ sessionId }: Au
 
   const runSelfTest = useCallback(async () => {
     setSelfTest({ running: true, checks: [] });
-    try {
-      const res = await fetch(`/api/auto-agent/${encodeURIComponent(sessionId)}/self-test`, { method: 'POST' });
-      const json = (await res.json()) as { checks?: SelfTestCheck[] };
-      setSelfTest({ running: false, checks: Array.isArray(json.checks) ? json.checks : [] });
-    } catch {
-      setSelfTest({ running: false, checks: [] });
-    }
+    const ran = await requestNotify<{ checks?: SelfTestCheck[] } | undefined>(`/api/auto-agent/${encodeURIComponent(sessionId)}/self-test`, 'POST');
+    // 못 돌린 점검을 빈 결과로 세우면 "실패 0건"으로 읽힌다 — 결과 칸을 걷고 까닭은 알림이 말한다.
+    setSelfTest(ran.ok ? { running: false, checks: Array.isArray(ran.data?.checks) ? ran.data.checks : [] } : null);
   }, [sessionId]);
 
   const selfTestSummary = selfTest && !selfTest.running ? summarizeSelfTest(selfTest.checks) : null;

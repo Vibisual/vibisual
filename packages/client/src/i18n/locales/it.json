@@ -11,7 +11,9 @@
       "connecting": "Connessione",
       "connected": "Connesso",
       "disconnected": "Disconnesso",
-      "viewLogs": "Visualizza log server"
+      "viewLogs": "Visualizza log server",
+      "lost": "Connessione persa. Riconnessione in corso…",
+      "reconnect": "Riconnetti"
     },
     "rightTools": {
       "expand": "Mostra gli strumenti dell'intestazione",
@@ -65,7 +67,9 @@
       "confirmCloseConfirm": "Chiudi",
       "confirmCloseCancel": "Annulla",
       "confirmCloseForceAll": "Forza l’arresto di tutti gli agenti",
-      "confirmCloseForceAllHint": "Interrompe gli agenti di tutti i progetti aperti e poi chiude."
+      "confirmCloseForceAllHint": "Interrompe gli agenti di tutti i progetti aperti e poi chiude.",
+      "stopAgentsFailed": "Gli agenti non sono stati fermati. {{reason}}",
+      "reopenMissing": "La cartella del progetto non esiste più, quindi la scheda non può essere riaperta."
     },
     "usage": {
       "tooltip": "{{percent}}% del limite di 5 ore usato — clicca per i dettagli",
@@ -1243,7 +1247,8 @@
       "close": "Chiudi",
       "partialTitle": "Cartella eliminata solo parzialmente",
       "partialDesc": "La cartella non è stata rimossa completamente: {{files}} elemento/i restano in {{path}}. Chiudi il programma che li sta usando (editor, terminale, server di sviluppo) e riprova.",
-      "retryDelete": "Riprova eliminazione"
+      "retryDelete": "Riprova eliminazione",
+      "deleteFailed": "Eliminazione non riuscita"
     },
     "agentConfig": {
       "autoEdge": {
@@ -3050,7 +3055,6 @@
         "need_refresh": "Verifica di nuovo {{engine}}."
       },
       "errors": {
-        "details": "Dettagli",
         "offline": "Impossibile raggiungere il server di Vibisual. Verifica che l'app sia in esecuzione.",
         "conflict": "Il documento è stato modificato nello stesso momento. Riprova.",
         "missingDoc": "Questo documento o questa versione non esiste più.",
@@ -9176,7 +9180,8 @@
       "replayLinksNote_one": "{{count}} bolla — clicca di nuovo sull'agente per rimuoverla",
       "replayLinksNote_other": "{{count}} bolle — clicca di nuovo sull'agente per rimuoverle",
       "replayLinksRunning": "Durante l'esecuzione, i suoi collegamenti attuali sono già visibili",
-      "replayLinksEmpty": "Nessun collegamento precedente da mostrare per ora"
+      "replayLinksEmpty": "Nessun collegamento precedente da mostrare per ora",
+      "pinnedKept": "{{count}} bolle bloccate non sono state eliminate. Sbloccale per eliminarle."
     },
     "pathLock": {
       "badgeSelf": "Con lucchetto — qualsiasi IA deve chiederti prima di aprirlo",
@@ -9686,7 +9691,10 @@
       "invalid": "Il server non ha accettato il valore. Controlla quanto inserito.",
       "failed": "Impossibile completare la richiesta. Riprova.",
       "notSaved": "Non salvato. Le modifiche restano qui. {{reason}}",
-      "external": "Non è disponibile fuori dalla rete di casa. Collegati alla stessa rete di questo PC oppure fallo direttamente sul PC."
+      "external": "Non è disponibile fuori dalla rete di casa. Collegati alla stessa rete di questo PC oppure fallo direttamente sul PC.",
+      "pinned": "È bloccato, quindi non può essere eliminato. Sbloccalo prima.",
+      "refused": "Non è possibile nello stato attuale. Apri “Dettagli” per vederne il motivo.",
+      "openBlocked": "Si trova fuori dal progetto aperto, quindi non può essere aperto da qui."
     },
     "palette": {
       "title": "Trova un comando",
@@ -9712,6 +9720,9 @@
       "description": "Si è fermata solo quest’area. Tutto il resto continua a funzionare.",
       "repeated": "Si è appena fermata di nuovo. Chiudila e riaprila più tardi.",
       "denyAndClose": "Nega e chiudi"
+    },
+    "notice": {
+      "details": "Dettagli"
     }
   },
   "commandCenter": {
@@ -9905,7 +9916,8 @@
     "trashDeleteHint": "Seleziona e premi Canc · Maiusc per più elementi",
     "purgeConfirmMany": "Verranno eliminati {{count}} agenti e tutte le {{n}} schede di memoria.",
     "purgeIrreversible": "Questa azione non è reversibile.",
-    "trashItemsMore": "+{{n}} altri"
+    "trashItemsMore": "+{{n}} altri",
+    "purgeFailed": "Non è stato eliminato nulla. {{reason}}"
   },
   "providers": {
     "settingsScope": "Ambito delle impostazioni",

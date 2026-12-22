@@ -89,6 +89,7 @@ import { ImageToolbarButton as ToolbarButton, ImageToolbarDivider as Divider } f
 import { putWorkspaceImage } from './workspaceImageSave.js';
 import { copyImageToClipboard, resolveClipboardSurface, type ClipboardScope } from './imageClipboard.js';
 import { imageZoomAction, MAX_IMAGE_ZOOM, MIN_IMAGE_ZOOM, useImageLightboxZoom } from './useImageLightboxZoom.js';
+import { requestQuiet } from '../../utils/apiRequest.js';
 
 // §5.5 #17-25 — 라이트박스 그림 표시·첨부. 기본 `보기`는 오버레이가 pointer-events:none 이라 보기 동작이 그대로다. 계산은 `imageAnnotate.ts`.
 // ⑦ [자르기]·[알파 빼기]는 그림 자체를 고친다 — 세 겹(바탕·구운 표시·벡터 주석), 편집 한 번 = 되돌리기 한 칸(`imageEdit.ts`·`ImageEditBars.tsx`).
@@ -763,11 +764,8 @@ export function ImageLightboxView({
           URL.revokeObjectURL(prevAttachment.previewUrl);
         }
         if (prevAttachment.serverPath && prevAttachment.serverPath !== serverPath) {
-          void fetch(`${API_BASE}/api/agent-attachments/${sid}`, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ filePath: prevAttachment.serverPath }),
-          }).catch(() => {});
+          // 조용히 — 새 그림으로 갈아 끼운 뒤 옛 파일을 치우는 뒷정리다.
+          void requestQuiet(`${API_BASE}/api/agent-attachments/${sid}`, 'DELETE', { filePath: prevAttachment.serverPath });
         }
       } else {
         // (b) 이미 보낸 이미지(또는 그새 사라진 첨부) — 지난 기록은 두고 현재 입력창에 새 첨부로 붙인다.

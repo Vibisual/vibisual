@@ -4,6 +4,7 @@
  * 못 박는 셋: 지우기 기본 키는 `Delete` 하나 · 캔버스가 `Backspace` 를 다시 받지 않음 · 키와 메뉴가 같은 판정·실행.
  * glob 이 비면 조용히 통과하므로 "읽어 왔다"를 먼저 못 박는다.
  */
+import { appNotices } from '../../utils/appNotices.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMANDS } from '@vibisual/shared';
 
@@ -338,6 +339,22 @@ describe('묶음 삭제 실행 — 한 번의 스냅샷으로 사라진다', () 
     appBubbleIds: [], playBubbleIds: [], specDocIds: [], labRunIds: [], shelfBubbleIds: [],
     skippedWorktreeIds: [], kind: 'remove' as const, count: 0,
   };
+
+  it('서버가 거절한 것과 고정돼 건너뛴 것을 말한다 — 지웠는데 남은 까닭을 알 수 있게', async () => {
+    const said = (): unknown[] => appNotices.get().map((n) => [n.key, n.values?.['count']]);
+    const send = async (make: () => Response): Promise<void> => {
+      const prev = globalThis.fetch;
+      globalThis.fetch = (async () => make()) as unknown as typeof fetch;
+      try { runSelectionDelete({ ...empty, bubbleIds: ['a', 'b'], count: 2 }, runner()); } finally { globalThis.fetch = prev; }
+      await vi.waitFor(() => { expect(appNotices.get().length).toBeGreaterThan(0); });
+    };
+    await send(() => new Response('{"ok":true,"deleted":["a"],"blocked":["b"]}'));
+    expect(said()).toEqual([['canvas.bubbleMenu.pinnedKept', 1]]);
+    appNotices.dismiss(appNotices.get()[0]!.id);
+    await send(() => new Response('{"error":"Internal server error"}', { status: 500 }));
+    expect(said()).toEqual([['common.requestFailed.failed', undefined]]);
+    appNotices.dismiss(appNotices.get()[0]!.id);
+  });
 
   it('버블은 개별 DELETE 가 아니라 배치 창구 하나로 간다', () => {
     // 개별로 N 번 쏘면 서버가 스냅샷을 N 번 보내 버블이 나눠 사라진다.

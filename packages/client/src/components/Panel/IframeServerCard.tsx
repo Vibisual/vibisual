@@ -2,7 +2,7 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BubbleData, ServerEntry } from '@vibisual/shared';
 import { serverRespawnGate } from './serverRespawnGate.js';
-import { refusedForOtherProject } from './serverControlRefusal.js';
+import { controlServer } from './serverControlRefusal.js';
 
 interface IframeServerCardProps {
   node: BubbleData;
@@ -13,16 +13,6 @@ function extractPortFromUrl(url?: string): number | null {
   if (!url) return null;
   const m = url.match(/:(\d+)(?:\/|$)/);
   return m?.[1] ? parseInt(m[1], 10) : null;
-}
-
-/** 호출 결과 — 서버가 "다른 프로젝트의 서버라 손대지 않았다"고 답했으면 true(§7.11 / §3.5). */
-async function callApi(path: string, id: string): Promise<boolean> {
-  const res = await fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id }),
-  });
-  return refusedForOtherProject(res);
 }
 
 export const IframeServerCard = memo(function IframeServerCard({
@@ -66,18 +56,16 @@ export const IframeServerCard = memo(function IframeServerCard({
     if (!serverId || !canRespawn || busy) return;
     setBusy('restart');
     setRefusedFor(null);
-    try { if (await callApi('/api/restart-server', serverId)) setRefusedFor(serverId); }
-    catch { /* ignore — 서버가 graph_snapshot 브로드캐스트 */ }
-    finally { setBusy(null); }
+    if (await controlServer('/api/restart-server', { id: serverId })) setRefusedFor(serverId);
+    setBusy(null);
   }, [serverId, canRespawn, busy]);
 
   const handleStop = useCallback(async () => {
     if (!serverId || busy) return;
     setBusy('stop');
     setRefusedFor(null);
-    try { if (await callApi('/api/stop-server', serverId)) setRefusedFor(serverId); }
-    catch { /* ignore */ }
-    finally { setBusy(null); }
+    if (await controlServer('/api/stop-server', { id: serverId })) setRefusedFor(serverId);
+    setBusy(null);
   }, [serverId, busy]);
 
   const handleStart = useCallback(async () => {
@@ -85,9 +73,8 @@ export const IframeServerCard = memo(function IframeServerCard({
     setBusy('start');
     setRefusedFor(null);
     // /api/restart-server 는 alive 면 kill+respawn, 아니면 그냥 spawn — Start 와 동일 동작
-    try { if (await callApi('/api/restart-server', serverId)) setRefusedFor(serverId); }
-    catch { /* ignore */ }
-    finally { setBusy(null); }
+    if (await controlServer('/api/restart-server', { id: serverId })) setRefusedFor(serverId);
+    setBusy(null);
   }, [serverId, canRespawn, busy]);
 
   const kindLabel = node.serverKind === 'frontend' ? 'FE' : node.serverKind === 'backend' ? 'BE' : '?';

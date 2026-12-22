@@ -56,6 +56,7 @@ import { shortcutLabel } from '../../utils/platform.js';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog.js';
 import { SelfCompactConfirm } from '../Panel/SelfCompactConfirm.js';
 import { CreditVendorPages } from '../Panel/CreditPages.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 const API_BASE = '';
 
@@ -243,16 +244,12 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
   // 바이너리 선택 저장 — `claudeBinPath` 를 글로벌 user-defaults 에 PUT. ''=Auto(override 해제).
   const selectBin = useCallback(async (binPath: string | null) => {
     setSavingBin(true);
-    try {
-      await fetch(`${API_BASE}/api/user-defaults`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ claudeBinPath: binPath ?? '' } satisfies Partial<UserDefaults>),
-      });
+    const saved = await requestNotify(`${API_BASE}/api/user-defaults`, 'PUT', { claudeBinPath: binPath ?? '' } satisfies Partial<UserDefaults>);
+    if (saved.ok) {
       setBinChanged(true);
       await loadInstalls(false);
-    } catch { /* ignore */ }
-    finally { setSavingBin(false); }
+    }
+    setSavingBin(false);
   }, [loadInstalls]);
 
   // userDefaults 가 외부에서 갱신되면 폼 재시드 (단, dirty 일 땐 사용자 작업 보호)
@@ -1231,14 +1228,9 @@ function ClaudeAutoUpdateSection({ source, outdated, onRefresh, managed, usesMan
 
   const toggle = useCallback(async () => {
     setSaving(true);
-    try {
-      await fetch(`${API_BASE}/api/user-defaults`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ claudeAutoUpdate: { enabled: !enabled } } satisfies Partial<UserDefaults>),
-      });
-    } catch { /* WS user_defaults_updated 로 따라온다 */ }
-    finally { setSaving(false); }
+    // 저장된 값은 WS user_defaults_updated 로 따라온다.
+    await requestNotify(`${API_BASE}/api/user-defaults`, 'PUT', { claudeAutoUpdate: { enabled: !enabled } } satisfies Partial<UserDefaults>);
+    setSaving(false);
   }, [enabled]);
 
   return (
@@ -1429,14 +1421,9 @@ function CodexAutoUpdateSection({ setup, managed, userSelected }: {
 
   const toggle = useCallback(async () => {
     setSaving(true);
-    try {
-      await fetch(`${API_BASE}/api/user-defaults`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ codexAutoUpdate: { enabled: !enabled } } satisfies Partial<UserDefaults>),
-      });
-    } catch { /* WS user_defaults_updated 로 따라온다 */ }
-    finally { setSaving(false); }
+    // 저장된 값은 WS user_defaults_updated 로 따라온다.
+    await requestNotify(`${API_BASE}/api/user-defaults`, 'PUT', { codexAutoUpdate: { enabled: !enabled } } satisfies Partial<UserDefaults>);
+    setSaving(false);
   }, [enabled]);
 
   return (
@@ -1763,16 +1750,12 @@ function CodexVersionTab({ about }: { about: ClaudeInstallsInfo | null }): React
   // 보조 선택 저장 — `codexBinPath` 를 글로벌 user-defaults 에 PUT. '' = 기본(앱 전용).
   const selectBin = useCallback(async (binPath: string | null) => {
     setSaving(true);
-    try {
-      await fetch(`${API_BASE}/api/user-defaults`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ codexBinPath: binPath ?? '' } satisfies Partial<UserDefaults>),
-      });
+    const saved = await requestNotify(`${API_BASE}/api/user-defaults`, 'PUT', { codexBinPath: binPath ?? '' } satisfies Partial<UserDefaults>);
+    if (saved.ok) {
       setChanged(true);
       await Promise.all([loadInstalls(), refreshCodexSetup()]);
-    } catch { /* ignore */ }
-    finally { setSaving(false); }
+    }
+    setSaving(false);
   }, [loadInstalls, refreshCodexSetup]);
 
   const activeRow = installs?.installs.find((i) => i.active) ?? null;

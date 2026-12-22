@@ -56,6 +56,7 @@ import {
   type MemoBounds,
   type MemoPatch,
 } from './sessionMemo.js';
+import { requestJson } from '../../utils/apiRequest.js';
 
 /**
  * §5.5 #17-36 — 스티키 메모 판: 낙관 표시 + 잠잠해지면 전량 `PUT /api/session-memos`. 세션 탭은 `subAgents[].memos`, 메인 탭은 `agentMemos[agentId]`.
@@ -238,16 +239,14 @@ function SessionMemoLayerImpl({
         });
         return;
       }
-      void fetch('/api/session-memos', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ agentId, subAgentId: sessionId, memos: next }),
-      })
-        .then((r) => r.json() as Promise<{ ok?: boolean; memos?: SessionMemo[] }>)
-        // 서버가 정화한 판본을 기준으로 삼는다 — 우리가 보낸 원본과 한 글자라도 다르면
-        //   비교가 영영 안 맞아 낙관 표시를 놓아주지 못한다.
-        .then((data) => { if (version === writeVersion.current && data?.memos) pushedRef.current = JSON.stringify(data.memos); })
-        .catch(() => { pushedRef.current = null; /* 실패 — 낙관 표시를 계속 들고 있는다 */ });
+      void requestJson<{ memos?: SessionMemo[] } | undefined>('/api/session-memos', 'PUT', { agentId, subAgentId: sessionId, memos: next }).then((sent) => {
+        if (version !== writeVersion.current) return;
+        const memos = sent.ok ? sent.data?.memos : undefined;
+        setSaveFailed(!memos);
+        // 서버가 정화한 판본을 기준으로 삼는다 — 우리가 보낸 원본과 한 글자라도 다르면 비교가 영영 안 맞아 낙관 표시를 놓아주지 못한다.
+        //   못 보냈으면 기준을 비워 낙관 표시를 계속 들고 있는다.
+        pushedRef.current = memos ? JSON.stringify(memos) : null;
+      });
     };
     if (immediate) send();
     else pushTimer.current = setTimeout(send, PUSH_DEBOUNCE_MS);

@@ -213,21 +213,31 @@ export function Header({
             onOpenCommandCenter={openCommandCenter}
           />
 
-          {/* Connection indicator — 누르면 서버 코어 로그 팝업(§7.7). */}
+          {/* Connection indicator — 누르면 서버 코어 로그 팝업(§7.7). 폰 폭의 것은 접히는 이 묶음 밖에 따로 선다. */}
           <button
             type="button"
             onClick={() => setShowServerLog(true)}
             title={t('header.conn.viewLogs')}
-            className="app-nodrag flex items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors duration-150 hover:bg-white/[0.08]"
+            className="app-nodrag flex items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors duration-150 max-md:hidden hover:bg-white/[0.08]"
           >
             <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${CONN_DOT[connectionStatus]}`} />
-            {/* 폰에서는 점만 — 글자는 자리를 두 배로 먹는데 색이 이미 같은 말을 한다. */}
-            <span className="text-[12px] text-gray-300 max-md:hidden">{connLabel[connectionStatus]}</span>
+            <span className="text-[12px] text-gray-300">{connLabel[connectionStatus]}</span>
           </button>
 
           {/* Language switcher — 옵션창 Appearance › Language 와 같은 값(§4). 온보딩 백드롭이 덮는 동안은 슬롯이 같은 전환기를 창 위로 띄운다. */}
           <HeaderLanguageSlot />
         </div>
+
+        {/* 폰 전용 연결 점 — 묶음이 접힌 동안에도 끊긴 것이 보여야 한다(§7.7). 글자 대신 색과 이름표로 말한다. */}
+        <button
+          type="button"
+          onClick={() => setShowServerLog(true)}
+          title={t('header.conn.viewLogs')}
+          aria-label={`${connLabel[connectionStatus]} · ${t('header.conn.viewLogs')}`}
+          className="app-nodrag hidden h-7 w-6 flex-shrink-0 items-center justify-center rounded-md transition-colors max-md:flex hover:bg-white/[0.08] pointer-coarse:h-8 pointer-coarse:w-7"
+        >
+          <span className={`h-2 w-2 rounded-full ${CONN_DOT[connectionStatus]}`} />
+        </button>
 
         {/* 폰 전용 — 위 묶음을 펼치고 다시 접는 손잡이. md 이상에서는 그리지 않는다. */}
         <button

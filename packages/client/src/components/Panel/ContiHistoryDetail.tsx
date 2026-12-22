@@ -12,6 +12,7 @@ import {
 import { useGraphStore } from '../../stores/graphStore.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
 import { formatSince } from '../../formatSince.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 interface Props {
   agentId: string;
@@ -41,12 +42,10 @@ export function ContiHistoryDetail({ agentId }: Props): React.JSX.Element {
    * §5.5 #17-6 (H-27) ⑦ — 응답을 받은 뒤 그 세션을 실어 한 번만 연다(먼저 열면 밖에 나간 남의 창이 바뀐다). 실패해도 창은 연다.
    */
   const handleGenerate = useCallback(() => {
-    fetch(`/api/subagents/${agentId}`, { method: 'POST' })
-      .then((r) => r.json())
-      .then((data: { subAgent?: { id: string } }) => {
-        openIDEOverlay(agentId, data.subAgent ? { focus: { sessionId: data.subAgent.id } } : undefined);
-      })
-      .catch(() => { openIDEOverlay(agentId); });
+    void requestNotify<{ subAgent?: { id: string } } | undefined>(`/api/subagents/${agentId}`, 'POST').then((made) => {
+      const sessionId = made.ok ? made.data?.subAgent?.id : undefined;
+      openIDEOverlay(agentId, sessionId ? { focus: { sessionId } } : undefined);
+    });
   }, [agentId, openIDEOverlay]);
 
   // §5.13 (Q) — 대본에서 콘티. 접혀 있다가 사용자가 열 때만 자리를 차지한다.

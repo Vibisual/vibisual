@@ -84,7 +84,8 @@ import { resolveSkillPluginState, skillLoadsNow } from '@vibisual/shared';
 import { RECENT_USE_RING, normalizeRecentUseRingCount } from '@vibisual/shared';
 import { SkillStateTag } from '../SkillStateTag.js';
 import { clientPathPlatform } from '../../utils/platform.js';
-import { requestJson, type RequestFailReason } from '../../utils/apiRequest.js';
+import { requestJson, requestNotify, type RequestFailReason } from '../../utils/apiRequest.js';
+import { OPENING } from '../../utils/appNotices.js';
 import { AGENT_ROLLOVER_CHOICES, agentRolloverChoiceOf, agentRolloverValueOf, withAgentRolloverPayload, type AgentRolloverChoice } from './agentRolloverChoice.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
 
@@ -764,7 +765,7 @@ export function AgentConfigPopup({
     if (isLocal) return;
     setModelListChecking(true);
     try {
-      await (isCodex ? refreshCodexModels(force) : refreshModelRegistry());
+      await (isCodex ? refreshCodexModels(force, force) : refreshModelRegistry(force));
     } finally {
       setModelListChecking(false);
     }
@@ -1426,7 +1427,7 @@ export function AgentConfigPopup({
           </span>
           <button
             type="button"
-            onClick={() => { void refreshCodexModels(); }}
+            onClick={() => { void refreshCodexModels(true, true); }}
             className="flex-shrink-0 rounded bg-gray-700 px-2.5 py-1 text-xs text-gray-200 transition-colors hover:bg-gray-600"
           >
             {t('panel.agentConfig.codex.reloadModels', { defaultValue: '다시 읽기' })}
@@ -2051,12 +2052,12 @@ export function AgentConfigPopup({
                           <span className="ml-auto flex items-center gap-1 opacity-0 transition-opacity group-hover/ctx:opacity-100 pointer-coarse:opacity-100">
                             {item.lines != null && <span className="mr-1 text-[12px] text-gray-600">{item.lines}L</span>}
                             <HoverTip text={t('panel.fileEdit.openInEditor')} className="inline-flex">
-                              <button type="button" onClick={() => { fetch(`${API_BASE}/api/open-context-path`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filePath: item.path, mode: 'file' }) }).catch(() => {}); }} className="rounded p-0.5 text-gray-500 hover:bg-gray-700 hover:text-gray-300 pointer-coarse:p-2">
+                              <button type="button" aria-label={t('panel.fileEdit.openInEditor')} onClick={() => { void requestNotify(`${API_BASE}/api/open-context-path`, 'POST', { filePath: item.path, mode: 'file' }, OPENING); }} className="rounded p-0.5 text-gray-500 hover:bg-gray-700 hover:text-gray-300 pointer-coarse:p-2">
                                 <svg className="h-3 w-3" viewBox="0 0 16 16" fill="currentColor"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z" /></svg>
                               </button>
                             </HoverTip>
                             <HoverTip text={t('ide.streamRenderer.pathLink.menu.revealFile')} className="inline-flex">
-                              <button type="button" onClick={() => { fetch(`${API_BASE}/api/open-context-path`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filePath: item.path, mode: 'folder' }) }).catch(() => {}); }} className="rounded p-0.5 text-gray-500 hover:bg-gray-700 hover:text-gray-300 pointer-coarse:p-2">
+                              <button type="button" aria-label={t('ide.streamRenderer.pathLink.menu.revealFile')} onClick={() => { void requestNotify(`${API_BASE}/api/open-context-path`, 'POST', { filePath: item.path, mode: 'folder' }, OPENING); }} className="rounded p-0.5 text-gray-500 hover:bg-gray-700 hover:text-gray-300 pointer-coarse:p-2">
                                 <svg className="h-3 w-3" viewBox="0 0 16 16" fill="currentColor"><path d="M.513 1.513A1.75 1.75 0 0 1 1.75 1h3.5c.464 0 .909.184 1.237.513l1.414 1.414a.25.25 0 0 0 .177.073h5.672c.966 0 1.75.784 1.75 1.75v8.5A1.75 1.75 0 0 1 13.75 15H1.75A1.75 1.75 0 0 1 0 13.25V2.75c0-.464.184-.909.513-1.237Z" /></svg>
                               </button>
                             </HoverTip>

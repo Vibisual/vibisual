@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AreaErrorBoundary } from '../components/Layout/AreaErrorBoundary.js';
+import { ConnectionBand } from '../components/Layout/ConnectionBand.js';
 import { WindowControls } from '../components/Layout/WindowControls.js';
 import { AppShellHost } from './AppShellHost.js';
 import { parseAppHash, type AppHash } from './appHash.js';
@@ -198,6 +199,7 @@ export function DetachedAppWindow({ initial }: { initial: AppHash }): React.JSX.
       </button>}
       <WindowControls />
     </div>
+    <ConnectionBand />
     {error && <p role="alert" className="shrink-0 bg-rose-950 px-3 py-1 text-xs text-rose-100">{t('panel.apps.window.transferFailed')}</p>}
     {/* §5.13 (S-12) 앱 화면 안의 머리줄(`data-window-drag`)도 제목줄과 같은 손잡이 — 끌어 옮기기·앱 안으로 되돌리기·두 번 눌러 최대화. */}
     <div className="min-h-0 flex-1"

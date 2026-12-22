@@ -6,6 +6,8 @@ import type {
   WorkspacePathKind,
 } from '@vibisual/shared';
 import type { ExplorerDirCache } from './explorerModel.js';
+import { requestNotify } from '../../utils/apiRequest.js';
+import { OPENING } from '../../utils/appNotices.js';
 
 /**
  * §5.5 #17-19 — 탐색기의 서버 대화(지연 조회 + 캐시). 펼칠 때 그 폴더 자식만 `GET /api/workspace-dir` 로 받고, 새로고침은 펼친 폴더만 다시 받는다.
@@ -46,20 +48,12 @@ export interface WorkspaceExplorerApi {
  */
 export function openFileByPath(absolutePath: string, nodePath: string, line?: number): void {
   const at = typeof line === 'number' && Number.isSafeInteger(line) && line > 0 ? { line } : {};
-  void fetch('/api/open-node-file', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nodePath, absolutePath, ...at }),
-  }).catch(() => { /* 열기 실패는 화면을 막지 않는다 */ });
+  void requestNotify('/api/open-node-file', 'POST', { nodePath, absolutePath, ...at }, OPENING);
 }
 
 /** 시스템 탐색기에서 폴더를 열거나 파일을 선택한다 — 기존 폴더 열기 경로 재사용(새 열기 레일 ❌). */
 export function openFolderByPath(absolutePath: string, nodePath: string): void {
-  void fetch('/api/open-node-folder', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nodePath, absolutePath }),
-  }).catch(() => { /* 열기 실패는 화면을 막지 않는다 */ });
+  void requestNotify('/api/open-node-folder', 'POST', { nodePath, absolutePath }, OPENING);
 }
 
 /** 루트 기준 상대 경로로 파일을 연다(트리 행에서 사용). `line` 을 주면 그 줄에서. */

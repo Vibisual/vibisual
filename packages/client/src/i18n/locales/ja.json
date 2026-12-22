@@ -11,7 +11,9 @@
       "connecting": "接続中",
       "connected": "接続済み",
       "disconnected": "切断",
-      "viewLogs": "サーバーログを表示"
+      "viewLogs": "サーバーログを表示",
+      "lost": "接続が切れました。再接続しています…",
+      "reconnect": "再接続"
     },
     "rightTools": {
       "expand": "ヘッダーのツールを表示",
@@ -65,7 +67,9 @@
       "confirmCloseConfirm": "閉じる",
       "confirmCloseCancel": "キャンセル",
       "confirmCloseForceAll": "すべてのエージェントを強制終了",
-      "confirmCloseForceAllHint": "開いているすべてのプロジェクトのエージェントを停止してから閉じます。"
+      "confirmCloseForceAllHint": "開いているすべてのプロジェクトのエージェントを停止してから閉じます。",
+      "stopAgentsFailed": "エージェントを停止できませんでした。{{reason}}",
+      "reopenMissing": "プロジェクトのフォルダーが見つからないため、タブを開き直せません。"
     },
     "usage": {
       "tooltip": "5時間の上限の{{percent}}%を使用 — クリックで詳細",
@@ -1243,7 +1247,8 @@
       "close": "閉じる",
       "partialTitle": "フォルダが一部しか削除されていません",
       "partialDesc": "フォルダを完全に削除できませんでした — {{path}} に {{files}} 件が残っています。ファイルを使用しているプログラム（エディタ、ターミナル、開発サーバー）を閉じてから再試行してください。",
-      "retryDelete": "再試行"
+      "retryDelete": "再試行",
+      "deleteFailed": "削除に失敗しました"
     },
     "agentConfig": {
       "autoEdge": {
@@ -3050,7 +3055,6 @@
         "need_refresh": "{{engine}}を再確認してください。"
       },
       "errors": {
-        "details": "詳細",
         "offline": "Vibisual サーバーに接続できません。アプリが起動しているか確認してください。",
         "conflict": "文書が同時に変更されました。もう一度お試しください。",
         "missingDoc": "この文書またはバージョンはもう存在しません。",
@@ -9176,7 +9180,8 @@
       "replayLinksNote_one": "{{count}} 個のバブル。もう一度エージェントをクリックするとクリアされます",
       "replayLinksNote_other": "{{count}} 個のバブル。もう一度エージェントをクリックするとクリアされます",
       "replayLinksRunning": "実行中は、現在のリンクがすでに表示されています",
-      "replayLinksEmpty": "再表示できる以前のリンクはまだありません"
+      "replayLinksEmpty": "再表示できる以前のリンクはまだありません",
+      "pinnedKept": "ピン留めされたバブル{{count}}件は削除していません。削除するにはピン留めを解除してください。"
     },
     "pathLock": {
       "badgeSelf": "ロック中：どのAIも開く前に必ず確認を求めます",
@@ -9686,7 +9691,10 @@
       "invalid": "サーバーがこの値を受け付けませんでした。入力内容を確認してください。",
       "failed": "処理できませんでした。もう一度お試しください。",
       "notSaved": "保存できませんでした。変更内容はそのまま残っています。{{reason}}",
-      "external": "自宅の外からは利用できません。このPCと同じネットワークに接続するか、PCで直接操作してください。"
+      "external": "自宅の外からは利用できません。このPCと同じネットワークに接続するか、PCで直接操作してください。",
+      "pinned": "ピン留めされているため削除できません。先にピン留めを解除してください。",
+      "refused": "現在の状態では実行できません。理由は［詳細］で確認できます。",
+      "openBlocked": "開いているプロジェクトの外にあるため、ここからは開けません。"
     },
     "palette": {
       "title": "コマンドを探す",
@@ -9712,6 +9720,9 @@
       "description": "止まったのはここだけです。ほかの画面はそのまま使えます。",
       "repeated": "また止まりました。閉じて、しばらくしてから開き直してください。",
       "denyAndClose": "拒否して閉じる"
+    },
+    "notice": {
+      "details": "詳細"
     }
   },
   "commandCenter": {
@@ -9905,7 +9916,8 @@
     "trashDeleteHint": "選択して Delete · Shift で複数選択",
     "purgeConfirmMany": "エージェント {{count}}件と個別メモリ {{n}}枚がすべて削除されます。",
     "purgeIrreversible": "元に戻せません。",
-    "trashItemsMore": "ほか {{n}}件"
+    "trashItemsMore": "ほか {{n}}件",
+    "purgeFailed": "削除できませんでした。{{reason}}"
   },
   "providers": {
     "settingsScope": "設定の適用範囲",

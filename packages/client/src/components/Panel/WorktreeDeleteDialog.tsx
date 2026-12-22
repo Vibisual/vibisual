@@ -25,6 +25,8 @@ export const WorktreeDeleteDialog = memo(function WorktreeDeleteDialog(): React.
   const [phase, setPhase] = useState<Phase>('loading');
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const [errText, setErrText] = useState<string>('');
+  /** 병합이 막힌 것과 지우기가 안 된 것은 할 일이 다르다 — 제목이 가른다. */
+  const [errTitle, setErrTitle] = useState<'mergeFailed' | 'deleteFailed'>('deleteFailed');
   const [copied, setCopied] = useState(false);
   /** 잠긴 파일 때문에 반만 지워진 폴더의 잔여 목록. */
   const [leftover, setLeftover] = useState<{ path: string; files: string[] } | null>(null);
@@ -60,6 +62,7 @@ export const WorktreeDeleteDialog = memo(function WorktreeDeleteDialog(): React.
           '',
           body.stderr ?? '',
         ].join('\n').trim();
+        setErrTitle(body.step === 'merge' ? 'mergeFailed' : 'deleteFailed');
         setErrText(message);
         setPhase('error');
         return;
@@ -72,8 +75,9 @@ export const WorktreeDeleteDialog = memo(function WorktreeDeleteDialog(): React.
         return;
       }
       close();
-    } catch (e) {
-      setErrText(e instanceof Error ? e.message : String(e));
+    } catch {
+      setErrTitle('deleteFailed');
+      setErrText(t('common.requestFailed.offline'));
       setPhase('error');
     }
   }, [target, status, close, t]);
@@ -92,6 +96,7 @@ export const WorktreeDeleteDialog = memo(function WorktreeDeleteDialog(): React.
         ok?: boolean; error?: string; partial?: boolean; remainingPath?: string; remaining?: string[]; cleanupError?: string;
       };
       if (!res.ok || !body.ok) {
+        setErrTitle('deleteFailed');
         setErrText(body.error ?? t('common.requestFailed.failed'));
         setPhase('error');
         return;
@@ -103,11 +108,12 @@ export const WorktreeDeleteDialog = memo(function WorktreeDeleteDialog(): React.
         return;
       }
       close();
-    } catch (e) {
-      setErrText(e instanceof Error ? e.message : String(e));
+    } catch {
+      setErrTitle('deleteFailed');
+      setErrText(t('common.requestFailed.offline'));
       setPhase('error');
     }
-  }, [leftover, close]);
+  }, [leftover, close, t]);
 
   const copyErr = useCallback(async () => {
     try { await navigator.clipboard.writeText(errText); setCopied(true); setTimeout(() => setCopied(false), 1500); }
@@ -248,7 +254,7 @@ export const WorktreeDeleteDialog = memo(function WorktreeDeleteDialog(): React.
               </button>
             </div>
             <div className="mb-2 text-xs text-gray-300">
-              {t('panel.worktreeDelete.partialDesc', { count: leftover.files.length, path: leftover.path })}
+              {t('panel.worktreeDelete.partialDesc', { files: leftover.files.length, path: leftover.path })}
             </div>
             <pre className="scrollbar-thin max-h-48 overflow-auto rounded border border-gray-800 bg-black/60 p-3 font-mono text-xs text-gray-200 select-text whitespace-pre-wrap break-words">
               {leftover.files.length > 0 ? leftover.files.join('\n') : leftover.path}
@@ -275,7 +281,7 @@ export const WorktreeDeleteDialog = memo(function WorktreeDeleteDialog(): React.
         {phase === 'error' && (
           <div className="px-5 py-4">
             <div className="mb-2 flex items-center justify-between">
-              <div className="text-sm font-semibold text-red-300">{t('panel.worktreeDelete.mergeFailed')}</div>
+              <div className="text-sm font-semibold text-red-300">{t(`panel.worktreeDelete.${errTitle}`)}</div>
               <button
                 type="button"
                 onClick={() => { void copyErr(); }}

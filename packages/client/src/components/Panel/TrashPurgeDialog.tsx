@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
+import type { RequestFailReason } from '../../utils/apiRequest.js';
 import { LayerRoot } from '../Layout/LayerRoot.js';
 
 /** 목록에 이름을 몇 개까지 펼칠지 — 나머지는 "외 N개" 로 접는다. */
@@ -15,8 +16,10 @@ export const TrashPurgeDialog = memo(function TrashPurgeDialog(): React.JSX.Elem
   const purgeTrashedAgents = useGraphStore((s) => s.purgeTrashedAgents);
   const nodeMap = useGraphStore((s) => s.nodeMap);
   const [running, setRunning] = useState(false);
+  const [failed, setFailed] = useState<RequestFailReason | null>(null);
 
   useEffect(() => {
+    setFailed(null);
     if (!target) { setRunning(false); return; }
     function onKey(e: KeyboardEvent): void {
       if (e.key === 'Escape') close();
@@ -28,8 +31,12 @@ export const TrashPurgeDialog = memo(function TrashPurgeDialog(): React.JSX.Elem
   const confirm = useCallback(async () => {
     if (!target || running) return;
     setRunning(true);
-    await purgeTrashedAgents(target.ids);
-    close();
+    setFailed(null);
+    const sent = await purgeTrashedAgents(target.ids);
+    // 실패했는데 닫으면 지워진 줄 안다 — 창을 둔 채 까닭을 말하고, 같은 단추로 다시 누르게 한다.
+    if (sent.ok) { close(); return; }
+    setRunning(false);
+    setFailed(sent.reason);
   }, [target, running, purgeTrashedAgents, close]);
 
   const backdrop = useBackdropDismiss(close);
@@ -71,6 +78,11 @@ export const TrashPurgeDialog = memo(function TrashPurgeDialog(): React.JSX.Elem
           <div className="mb-4 text-xs text-gray-400">
             {t('trash.purgeIrreversible', { defaultValue: '되돌릴 수 없습니다.' })}
           </div>
+          {failed && (
+            <p role="alert" className="mb-4 text-xs text-red-300">
+              {t('trash.purgeFailed', { reason: t(`common.requestFailed.${failed}`) })}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <button
               type="button"

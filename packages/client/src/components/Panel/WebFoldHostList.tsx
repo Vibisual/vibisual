@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WebEntry, WebFoldHost, WebFoldInfo } from '@vibisual/shared';
 import { WebEntryList } from './WebEntryList.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 interface Props {
   /** 접힌 웹 버블의 내역(서버 값 그대로 · 최근 호스트가 앞). */
@@ -54,7 +55,7 @@ function WebFoldHostRow({
 }): React.JSX.Element {
   const { t } = useTranslation();
   const handlePin = useCallback(() => {
-    fetch(`/api/bubble/${host.id}/preserve-pin`, { method: 'PATCH' }).catch(() => {});
+    void requestNotify(`/api/bubble/${host.id}/preserve-pin`, 'PATCH');
   }, [host.id]);
 
   return (

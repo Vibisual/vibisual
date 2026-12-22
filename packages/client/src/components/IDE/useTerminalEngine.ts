@@ -7,6 +7,7 @@ import { getCmdTerminalWatch } from './cmdTerminalWatch.js';
 import { attachTerminalEngineSignals, type TerminalEngineAttachment } from './terminalEngineSignals.js';
 import { BackgroundScreen, readScreenLines } from './terminalScreen.js';
 import type { TerminalStateTracker } from './terminalStateSniffer.js';
+import { requestQuiet } from '../../utils/apiRequest.js';
 
 interface TerminalEngineInput {
   agentId: string;
@@ -71,11 +72,8 @@ export function useTerminalEngine({ agentId, sessionId, termId, hostRef, transpo
     if (!hasAttention) return;
     const markSeen = (): void => {
       if (!inSight(hostRef.current)) return;
-      void Promise.resolve(fetch('/api/cmd-attention-seen', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ termId }),
-      })).catch(() => { /* 표시 전용 — 다음에 볼 때 다시 지운다 */ });
+      // 조용히 — 보면 따라가는 "봤다" 표식이다. 다음에 볼 때 다시 지운다.
+      void requestQuiet('/api/cmd-attention-seen', 'POST', { termId });
     };
     markSeen();
     window.addEventListener('focus', markSeen);

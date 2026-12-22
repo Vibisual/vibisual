@@ -47,6 +47,8 @@ import { isProjectFolderNodeId } from '../../utils/projectFolderView.js';
 import { isDedicatedHubNodeId } from '../../utils/dedicatedBubbleInfo.js';
 import { DedicatedHubSection } from './DedicatedHubSection.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
+import { requestNotify } from '../../utils/apiRequest.js';
+import { OPENING } from '../../utils/appNotices.js';
 
 /**
  * §5.5 #17-50 — 남의 판(IDE 세션 지도)이 고른 버블. 캔버스 전역 선택 대신 이것을 그 판 안 오른쪽에 그린다.
@@ -168,11 +170,7 @@ export function DetailPanel({
     keep: MAX_COMMAND_APP_HISTORY,
     limited: commandHistoryLimited,
     onChange: (limited: boolean) => {
-      fetch('/api/command-history/unlimited', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nodeId: node.id, unlimited: !limited }),
-      }).catch(() => {});
+      void requestNotify('/api/command-history/unlimited', 'POST', { nodeId: node.id, unlimited: !limited });
     },
   } : undefined), [node?.bubbleType, node?.id, commandHistoryLimited]);
   const subAgents = useGraphStore((s) => s.subAgents);
@@ -363,11 +361,7 @@ export function DetailPanel({
     const trimmed = editValue.trim();
     if (!trimmed || !node) { setEditing(false); return; }
     if (trimmed !== node.label) {
-      fetch(`/api/bubble/${node.id}/label`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label: trimmed }),
-      }).catch(() => {});
+      void requestNotify(`/api/bubble/${node.id}/label`, 'PATCH', { label: trimmed });
     }
     setEditing(false);
   }, [editValue, node]);
@@ -440,7 +434,7 @@ export function DetailPanel({
     && !node.webFold;
   const handleTogglePreservePin = useCallback(() => {
     if (!node) return;
-    fetch(`/api/bubble/${node.id}/preserve-pin`, { method: 'PATCH' }).catch(() => {});
+    void requestNotify(`/api/bubble/${node.id}/preserve-pin`, 'PATCH');
   }, [node?.id]);
   const currentFolder = currentFolderId ? storeNodeMap[currentFolderId] : undefined;
   const rootEffectivePath = isRoot && currentFolder ? currentFolder.path : (node?.path ?? '');
@@ -450,22 +444,14 @@ export function DetailPanel({
     if (!isFile || !node) return;
     // absolutePath 우선 — 서버가 올바른 프로젝트 인스턴스에서 이미 해석한 경로.
     // nodePath만 보내면 서버가 첫 매치 인스턴스를 고르다 타 프로젝트 파일이 열리는 버그(프로젝트 컨텍스트 소실).
-    fetch(`/api/open-node-file`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nodePath: node.path, absolutePath: node.absolutePath ?? null }),
-    }).catch(() => {});
+    void requestNotify('/api/open-node-file', 'POST', { nodePath: node.path, absolutePath: node.absolutePath ?? null }, OPENING);
   }, [isFile, node?.path, node?.absolutePath]);
 
   const handleOpenFolder = useCallback(() => {
     if (!hasPath || !node) return;
     const folderNodePath = isRoot ? rootEffectivePath : node.path;
     const folderAbs = isRoot ? (rootEffectiveAbsPath ?? null) : (node.absolutePath ?? null);
-    fetch(`/api/open-node-folder`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nodePath: folderNodePath, absolutePath: folderAbs }),
-    }).catch(() => {});
+    void requestNotify('/api/open-node-folder', 'POST', { nodePath: folderNodePath, absolutePath: folderAbs }, OPENING);
   }, [hasPath, isRoot, rootEffectivePath, rootEffectiveAbsPath, node?.path, node?.absolutePath]);
 
   // Task Edge / Comment Box 선택 훅 — 모든 조기 return 전에 호출해야 hooks order가 안정됨
@@ -1092,9 +1078,7 @@ export function DetailPanel({
                   type="checkbox"
                   checked={node.ghostInfo?.pinned ?? false}
                   onChange={() => {
-                    fetch(`/api/bubble/${node.id}/disappear-pause`, {
-                      method: 'PATCH',
-                    }).catch(() => {});
+                    void requestNotify(`/api/bubble/${node.id}/disappear-pause`, 'PATCH');
                   }}
                   className="h-3.5 w-3.5 rounded border-gray-600 bg-gray-700 accent-amber-500"
                 />
@@ -1350,11 +1334,7 @@ export function DetailPanel({
                   checked={!node.unlimitedFileEdits}
                   onChange={(e) => {
                     const unlimited = !e.target.checked;
-                    fetch('/api/file-edits/unlimited', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ nodePath: node.path, unlimited }),
-                    }).catch(() => {});
+                    void requestNotify('/api/file-edits/unlimited', 'POST', { nodePath: node.path, unlimited });
                   }}
                 />
                 {t('panel.fileEdit.limitLabel', { count: MAX_FILE_EDITS })}

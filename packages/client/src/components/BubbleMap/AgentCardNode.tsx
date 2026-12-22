@@ -52,6 +52,7 @@ import {
   pickCardSession,
   type LinkedOutputNode,
 } from './agentCard.js';
+import { requestQuiet } from '../../utils/apiRequest.js';
 
 /**
  * §5.4 #36 (A) — 에이전트 말풍선. 우클릭 메뉴 맨 아래 [말풍선으로 전환] ↔ 같은 자리 [버블로 되돌리기](우클릭 자체는 아무것도 바꾸지 않는다).
@@ -232,11 +233,8 @@ export const AgentCardNode = memo(function AgentCardNode({ id, data, selected }:
     canvasSelection.replace();
     useGraphStore.getState().selectNode(agentId);
     if (shouldDismissOnSelect(data.status)) {
-      fetch('/api/dismiss-agent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ agentId }),
-      }).catch(() => {});
+      // 조용히 — 고르면 따라가는 "봤다" 표식이다. 못 보내면 완료 표시가 남아 다음에 고를 때 다시 보낸다.
+      void requestQuiet('/api/dismiss-agent', 'POST', { agentId });
     }
   }, [agentId, data.status, canvasSelection]);
   const gesture = useBubbleSelectGesture({

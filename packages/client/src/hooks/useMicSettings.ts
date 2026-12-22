@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { micSettingsTarget } from '@vibisual/shared';
 import { clientOs } from '../utils/platform.js';
 import { browserMicSettingsHint } from '../utils/microphoneSettings.js';
+import { requestNotify } from '../utils/apiRequest.js';
+import { OPENING } from '../utils/appNotices.js';
 
 /** 마이크는 접속 기기의 것. 데스크톱 셸만 서버의 OS 설정을 열고 웹은 브라우저 권한을 안내한다. */
 export interface MicSettingsHandle {
@@ -41,14 +43,8 @@ export function useMicSettings(): MicSettingsHandle {
 
   const open = useCallback(async (): Promise<boolean> => {
     if (!desktop) return false;
-    try {
-      const res = await fetch('/api/mic-settings/open', { method: 'POST' });
-      if (!res.ok) return false;
-      const body = (await res.json()) as { ok?: boolean };
-      return body.ok === true;
-    } catch {
-      return false;
-    }
+    const opened = await requestNotify<{ ok?: boolean } | undefined>('/api/mic-settings/open', 'POST', undefined, OPENING);
+    return opened.ok && opened.data?.ok === true;
   }, [desktop]);
 
   return { openable, hintKey, open };

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EXTERNAL_FOLDER_MERGE_DEPTH_BOUNDS, EXTERNAL_FOLDER_MERGE_DEPTH_DEFAULT } from '@vibisual/shared';
 import { SatelliteMaxPopup } from './SatelliteMaxPopup.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 interface Props {
   /** 외부 폴더 노드 id — 서버가 이 노드로 소속 프로젝트를 찾는다. */
@@ -19,11 +20,7 @@ export function ExternalMergeDepthRow({ nodeId, depth, custom }: Props): React.J
   const [editorAt, setEditorAt] = useState<{ x: number; y: number } | null>(null);
 
   const save = useCallback((mergeDepth: number | null) => {
-    fetch('/api/external-folder/merge-depth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nodeId, mergeDepth }),
-    }).catch(() => {});
+    void requestNotify('/api/external-folder/merge-depth', 'POST', { nodeId, mergeDepth });
   }, [nodeId]);
 
   return (

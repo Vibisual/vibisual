@@ -11,7 +11,9 @@
       "connecting": "Conectando",
       "connected": "Conectado",
       "disconnected": "Desconectado",
-      "viewLogs": "Ver logs do servidor"
+      "viewLogs": "Ver logs do servidor",
+      "lost": "Conexão perdida. Reconectando…",
+      "reconnect": "Reconectar"
     },
     "rightTools": {
       "expand": "Mostrar ferramentas do cabeçalho",
@@ -65,7 +67,9 @@
       "confirmCloseConfirm": "Fechar",
       "confirmCloseCancel": "Cancelar",
       "confirmCloseForceAll": "Forçar a parada de todos os agentes",
-      "confirmCloseForceAllHint": "Para os agentes de todos os projetos abertos e depois fecha."
+      "confirmCloseForceAllHint": "Para os agentes de todos os projetos abertos e depois fecha.",
+      "stopAgentsFailed": "Os agentes não foram parados. {{reason}}",
+      "reopenMissing": "A pasta do projeto não existe mais, então a aba não pode ser reaberta."
     },
     "usage": {
       "tooltip": "{{percent}}% do limite de 5 horas usado — clique para detalhes",
@@ -1243,7 +1247,8 @@
       "close": "Fechar",
       "partialTitle": "A pasta foi apagada apenas parcialmente",
       "partialDesc": "A pasta não foi removida por completo — {{files}} item(ns) permanecem em {{path}}. Feche o programa que está usando os arquivos (editor, terminal, servidor de desenvolvimento) e tente novamente.",
-      "retryDelete": "Tentar excluir novamente"
+      "retryDelete": "Tentar excluir novamente",
+      "deleteFailed": "Falha ao excluir"
     },
     "agentConfig": {
       "autoEdge": {
@@ -3050,7 +3055,6 @@
         "need_refresh": "Verifique {{engine}} novamente."
       },
       "errors": {
-        "details": "Detalhes",
         "offline": "Não foi possível acessar o servidor do Vibisual. Verifique se o app está em execução.",
         "conflict": "O documento foi alterado ao mesmo tempo. Tente novamente.",
         "missingDoc": "Este documento ou versão não existe mais.",
@@ -9176,7 +9180,8 @@
       "replayLinksNote_one": "{{count}} bolha — clique no agente novamente para limpá-la",
       "replayLinksNote_other": "{{count}} bolhas — clique no agente novamente para limpá-las",
       "replayLinksRunning": "Enquanto ele roda, os vínculos atuais já estão visíveis",
-      "replayLinksEmpty": "Ainda não há vínculos anteriores para mostrar"
+      "replayLinksEmpty": "Ainda não há vínculos anteriores para mostrar",
+      "pinnedKept": "{{count}} bolha(s) fixada(s) foram mantidas. Desafixe-as para excluir."
     },
     "pathLock": {
       "badgeSelf": "Bloqueado — qualquer IA precisa pedir sua permissão antes de abrir",
@@ -9686,7 +9691,10 @@
       "invalid": "O servidor não aceitou o valor. Confira o que você digitou.",
       "failed": "Não foi possível concluir a solicitação. Tente novamente.",
       "notSaved": "Não foi salvo. Suas alterações continuam aqui. {{reason}}",
-      "external": "Não está disponível fora da sua rede doméstica. Conecte-se à mesma rede deste PC ou faça isso diretamente no PC."
+      "external": "Não está disponível fora da sua rede doméstica. Conecte-se à mesma rede deste PC ou faça isso diretamente no PC.",
+      "pinned": "O item está fixado e não pode ser excluído. Desafixe-o primeiro.",
+      "refused": "Não é possível fazer isso no estado atual. Abra “Detalhes” para ver o motivo.",
+      "openBlocked": "O item está fora do projeto aberto e não pode ser aberto daqui."
     },
     "palette": {
       "title": "Buscar um comando",
@@ -9712,6 +9720,9 @@
       "description": "Só esta área parou. Todo o resto continua funcionando.",
       "repeated": "Ela acabou de parar de novo. Feche e abra novamente mais tarde.",
       "denyAndClose": "Negar e fechar"
+    },
+    "notice": {
+      "details": "Detalhes"
     }
   },
   "commandCenter": {
@@ -9905,7 +9916,8 @@
     "trashDeleteHint": "Selecione e pressione Delete · Shift para vários",
     "purgeConfirmMany": "Isso exclui {{count}} agentes e todos os {{n}} cartões de memória.",
     "purgeIrreversible": "Isso não pode ser desfeito.",
-    "trashItemsMore": "+{{n}} outros"
+    "trashItemsMore": "+{{n}} outros",
+    "purgeFailed": "Nada foi excluído. {{reason}}"
   },
   "providers": {
     "settingsScope": "Escopo das configurações",

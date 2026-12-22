@@ -149,6 +149,8 @@ import type { LinkSatelliteRef } from './linkedBubbles.js';
 import { openDomainBubble } from './openDomainBubble.js';
 import { useWebOpenTargetStore } from '../../stores/webOpenTarget.js';
 import { useTranslation } from 'react-i18next';
+import { requestNotify, requestQuiet } from '../../utils/apiRequest.js';
+import { OPENING } from '../../utils/appNotices.js';
 
 /** §5.1 #2-1 (B) — 묶음 안이 아닐 때의 빈 구성(참조 고정). */
 const NO_BUNDLE_MEMBERS: BubbleData[] = [];
@@ -1472,11 +1474,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
           } else if (kind === 'app') {
             const rec = store.appBubbles.find((b) => b.id === id);
             if (rec) {
-              await fetch(`/api/app-bubbles/${id}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ x: rec.x, y: rec.y }),
-              });
+              await requestNotify(`/api/app-bubbles/${id}`, 'PATCH', { x: rec.x, y: rec.y });
             }
             setTimeout(() => useGraphStore.getState().setAppBubbleDragLock(id, false), 300);
           } else if (kind === 'spec') {
@@ -2371,11 +2369,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
         store.enterFolder(data.id);
         return;
       }
-      fetch(`/api/open-node-folder`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nodePath: data.path, absolutePath: data.absolutePath ?? null }),
-      }).catch(() => {});
+      void requestNotify('/api/open-node-folder', 'POST', { nodePath: data.path, absolutePath: data.absolutePath ?? null }, OPENING);
       return;
     }
     if (data.bubbleType === 'internal_folder' || data.bubbleType === 'worktree') {
@@ -2413,11 +2407,8 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
     if (data.bubbleType === 'agent') {
       // §6 — completed 에이전트를 IDE 로 여는 것도 확인이라 싱글 클릭처럼 dismiss 한다(fire-and-forget). 조건이 더 좁은 이유는 `agentDismiss` 주석.
       if (shouldDismissOnOpen(data.status)) {
-        fetch(`/api/dismiss-agent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ agentId: data.id }),
-        }).catch(() => {});
+        // 조용히 — 고르면 따라가는 "봤다" 표식이다. 못 보내면 완료 표시가 남아 다음에 고를 때 다시 보낸다.
+        void requestQuiet('/api/dismiss-agent', 'POST', { agentId: data.id });
       }
       // §5.5 #17-1 — 캔버스에서 여는 IDE 는 새 창(나란히 보게; 그 에이전트 창이 있으면 앞으로). 폰·좁은 화면은 자리를 재사용한다(가득 채워 서로 덮기만 한다).
       useGraphStore.getState().openIDEOverlay(data.id, { pane: isNarrowViewportNow() ? 'reuse' : 'new' });
@@ -2983,11 +2974,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
     const save = (): Promise<unknown> | undefined => {
       switch (n.type) {
         case 'appNode':
-          return fetch(`/api/app-bubbles/${n.id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(pos),
-          });
+          return requestNotify(`/api/app-bubbles/${n.id}`, 'PATCH', pos);
         case 'commentBox': return st.updateCommentBox(n.id, pos);
         case 'captureNode': return st.updateCaptureBubble(n.id, pos);
         case 'playNode': return st.updatePlayBubble(n.id, pos);
@@ -3264,13 +3251,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
       const pos = { x: node.position.x, y: node.position.y };
       store.patchAppBubbleLocal(node.id, pos);
       void (async () => {
-        try {
-          await fetch(`/api/app-bubbles/${node.id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(pos),
-          });
-        } catch { /* 다음 스냅샷이 서버 권위 값으로 정리 */ }
+        await requestNotify(`/api/app-bubbles/${node.id}`, 'PATCH', pos);
         // PATCH 가 끝난 뒤에도 버퍼를 두고 락을 푼다 — 먼저 출발한 스냅샷이 늦게 도착해
         // 방금 놓은 자리를 옛 좌표로 되돌리는 것을 막는다(캡처 버블과 동일한 300ms).
         setTimeout(() => store.setAppBubbleDragLock(node.id, false), 300);

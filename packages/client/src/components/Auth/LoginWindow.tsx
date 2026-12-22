@@ -47,7 +47,7 @@ export function LoginWindow(): React.JSX.Element | null {
   const targetAccountId = addAccountId ?? activeAccountId;
   // 고른 계정이면 종전 창구(`claudeAuth` 도 함께 갱신), 다른 슬롯이면 그 슬롯만 잰다.
   const refreshTarget = useCallback(
-    () => (targetAccountId === activeAccountId ? refreshAuth() : refreshClaudeAccountStatus(targetAccountId)),
+    (pressed?: boolean) => (targetAccountId === activeAccountId ? refreshAuth(pressed) : refreshClaudeAccountStatus(targetAccountId, pressed)),
     [targetAccountId, activeAccountId, refreshAuth],
   );
   // (I) 고른 계정이 로그아웃돼 창이 뜰 때 먼저 권할 것 — 로그인돼 있는 다른 슬롯.
@@ -103,7 +103,7 @@ export function LoginWindow(): React.JSX.Element | null {
   useEffect(() => {
     if (!succeeded) return;
     // (H) 계정 추가가 끝났으면 그 계정을 고른다 — 한 번 로그인해 둔 계정을 곧바로 쓰게.
-    if (addAccountId !== null && addAccountId !== activeAccountId) void selectClaudeAccount(addAccountId);
+    if (addAccountId !== null && addAccountId !== activeAccountId) void selectClaudeAccount(addAccountId, true);
     const id = setTimeout(() => {
       setSucceeded(false);
       setLoginGate({ forced: false });

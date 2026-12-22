@@ -16,6 +16,8 @@ import { useGraphStore } from '../../stores/graphStore.js';
 import { computeLineDiff, type ParsedEdit, type DiffRow, type WordSpan } from './diffTool.js';
 import { makeDiffCommentId, type DiffComment } from './diffCommentPrompt.js';
 import { diffStacked } from './ideResponsive.js';
+import { requestNotify } from '../../utils/apiRequest.js';
+import { OPENING } from '../../utils/appNotices.js';
 
 /** 긴 diff 방어 — hunk 당 이 줄 수까지만 렌더하고 나머지는 "… N줄 더" 로 접는다. */
 const MAX_VISIBLE_ROWS = 600;
@@ -25,11 +27,7 @@ const DIFF_MAX_HEIGHT = 440;
 /** 서버 API로 에디터 열기 — 편집 위치로 이동 (FileEditList 와 동일 경로). */
 function openInEditor(filePath: string | undefined, searchText?: string): void {
   if (!filePath) return;
-  fetch(`/api/open-in-editor`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ filePath, searchText }),
-  }).catch(() => {});
+  void requestNotify('/api/open-in-editor', 'POST', { filePath, searchText }, OPENING);
 }
 
 /** 연필 아이콘 — FileEditList 와 동일 톤. */

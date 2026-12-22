@@ -117,7 +117,7 @@ export function CodexSetupGate(): React.JSX.Element | null {
 
   const handleRecheck = useCallback(() => {
     setRechecking(true);
-    void refresh().finally(() => setRechecking(false));
+    void refresh(true).finally(() => setRechecking(false));
   }, [refresh]);
 
   if (!shouldOpen || !setup) return null;

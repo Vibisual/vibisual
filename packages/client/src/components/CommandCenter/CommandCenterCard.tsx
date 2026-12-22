@@ -7,6 +7,8 @@ import { sessionStopUrl } from '../../hooks/useSessionStop.js';
 import { SESSION_STATUS_DOT } from '../../utils/sessionStatus.js';
 import { useAnchoredMenuPlacement } from '../Layout/useAnchoredMenuPlacement.js';
 import { contextLevel, elapsedParts, waitingLevel, type CommandCenterItem } from './commandCenterModel.js';
+import { requestNotify } from '../../utils/apiRequest.js';
+import { ALREADY_GONE_IS_FINE } from '../../utils/appNotices.js';
 
 // SCENARIO.md §5.12 (D)(H) — 카드 한 장 = 세션 하나. 액션은 둘뿐: 메인 창으로 점프(`vibisual:command:reveal-in-main`) ·
 // 가지 않고 기존 명령 큐로 보내기(`POST /api/commands/:sessionId`). 스트림 읽기는 넣지 않는다(§5.12 (G)).
@@ -99,25 +101,21 @@ export function CommandCenterCard({
 
   const handleDismiss = useCallback((): void => {
     setMenuOpen(false);
-    void fetch('/api/dismiss-agent', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agentId: item.agentId }),
-    }).catch(() => {});
+    void requestNotify('/api/dismiss-agent', 'POST', { agentId: item.agentId });
   }, [item.agentId]);
 
   const handleStop = useCallback((): void => {
     setMenuOpen(false);
     // §5.5 #17-10 — 중지 경로는 IDE 입력창과 같은 한 곳(`sessionStopUrl`)에서 나온다.
     //   종전의 `/:subId/stop` 은 자식만 죽이고 큐를 비우지 않아 다음 명령이 바로 재개됐다.
-    void fetch(sessionStopUrl(item.agentId, item.subAgentId ?? null), { method: 'POST' }).catch(() => {});
+    void requestNotify(sessionStopUrl(item.agentId, item.subAgentId ?? null), 'POST');
   }, [item.agentId, item.subAgentId]);
 
   const handleCloseTab = useCallback((): void => {
     setMenuOpen(false);
     if (!item.subAgentId) return;
     useGraphStore.getState().optimisticRemoveSubAgent(item.agentId, item.subAgentId);
-    void fetch(`/api/subagents/${item.agentId}/${item.subAgentId}`, { method: 'DELETE' }).catch(() => {});
+    void requestNotify(`/api/subagents/${item.agentId}/${item.subAgentId}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
   }, [item.agentId, item.subAgentId]);
 
   // §5.12 (E) — 카드가 없어 무슨 일을 했는지 모르는 세션의 한 줄 요약.

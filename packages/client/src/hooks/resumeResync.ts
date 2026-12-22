@@ -1,7 +1,7 @@
 /**
  * §4 모바일 웹 접속 — 화면을 다시 켰을 때 연결을 점검해 제자리 새로고침을 건다.
  * 폰 크롬은 화면이 꺼지면 탭을 숨기고 몇 분 뒤 얼린다(Page Lifecycle `freeze`). 그 사이 와이파이가 잠들면 WebSocket 이 `onclose` 도 없이 죽은 채 OPEN 으로 남아,
- * 다시 켜도 아무것도 안 흘러와 글이 끊기고 작업이 멈춘 것처럼 보인다(PC 에서는 끝까지 써 있다). 알아챈 경우에도 `MAX_RECONNECT_ATTEMPTS` 를 다 쓰면 다시는 안 붙는다.
+ * 다시 켜도 아무것도 안 흘러와 글이 끊기고 작업이 멈춘 것처럼 보인다(PC 에서는 끝까지 써 있다). 알아챈 경우에도 다음 시도까지 최대 30초를 기다린다.
  * 그래서 화면이 돌아오면 아래 판정으로 §5.12 (J) `reconnect` 를 건다. 새 연결은 전체 스냅샷을, 끊긴 동안의 스트림 줄·대기 카드는 `reconnectResync.ts` 가 채운다.
  * 판정은 순수 함수라 DOM 없이 시험한다(`resumeResync.test.ts`).
  */
@@ -45,7 +45,7 @@ export function shouldResyncOnResume(input: ResumeResyncInput): boolean {
   if (input.sinceLastResyncMs < RESUME_RESYNC_DEBOUNCE_MS) return false;
   // 얼었다 풀림·캐시 복귀·망 복귀 — 소켓이 OPEN 이라고 적혀 있어도 믿을 근거가 없다.
   if (input.trigger !== 'visible') return true;
-  // 이미 끊겨 있다 — 늘어난 backoff(최대 수 분)나 다 써 버린 재시도를 기다리지 않고 지금 붙는다.
+  // 이미 끊겨 있다 — 다음 재시도(최대 30초)를 기다리지 않고 지금 붙는다.
   if (input.socketState === 'closed') return true;
   return input.hiddenForMs >= RESUME_RESYNC_HIDDEN_MS;
 }

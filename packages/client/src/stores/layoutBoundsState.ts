@@ -1,5 +1,6 @@
 import { LAYOUT_BOUNDS_DEFAULT, WS_BATCH_INTERVAL_MAX } from '@vibisual/shared';
 import { structuralShare } from './structuralShare.js';
+import { requestNotify } from '../utils/apiRequest.js';
 
 interface LayoutBounds {
   hw: number;
@@ -74,22 +75,14 @@ export function createLayoutBoundsState(
       edits.set(projectName, saving);
 
       async function save(): Promise<void> {
-        try {
-          const res = await fetch(`/api/layout-bounds/${encodeURIComponent(projectName)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(bounds),
-          });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          if (edits.get(projectName) === saving) {
-            edits.set(projectName, { bounds, phase: 'confirmed', expiresAt: Date.now() + CONFIRMED_BOUNDS_HOLD_MS });
-          }
-        } catch (error) {
-          console.error('[layoutBounds] save failed', error);
-          if (edits.get(projectName) !== saving) return;
-          edits.delete(projectName);
-          publishBounds();
+        const saved = await requestNotify(`/api/layout-bounds/${encodeURIComponent(projectName)}`, 'POST', bounds);
+        if (edits.get(projectName) !== saving) return;
+        if (saved.ok) {
+          edits.set(projectName, { bounds, phase: 'confirmed', expiresAt: Date.now() + CONFIRMED_BOUNDS_HOLD_MS });
+          return;
         }
+        edits.delete(projectName);
+        publishBounds();
       }
 
       const previous = requests.get(projectName);

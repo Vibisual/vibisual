@@ -8,6 +8,7 @@ import { visibleRowsFrom } from './rootFileRows.js';
 import { FOLDER_ROW_HEIGHT, flattenFolderLevels, type FolderTreeRow } from './folderFileRows.js';
 import { useFolderFilePages } from './useFolderFilePages.js';
 import { PagedRowList } from './PagedRowList.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 const API_BASE = '';
 
@@ -62,17 +63,13 @@ export function RootFileList({ folderPath, projectName, folderAbsPath, parentNod
 
   // ⚠ 토글 뒤 목록을 다시 읽지 않는다(체크는 store, 디스크 무관 — 재조회는 받아 둔 장까지 되돌린다).
   const handleToggle = useCallback((filePath: string, show: boolean) => {
-    fetch(`${API_BASE}/api/root/toggle`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        projectName,
-        filePath,
-        show,
-        parentPath: parentNodeId ? folderPath : undefined,
-        absolutePath: folderAbsPath ?? null,
-      }),
-    }).catch(() => {});
+    void requestNotify(`${API_BASE}/api/root/toggle`, 'POST', {
+      projectName,
+      filePath,
+      show,
+      parentPath: parentNodeId ? folderPath : undefined,
+      absolutePath: folderAbsPath ?? null,
+    });
   }, [projectName, parentNodeId, folderPath, folderAbsPath]);
 
   // "표시됨" 은 디스크 목록을 거르지 않고 **캔버스에 뜬 노드에서 직접** 만든다 —

@@ -8,6 +8,7 @@ import { SatelliteMaxPopup } from './SatelliteMaxPopup.js';
 import { FOLDER_ROW_HEIGHT, countsTowardSatelliteLimit, flattenFolderLevels, type FolderTreeRow } from './folderFileRows.js';
 import { useFolderFilePages } from './useFolderFilePages.js';
 import { PagedRowList } from './PagedRowList.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 const API_BASE = '';
 
@@ -37,11 +38,7 @@ export function FolderFileTree({ folderPath, folderAbsPath, nodeId, collectAll, 
   const [maxEditorAt, setMaxEditorAt] = useState<{ x: number; y: number } | null>(null);
 
   const commitMax = useCallback((next: number) => {
-    fetch(`${API_BASE}/api/satellite/max`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folderPath, max: next, absolutePath: folderAbsPath }),
-    }).catch(() => {});
+    void requestNotify(`${API_BASE}/api/satellite/max`, 'POST', { folderPath, max: next, absolutePath: folderAbsPath });
   }, [folderPath, folderAbsPath]);
 
   const { levels, expanded, rootLoading, toggleExpand, loadMore } = useFolderFilePages(folderPath, folderAbsPath);
@@ -66,11 +63,7 @@ export function FolderFileTree({ folderPath, folderAbsPath, nodeId, collectAll, 
 
   // 위성 토글 → 서버 API → snapshot broadcast → store 자동 갱신
   const handleToggle = useCallback((filePath: string, show: boolean) => {
-    fetch(`${API_BASE}/api/satellite/toggle`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folderPath, filePath, show, absolutePath: folderAbsPath ?? null }),
-    }).catch(() => {});
+    void requestNotify(`${API_BASE}/api/satellite/toggle`, 'POST', { folderPath, filePath, show, absolutePath: folderAbsPath ?? null });
   }, [folderPath, folderAbsPath]);
 
   // Visible 엔트리 — store satellite 데이터에서 직접 생성 (맵과 동일 소스)

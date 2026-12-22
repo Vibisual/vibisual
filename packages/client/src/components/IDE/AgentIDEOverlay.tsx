@@ -108,6 +108,7 @@ import { useCommand } from '../../hooks/useCommand.js';
 import { useBindingLabel, useBindingRaw } from '../Shortcuts/useBindingLabel.js';
 import { groupBindingLabel } from '../Shortcuts/bindingLabel.js';
 import { ReadingSettingsPopover } from './reading/ReadingSettingsPopover.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 const EMPTY_SUBS: SubAgent[] = [];
 
@@ -571,11 +572,7 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
     if (!agentId || !trimmed) return;
     const current = useGraphStore.getState().nodeMap[agentId]?.label;
     if (trimmed === current) return;
-    fetch(`/api/bubble/${agentId}/label`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label: trimmed }),
-    }).catch(() => {});
+    void requestNotify(`/api/bubble/${agentId}/label`, 'PATCH', { label: trimmed });
   }, [agentId, nameValue]);
 
   const handleNameKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -2198,11 +2195,7 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
     };
     useGraphStore.getState().optimisticRestoreSubAgent(agentId, optimisticSub);
     setSession(id);
-    fetch(`/api/subagents/${agentId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subAgentId: id }),
-    }).catch(() => {});
+    void requestNotify(`/api/subagents/${agentId}`, 'POST', { subAgentId: id });
   }, [agentId, isCustom, setSession]);
 
   // §4 — 커스텀 에이전트(CMD 포함)는 늘 ≥1 세션 탭: 0개면 "+" 경로로 하나 연다(interactive 라 세션 없이는 할 일이 없다).

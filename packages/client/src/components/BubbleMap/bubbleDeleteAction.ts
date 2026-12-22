@@ -5,7 +5,8 @@
 import type { BubbleData } from '@vibisual/shared';
 
 import { canvasHistory, type CanvasActionKind } from '../../stores/canvasHistory.js';
-import { requestJson } from '../../utils/apiRequest.js';
+import { requestNotify } from '../../utils/apiRequest.js';
+import { ALREADY_GONE_IS_FINE, notifyError } from '../../utils/appNotices.js';
 
 /**
  * - `none` 골격(`root`·`back`) — 메뉴 항목 없음 · `trash` 커스텀 에이전트 → 휴지통 · `worktree` merge 가드 전용 흐름(§5.7 #26) · `remove` 즉시 제거.
@@ -89,7 +90,7 @@ export function runBubbleDelete(
     case 'trash':
     case 'remove': {
       // 창구는 하나다 — 커스텀 에이전트면 서버가 휴지통으로 돌린다(§5.10). 되돌릴 수 있는 것은 휴지통으로 간 것뿐이다.
-      const sent = requestJson<{ trashed?: boolean } | undefined>(`/api/bubble/${nodeId}`, 'DELETE');
+      const sent = requestNotify<{ trashed?: boolean } | undefined>(`/api/bubble/${nodeId}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE);
       if (action.kind === 'trash') {
         canvasHistory.record(runner.activeProject, 'trashAgents',
           sent.then((r) => (r.ok && r.data?.trashed === true ? [{ kind: 'trashAgents', agents: [{ id: nodeId }] }] : [])));
@@ -284,7 +285,12 @@ function deleteSelection(plan: SelectionDeletePlan, runner: SelectionDeleteRunne
   for (const id of plan.shelfBubbleIds) void runner.deleteShelfBubble(id);
   if (plan.bubbleIds.length > 0) {
     // 한 번의 스냅샷으로 동시에 사라지게 — 배치 창구 하나로 보낸다.
-    const sent = requestJson<{ deleted?: string[] } | undefined>('/api/bubbles/delete', 'POST', { ids: plan.bubbleIds });
+    const sent = requestNotify<{ deleted?: string[]; blocked?: string[] } | undefined>('/api/bubbles/delete', 'POST', { ids: plan.bubbleIds });
+    // 고정한 것은 서버가 건너뛰고 200 을 준다 — 말하지 않으면 지웠는데 남은 까닭을 알 수 없다.
+    void sent.then((r) => {
+      const kept = r.ok ? r.data?.blocked?.length ?? 0 : 0;
+      if (kept > 0) notifyError('canvas.bubbleMenu.pinnedKept', { values: { count: kept } });
+    });
     if (plan.trashIds.length > 0) {
       canvasHistory.record(runner.activeProject, 'trashAgents', sent.then((r) => {
         const deleted = new Set(r.ok ? r.data?.deleted : []);

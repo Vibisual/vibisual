@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { ServerEntry } from '@vibisual/shared';
 import { ScrollFade } from '../ScrollFade.js';
 import { serverRespawnGate } from './serverRespawnGate.js';
-import { refusedForOtherProject } from './serverControlRefusal.js';
+import { controlServer } from './serverControlRefusal.js';
 import { serverBrowserUrl } from './serverBrowserUrl.js';
 import { useGraphStore } from '../../stores/graphStore.js';
 
@@ -35,17 +35,6 @@ function serverName(entry: ServerEntry): string {
   return last.length > 30 ? last.slice(0, 30) + '…' : last;
 }
 
-/** 호출 결과 — 서버가 "다른 프로젝트의 서버라 손대지 않았다"고 답했으면 true(§7.11 / §3.5). */
-async function callApi(path: string, body?: Record<string, unknown>): Promise<boolean> {
-  const res = await fetch(path, {
-    method: 'POST',
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  // 서버가 broadcast(graph_snapshot) 하므로 store 갱신은 WebSocket이 처리
-  return refusedForOtherProject(res);
-}
-
 export const ServerList = memo(function ServerList({
   servers,
 }: ServerListProps): React.JSX.Element {
@@ -62,27 +51,24 @@ export const ServerList = memo(function ServerList({
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    try { await callApi('/api/refresh-servers'); }
-    catch { /* ignore */ }
-    finally { setRefreshing(false); }
+    await controlServer('/api/refresh-servers');
+    setRefreshing(false);
   }, []);
 
   const handleStop = useCallback(async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     setStopping(id);
     setRefusedId(null);
-    try { if (await callApi('/api/stop-server', { id })) setRefusedId(id); }
-    catch { /* ignore */ }
-    finally { setStopping(null); }
+    if (await controlServer('/api/stop-server', { id })) setRefusedId(id);
+    setStopping(null);
   }, []);
 
   const handleRestart = useCallback(async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     setStopping(id);
     setRefusedId(null);
-    try { if (await callApi('/api/restart-server', { id })) setRefusedId(id); }
-    catch { /* ignore */ }
-    finally { setStopping(null); }
+    if (await controlServer('/api/restart-server', { id })) setRefusedId(id);
+    setStopping(null);
   }, []);
 
   return (

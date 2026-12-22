@@ -5,6 +5,7 @@ import { useGraphStore } from '../../stores/graphStore.js';
 import { useCodexUsage } from '../../hooks/useCodexUsage.js';
 import { ApiCreditSection, applyApiCreditState, creditApiBase, creditTextKey, keyProblemKey, sendApiCredit, useCreditState } from './ApiCreditSection.js';
 import { UsageResources } from './UsageResources.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 // SCENARIO §4 API 크레딧 — 지갑마다 페이지를 나눈다(섞이면 다른 지갑의 칸을 본다). 페이지마다 무엇·청구처·관리처·Vibisual 사용 여부를 같은 꼴로.
 // 사용량 팝업(Claude·코덱스 탭)과 옵션창 「크레딧」이 이 한 벌을 쓴다. 구독 한도 페이지는 팝업에만. 코덱스는 OpenAI 판(§4 OpenAI 비즈니스 크레딧).
@@ -135,9 +136,8 @@ function SpendCard({ vendor }: { vendor: ApiCreditVendor }): React.JSX.Element {
       .finally(() => setBusy(false));
   };
   const act = (method: 'POST' | 'DELETE', path: string): void => {
-    void sendApiCredit(method, `${base}${path}`)
-      .then(({ ok, data }) => { if (ok) applyApiCreditState(data as ApiCreditState, vendor); })
-      .catch(() => { /* 스냅샷이 곧 다시 싣고 온다 */ });
+    void requestNotify<ApiCreditState | undefined>(`${base}${path}`, method)
+      .then((sent) => { if (sent.ok) applyApiCreditState(sent.data, vendor); });
   };
 
   const hasValue = spend?.spendUsd !== undefined;

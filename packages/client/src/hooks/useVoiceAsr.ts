@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import type { VoiceAsrState } from '@vibisual/shared';
 import { useGraphStore } from '../stores/graphStore.js';
+import { requestNotify, requestQuiet } from '../utils/apiRequest.js';
 
 /** §5.5 #17-38 ⑫ — 받아쓰기 준비 여부를 묻고 없으면 받아 온다. 상태는 서버가 **디스크를 보고** 판정한 것만 읽는다(§3.1·§5.19 (B)) — 클라가 기억하면 폴더를 지웠을 때 어긋난다. */
 export function useVoiceAsr(): {
@@ -32,27 +33,17 @@ export function useVoiceAsr(): {
   }, [applyState]);
 
   const install = useCallback(async (): Promise<void> => {
-    try {
-      await fetch('/api/voice-asr/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    } catch {
-      /* 진행·실패는 WS `voice_asr_progress` 가 말한다 — 여기서 두 번 말하지 않는다. */
-    }
+    // 받는 중의 실패는 WS `voice_asr_progress` 가 말한다 — 여기 알림은 시키는 말이 서버에 닿지 못한 때다.
+    await requestNotify('/api/voice-asr/install', 'POST', {});
   }, []);
 
   const cancel = useCallback(async (): Promise<void> => {
-    try {
-      await fetch('/api/voice-asr/install/cancel', { method: 'POST' });
-    } catch {
-      /* 이미 끝났을 수 있다. */
-    }
+    await requestNotify('/api/voice-asr/install/cancel', 'POST');
   }, []);
 
   const remove = useCallback(async (): Promise<void> => {
-    try {
-      await fetch('/api/voice-asr', { method: 'DELETE' });
-    } finally {
-      await refresh();
-    }
+    await requestNotify('/api/voice-asr', 'DELETE');
+    await refresh();
   }, [refresh]);
 
   const openSession = useCallback(async (sessionId: string): Promise<number | null> => {
@@ -71,12 +62,8 @@ export function useVoiceAsr(): {
   }, []);
 
   const closeSession = useCallback((sessionId: string): void => {
-    // 끝내는 길은 실패해도 화면이 달라질 것이 없다 — 기다리지 않는다.
-    void fetch('/api/voice-asr/session/stop', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId }),
-    }).catch(() => undefined);
+    // 조용히 — 받아쓰기는 화면에서 이미 끝났다. 못 보내면 서버가 음성 엔진을 쉬게 하는 것이 늦어질 뿐이다.
+    void requestQuiet('/api/voice-asr/session/stop', 'POST', { sessionId });
   }, []);
 
   // 창이 처음 뜰 때 한 번 묻는다. 마이크를 누르는 순간에 또 묻지만, 미리 알아 두면

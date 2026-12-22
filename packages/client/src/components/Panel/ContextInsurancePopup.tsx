@@ -41,6 +41,7 @@ import { useBoxTier } from '../../hooks/useBoxTier.js';
 import { InsuranceLedgerTab } from './InsuranceLedgerTab.js';
 import { CompactWatchNotice } from './CompactWatchNotice.js';
 import { compactWatchLines } from '../../utils/compactWatchView.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 // SCENARIO.md §5.26 / §7.23 — 컨텍스트 보험 팝업(압축 이력·요약 누락·파일 사본·부활·장부 한 창). 서버 값을 그대로 그리고 판정은 `utils/insuranceView.ts`·`utils/sessionLedgerView.ts`.
 
@@ -135,18 +136,10 @@ export function ContextInsurancePopup({ onClose, agentId, scope, initialTab, onO
   const restore = useCallback(async (p: FilePreimage): Promise<void> => {
     if (!activeProject) return;
     setBusyId(p.id);
-    try {
-      await fetch('/api/insurance/restore-file', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectName: activeProject, id: p.id }),
-      });
-      await reload();
-    } catch {
-      // 실패는 조용히 넘긴다 — 다음 스냅샷이 사실을 다시 말해 준다.
-    } finally {
-      setBusyId(null);
-    }
+    // 되돌린 줄 알면 다음 편집이 옛 판 위에 쌓인다 — 못 되돌린 것은 알림이 말한다.
+    const restored = await requestNotify('/api/insurance/restore-file', 'POST', { projectName: activeProject, id: p.id });
+    if (restored.ok) await reload();
+    setBusyId(null);
   }, [activeProject, reload]);
 
   const openPreview = useCallback(async (p: FilePreimage): Promise<void> => {
@@ -198,20 +191,11 @@ export function ContextInsurancePopup({ onClose, agentId, scope, initialTab, onO
     const owner = s.agentId ?? agentId;
     if (!owner) return;
     setBusyId(s.sessionId);
-    try {
-      // 제목을 함께 넘긴다 — 되살린 탭이 "Sub #N" 이 아니라 그 대화의 이름으로 선다.
-      const label = resurrectTitle(s);
-      await fetch('/api/insurance/resurrect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ agentId: owner, sessionId: s.sessionId, mode, ...(label ? { label } : {}) }),
-      });
-      await reload();
-    } catch {
-      // 무시 — 실패하면 목록이 그대로 남는다.
-    } finally {
-      setBusyId(null);
-    }
+    // 제목을 함께 넘긴다 — 되살린 탭이 "Sub #N" 이 아니라 그 대화의 이름으로 선다.
+    const label = resurrectTitle(s);
+    const revived = await requestNotify('/api/insurance/resurrect', 'POST', { agentId: owner, sessionId: s.sessionId, mode, ...(label ? { label } : {}) });
+    if (revived.ok) await reload();
+    setBusyId(null);
   }, [reload, agentId]);
 
   return (

@@ -8,6 +8,7 @@ import { IframeView } from './IframeView.js';
 import { WindowControls } from './WindowControls.js';
 import { ImmersiveExitControl } from './ImmersiveExitControl.js';
 import { AreaErrorBoundary } from './AreaErrorBoundary.js';
+import { ConnectionBand } from './ConnectionBand.js';
 import { GuardedOverlay } from './GuardedOverlay.js';
 import { GuardedDetailPanel } from '../Panel/GuardedDetailPanel.js';
 import { TrashPurgeDialog } from '../Panel/TrashPurgeDialog.js';
@@ -94,6 +95,7 @@ export function DetachedShell({ kind, tabKey }: DetachedShellProps): React.JSX.E
       <div className={immersive ? 'hidden' : 'contents'}>
         <DetachedTitleBar kind={kind} tabKey={tabKey} title={activeProjectInfo?.name ?? iframeTab?.label ?? targetName} />
       </div>
+      <ConnectionBand />
       <DetailPanelHost immersive={immersive}>
         <main className="relative flex-1 overflow-hidden">
           {/* §9 「화면 오류는 그 구역 안에 가둔다」 — 별창도 본 창과 같은 단위다. */}

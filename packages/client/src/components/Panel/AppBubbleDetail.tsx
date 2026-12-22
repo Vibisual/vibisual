@@ -5,6 +5,7 @@ import type { AppBubble } from '@vibisual/shared';
 import { getInternalApp } from '../../apps/registry.js';
 import { openAppWindow } from '../../apps/appWindows.js';
 import { useGraphStore } from '../../stores/graphStore.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 interface Props {
   bubble: AppBubble;
@@ -49,11 +50,7 @@ export function AppBubbleDetail({ bubble }: Props): React.JSX.Element {
     .filter((name): name is string => typeof name === 'string' && name.trim() !== '');
   const clearFile = useCallback((): void => {
     useGraphStore.getState().patchAppBubbleLocal(bubble.id, { file: undefined });
-    void fetch(`/api/app-bubbles/${bubble.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ file: null }),
-    }).catch(() => undefined);
+    void requestNotify(`/api/app-bubbles/${bubble.id}`, 'PATCH', { file: null });
   }, [bubble.id]);
 
   return (

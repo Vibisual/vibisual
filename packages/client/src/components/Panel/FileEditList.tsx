@@ -5,6 +5,8 @@ import { ScrollFade } from '../ScrollFade.js';
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { LayerRoot } from '../Layout/LayerRoot.js';
 import { formatLocaleTime } from '../../utils/localeTime.js';
+import { requestNotify } from '../../utils/apiRequest.js';
+import { OPENING } from '../../utils/appNotices.js';
 
 interface FileEditListProps {
   edits: FileEdit[];
@@ -25,11 +27,7 @@ function lineCount(text: string): number {
 /** 서버 API로 에디터 열기 — 편집 위치로 이동 */
 function openInEditor(filePath: string | undefined, searchText?: string): void {
   if (!filePath) return;
-  fetch(`/api/open-in-editor`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ filePath, searchText }),
-  }).catch(() => {});
+  void requestNotify('/api/open-in-editor', 'POST', { filePath, searchText }, OPENING);
 }
 
 // ─── 연필 아이콘 ───

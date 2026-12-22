@@ -25,6 +25,8 @@ import { tryBuild } from './isolate.js';
 import { modulesForSlot } from './slots.js';
 import { useMinuteNow } from './minuteClock.js';
 import { useStableSlice } from './stableSlice.js';
+import { requestNotify } from '../utils/apiRequest.js';
+import { ALREADY_GONE_IS_FINE } from '../utils/appNotices.js';
 
 
 /** i18next `t` 는 문자열 아닌 결과 타입도 가지므로 플러그인 계약("키를 주면 문자열")으로 여기서 한 번 좁힌다. */
@@ -238,11 +240,11 @@ function usePluginActions(): PluginActions {
             // ① 예약을 먼저 끊는다 — 실행만 죽이면 루프가 다음 회차를 다시 띄운다.
             await Promise.all(
               (state.subAgents[agentId] ?? []).map((sub) =>
-                fetch(`/api/session-loop/${agentId}/${sub.id}`, { method: 'DELETE' }).catch(() => undefined),
+                requestNotify(`/api/session-loop/${agentId}/${sub.id}`, 'DELETE', undefined, ALREADY_GONE_IS_FINE),
               ),
             );
             // ② 그다음 돌고 있는 세션을 멈춘다.
-            await fetch(`/api/subagents/${agentId}/stop-all`, { method: 'POST' }).catch(() => undefined);
+            await requestNotify(`/api/subagents/${agentId}/stop-all`, 'POST');
           }),
         );
         return agentIds.length;

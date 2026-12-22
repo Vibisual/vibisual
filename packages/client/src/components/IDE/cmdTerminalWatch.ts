@@ -3,6 +3,7 @@ import type { PackagedTerminalApi } from '../../transport/install-packaged-trans
 import { OscScanner } from './terminalOscScanner.js';
 import type { BackgroundScreen } from './terminalScreen.js';
 import { TerminalStateTracker } from './terminalStateSniffer.js';
+import { requestQuiet } from '../../utils/apiRequest.js';
 
 // §4 (CMD 2차 ⑪(C)) — **화면에 없는** CMD 터미널의 감지를 잇는다. 터미널 뷰는 활성 탭 하나만 서므로, 탭을 옮기거나 IDE 를 닫으면 그 터미널의
 // 턴 끝·막힘을 들을 곳이 사라진다. PTY 바이트는 그때도 같은 transport 로 계속 온다 — 새 스트림·새 프로세스 없이 그것을 읽는다.
@@ -16,11 +17,8 @@ type CarriedScreen = Pick<BackgroundScreen, 'write' | 'lines' | 'dispose'>;
 interface Background { tracker: TerminalStateTracker; scanner: OscScanner; lastDataAt: number; screen?: CarriedScreen }
 
 export function postCmdTerminalSignal(signal: CmdTerminalSignal): void {
-  void Promise.resolve(fetch('/api/cmd-terminal-state', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(signal),
-  })).catch(() => { /* 표시 전용 — 실패해도 터미널 동작엔 영향 없음 */ });
+  // 조용히 — 주기로 도는 상태 신고라 다음 신고가 바로잡는다. 터미널 동작과는 무관하다.
+  void requestQuiet('/api/cmd-terminal-state', 'POST', signal);
 }
 
 export class CmdTerminalWatch {

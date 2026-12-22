@@ -6,6 +6,7 @@ import { useIDEPaneValue, useIDEPaneKey } from './idePane.js';
 import { selectSessionTasks, selectSessionFinished, countSessionTasks, countOtherTasks } from './runningSubagents.js';
 import { RunningTaskRow, FinishedTaskRow } from './IDERunningSubagentsCards.js';
 import { ScrollFade } from '../ScrollFade.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 // §5.5 #17-9 ③ — 실행 중 서브에이전트 사이드바 뷰. 데이터는 §5.3 #12-1 훅 대차대조의 스냅샷 투영(`runningSubagentTasks`) — 새 폴링 ❌. 여닫음은 `activeView`(창마다 독립).
 // 범위는 지금 보는 탭 하나(`runningSubagents.ts`) — 세션 탭이면 그 탭이 띄운 것, 메인 탭이면 에이전트 전부.
@@ -60,8 +61,7 @@ export const IDERunningSubagentsView = memo(function IDERunningSubagentsView({
 
   // 셸은 서버가 그 프로세스까지 끊고 내리며(§5.5 #17-9 ⑲(e)), 서브에이전트는 장부에서만 내린다. 판정은 서버 몫이라 여기선 부르기만 한다.
   const dismissTask = useCallback((taskId: string) => {
-    void fetch(`/api/subagents/${agentId}/running-task/${encodeURIComponent(taskId)}`, { method: 'DELETE' })
-      .catch(() => { /* 스냅샷이 권위 — 실패하면 다음 스냅샷에서 그대로 남는다 */ });
+    void requestNotify(`/api/subagents/${agentId}/running-task/${encodeURIComponent(taskId)}`, 'DELETE');
   }, [agentId]);
 
   // §5.5 #17-9 ④(c) — 개수가 0 이 돼도 스스로 닫지 않는다(자동 복귀하면 "눌러도 안 뜬다"로 보인다). 비면 빈 상태 문구, 활동바 항목은 열린 동안 남아 접을 손잡이가 된다.

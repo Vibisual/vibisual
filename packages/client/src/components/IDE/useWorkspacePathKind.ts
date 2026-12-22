@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ExternalPathInfo, WorkspacePathInfo, WorkspacePathKind } from '@vibisual/shared';
+import { requestNotify } from '../../utils/apiRequest.js';
+import { OPENING } from '../../utils/appNotices.js';
 
 /**
  * §5.5 #17-27 ⑬ 경로의 정체를 디스크에 묻는다(`GET /api/workspace-path` — 파일 → 편집창, 폴더 → 탐색기, 404 → 평문).
@@ -162,13 +164,9 @@ export function useExternalPathKind(absPath: string | null): ResolvedExternalPat
   return absPath === null ? null : externalCache.get(absPath) ?? null;
 }
 
-/** 루트 밖 경로를 **시스템 탐색기에 보여준다**(파일이면 상위 폴더에서 선택). 실패는 화면을 막지 않는다. */
+/** 루트 밖 경로를 **시스템 탐색기에 보여준다**(파일이면 상위 폴더에서 선택). */
 export function revealExternalPath(absPath: string): void {
-  void fetch('/api/reveal-path', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ absPath }),
-  }).catch(() => { /* 열기 실패는 화면을 막지 않는다 — `openFolderByPath` 와 같은 규약. */ });
+  void requestNotify('/api/reveal-path', 'POST', { absPath }, OPENING);
 }
 
 /** 테스트 전용 — 루트 밖 경로 캐시를 비운다. */

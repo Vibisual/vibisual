@@ -25,6 +25,7 @@ import { groupPlugins, isProjectEnforcing, resolveSelection } from '../../plugin
 import { PluginErrorBoundary } from '../../plugins/PluginErrorBoundary.js';
 import { PluginUsage } from './PluginUsage.js';
 import { tryBuild } from '../../plugins/isolate.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 const API_BASE = '';
 
@@ -140,25 +141,15 @@ export function PluginsWindow({ open, onClose }: PluginsWindowProps): React.JSX.
     });
 
     setSaving(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/user-defaults`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        // **방금 바꾼 한 칸만** 보낸다 — 서버가 프로젝트 키 단위로 머지하므로, 맵 전체를 보내면
-        // 그 사이 다른 창이 바꾼 프로젝트를 이 창의 옛 값으로 되돌려 놓는다.
-        body: JSON.stringify({
-          enabledPluginsByProject: { [resolveProjectKey(prev, projectPath, clientPathPlatform())]: list },
-        }),
-      });
-      // fetch 는 4xx·5xx 에도 resolve 한다 — 상태를 안 보면 **저장에 실패했는데 화면만 켜진 채로 남고**,
-      // 다음에 앱을 켜면 조용히 꺼져 있다("켰는데 왜 안 켜져 있냐"가 여기서 난다).
-      if (!res.ok) throw new Error(`user-defaults PUT ${res.status}`);
-    } catch {
-      // 저장 실패 시 되돌린다 — 화면만 켜져 있고 실제로는 꺼진 상태를 만들지 않는다.
-      if (prev) applyUserDefaults(prev);
-    } finally {
-      setSaving(false);
-    }
+    // **방금 바꾼 한 칸만** 보낸다 — 서버가 프로젝트 키 단위로 머지하므로, 맵 전체를 보내면
+    // 그 사이 다른 창이 바꾼 프로젝트를 이 창의 옛 값으로 되돌려 놓는다.
+    const saved = await requestNotify(`${API_BASE}/api/user-defaults`, 'PUT', {
+      enabledPluginsByProject: { [resolveProjectKey(prev, projectPath, clientPathPlatform())]: list },
+    });
+    // 저장 실패 시 되돌린다 — 화면만 켜져 있고 실제로는 꺼진 상태를 만들지 않는다.
+    //   시각을 새로 적는 까닭: 위 낙관값보다 옛 시각이면 스토어가 늦게 온 옛 값으로 보고 버린다.
+    if (!saved.ok && prev) applyUserDefaults({ ...prev, updatedAt: Date.now() });
+    setSaving(false);
   }, [applyUserDefaults, projectPath]);
 
   const selected: PluginManifest | undefined = useMemo(

@@ -11,6 +11,8 @@ import {
 import { openWorkspaceTarget } from './openWorkspaceTarget.js';
 import { mediaFileName } from '../../utils/workspaceMedia.js';
 import { LayerRoot } from '../Layout/LayerRoot.js';
+import { requestNotify } from '../../utils/apiRequest.js';
+import { OPENING } from '../../utils/appNotices.js';
 
 /** §5.13 (R-8) (f) — 못 읽는 영상·소리 팝업. 받는 것은 변환기라 "코덱"이라 쓰지 않는다(Chromium 은 시스템 코덱을 안 쓴다). [연결 프로그램으로 열기]는 늘 있다. */
 
@@ -162,11 +164,7 @@ export const MediaConvertDialog = memo(function MediaConvertDialog(): React.JSX.
 
   const openExternal = useCallback((): void => {
     if (!request) return;
-    void fetch('/api/open-external', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ absolutePath: request.absPath }),
-    }).catch(() => undefined);
+    void requestNotify('/api/open-external', 'POST', { absolutePath: request.absPath }, OPENING);
     close();
   }, [request, close]);
 

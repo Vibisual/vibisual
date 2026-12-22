@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import type { AvailableSkill } from '@vibisual/shared';
+import { requestNotify } from '../utils/apiRequest.js';
 
 /**
  * §5.5 #17-2 / #17-4 — 프로젝트 + 플러그인 스킬 목록(`GET /api/available-skills` 응답 shape).
@@ -196,20 +197,12 @@ export async function installPluginSkill(
   }
 }
 
-/** 프로젝트 스킬을 디스크에서 삭제. 성공 시 목록 재조회. */
+/** 프로젝트 스킬을 디스크에서 삭제. 성공 시 목록 재조회, 실패는 알림이 말한다. */
 export async function deleteSkill(name: string, source: 'project' | 'global' | 'plugin'): Promise<boolean> {
-  try {
-    const res = await fetch('/api/skill', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, source }),
-    });
-    if (!res.ok) return false;
-    await refreshAvailableSkills();
-    return true;
-  } catch {
-    return false;
-  }
+  const gone = await requestNotify('/api/skill', 'DELETE', { name, source });
+  if (!gone.ok) return false;
+  await refreshAvailableSkills();
+  return true;
 }
 
 /**
@@ -275,15 +268,8 @@ export async function persistSkillOrder(type: 'project' | 'global' | 'plugin', o
     caches.set(key, next);
     notify(key, next);
   }
-  try {
-    await fetch('/api/skill-order', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type, order }),
-    });
-  } catch {
-    /* 네트워크 실패 시 다음 fetch 가 서버값으로 복원 */
-  }
+  // 실패하면 다음 조회가 서버값으로 복원한다 — 왜 돌아갔는지는 알림이 말한다.
+  await requestNotify('/api/skill-order', 'PUT', { type, order });
 }
 
 /**
@@ -296,15 +282,7 @@ export async function persistSkillFavorites(favorites: string[]): Promise<void> 
     caches.set(key, next);
     notify(key, next);
   }
-  try {
-    await fetch('/api/skill-favorites', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ favorites }),
-    });
-  } catch {
-    /* 네트워크 실패 시 다음 fetch 가 서버값으로 복원 */
-  }
+  await requestNotify('/api/skill-favorites', 'PUT', { favorites });
 }
 
 /**

@@ -55,6 +55,7 @@ import { useElementWidth } from '../../hooks/useElementWidth.js';
 import { placeCanvasMenu } from '../BubbleMap/canvasMenuPlacement.js';
 import { terminalChipParts, terminalRailOverlays } from './ideResponsive.js';
 import { followVisibleViewport, viewportMaxHeight, visibleViewport } from './popupPlacement.js';
+import { requestQuiet } from '../../utils/apiRequest.js';
 
 // §4 — 임베디드 인터랙티브 터미널 뷰(`executionMode === 'interactive-terminal'`, `IDEMainArea` 분기). 셸+claude prefill PTY 에 붙는다.
 // I/O 는 transport 로 — 데스크톱 IPC(`window.api.terminal.*`)·모바일 `/ws` 브리지(LAN 한정). 둘 다 없을 때만 안내 폴백.
@@ -471,11 +472,8 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
       // §7.11 — iframe 신고는 카드가 아니라 서버 프리뷰 버블 트리거(서버가 agentId 로 위성을 만든다). 실패는 조용히 무시.
       onIframe: (url) => {
         if (disposed) return;
-        void fetch('/api/agent-iframe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ agentId, url }),
-        }).catch(() => { /* 표시 전용 — 무시 */ });
+        // 조용히 — 출력에서 저절로 주운 주소다. 못 알리면 프리뷰 버블이 덜 설 뿐이다.
+        void requestQuiet('/api/agent-iframe', 'POST', { agentId, url });
       },
       onReset: () => { if (!disposed) { setCards([]); trackerRef.current?.reset(); } },
     });
@@ -490,15 +488,12 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
     let lastProcessAt = 0;
     const postState = (payload: { state: CmdTerminalState; reason?: string }): void => {
       setPaneState(payload.state); // 이름표 색 — 서버 신고와 같은 신호를 화면에도 쓴다.
-      void fetch('/api/cmd-terminal-state', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          termId,
-          ...payload,
-          ...(lastProcess ? { foregroundProcess: lastProcess } : {}),
-        }),
-      }).catch(() => { /* 표시 전용 — 실패해도 터미널 동작엔 영향 없음 */ });
+      // 조용히 — 주기로 도는 상태 신고라 다음 신고가 바로잡는다. 터미널 동작과는 무관하다.
+      void requestQuiet('/api/cmd-terminal-state', 'POST', {
+        termId,
+        ...payload,
+        ...(lastProcess ? { foregroundProcess: lastProcess } : {}),
+      });
     };
     const stateTimer = setInterval(() => {
       // 빼앗긴 화면은 출력을 못 받는다 — 여기서 신고하면 도는 세션이 유휴로 읽힌다.

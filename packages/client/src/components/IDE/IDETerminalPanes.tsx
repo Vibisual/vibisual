@@ -13,6 +13,7 @@ import {
 import { useGraphStore } from '../../stores/graphStore.js';
 import { closeTerminal } from './terminalPaneRegistry.js';
 import { IDETerminalView } from './IDETerminalView.js';
+import { requestQuiet } from '../../utils/apiRequest.js';
 
 // §4 (CMD ⑤) — 세션 탭 안 pane 분할. `termId` 에 `#<paneId>` 를 붙이면 PTY 가 하나 더 뜰 뿐이라 여기는 레이아웃·트리 편집만 한다.
 // 트리는 서버(`PUT /api/cmd-pane-tree`)가 들고, 방금 만진 결과는 낙관 오버라이드로 보인다(리사이즈는 매 프레임이라 왕복 ❌).
@@ -64,11 +65,8 @@ export function IDETerminalPanes({ agentId, sessionId }: IDETerminalPanesProps):
     if (!sessionId) return;
     if (pushTimer.current) clearTimeout(pushTimer.current);
     const send = (): void => {
-      void fetch('/api/cmd-pane-tree', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subAgentId: sessionId, tree: next ? sanitizeCmdPaneTree(next) : null }),
-      }).catch(() => { /* 표시 상태 — 실패해도 화면은 오버라이드로 동작 */ });
+      // 조용히 — 나눈 화면은 이미 서 있고, 다음 손짓이 전체 배치를 다시 보낸다.
+      void requestQuiet('/api/cmd-pane-tree', 'PUT', { subAgentId: sessionId, tree: next ? sanitizeCmdPaneTree(next) : null });
     };
     if (immediate) send();
     else pushTimer.current = setTimeout(send, 250);

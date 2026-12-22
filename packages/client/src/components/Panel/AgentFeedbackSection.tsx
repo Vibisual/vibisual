@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { DEFAULT_AGENT_CONFIG } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { ThumbsUpIcon, ThumbsDownIcon } from '../IDE/FeedbackButtons.js';
+import { requestNotify } from '../../utils/apiRequest.js';
 
 const API_BASE = '';
 
@@ -38,23 +39,15 @@ export const AgentFeedbackSection = memo(function AgentFeedbackSection({ agentId
   const applyProposal = async (): Promise<void> => {
     if (!proposal?.trim()) return;
     setApplying(true);
-    try {
-      // PUT 은 config 를 body 에서 새로 빌드하므로(누락 필드=기본값 강등) 전체 현재 설정을 스프레드해 보낸다.
-      const cfg = useGraphStore.getState().agentConfigs[agentId];
-      const base = { ...DEFAULT_AGENT_CONFIG, ...(cfg ?? {}) };
-      const prevRules = (base.rules ?? '').trim();
-      const nextRules = prevRules ? `${prevRules}\n\n${proposal.trim()}` : proposal.trim();
-      await fetch(`${API_BASE}/api/agent-config/${agentId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...base, rules: nextRules }),
-      });
-      setProposal(null);
-    } catch {
-      /* snapshot 권위 — 실패 시 모달 유지, 사용자가 재시도/취소 */
-    } finally {
-      setApplying(false);
-    }
+    // PUT 은 config 를 body 에서 새로 빌드하므로(누락 필드=기본값 강등) 전체 현재 설정을 스프레드해 보낸다.
+    const cfg = useGraphStore.getState().agentConfigs[agentId];
+    const base = { ...DEFAULT_AGENT_CONFIG, ...(cfg ?? {}) };
+    const prevRules = (base.rules ?? '').trim();
+    const nextRules = prevRules ? `${prevRules}\n\n${proposal.trim()}` : proposal.trim();
+    const saved = await requestNotify(`${API_BASE}/api/agent-config/${agentId}`, 'PUT', { ...base, rules: nextRules });
+    // 못 넣었으면 모달을 둔다 — 고친 문장이 사라지지 않고 다시 누를 수 있다.
+    if (saved.ok) setProposal(null);
+    setApplying(false);
   };
 
   return (

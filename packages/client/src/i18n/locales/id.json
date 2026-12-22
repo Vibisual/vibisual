@@ -11,7 +11,9 @@
       "connecting": "Menghubungkan",
       "connected": "Terhubung",
       "disconnected": "Terputus",
-      "viewLogs": "Lihat log server"
+      "viewLogs": "Lihat log server",
+      "lost": "Koneksi terputus. Menghubungkan ulang…",
+      "reconnect": "Hubungkan ulang"
     },
     "rightTools": {
       "expand": "Tampilkan alat header",
@@ -65,7 +67,9 @@
       "confirmCloseConfirm": "Tutup",
       "confirmCloseCancel": "Batal",
       "confirmCloseForceAll": "Hentikan paksa semua agen",
-      "confirmCloseForceAllHint": "Menghentikan agen di semua proyek yang terbuka, lalu menutup."
+      "confirmCloseForceAllHint": "Menghentikan agen di semua proyek yang terbuka, lalu menutup.",
+      "stopAgentsFailed": "Agen tidak berhasil dihentikan. {{reason}}",
+      "reopenMissing": "Folder proyek sudah tidak ada, jadi tab tidak dapat dibuka lagi."
     },
     "usage": {
       "tooltip": "{{percent}}% dari batas 5 jam terpakai — klik untuk detail",
@@ -1243,7 +1247,8 @@
       "close": "Tutup",
       "partialTitle": "Folder hanya terhapus sebagian",
       "partialDesc": "Folder tidak terhapus sepenuhnya — {{files}} item masih tersisa di {{path}}. Tutup program yang sedang memakainya (editor, terminal, server dev) lalu coba lagi.",
-      "retryDelete": "Coba Hapus Lagi"
+      "retryDelete": "Coba Hapus Lagi",
+      "deleteFailed": "Gagal menghapus"
     },
     "agentConfig": {
       "autoEdge": {
@@ -3050,7 +3055,6 @@
         "need_refresh": "Periksa {{engine}} lagi."
       },
       "errors": {
-        "details": "Detail",
         "offline": "Tidak dapat menjangkau server Vibisual. Pastikan aplikasi sedang berjalan.",
         "conflict": "Dokumen diubah pada saat yang sama. Coba lagi.",
         "missingDoc": "Dokumen atau versi ini sudah tidak ada.",
@@ -9176,7 +9180,8 @@
       "replayLinksNote_one": "{{count}} gelembung — klik agen lagi untuk menghilangkannya",
       "replayLinksNote_other": "{{count}} gelembung — klik agen lagi untuk menghilangkannya",
       "replayLinksRunning": "Selama agen berjalan, tautan saat ini sudah tampil",
-      "replayLinksEmpty": "Belum ada tautan sebelumnya untuk ditampilkan"
+      "replayLinksEmpty": "Belum ada tautan sebelumnya untuk ditampilkan",
+      "pinnedKept": "{{count}} bubble yang di-pin tidak dihapus. Unpin dulu untuk menghapusnya."
     },
     "pathLock": {
       "badgeSelf": "Terkunci — AI apa pun harus bertanya kepada Anda sebelum membukanya",
@@ -9686,7 +9691,10 @@
       "invalid": "Server tidak menerima nilai ini. Periksa isian Anda.",
       "failed": "Permintaan tidak dapat diselesaikan. Coba lagi.",
       "notSaved": "Tidak tersimpan. Perubahan Anda masih ada di sini. {{reason}}",
-      "external": "Tidak tersedia di luar jaringan rumah Anda. Hubungkan ke jaringan yang sama dengan PC ini, atau lakukan langsung di PC."
+      "external": "Tidak tersedia di luar jaringan rumah Anda. Hubungkan ke jaringan yang sama dengan PC ini, atau lakukan langsung di PC.",
+      "pinned": "Item ini di-pin, jadi tidak dapat dihapus. Unpin dulu.",
+      "refused": "Tidak dapat dilakukan dalam keadaan saat ini. Buka “Detail” untuk melihat alasannya.",
+      "openBlocked": "Letaknya di luar proyek yang sedang dibuka, jadi tidak dapat dibuka dari sini."
     },
     "palette": {
       "title": "Cari perintah",
@@ -9712,6 +9720,9 @@
       "description": "Hanya area ini yang berhenti. Bagian lainnya tetap berfungsi.",
       "repeated": "Baru saja berhenti lagi. Tutup dan buka kembali nanti.",
       "denyAndClose": "Tolak dan tutup"
+    },
+    "notice": {
+      "details": "Detail"
     }
   },
   "commandCenter": {
@@ -9905,7 +9916,8 @@
     "trashDeleteHint": "Pilih lalu tekan Delete · Shift untuk beberapa",
     "purgeConfirmMany": "Ini menghapus {{count}} agen beserta {{n}} kartu memorinya.",
     "purgeIrreversible": "Tindakan ini tidak dapat dibatalkan.",
-    "trashItemsMore": "+{{n}} lainnya"
+    "trashItemsMore": "+{{n}} lainnya",
+    "purgeFailed": "Tidak ada yang dihapus. {{reason}}"
   },
   "providers": {
     "settingsScope": "Cakupan pengaturan",

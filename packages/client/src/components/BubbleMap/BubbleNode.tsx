@@ -58,6 +58,7 @@ import { FileFamilyGlyph } from './fileFaceGlyphs.js';
 import { WorktreeGlyph } from './WorktreeGlyph.js';
 import type { AppWorkFoldedBadge } from './appWorkFold.js';
 import { CommandAppIcon } from '../CommandAppIcon.js';
+import { requestQuiet } from '../../utils/apiRequest.js';
 
 type BubbleNodeData = BubbleData & Record<string, unknown>;
 
@@ -751,11 +752,8 @@ export const BubbleNode = memo(function BubbleNode({
 
     // 확인 dismiss(§2.4) — 어느 상태가 대상인지는 `agentDismiss` 한 벌이 정한다.
     if (data.bubbleType === 'agent' && shouldDismissOnSelect(data.status)) {
-      fetch(`/api/dismiss-agent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ agentId: data.id }),
-      }).catch(() => {});
+      // 조용히 — 고르면 따라가는 "봤다" 표식이다. 못 보내면 완료 표시가 남아 다음에 고를 때 다시 보낸다.
+      void requestQuiet('/api/dismiss-agent', 'POST', { agentId: data.id });
     }
   }, [data.id, data.bubbleType, data.status, canvasSelection, host, nodeId]);
 

@@ -34,6 +34,8 @@ import {
 import { IDEDebugSessionPanel } from './IDEDebugSessionPanel.js';
 // §5.5 #17-27 ⑬ (h) — 본문에서 눌러 띄운 실행(구성 스캔에 없는 것)을 가려내는 접두사.
 import { ADHOC_RUN_PREFIX } from './runExecutableFile.js';
+import { requestNotify } from '../../utils/apiRequest.js';
+import { OPENING } from '../../utils/appNotices.js';
 
 /**
  * §5.5 #17-20 — 활동바 디버그 사이드바. A) 실행 구성(`launch.json`·`tasks.json`·scripts 를 그대로 읽어 켜고 끈다)
@@ -254,13 +256,8 @@ export const IDEDebugView = memo(function IDEDebugView({ agentId }: { agentId: s
         ? current.filter((id) => id !== presetId)
         : [...current, presetId];
       setSavingMcp(true);
-      fetch(`/api/agent-config/${agentId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...config, mcpServers: next }),
-      })
-        .catch(() => { /* 스냅샷 broadcast 가 진실 — 실패하면 화면이 원래 값으로 되돌아온다 */ })
-        .finally(() => setSavingMcp(false));
+      // 스냅샷 broadcast 가 진실 — 실패하면 화면이 원래 값으로 되돌아온다.
+      void requestNotify(`/api/agent-config/${agentId}`, 'PUT', { ...config, mcpServers: next }).then(() => setSavingMcp(false));
     },
     [agentId, config],
   );
@@ -292,11 +289,7 @@ export const IDEDebugView = memo(function IDEDebugView({ agentId }: { agentId: s
   const handleLaunchExternal = useCallback(
     (id: string) => {
       if (!rootPath) return;
-      fetch(`/api/external-debuggers/launch`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, root: rootPath }),
-      }).catch(() => { /* 표시 전용 — 실패해도 목록은 그대로 */ });
+      void requestNotify('/api/external-debuggers/launch', 'POST', { id, root: rootPath }, OPENING);
     },
     [rootPath],
   );

@@ -16,6 +16,7 @@ import {
   type PreviewControlRequest,
   type PreviewPresenceEntry,
 } from '@vibisual/shared';
+import { requestQuiet } from '../../utils/apiRequest.js';
 
 export interface PreviewControlHandle {
   root: string;
@@ -62,11 +63,8 @@ function presenceList(): PreviewPresenceEntry[] {
 }
 
 function postPresence(): void {
-  void fetch(PREVIEW_CONTROL_PRESENCE_PATH, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ clientId: CLIENT_ID, previews: presenceList() }),
-  }).catch(() => { /* 다음 박동이 다시 보낸다 */ });
+  // 조용히 — 저절로 뛰는 박동이라 다음 박동이 다시 보낸다.
+  void requestQuiet(PREVIEW_CONTROL_PRESENCE_PATH, 'POST', { clientId: CLIENT_ID, previews: presenceList() });
 }
 
 /** 열림·주소 변경·토글을 한 번에 모아 보낸다. */
@@ -100,11 +98,8 @@ export function registerPreviewControl(handle: PreviewControlHandle): { id: stri
 }
 
 function sendReply(reply: PreviewControlReply): void {
-  void fetch(PREVIEW_CONTROL_REPLY_PATH, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(reply),
-  }).catch(() => { /* 서버가 시간 초과로 에이전트에게 알린다 */ });
+  // 조용히 — 에이전트가 물은 것에 대한 답이다. 못 가면 서버가 시간 초과로 에이전트에게 알린다.
+  void requestQuiet(PREVIEW_CONTROL_REPLY_PATH, 'POST', reply);
 }
 
 function fail(requestId: string, error: PreviewControlErrorCode, text: string): PreviewControlReply {

@@ -87,7 +87,7 @@ export const ProviderDefaults = forwardRef<ProviderDefaultsHandle, { engine: Age
     </label>
     {engine === 'codex' && <label className="text-xs text-gray-300">{t('providers.effort')}<select className={cls} value={provider?.reasoningEffort ?? ''} onChange={e => updateProvider({ reasoningEffort: e.target.value || undefined })}><option value="" title={codexInherited('reasoningEffort').description}>{codexInherited('reasoningEffort').label}</option>{provider?.reasoningEffort && !codexBound?.reasoningLevels.includes(provider.reasoningEffort) && <option value={provider.reasoningEffort}>{provider.reasoningEffort}</option>}{codexBound?.reasoningLevels.map(e => <option key={e} value={e}>{e}</option>)}</select></label>}
     {engine === 'codex' && <>
-      <button type="button" onClick={() => void refreshModels()} className="self-start text-xs text-blue-400">{t('panel.agentConfig.codex.reloadModels')}</button>
+      <button type="button" onClick={() => void refreshModels(true, true)} className="self-start text-xs text-blue-400">{t('panel.agentConfig.codex.reloadModels')}</button>
       <label className="text-xs text-gray-300">{t('panel.agentConfig.permissionMode.label')}
         <select className={cls} value={draft.permissionMode ?? 'default'} onChange={e => updateConfig({ permissionMode: e.target.value })}>
           {AVAILABLE_PERMISSION_MODES.map(mode => <option key={mode} value={mode}>{t(`panel.agentConfig.codex.permission.${mode}`)}</option>)}

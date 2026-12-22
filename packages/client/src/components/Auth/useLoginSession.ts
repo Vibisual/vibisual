@@ -19,7 +19,8 @@ const LOGIN_OUTPUT_LIMIT = 16_000;
 /** Owns one login attempt, including events emitted before create() resolves. */
 export function useLoginSession(
   transport: PackagedTerminalApi | null,
-  refreshAuth: () => Promise<LoginAuthStatus | null>,
+  /** `pressed` = 사람이 [다시 확인]을 눌렀다 — 실패를 알림으로 말한다. 저절로 도는 감시는 조용히 묻는다. */
+  refreshAuth: (pressed?: boolean) => Promise<LoginAuthStatus | null>,
   termIdPrefix: string,
   pollIntervalMs: number,
   refreshModels: () => Promise<unknown> = noAfterLogin,
@@ -68,9 +69,9 @@ export function useLoginSession(
     void refreshModels().catch(() => {});
   }, [release, refreshModels]);
 
-  const check = useCallback(async (attempt: LoginAttempt): Promise<void> => {
+  const check = useCallback(async (attempt: LoginAttempt, pressed?: boolean): Promise<void> => {
     if (!attempt.active || attempt.ending || attempt.pending) return;
-    const pending = refreshAuth().catch(() => null);
+    const pending = refreshAuth(pressed).catch(() => null);
     attempt.pending = pending;
     const status = await pending;
     if (attempt.pending === pending) attempt.pending = undefined;
@@ -153,10 +154,10 @@ export function useLoginSession(
 
   const recheck = useCallback(async (): Promise<void> => {
     const attempt = current.current;
-    if (attempt) await check(attempt);
+    if (attempt) await check(attempt, true);
     else {
       const requestEpoch = epoch.current;
-      const status = await refreshAuth().catch(() => null);
+      const status = await refreshAuth(true).catch(() => null);
       if (requestEpoch !== epoch.current || !status?.loggedIn) return;
       setScan({});
       setStartError(null);

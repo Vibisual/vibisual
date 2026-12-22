@@ -180,10 +180,7 @@ export function ShelfPanel(): React.JSX.Element | null {
     void pickShelfFile().then((payload) => {
       if (payload === null) return;
       void importShelfItems(shelf.id, payload, replace).then((res) => {
-        if (!res) {
-          setNotice(t('canvas.shelf.importFailed', { defaultValue: '가져오지 못했습니다 — 선반 파일이 아닙니다.' }));
-          return;
-        }
+        if (!res) return; // 까닭은 알림이 말한다(버블 메뉴로 가져올 때와 같은 길).
         setNotice(t('canvas.shelf.imported', {
           added: res.added,
           dropped: res.dropped,

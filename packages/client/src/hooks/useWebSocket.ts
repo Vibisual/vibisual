@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback, useMemo, useState } from 'react';
 import type { WSMessage, GraphSnapshot, GraphSnapshotWire, SubAgentStreamEvent, ProjectHydratedPayload, ProjectUnloadedPayload, IframeLogInitPayload, IframeLogAppendPayload, ServerLogInitPayload, ServerLogAppendPayload, PermissionRequest, PermissionDecision, ClaudeInstallProgress, ClaudeSetupProgress, AskUserQuestionRequest, AskUserQuestionDecision, DebugEventPayload, HookFiredPayload, KeyedSliceDelta, DeltaSliceKey } from '@vibisual/shared';
-import { applyKeyedSliceDelta, DELTA_SLICE_KEYS, MAX_RECONNECT_ATTEMPTS, RECONNECT_BASE_DELAY, WS_BATCH_INTERVAL, WS_STREAM_BATCH_INTERVAL, WS_BATCH_INTERVAL_MAX, WS_BATCH_BACKOFF_FACTOR } from '@vibisual/shared';
+import { applyKeyedSliceDelta, DELTA_SLICE_KEYS, WS_BATCH_INTERVAL, WS_STREAM_BATCH_INTERVAL, WS_BATCH_INTERVAL_MAX, WS_BATCH_BACKOFF_FACTOR } from '@vibisual/shared';
 // §9 슬라이스 스코프 — 규칙 전문은 `shared/src/sliceScope.ts` 머리말이 단독 소유한다.
 import { carryForwardScopedSlices, type SliceScopeGroup } from '@vibisual/shared';
 import { useGraphStore, selectRenderedIDEPaneKeys } from '../stores/graphStore.js';
@@ -32,6 +32,9 @@ import {
 import { detectCustomAgentCompletions } from '../utils/completionChime.js';
 import { installResumeWatch, shouldResyncOnResume, type SocketState } from './resumeResync.js';
 import { resyncAfterReconnect } from './reconnectResync.js';
+import { reconnectDelay } from './reconnectDelay.js';
+import { createApplyFailureGate } from './applyFailureGate.js';
+import { markConnectionLost, registerReconnect } from '../stores/connection.js';
 import { emitAppEvent } from '../apps/appEvents.js';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
@@ -130,6 +133,20 @@ export function useWebSocket(
 
   /** §9 — **직전 스냅샷**(구조적 공유의 비교 상대). `apply*` 들은 받은 값을 그대로 갈아끼워 안 바뀐 스냅샷도 새 참조가 된다(실측 1건당 리렌더 612건) — 전선에서 받은 시점에 한 번 공유를 태운다. */
   const lastWireRef = useRef<GraphSnapshotWire | null>(null);
+
+  /** §9 (G) — 읽었는데 화면에 못 넣은 메시지. 기록하고, 되풀이가 아니면 전체 상태를 다시 받는다. `reconnect` 는 아래에서 정해져 ref 로 부른다. */
+  const [applyGate] = useState(createApplyFailureGate);
+  const reconnectRef = useRef<() => void>(() => undefined);
+  const applyFailed = useCallback((type: string, err: unknown): void => {
+    const action = applyGate.next(type, err, Date.now());
+    if (action === 'ignore') return;
+    console.error(`[Vibisual] Could not apply "${type}"${action === 'resync' ? ' - reloading the full state' : ''}:`, err);
+    if (action !== 'resync') return;
+    // 반쯤 반영된 그림자 위에 다음 증분을 얹으면 어긋난 채 남는다.
+    keyedShadowRef.current = {};
+    lastWireRef.current = null;
+    reconnectRef.current();
+  }, [applyGate]);
 
   /** 전선에서 온 스냅샷 → 증분을 푼 뒤 직전 스냅샷과 구조적 공유를 태운 것(이후 경로는 종전과 동일). */
   const materializeSnapshot = useCallback((wire: GraphSnapshotWire): GraphSnapshotWire => {
@@ -312,7 +329,6 @@ export function useWebSocket(
     if (PERF) {
       const _t1 = performance.now();
       const subs = snap.subAgents ? Object.keys(snap.subAgents).length : 0;
-      // eslint-disable-next-line no-console
       console.warn(
         `[perf-snapshot] applyGraphSnapshot total=${(_t1 - _t0).toFixed(1)}ms ` +
         `loadSnapshot=${(_tLoad - _t0).toFixed(1)}ms apply*=${(_t1 - _tLoad).toFixed(1)}ms subAgents=${subs}`,
@@ -326,7 +342,12 @@ export function useWebSocket(
     snapshotPendingRef.current = null;
     if (!snap) return;
     const t0 = performance.now();
-    applyGraphSnapshot(snap);
+    try {
+      applyGraphSnapshot(snap);
+    } catch (err) {
+      applyFailed('graph_snapshot', err);
+      return;
+    }
     lastSnapshotAtRef.current = Date.now();
     // 완료음·알림의 **유일한 발화 지점** — 커스텀 에이전트가 이번에 completed 로 넘어온 건만(서버가 서브에이전트까지 대차대조한 상태). §5.5 #17-11 ⑦ — 루프 중엔 회차를 침묵하고 끝에 한 번 울리므로 `sessionLoops` 도 넘긴다.
     if (announceCompletions) {
@@ -350,7 +371,7 @@ export function useWebSocket(
       Math.max(WS_BATCH_INTERVAL, cost * WS_BATCH_BACKOFF_FACTOR),
       WS_BATCH_INTERVAL_MAX,
     );
-  }, [applyGraphSnapshot, announceCompletions]);
+  }, [applyGraphSnapshot, applyFailed, announceCompletions]);
 
   const flushStreamEvents = useCallback(() => {
     streamTimerRef.current = null;
@@ -358,13 +379,18 @@ export function useWebSocket(
     streamPendingRef.current = [];
     if (buffered.length === 0) return;
     const t0 = performance.now();
-    useGraphStore.getState().appendStreamEvents(buffered);
+    try {
+      useGraphStore.getState().appendStreamEvents(buffered);
+    } catch (err) {
+      applyFailed('sub_agent_stream', err);
+      return;
+    }
     const cost = performance.now() - t0;
     streamDelayRef.current = Math.min(
       Math.max(WS_STREAM_BATCH_INTERVAL, cost * 3),
       WS_BATCH_INTERVAL_MAX,
     );
-  }, []);
+  }, [applyFailed]);
 
   const connect = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
@@ -377,6 +403,7 @@ export function useWebSocket(
     ws.onopen = () => {
       opened = true;
       setStatus('connected');
+      markConnectionLost(false);
       attemptRef.current = 0;
       requestNotificationPermission();
       // store에 WS send 핸들러 등록 — hydrateProject/closeProject가 직접 발송 가능하도록
@@ -400,10 +427,16 @@ export function useWebSocket(
     };
 
     ws.onmessage = (event: MessageEvent) => {
+      let parsed: unknown;
       try {
         // §9 — 통합 앱은 IPC 브리지(IpcWebSocket)가 구조화 클론 객체를 그대로 보낸다(stringify→parse 왕복 없음). dev/web/모바일 ws 는 문자열.
         const raw: unknown = event.data;
-        const parsed: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      } catch (err) {
+        applyFailed('unreadable message', err);
+        return;
+      }
+      try {
         // §4 — 터미널 다중화 프레임(term_*)은 WSMessageType 유니온 밖 — 브리지로 먼저 보낸다.
         if (
           parsed && typeof parsed === 'object' &&
@@ -686,8 +719,8 @@ export function useWebSocket(
             break;
           }
         }
-      } catch {
-        // 파싱 실패 시 무시
+      } catch (err) {
+        applyFailed(String((parsed as { type?: unknown } | null)?.type), err);
       }
     };
 
@@ -696,28 +729,18 @@ export function useWebSocket(
       wsRef.current = null;
       setDiagnosticsSender(null); // §4 — 끊긴 동안의 에러는 큐에 두었다가 재연결 때 보낸다.
       registerTerminalWsSender(null); // §4 — 끊기면 터미널 프레임 전송을 멈춘다(재연결 때 다시 등록).
+      markConnectionLost(true);
       // §4 — PC 에서 끊은 기기면 페어링 화면으로 돌아간다. 다시 이어 봐야 거절된다.
       if (handleSocketClosed(event?.code, opened)) return;
 
-      if (attemptRef.current < MAX_RECONNECT_ATTEMPTS) {
-        const delay = RECONNECT_BASE_DELAY * Math.pow(2, attemptRef.current);
-        attemptRef.current += 1;
-        console.warn(
-          `[Vibisual] Reconnect attempt ${attemptRef.current}/${MAX_RECONNECT_ATTEMPTS} (in ${(delay / 1000).toFixed(1)}s)`,
-        );
-        timerRef.current = setTimeout(connect, delay);
-      } else {
-        console.warn(
-          `[Vibisual] Max reconnect attempts (${MAX_RECONNECT_ATTEMPTS}) exceeded. Run pnpm dev to start the server.`,
-        );
-      }
+      // §9 (E) — 붙을 때까지 잇는다. 경고는 첫 번에만 남긴다 — 밤새 끊겨 있으면 재시도 줄이 진단 큐의 진짜 오류를 밀어낸다.
+      if (attemptRef.current === 0) console.warn(`[Vibisual] Connection lost (${url}). Reconnecting until it is back.`);
+      timerRef.current = setTimeout(connect, reconnectDelay(attemptRef.current));
+      attemptRef.current += 1;
     };
 
-    ws.onerror = () => {
-      console.warn(`[Vibisual] Cannot connect to server (${url}). Check if the server is running.`);
-      ws.close();
-    };
-  }, [url, flushSnapshot, flushStreamEvents, materializeSnapshot]);
+    ws.onerror = () => { ws.close(); };
+  }, [url, applyFailed, flushSnapshot, flushStreamEvents, materializeSnapshot]);
 
   useEffect(() => {
     connect();
@@ -761,10 +784,12 @@ export function useWebSocket(
     }
     connect();
   }, [connect]);
+  reconnectRef.current = reconnect;
+  useEffect(() => registerReconnect(reconnect), [reconnect]);
 
   const getLastSnapshotAt = useCallback(() => lastSnapshotAtRef.current, []);
 
-  // §4 모바일 웹 — 화면이 돌아오면 연결을 점검해 제자리 새로고침을 건다(폰은 꺼진 사이 소켓이 말없이 죽어 OPEN 으로 남거나 재시도를 다 쓴다). 판정은 `resumeResync.ts`.
+  // §4 모바일 웹 — 화면이 돌아오면 연결을 점검해 제자리 새로고침을 건다(폰은 꺼진 사이 소켓이 말없이 죽어 OPEN 으로 남거나, 알아채도 다음 재시도까지 최대 30초가 빈다). 판정은 `resumeResync.ts`.
   useEffect(() => installResumeWatch((trigger, hiddenForMs) => {
     const ws = wsRef.current;
     const socketState: SocketState =
