@@ -2783,7 +2783,7 @@ export interface QueuedCommand {
   runLimitHit?: 'maxMinutes';
   /** §5.5 #17-11 — 세션 루프가 낸 회차 명령(회차 번호). 사람의 지시가 아니라 장부(§5.26 (K-a))에 적지 않는다. */
   sessionLoopRound?: number;
-  /** §3.7 loopback 입구(에이전트·하네스)로 들어온 명령. 사람이 친 지시가 아니라 장부(§5.26 (K-a))에 적지 않는다. */
+  /** §3.7 loopback 입구(에이전트·하네스)로 들어온 명령, 또는 앱이 넣은 한도 이어가기(§5.5 #17-47 (J)). 사람이 친 지시가 아니라 장부(§5.26 (K-a))에 적지 않는다. */
   agentIngress?: true;
 }
 

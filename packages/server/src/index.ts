@@ -61,6 +61,7 @@ import { findMcpPreset, normalizeAgentProvider, normalizeAgentMemoryScope, norma
 import { DEBUG_PORT_BASE } from '@vibisual/shared';
 import { REVIEW_FILES_MAX, REVIEW_DIFF_MAX_BYTES, isTeamReviewLocation } from '@vibisual/shared';
 import { createReviewDecisionHandler } from './services/reviewDecisionRoute.js';
+import { createUsageLimitResumeHandler } from './services/usageLimitResume.js';
 import { mergeReviewChecks, reportedReviewFields, reviewShellChecks } from './services/reviewEvidence.js';
 import { reviewAppChecks } from './services/reviewAppChecks.js';
 // §5.5 #17-11 — 세션 반복 실행(루프).
@@ -4139,7 +4140,8 @@ export async function runServer(): Promise<RunServerHandle> {
       // §5.5 #17-17 ⑨ — 목표 카드는 계획(TodoWrite)을 기다리지 않고 이 명령이 뜨는 순간 세운다(짧은 작업에서도 사이드바가 비지 않게).
       //   활성 목표는 후속 입력에도 보존한다. 없는 목표·명시적으로 닫힌 세션 목표만 그래프가 시딩한다.
       //   조각 조립보다 먼저 세워야 이번 턴 프롬프트에 실린다. 목표 켜짐 규칙은 자동 생성에도 적용된다.
-      if (agent.customCreated && next.subAgentId && next.text?.trim()) {
+      //   한도 이어가기 지시는 새 일이 아니라 목표로 삼지 않는다(§5.5 #17-47 (J) ⑤).
+      if (agent.customCreated && next.subAgentId && next.text?.trim() && next.text !== API_CREDIT_CONTINUE_PROMPT) {
         graphManager.seedSessionGoalFromCommand(next.subAgentId, {
           agentId: agent.id,
           command: next.text,
@@ -8171,24 +8173,29 @@ export async function runServer(): Promise<RunServerHandle> {
 
   /**
    * POST /api/usage-limit-ack — §2.4 한도 정지 표식(주황불)을 사용자가 확인했다.
-   * body `{ subAgentIds?, agentIds? }` — 합집합으로 걷는다. `subAgentIds` = 세션 하나, `agentIds` = 그 버블의 멈춘 세션 전부.
+   * body `{ subAgentIds?, agentIds?, projects? }` — 합집합으로 걷는다. `subAgentIds` = 세션 하나, `agentIds` = 그 버블의 멈춘 세션 전부,
+   * `projects` = 그 탭의 멈춘 세션 전부(§5.5 #17-47 (J) 알약의 `×`).
    * 어느 세션을 걷을지는 서버가 정한다 — "지금 멈춰 있는가"는 `listUsageLimitedSubIds` 가 판정(§3.1).
    * 표식은 체크포인트에 실리므로(§5.5 #17-47 (C)) 걷었으면 **반드시 저장까지 간다** — 빼면 재기동 때 확인이 없던 일이 된다(`/api/dismiss-agent` 의 `clearedErrors` 와 같은 이유).
    */
   app.post('/api/usage-limit-ack', (req, res) => {
     try {
-      const body = req.body as { subAgentIds?: unknown; agentIds?: unknown } | undefined;
+      const body = req.body as { subAgentIds?: unknown; agentIds?: unknown; projects?: unknown } | undefined;
       const asIds = (v: unknown): string[] =>
         Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0) : [];
       const subIds = asIds(body?.subAgentIds);
       const agentIds = asIds(body?.agentIds);
-      if (subIds.length === 0 && agentIds.length === 0) {
-        res.status(400).json({ error: 'subAgentIds or agentIds required' });
+      const projects = asIds(body?.projects);
+      if (subIds.length === 0 && agentIds.length === 0 && projects.length === 0) {
+        res.status(400).json({ error: 'subAgentIds, agentIds or projects required' });
         return;
       }
       const targets = new Set<string>(subIds);
       for (const agentId of agentIds) {
         for (const id of subAgentManager.listUsageLimitedSubIds(agentId)) targets.add(id);
+      }
+      for (const project of projects) {
+        for (const ref of graphManager.listUsageLimitedSessions(project)) targets.add(ref.subAgentId);
       }
       const cleared = subAgentManager.acknowledgeUsageLimits(targets);
       if (cleared.length > 0) {
@@ -8201,6 +8208,25 @@ export async function runServer(): Promise<RunServerHandle> {
       res.status(500).json({ error: 'Internal server error' });
     }
   });
+
+  /** POST /api/usage-limit-resume — §5.5 #17-47 (J). body `{ project }`(탭 표시명) — 그 프로젝트의 한도로 멈춘 세션을 한 번에 잇는다. */
+  app.post('/api/usage-limit-resume', createUsageLimitResumeHandler({
+    listLimited: (project) => graphManager.listUsageLimitedSessions(project),
+    canResume: (ref) => !isReadOnlyHookAgent(graphManager.getAgentBySession(ref.sessionId))
+      && graphManager.getAgentConfig(ref.agentId)?.executionMode !== 'interactive-terminal',
+    queueOf: (sessionId) => commandQueues.get(sessionId) ?? [],
+    acknowledge: (subAgentIds) => { subAgentManager.acknowledgeUsageLimits(subAgentIds); },
+    enqueue: (sessionId, command) => {
+      const queue = commandQueues.get(sessionId) ?? [];
+      queue.push(command);
+      commandQueues.set(sessionId, queue);
+      graphManager.invalidateCommandSnapshot(sessionId);
+    },
+    dispatch: processNextCommand,
+    publish: () => { broadcastSnapshot(); saveCheckpoint(); },
+    logInfo: (message) => logger.info(message),
+    logError: (message, error) => logger.error(message, error),
+  }));
 
   mountAgentCardTaskRoutes(app, {
     rootForAgent: (agentId) => graphManager.getProjectPathForAgent(agentId),

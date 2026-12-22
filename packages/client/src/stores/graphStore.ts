@@ -1480,9 +1480,11 @@ interface GraphState extends LayoutBoundsState {
   markSubAcknowledged: (subId: string) => void;
   /**
    * §2.4 (한도 정지) — 주황불 확인을 서버에 알려 `SubAgent.usageLimit` 을 걷는다(§3.1 — 스토어의 `subAgents` 를 고치지 않는다).
-   * `subAgentIds` = 세션 하나, `agentIds` = 그 버블의 멈춘 세션 전부. 걷을 것이 없으면 왕복을 내지 않는다.
+   * `subAgentIds` = 세션 하나, `agentIds` = 그 버블의 멈춘 세션 전부, `projects` = 그 프로젝트의 멈춘 세션 전부. 걷을 것이 없으면 왕복을 내지 않는다.
    */
-  acknowledgeUsageLimit: (target: { subAgentIds?: string[]; agentIds?: string[] }) => void;
+  acknowledgeUsageLimit: (target: { subAgentIds?: string[]; agentIds?: string[]; projects?: string[] }) => void;
+  /** §5.5 #17-47 (J) — 그 프로젝트의 한도로 멈춘 세션 전부를 잇는다. 대상은 서버가 고른다. 보내지 못했으면 false. */
+  resumeUsageLimited: (project: string) => Promise<boolean>;
   /** 누른 색의 자국 — 그 세션이 10초간 그 색으로 뛴다. 찍는 곳은 [창과 버블] 목록 줄 하나뿐이다(색을 겨눈 손짓). 회색(`done`)은 찍지 않는다. */
   markSessionFocusGlow: (sessionId: string, state: SessionRunState, ms?: number) => void;
   /** 완료를 확인한 탭에 여운 — 초록이 5초간 뛰고 회색이 된다. **확인(ack)을 찍기 전에** 불러야 한다 — 걷고 나서 물으면 언제나 회색이다. */
@@ -3229,13 +3231,14 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     notifyAgentTurnAck(get().subAgents, subId);
   },
   acknowledgeUsageLimit: (target) => {
-    const { subAgents } = get();
+    const { subAgents, projectAgentCounts } = get();
     const wantedSubs = new Set(target.subAgentIds ?? []);
     const wantedAgents = new Set(target.agentIds ?? []);
     // 걷을 것이 있을 때만 부른다(세션 탭은 수시로 눌린다). 대상은 서버가 다시 정하므로(§3.1) 손짓 그대로 넘긴다.
     const worth = Object.entries(subAgents).some(([agentId, subs]) => subs.some(
       (sub) => sub.usageLimit !== undefined && (wantedAgents.has(agentId) || wantedSubs.has(sub.id)),
-    ));
+      // 다른 탭의 세션은 실려 오지 않으므로(구독 범위) 프로젝트 단위는 서버 집계로 본다.
+    )) || (target.projects ?? []).some((name) => (projectAgentCounts[name]?.limited ?? 0) > 0);
     if (!worth) return;
     void fetch('/api/usage-limit-ack', {
       method: 'POST',
@@ -3243,9 +3246,22 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       body: JSON.stringify({
         ...(target.subAgentIds?.length ? { subAgentIds: target.subAgentIds } : {}),
         ...(target.agentIds?.length ? { agentIds: target.agentIds } : {}),
+        ...(target.projects?.length ? { projects: target.projects } : {}),
       }),
       // 표시 축이라 실패해도 화면을 막지 않는다 — 다음 확인이나 다음 명령이 같은 표식을 다시 걷는다.
     }).catch(() => {});
+  },
+  resumeUsageLimited: async (project) => {
+    try {
+      const res = await fetch('/api/usage-limit-resume', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
   },
   pipelineChildren: {},
   pipelines: {},

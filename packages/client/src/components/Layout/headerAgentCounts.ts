@@ -7,6 +7,7 @@ import { agentBadgeShare, isSessionRunning, resolveSessionRunState } from '@vibi
 import type {
   BubbleData,
   ProjectAgentCounts,
+  ProjectInfo,
   QueuedCommand,
   RunningSubagentTask,
   SessionRunInputs,
@@ -126,6 +127,32 @@ export function resolveHeaderAgentCounts(
     return headerCountsFromServed(served);
   }
   return computeHeaderAgentCounts(src);
+}
+
+/** §5.5 #17-47 (J) — 한도로 멈춘 세션이 있는 프로젝트 하나(알약 하나). */
+export interface StoppedProject {
+  name: string;
+  count: number;
+  isCurrent: boolean;
+}
+
+/**
+ * 알약을 세울 프로젝트 — 지금 보는 것이 먼저, 그다음 다른 탭. 숫자는 배지와 같은 서버 집계다.
+ * 워크트리 안을 보는 동안 그 부모 탭은 뺀다 — 부모 칸이 같은 세션을 함께 세어 한 세션에 알약이 둘 선다.
+ */
+export function listStoppedProjects(src: {
+  counts: Record<string, ProjectAgentCounts>;
+  projects: Record<string, ProjectInfo>;
+  current: string | null;
+  activeProject: string | null;
+}): StoppedProject[] {
+  const limitedOf = (name: string): number => src.counts[name]?.limited ?? 0;
+  const tabs = Object.values(src.projects)
+    .filter((p) => !p.parentProjectPath && p.name !== src.current && p.name !== src.activeProject)
+    .map((p) => p.name);
+  return (src.current === null ? tabs : [src.current, ...tabs])
+    .filter((name) => limitedOf(name) > 0)
+    .map((name) => ({ name, count: limitedOf(name), isCurrent: name === src.current }));
 }
 
 /*

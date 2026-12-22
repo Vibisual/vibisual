@@ -129,6 +129,7 @@ import type {
 } from '@vibisual/shared';
 import { LOCAL_AGENT_COLOR, ALL_MODEL_DEFAULT_LABEL_RE, MAX_BASH_HISTORY, MAX_FILE_EDITS, MAX_WRITE_DIFF_BYTES, DEFAULT_MAX_SATELLITES, SATELLITE_MAX_BOUNDS, FOLDER_FILES_PAGE_SIZE, FOLDER_FILES_PAGE_MAX, MAX_AGENTS, SATELLITE_TYPES, FOLDER_BUBBLE_TYPES, AGENT_FADE_DURATION, BUBBLE_TTL, GHOST_FADE_DURATION, FILE_EXISTENCE_MISS_THRESHOLD, FRONTEND_SERVER_PATTERNS, IFRAME_DEAD_GRACE_MS, parseModelFamily, DEFAULT_AGENT_CONFIG, AVAILABLE_AGENT_TOOLS, BACKFILL_AGENT_TOOLS, AGENT_TOOLS_BACKFILL_GEN, DEFAULT_UI_LOCALE, COMMENT_BOX_DEFAULTS, READ_TOOLS, TASK_EDGE_AUTO_REWORK_COMMAND_LABEL, AGENT_REPORT_MAX_PER_AGENT, AGENT_QUESTIONS_MAX_PER_AGENT, AGENT_REVIEWS_MAX_PER_AGENT, AGENT_LISTS_MAX_PER_AGENT, AGENT_FEEDBACK_MAX_PER_AGENT, DELETED_AGENT_TOMBSTONE_MAX, CMD_AGENT_COLOR, MAX_AGENT_EVENTS, SESSION_GOAL_NOTE_MAX, SESSION_GOAL_HISTORY_MAX, SESSION_GOAL_STEPS_MAX, SESSION_GOAL_STEP_TEXT_MAX, SESSION_GOAL_TEXT_MAX, SESSION_GOAL_PAST_TEXT_MAX, mergeGoalSteps, sanitizeGlyphPath, sanitizeScenePaths, normalizeKindSurface, sanitizeKindBlurb, applySceneTemplate, VISUAL_KIND_SEEDS, VISUAL_KIND_STARTERS, VISUAL_KIND_MAX, VISUAL_KIND_DORMANT_REF, VISUAL_KIND_TRASH_DAYS, AUTO_AGENT_RUN_MAX_PER_AGENT, AUTO_AGENT_RUN_DEFAULT_REWORK_BUDGET, isExpiredByDays, capMapSize, capSetSize, SESSION_KEYED_MAP_MAX, ROOT_NODE_KEY_PREFIX, LEGACY_ROOT_NODE_KEY, SPEC_TITLE_MAX, SPEC_BODY_MAX, SPEC_MAX_ITEMS, SPEC_ITEM_TEXT_MAX, REVIEW_FILES_MAX, REVIEW_DIFF_MAX_BYTES, REVIEW_REQUESTS_MAX_PER_PROJECT, REVIEW_DECISIONS_MAX, REVIEW_REASON_MAX, LAB_TITLE_MAX, LAB_TASK_MAX, LAB_VARIANT_LABEL_MAX, LAB_RULES_APPEND_MAX, LAB_SUMMARY_MAX, LAB_MAX_VARIANTS, LAB_RUNS_MAX_PER_PROJECT, SHELF_TITLE_MAX, SHELF_LABEL_MAX, SHELF_COMMAND_MAX, SHELF_PROMPT_MAX, SHELF_MAX_ITEMS, SHELF_BUBBLES_MAX_PER_PROJECT, SHELF_RUN_OUTPUT_MAX_CHARS, normalizeShelfIcon, normalizeShelfColor, isSessionRunning, isBackgroundShellTask, resolveSessionRunState, agentBadgeShare, VERIFICATION_RUNS_MAX_PER_SESSION, VERIFICATION_ATTEMPTS_MAX, VERIFICATION_REASON_MAX, VERIFICATION_DEMO_MAX_PER_SESSION, VERIFICATION_DEMO_STEPS_MAX, VERIFICATION_DEMO_STEP_TEXT_MAX, VERIFICATION_DEMO_LABEL_MAX, VERIFICATION_DEMO_EXPECTED_MAX, VERIFICATION_DEMO_FRAMES_MAX, DEFAULT_MAX_WEB_ENTRIES, WEB_ENTRY_MAX_BOUNDS, WEB_TOOLS, WEB_KEY_MARK, webNodeKey, extractWebEntry, toolAxis, buildGoalActions, isInteractiveEntrypoint, agentEngineOf, resolveCmdCliKind } from '@vibisual/shared';
 import type { ServerKind, UiLocale, ExecutionMode, AgentProvider, ModelRegistry, CmdCliKind } from '@vibisual/shared';
+import type { UsageLimitedSessionRef } from './usageLimitResume.js';
 import { CODEX_AGENT_COLOR } from '@vibisual/shared';
 // §5.22 — 권한·감사 경계.
 import type { AuditBoundaryConfig, AuditDecisionSource, ProjectAuditLog } from '@vibisual/shared';
@@ -12183,7 +12184,10 @@ export class ProjectGraph {
   }
 
   /** §9 탭·헤더 배지 집계. 휴지통은 세지 않는다(화면에 없는 숫자가 된다). `sessions`/`running` 은 세션 축 — 한 에이전트가 세션 여럿을 돌린다. 판정은 공용 `isSessionRunning`. */
-  getAgentCountsByProject(): Record<string, ProjectAgentCounts> {
+  getAgentCountsByProject(
+    /** §5.5 #17-47 (J) — `limited` 로 센 세션을 칸 이름과 함께 하나씩 넘긴다(숫자와 이어 갈 대상이 한 순회에서 나온다). */
+    onLimited?: (bucketName: string, ref: UsageLimitedSessionRef) => void,
+  ): Record<string, ProjectAgentCounts> {
     const runningTasksAll = subAgentManager.getRunningSubagentTasks();
     const result: Record<string, ProjectAgentCounts> = {};
     const seenSkips = new Set<string>();
@@ -12222,7 +12226,8 @@ export class ProjectGraph {
       const sessionRunning = runInputs.map(isSessionRunning);
       const share = agentBadgeShare({ bubbleRunning, sessionRunning });
       // §2.4 — 한도로 끊긴 채 다시 돌지 않은 세션만 센다. running 은 빼서 한 스냅샷이 주황·파랑을 함께 말하지 않게 한다.
-      const limited = subs.filter((sub, i) => sub.usageLimit !== undefined && !sessionRunning[i]).length;
+      const limitedSubs = subs.filter((sub, i) => sub.usageLimit !== undefined && !sessionRunning[i]);
+      const limited = limitedSubs.length;
       // §5.5 #17-9 ⑲ — 세션 점과 같은 판정으로 센다(실패·한도·대기가 이긴다) — 따로 세면 배지와 탭 점이 갈린다.
       const background = runInputs.filter((x) => resolveSessionRunState(x) === 'background').length;
       for (const name of keys) {
@@ -12234,6 +12239,7 @@ export class ProjectGraph {
         bucket.running += share.running;
         bucket.limited += limited;
         bucket.background += background;
+        if (onLimited) for (const sub of limitedSubs) onLimited(name, { agentId: agent.id, sessionId, subAgentId: sub.id });
       }
     }
     // 다시 세어진 에이전트의 표식은 걷는다 — 다음에 또 빠지면 다시 한 줄 남긴다.

@@ -121,6 +121,7 @@ import type { PathLock, PathLockTarget } from '@vibisual/shared';
 import { isAppBubbleId, projectRelativePath } from '@vibisual/shared';
 import { appStateAddOpenProject, loadAppState, publicAppState } from './appState.js';
 import { apiCreditService, openaiCreditService } from './apiCreditService.js';
+import type { UsageLimitedSessionRef } from './usageLimitResume.js';
 import { diagnosticService } from './diagnosticService.js';
 import { modelRegistryService } from './modelRegistryService.js';
 import { peekEngineState } from './localEngineService.js';
@@ -3278,6 +3279,22 @@ export class ProjectGraphManager {
     const result = new Map<ProjectGraph, string>();
     for (const [inst, pj] of instProj) result.set(inst, displayNames.get(pj.id) ?? pj.raw);
     return result;
+  }
+
+  /** §5.5 #17-47 (J) — 이 탭(표시명) 배지의 `limited` 를 만든 세션들. 칸 이름을 표시명으로 옮기는 규칙은 스냅샷의 탭 배지와 같다. */
+  listUsageLimitedSessions(projectName: string): UsageLimitedSessionRef[] {
+    const visible = this.visibleInstanceList();
+    const displayNames = this.instanceDisplayNames(visible);
+    const out = new Map<string, UsageLimitedSessionRef>();
+    for (const inst of visible) {
+      const raw = inst.getPrimaryProject()?.name;
+      const display = displayNames.get(inst);
+      inst.getAgentCountsByProject((bucketName, ref) => {
+        const name = display && bucketName === raw ? display : bucketName;
+        if (name === projectName) out.set(ref.subAgentId, ref);
+      });
+    }
+    return [...out.values()];
   }
 
   /**

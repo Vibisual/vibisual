@@ -30,6 +30,7 @@ import {
   type SessionFocusGlow,
 } from '../../utils/sessionStatus.js';
 import { resolveAgentRunSummary, type AgentRunSummary } from './headerAgentCounts.js';
+import { ResumeStoppedPills } from './ResumeStoppedPills.js';
 
 // §5.5 #17-1 — 도크가 화면을 채워도 늘 닿는 헤더(`z-header`)에 새 창·에이전트 설정 입구를 모은다. 목록은 캔버스와 같은 `selectCanvasAgentBubbles`.
 // 입구는 하나 — 에이전트 배지가 트리거이고 지휘통제실은 맨 아래 항목(§5.12 (A) ②). 배지가 없어도 버블 잃은 창이 남으면 창 아이콘 트리거가 선다(닫을 자리).
@@ -346,11 +347,11 @@ export const IDEWindowsMenu = memo(function IDEWindowsMenu({
           ref={dropdownRef}
           className="fixed z-menu max-h-[70vh] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-white/[0.08] bg-gray-900/95 p-1 shadow-2xl backdrop-blur-xl scrollbar-thin"
         >
-          <div className="px-2 py-1 text-[12px] font-semibold uppercase tracking-wide text-gray-500">
-            {t('header.ideWindows.sectionTitle')}
+          <div className="flex flex-wrap items-center gap-1 px-2 py-1 text-[12px] font-semibold uppercase tracking-wide text-gray-500">
+            <span className="mr-auto">{t('header.ideWindows.sectionTitle')}</span>
+            {/* §5.5 #17-47 (J) — 한도로 멈춘 세션이 있을 때만 선다. */}
+            <ResumeStoppedPills />
           </div>
-          {/* §2.4 (한도 정지) — 색은 "무슨 일이 있다"까지만 말한다. 몇 개가 멈췄는지는 글자로 적어야
-              사용자가 다시 돌릴 것을 셀 수 있다. 아래 목록은 그 줄들을 맨 위로 올려 둔 상태다. */}
           {/* (판올림 번호 발급 대기) 레이아웃 — 창이 둘 이상일 때만 뜻이 있다(하나면 정리할 것이 없다). */}
           {visibleCount + collapsedCount > 1 && (
             <div className="mb-1 flex items-center gap-0.5 border-b border-white/[0.06] px-1 pb-1.5">
