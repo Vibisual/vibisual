@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -34,4 +35,6 @@ function cssSourcePlugin(): Plugin {
  */
 export default defineConfig({
   plugins: [react(), cssSourcePlugin()],
+  // 결과를 통째로 대조하는 계산 시험이 느린 CI 기계에서 5초(기본값)를 넘는다 — 실측 6.5초(같은 기계 평소 3초대). 서버 시험과 같은 값이다.
+  test: { testTimeout: 30_000 },
 });
