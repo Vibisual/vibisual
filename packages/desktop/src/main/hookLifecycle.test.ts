@@ -74,8 +74,10 @@ describe('본체 배선 — 깐 뒤에만 표시, 끌 때는 리스너보다 먼
   });
 
   it('OS 종료 — Windows 는 본체 창 session-end, mac·linux 는 powerMonitor shutdown', () => {
-    expect(index).toContain("mainWindow.on('session-end', () => { hookRetirement.retire('os-session-end'); });");
-    expect(index).toContain("powerMonitor.on('shutdown', () => { hookRetirement.retire('os-shutdown'); });");
+    expect(index).toContain("mainWindow.on('session-end', () => { handleOsEnd('os-session-end'); });");
+    expect(index).toContain("powerMonitor.on('shutdown', () => { handleOsEnd('os-shutdown'); });");
+    const at = index.indexOf('function handleOsEnd(');
+    expect(index.slice(at, index.indexOf('\n}\n', at))).toContain('hookRetirement.retire(reason);');
   });
 
   it('상태 줄은 켬 값으로 맞춘다 — 끌 때 걷으므로 "깔려 있을 때만 갱신"으로는 켬이 이어지지 않는다', () => {

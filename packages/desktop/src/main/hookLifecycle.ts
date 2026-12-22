@@ -25,6 +25,14 @@ export function osEndSignals(platform: NodeJS.Platform): { windowSessionEnd: boo
   };
 }
 
+/**
+ * 그 신호 뒤에는 앱이 되살아날 수 없는가. mac 의 로그아웃은 다른 앱이 취소할 수 있어 앱이 계속 살 수 있고,
+ * 진짜 끝나면 `before-quit` 가 뒤따른다. Windows 의 `session-end` 와 linux 의 시스템 종료 신호는 되돌릴 수 없다.
+ */
+export function osEndIsFinal(platform: NodeJS.Platform): boolean {
+  return platform !== 'darwin';
+}
+
 export interface HookRetirement {
   /** 이 프로세스가 훅을 깔았다. */
   markInstalled(): void;

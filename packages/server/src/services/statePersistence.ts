@@ -407,6 +407,12 @@ function passesCheckpointShrinkGuard(
 }
 
 /**
+ * 쓰다가 실패해 최신 내용이 디스크에 없는 프로젝트(경로). 디스크 큐에 닿기 전의 실패라 큐의 `pending` 에는 안 보인다.
+ * 가드가 일부러 거부한 저장은 넣지 않는다 — 폴더를 지운 프로젝트 하나 때문에 모든 종료가 "덜 저장됨"으로 읽히면 안 된다.
+ */
+const failedCheckpointPaths = new Set<string>();
+
+/**
  * @param preSerialized 호출자가 이미 만든 core(`splitCheckpointForDisk(cp).core`) 직렬화 — 넘기면 다시 직렬화하지 않는다(전체가 아니라 core).
  * @param opts.skipCore 이력만 바뀌었으면 `checkpoint.json` 재작성(백업 회전 포함)을 건너뛴다.
  * @param opts.activityJson 이미 만든 `activity.json` 직렬화.
@@ -430,11 +436,13 @@ export function writeCheckpoint(
   }
   // 폴더가 지워졌으면(인메모리만 남음) 저장하지 않는다(orphan ghost).
   if (!fs.existsSync(proj.path)) {
+    failedCheckpointPaths.delete(proj.path);
     logger.warn(`writeCheckpoint: project path missing on disk: ${proj.path} — skipping write`);
     return false;
   }
   // 워크트리는 폴더 존재가 아니라 살아있는 git 워크트리인지로 본다 — 저장이 mkdir 하므로, 아니면 지운 좀비 워크트리 폴더(Windows 잠금으로 반만 지워진 것 등)를 오토세이브가 되살린다.
   if (isDeadWorktreeProject(proj)) {
+    failedCheckpointPaths.delete(proj.path);
     if (shouldReportDeadWorktree(`write:${proj.path}`)) {
       logger.warn(
         `writeCheckpoint: "${proj.name}" is a worktree that is no longer registered with git ` +
@@ -498,8 +506,11 @@ export function writeCheckpoint(
       `${Object.keys(checkpoint.graph.nodes).length} nodes, ` +
       `${Object.keys(identity.customAgents).length} custom identity${identityOk ? '' : ' [guarded]'})`,
     );
+    if (activityOk) failedCheckpointPaths.delete(proj.path);
+    else failedCheckpointPaths.add(proj.path);
     return activityOk;
   } catch (err) {
+    failedCheckpointPaths.add(proj.path);
     logger.error('Checkpoint write failed', err);
     return false;
   }
@@ -1076,7 +1087,7 @@ export function settlePendingCheckpointFingerprintsSync(): number {
   for (const scheduler of [...schedulersAwaitingFingerprints]) settled += scheduler.settlePendingFingerprintsSync();
   return settled;
 }
-registerPreFlushHook(settlePendingCheckpointFingerprintsSync);
+registerPreFlushHook(settlePendingCheckpointFingerprintsSync, () => failedCheckpointPaths.size);
 
 /** 지문 답을 기다리는 저장이 남아 있는가. */
 export function hasPendingCheckpointFingerprints(): boolean {
@@ -1192,6 +1203,7 @@ export class SaveScheduler {
       const activityChanged = !key || this.lastWrittenActivity.get(key) !== activityFp;
       if (!coreChanged && !activityChanged) {
         if (ownsRetryMark) this.failedProjects.delete(key);
+        failedCheckpointPaths.delete(key);
         return; // 양쪽 다 불변 — 디스크 쓰기 스킵
       }
       // 직렬화를 넘겨 재직렬화를 피한다. activity 판정·지문도 넘겨 같은 문자열을 다시 해시하지 않는다.
@@ -1249,6 +1261,7 @@ export class SaveScheduler {
       } catch (err) {
         // 이 판본은 버린다 — 재시도 표시가 남아 있어 다음 재시도 스윕이 새로 짓는다.
         this.dropPending(key);
+        failedCheckpointPaths.add(key);
         logger.error(`SaveScheduler: serializing the history of "${key}" failed`, err);
       }
       this.deferredCostMs += performance.now() - start;
@@ -1317,6 +1330,7 @@ export class SaveScheduler {
         this.commitPending(k, entry, computeCheckpointFingerprints(entry.coreJson, activityJsonOf(entry)));
       } catch (err) {
         // 재시도 표시는 판정이 성공해야만 지워진다 — 다음 재시도 스윕이 다시 짓는다.
+        failedCheckpointPaths.add(k);
         logger.error(`SaveScheduler: settling the pending checkpoint of "${entry.cp.project?.name ?? k}" failed`, err);
       }
       settled += 1;

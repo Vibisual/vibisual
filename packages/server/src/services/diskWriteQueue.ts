@@ -93,12 +93,15 @@ const stats = { queued: 0, written: 0, failed: 0, syncFallback: 0, flushedSync: 
  * flush 직전에 메인이 돌리는 일 — 아직 "쓸지 말지"가 정해지지 않은 저장(체크포인트 지문 대기)을 먼저 판정해 큐에 앉힌다.
  * 판정은 등록한 쪽(메인)이 한다 — 이 큐와 워커는 여전히 무엇을 쓸지 판단하지 않는다.
  */
-const preFlushHooks = new Set<() => void>();
+const preFlushHooks = new Map<() => void, () => number>();
 let runningPreFlushHooks = false;
 
-/** @returns 등록 해제 함수 */
-export function registerPreFlushHook(hook: () => void): () => void {
-  preFlushHooks.add(hook);
+/**
+ * @param countFailed 큐에 닿기 전에 실패해 아직 디스크에 없는 저장 수 — 큐의 `pending` 만으로는 안 보인다(`getDiskWriteQueueStats().unsaved`).
+ * @returns 등록 해제 함수
+ */
+export function registerPreFlushHook(hook: () => void, countFailed: () => number = () => 0): () => void {
+  preFlushHooks.set(hook, countFailed);
   return () => { preFlushHooks.delete(hook); };
 }
 
@@ -107,7 +110,7 @@ function runPreFlushHooks(): void {
   if (runningPreFlushHooks || preFlushHooks.size === 0) return;
   runningPreFlushHooks = true;
   try {
-    for (const hook of [...preFlushHooks]) {
+    for (const hook of [...preFlushHooks.keys()]) {
       // 종료 flush 를 끊지 않는다 — 훅 하나가 실패해도 이미 큐에 있는 쓰기는 앉힌다.
       try { hook(); } catch (err) { logger.error('diskWriteQueue: pre-flush hook failed', err); }
     }
@@ -359,6 +362,8 @@ export function shutdownDiskWriteQueue(): void {
 /** §3.2.4 H축 — 진단용 카운터(표시 전용). */
 export function getDiskWriteQueueStats(): {
   enabled: boolean;
+  /** 아직 디스크에 없는 저장 — 큐에 남은 쓰기 + 큐에 닿기 전에 실패한 저장. 종료 flush 가 다 앉았는지 이 값으로 본다. */
+  unsaved: number;
   pending: number;
   pendingBytes: number;
   queued: number;
@@ -369,6 +374,7 @@ export function getDiskWriteQueueStats(): {
 } {
   return {
     enabled: isAsyncDiskWriteEnabled(),
+    unsaved: [...preFlushHooks.values()].reduce((sum, countFailed) => sum + countFailed(), pending.size),
     pending: pending.size,
     pendingBytes,
     ...stats,

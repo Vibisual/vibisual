@@ -3,7 +3,8 @@ import { pathToFileURL } from 'node:url';
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { app, shell, BrowserWindow, protocol, Notification, session, powerMonitor, ipcMain } from 'electron';
 import { hasAppMessageBox, showAppMessageBox } from './appMessageBox';
-import { createHookRetirement, osEndSignals } from './hookLifecycle';
+import { createHookRetirement, osEndIsFinal, osEndSignals } from './hookLifecycle';
+import { createOsEndFlush, describeOsEndFlush, type OsEndReason } from './osEndFlush';
 import { createQuitConfirmationGate } from './quitConfirmation';
 import { optimizer } from '@electron-toolkit/utils';
 import { inject, type DispatchFunc } from 'light-my-request';
@@ -12,7 +13,7 @@ import { startHookIngress, type HookIngressHandle } from './hookIngress/ingressH
 import { createInjector } from './hookIngress/injector';
 // §3.7 — 훅 입구 워커. electron-vite 가 별도 청크로 묶어 같은 프로세스의 스레드로 띄운다(child spawn 아님).
 import createHookIngressWorker from './hookIngress/ingressWorker?nodeWorker';
-import { releaseStartupJobs, unloadAllLocalModels, runServer, resolveAppMediaFile, resolveWorkspaceMediaStreamFile, shutdownDiskWriteQueue, flushPendingStreamWrites, flushPendingCheckpointSave, setBroadcastSink, setHookListenerPort, setHookListenerToken, setHookListenerIdentityFile, setHookHandlerPath, setEngineBridgeSourceDir, setCodexHookContext, setDebugLogDir, ensureHooksInstalledEverywhere, syncUsageCollectorAtBoot, syncCodexHooksAtBoot, retireVibisualHooks, recordDiagnostic, subAgentManager, stopAllPlays, closeStaticHost, setCmdTerminalController, setCmdBlockedNotifier, setWorkspaceTrash, setMicSettingsOpener, getUiLocale, getHookPolicyState, subscribeHookPolicy, summarizeMainTasks, getMainLoadContext } from '@vibisual/server';
+import { releaseStartupJobs, unloadAllLocalModels, runServer, resolveAppMediaFile, resolveWorkspaceMediaStreamFile, shutdownDiskWriteQueue, flushPendingDiskWritesSync, getDiskWriteQueueStats, flushPendingStreamWrites, flushPendingCheckpointSave, hasPendingCheckpointSave, setBroadcastSink, setHookListenerPort, setHookListenerToken, setHookListenerIdentityFile, setHookHandlerPath, setEngineBridgeSourceDir, setCodexHookContext, setDebugLogDir, ensureHooksInstalledEverywhere, syncUsageCollectorAtBoot, syncCodexHooksAtBoot, retireVibisualHooks, recordDiagnostic, subAgentManager, stopAllPlays, closeStaticHost, setCmdTerminalController, setCmdBlockedNotifier, setWorkspaceTrash, setMicSettingsOpener, getUiLocale, getHookPolicyState, subscribeHookPolicy, summarizeMainTasks, getMainLoadContext } from '@vibisual/server';
 import { IFRAME_PROXY_PATH, WORKSPACE_SITE_PATH, WORKSPACE_MEDIA_PATH, appIdOfMediaPath, isAppContentPath, isAppMediaPath, workspaceMediaMime } from '@vibisual/shared';
 import { setupIpc, type IpcHub } from './ipc';
 import { startBackendBeforeWindow } from './backendStartup';
@@ -139,6 +140,24 @@ const hookRetirement = createHookRetirement((reason) => {
   console.log(`[main] hooks retired (${reason}) — ${s.removed} block(s) removed from ${s.homesWritten} settings file(s)${s.statusLineRestored ? ', statusLine restored' : ''}${s.codexRemoved ? ', codex hooks removed' : ''}`);
   for (const e of s.errors) console.warn(`[main] hook retire: ${e}`);
 }, (error) => mainDiagnostics.report('hook', error));
+
+// §3.2.1-6 (A)~(C) — OS 종료·로그오프에는 `before-quit` 의 저장이 돌지 않을 수 있어 그 신호에서 동기로 마무리한다.
+//   쓰기 큐는 비우기만 한다 — 내리면(`shutdownDiskWriteQueue`) 로그아웃이 취소돼 살아남은 앱의 저장이 전부 메인 스레드 동기 쓰기가 된다.
+const osEndFlush = createOsEndFlush({
+  final: osEndIsFinal(process.platform),
+  commitDraftStorage: () => session.defaultSession.flushStorageData(),
+  flushStreams: () => flushPendingStreamWrites(),
+  flushCheckpoints: () => { flushPendingCheckpointSave(); return hasPendingCheckpointSave() ? 1 : 0; },
+  flushDiskQueue: () => { flushPendingDiskWritesSync(); return getDiskWriteQueueStats().unsaved; },
+  markCleanExit: logCleanExit,
+  report: (report) => appendCrashLine('app', report.saved ? 'info' : 'error', describeOsEndFlush(report)),
+});
+
+/** 저장이 먼저다 — OS 가 기다려 주는 시간은 짧고, 남은 훅은 다음 실행이 덮지만 잃은 저장은 돌아오지 않는다. */
+function handleOsEnd(reason: OsEndReason): void {
+  osEndFlush.flush(reason);
+  hookRetirement.retire(reason);
+}
 
 /**
  * loopback 토큰 비교는 걸리는 시간이 값에 따라 달라지면 안 된다 — `!==` 는 첫 다른 글자에서 끝나, 횟수 제한 없는 이 리스너에
@@ -364,10 +383,10 @@ function createWindow(opts: { splash?: SplashHandle | null } = {}): void {
 
   // SCENARIO.md §5.4 #14-1 — 별창 매니저가 메인 윈도우를 참조해야 한다(redock 푸시 대상).
   primaryMainWindow = mainWindow;
-  // §3.6 「수명」 — Windows 의 OS 종료·재시작·로그오프에는 before-quit 가 오지 않는다(Electron 문서). 이 창의
-  //   `session-end` 가 그 순간에 오므로 여기서 동기로 걷는다(정상 종료와 겹쳐도 한 번만 돈다).
+  // §3.2.1-6 (A) · §3.6 「수명」 — Windows 의 OS 종료·재시작·로그오프에는 before-quit 가 오지 않는다(Electron 문서). 이 창의
+  //   `session-end` 가 그 순간에 오므로 여기서 동기로 저장하고 훅을 걷는다(정상 종료와 겹쳐도 각각 한 번만 돈다).
   if (osEndSignals(process.platform).windowSessionEnd) {
-    mainWindow.on('session-end', () => { hookRetirement.retire('os-session-end'); });
+    mainWindow.on('session-end', () => { handleOsEnd('os-session-end'); });
   }
   // Keep the main renderer alive while the themed quit question awaits an answer.
   let preparingMainClose = false;
@@ -707,12 +726,13 @@ async function bootBackend(): Promise<void> {
     } else if (cx.error) {
       console.warn(`[main] codex hooks sync skipped: ${cx.error}`);
     }
+  }
 
-    // §3.6 「수명」 — OS 종료·로그오프에도 걷는다. Windows 는 그때 before-quit 가 오지 않아 본체 창의 `session-end`
-    //   로 받고(창을 만들 때 건다), mac·linux 는 `powerMonitor` 의 `shutdown` 으로 받는다. 한 번만 돈다.
-    if (osEndSignals(process.platform).powerMonitorShutdown) {
-      powerMonitor.on('shutdown', () => { hookRetirement.retire('os-shutdown'); });
-    }
+  // §3.2.1-6 (A) · §3.6 「수명」 — OS 종료·로그오프에도 저장하고 훅을 걷는다. Windows 는 본체 창의 `session-end` 로 받고(창을 만들 때 건다),
+  //   mac·linux 는 `powerMonitor` 의 `shutdown` 으로 받는다. 훅 설치를 건너뛴 실행도 저장은 해야 하므로 설치 갈래 밖이다.
+  osEndFlush.markReady();
+  if (osEndSignals(process.platform).powerMonitorShutdown) {
+    powerMonitor.on('shutdown', () => { handleOsEnd('os-shutdown'); });
   }
 
   ipcHub = setupIpc(handle.app);

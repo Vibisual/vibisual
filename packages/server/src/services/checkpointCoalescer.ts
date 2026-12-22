@@ -28,6 +28,8 @@ export interface CheckpointCoalescerOptions {
 
 export class CheckpointCoalescer {
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** 종료 flush 가 실패해 그 분량이 디스크에 없다 — 다음 저장이 성공하면 풀린다. */
+  private flushFailed = false;
   private delayMs: number;
   private lastCostMs = 0;
   private readonly now: () => number;
@@ -37,9 +39,9 @@ export class CheckpointCoalescer {
     this.now = opts.now ?? ((): number => performance.now());
   }
 
-  /** 예약된 창이 있는가(= 아직 디스크에 안 앉은 훅 이벤트가 있는가). */
+  /** 아직 디스크에 안 앉은 훅 이벤트가 있는가 — 예약된 창이거나, 종료 flush 가 실패해 못 쓴 분량. */
   get pending(): boolean {
-    return this.timer !== null;
+    return this.timer !== null || this.flushFailed;
   }
 
   /** 다음 창 길이(ms) — 부하 적응 결과. 진단·테스트용. */
@@ -63,6 +65,7 @@ export class CheckpointCoalescer {
         // §9 "저장은 바뀐 프로젝트만" — 이 경로(훅 도구 이벤트)에서만 좁힌다.
         //   `processHookEvent` 가 변경 카운터를 반드시 올리므로 여기서는 판정이 신뢰된다.
         this.opts.save({ dirtyOnly: true });
+        this.flushFailed = false;
       } catch (err) {
         this.opts.onError?.(err, 'scheduled');
       }
@@ -89,8 +92,10 @@ export class CheckpointCoalescer {
     try {
       // 규약 1 — 종료 flush 는 전 프로젝트 전량이다(변경 판정 ❌).
       this.opts.save();
+      this.flushFailed = false;
     } catch (err) {
       // 규약 4 — 삼킨다. 다음 부팅의 백업 복구에 위임.
+      this.flushFailed = true;
       this.opts.onError?.(err, 'flush');
     }
     return true;
@@ -130,7 +135,7 @@ export function flushPendingCheckpointSave(): boolean {
   }
 }
 
-/** 진단·테스트용 — 지금 예약된 창이 있는가. */
+/** 아직 안 앉은 창이 있는가 — 종료 flush 뒤에도 참이면 그 저장은 실패한 것이다. */
 export function hasPendingCheckpointSave(): boolean {
   return active?.pending ?? false;
 }

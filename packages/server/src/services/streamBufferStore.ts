@@ -192,13 +192,17 @@ function compactIfNeeded(fp: string): void {
   }
 }
 
-/** 모든 파일의 pending 을 즉시 기록. 타이머·프로세스 종료 시 호출. */
-export function flushAll(): void {
+/**
+ * 모든 파일의 pending 을 즉시 기록. 타이머·프로세스 종료 시 호출.
+ * @returns 못 써서 남은 파일 수(0 이면 전부 디스크에 앉았다)
+ */
+export function flushAll(): number {
   if (flushTimer !== null) {
     clearTimeout(flushTimer);
     flushTimer = null;
   }
   for (const fp of Array.from(pending.keys())) flushFile(fp);
+  return pending.size;
 }
 
 // 프로세스 종료 시 유실 방지 — exit 핸들러는 동기 코드만 가능하므로 appendFileSync 로 flush.
