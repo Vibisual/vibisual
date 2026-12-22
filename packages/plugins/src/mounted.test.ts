@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { readServerSource } from '../../server/src/serverSource.testHelpers.js';
 
 const CLIENT_SRC = path.resolve(__dirname, '../../client/src');
 
@@ -38,15 +39,13 @@ describe('플러그인 슬롯 배선', () => {
  * `contextSummary` 는 `subAgentManager.execute` 의 첫 스폰에만 쓰이고 이어지는 턴(resume)은 `livePreamble` 만 붙는다 — 한 곳만 있으면 "매 턴"이 첫 턴 1회가 되고 돌던 세션에서 켜도 아무 일이 없다.
  */
 describe('집행 주입 지점 배선', () => {
-  const SERVER_SRC = path.resolve(__dirname, '../../server/src');
-
   it('첫 스폰 경로 — 집행 블록이 rulesBlock 에 들어간다', () => {
-    const text = fs.readFileSync(path.join(SERVER_SRC, 'index.ts'), 'utf8');
+    const text = readServerSource();
     expect(/const rulesBlock =[^\n]*pluginBlock/.test(text), 'rulesBlock 에 pluginBlock 이 없다').toBe(true);
   });
 
   it('이어지는 턴 — 집행 블록이 live preamble 로도 넘어간다', () => {
-    const text = fs.readFileSync(path.join(SERVER_SRC, 'index.ts'), 'utf8');
+    const text = readServerSource();
     // execute(cmd, cwd, dispatchContext, config, livePreamble, opts) 의 다섯 번째 인자.
     // preamble 은 인라인 concat 이든 변수(`livePreamble`, §5.5 #17-17 목표 블록·의도 규칙도 합류)든 pluginBlock 이 거기로 가기만 하면 된다.
     const inline = /\.execute\([^)]*edgesBlock \+ pluginBlock/.test(text);
@@ -66,7 +65,7 @@ describe('집행 주입 지점 배선', () => {
    * 통로는 `UserPromptSubmit` 응답의 `additionalContext` — 서버·훅 양쪽이 다 있어야 닿는다(한쪽만 있으면 조용히 무효).
    */
   it('훅 세션 — UserPromptSubmit 응답에 집행 블록이 실린다', () => {
-    const server = fs.readFileSync(path.join(SERVER_SRC, 'index.ts'), 'utf8');
+    const server = readServerSource();
     expect(server.includes('buildHookEnforcementBlock'), '서버가 훅 응답에 집행을 싣지 않는다').toBe(true);
 
     const handler = fs.readFileSync(path.resolve(__dirname, '../../../hooks/handler.mjs'), 'utf8');
@@ -75,7 +74,7 @@ describe('집행 주입 지점 배선', () => {
   });
 
   it('스냅샷 — 집행 실측이 provider 로 물려 있다(카드가 읽는 통로)', () => {
-    const text = fs.readFileSync(path.join(SERVER_SRC, 'index.ts'), 'utf8');
+    const text = readServerSource();
     expect(text.includes('setPluginFactsProvider'), '실측 provider 가 배선되지 않았다').toBe(true);
   });
 });

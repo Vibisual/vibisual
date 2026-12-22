@@ -56,6 +56,13 @@ const CORE_FILES = [
   'packages/shared/src/appMedia.ts',
 ];
 
+/** 위 파일에서 나뉘어 나온 조각이 사는 폴더 — 안의 파일을 모두 같은 눈으로 본다. */
+const CORE_DIRS = [
+  'packages/client/src/components/BubbleMap/canvas',
+  'packages/server/src/routes',
+  'packages/server/src/engine',
+];
+
 /** 앱을 늦게 부르기로 한 자리 — 여기서 정적 import 를 쓰면 상주 비용이 생긴다. */
 const LAZY_ENTRY_POINTS = [
   'packages/server/src/services/appHost.ts',
@@ -71,7 +78,8 @@ function exists(rel: string): boolean {
 }
 
 describe('§5.13 (P) 독립 규약 — 코어는 앱 이름을 모른다', () => {
-  for (const rel of CORE_FILES) {
+  const split = CORE_DIRS.flatMap((dir) => fs.readdirSync(path.join(REPO, dir)).filter((name) => /\.tsx?$/.test(name)).map((name) => `${dir}/${name}`));
+  for (const rel of [...CORE_FILES, ...split]) {
     it(`${rel} 에 앱 전용 이름이 없다`, () => {
       if (!exists(rel)) return; // 파일 구조가 바뀌었으면 다른 테스트가 잡는다.
       const src = read(rel);
