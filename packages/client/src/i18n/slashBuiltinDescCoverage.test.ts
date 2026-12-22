@@ -2,7 +2,7 @@
  * §5.5 #17-2 — **슬래시 내장 명령 설명이 12개 언어에 있고 정본(shared `BUILTIN_SLASH_COMMANDS`)과 맞는다.** 화면은 en.json 사본이 정본과 글자까지 같을 때만 번역을 쓴다.
  * 명령을 고치면 en.json 사본도 같은 글자로 고치고 `/i18n-sync` — 문장이 바뀐 명령은 옛 번역도 지운다(새 문장 행세를 한다).
  */
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect } from 'vitest';
 import { BUILTIN_SLASH_COMMANDS, SUPPORTED_UI_LOCALES } from '@vibisual/shared';
 import i18n from './index.js';
 import { builtinSlashDescription } from '../components/IDE/slashBuiltinDesc.js';
@@ -49,6 +49,8 @@ describe('내장 명령 설명 — en 사본이 정본과 한 벌', () => {
 });
 
 describe('내장 명령 설명 — 로케일 전부 번역', () => {
+  beforeAll(async () => { await i18n.loadLanguages([...SUPPORTED_UI_LOCALES]); });
+
   for (const loc of SUPPORTED_UI_LOCALES) {
     if (loc === 'en') continue;
     it(`${loc} — 모든 명령에 번역이 있고 영어 복사본이 아니다`, () => {

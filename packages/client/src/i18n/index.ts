@@ -1,20 +1,30 @@
 import i18n from 'i18next';
+import type { BackendModule } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { DEFAULT_UI_LOCALE, SUPPORTED_UI_LOCALES } from '@vibisual/shared';
 import type { UiLocale } from '@vibisual/shared';
 import { pluginLocaleResources } from '@vibisual/plugins/locales';
 import en from './locales/en.json';
-import ko from './locales/ko.json';
-import ja from './locales/ja.json';
-import zhCN from './locales/zh-CN.json';
-import es from './locales/es.json';
-import es419 from './locales/es-419.json';
-import fr from './locales/fr.json';
-import de from './locales/de.json';
-import hi from './locales/hi.json';
-import id from './locales/id.json';
-import it from './locales/it.json';
-import ptBR from './locales/pt-BR.json';
+
+type LocaleTree = Record<string, unknown>;
+
+/**
+ * §9 (H) — 화면이 쓰는 언어만 읽는다. 열두 벌(약 7MB)을 한 번들에 넣으면 창을 띄울 때마다 안 쓰는 언어까지 전부 해석한다.
+ * 영어는 빠진 키의 대신이라 늘 함께 싣는다. 새 언어는 여기 한 줄이다 — 빠지면 타입이 막는다.
+ */
+const LOCALE_LOADERS: Record<Exclude<UiLocale, 'en'>, () => Promise<{ default: LocaleTree }>> = {
+  ko: () => import('./locales/ko.json'),
+  ja: () => import('./locales/ja.json'),
+  'zh-CN': () => import('./locales/zh-CN.json'),
+  es: () => import('./locales/es.json'),
+  'es-419': () => import('./locales/es-419.json'),
+  fr: () => import('./locales/fr.json'),
+  de: () => import('./locales/de.json'),
+  hi: () => import('./locales/hi.json'),
+  id: () => import('./locales/id.json'),
+  it: () => import('./locales/it.json'),
+  'pt-BR': () => import('./locales/pt-BR.json'),
+};
 
 /** §5.11 — 플러그인 문자열의 정본은 **플러그인 폴더 안**(각 `strings.ts` — 폴더를 복사하면 함께 간다). 여기서는 `panel.plugins` 아래로 합치기만 한다. */
 function withPlugins(base: Record<string, unknown>, locale: string): Record<string, unknown> {
@@ -27,26 +37,48 @@ function withPlugins(base: Record<string, unknown>, locale: string): Record<stri
   };
 }
 
-void i18n.use(initReactI18next).init({
-  resources: {
-    en: { translation: withPlugins(en, 'en') },
-    ko: { translation: withPlugins(ko, 'ko') },
-    ja: { translation: withPlugins(ja, 'ja') },
-    'zh-CN': { translation: withPlugins(zhCN, 'zh-CN') },
-    es: { translation: withPlugins(es, 'es') },
-    'es-419': { translation: withPlugins(es419, 'es-419') },
-    fr: { translation: withPlugins(fr, 'fr') },
-    de: { translation: withPlugins(de, 'de') },
-    hi: { translation: withPlugins(hi, 'hi') },
-    id: { translation: withPlugins(id, 'id') },
-    it: { translation: withPlugins(it, 'it') },
-    'pt-BR': { translation: withPlugins(ptBR, 'pt-BR') },
+const localeBackend: BackendModule = {
+  type: 'backend',
+  init: () => { /* 읽는 길이 위 표 하나라 받을 설정이 없다 */ },
+  read: (language, _namespace, callback) => {
+    const load = (LOCALE_LOADERS as Partial<Record<string, () => Promise<{ default: LocaleTree }>>>)[language];
+    if (!load) {
+      callback(new Error(`no locale file: ${language}`), null);
+      return;
+    }
+    load().then(
+      (file) => callback(null, withPlugins(file.default, language)),
+      (err: unknown) => callback(err instanceof Error ? err : new Error(String(err)), null),
+    );
   },
+};
+
+void i18n.use(localeBackend).use(initReactI18next).init({
+  resources: { en: { translation: withPlugins(en, 'en') } },
+  // 영어만 실린 채 시작하고 나머지는 `localeBackend` 가 고를 때 읽는다. `changeLanguage` 는 다 읽은 뒤에 바뀐다.
+  partialBundledLanguages: true,
+  supportedLngs: [...SUPPORTED_UI_LOCALES],
   lng: DEFAULT_UI_LOCALE,
   fallbackLng: 'en',
   interpolation: { escapeValue: false },
   returnEmptyString: false,
+  react: { useSuspense: false },
 });
+
+/** 지난번에 쓴 언어 — 첫 칠 전에 그 언어를 읽어 두는 표시용 캐시다. 권위는 서버 저장값이고 스냅샷이 오면 그쪽을 따른다. */
+const LAST_LOCALE_KEY = 'vibisual.uiLocale';
+
+function rememberLocale(locale: string): void {
+  try { globalThis.localStorage?.setItem(LAST_LOCALE_KEY, locale); } catch { /* 저장소가 막힌 창 — 다음에 영어로 시작할 뿐이다 */ }
+}
+
+/** 첫 렌더 전에 부른다 — 지난번 언어를 읽어 두면 영어가 한 번 비쳤다 바뀌지 않는다. 못 읽으면 영어로 시작한다. */
+export async function restoreUiLocale(): Promise<void> {
+  let last: string | null = null;
+  try { last = globalThis.localStorage?.getItem(LAST_LOCALE_KEY) ?? null; } catch { /* 위와 같다 */ }
+  if (last === null || last === i18n.language || !(SUPPORTED_UI_LOCALES as readonly string[]).includes(last)) return;
+  try { await i18n.changeLanguage(last); } catch { /* 영어로 시작한다 */ }
+}
 
 /**
  * §5.5 #17-22 ⑤-3 — **`<html lang>` 은 UI 언어를 따라간다** — CSS `:lang()` 폴백 글꼴 차례(한자 통합)·Chromium 의 OS 글꼴 찾기·스크린리더가 읽는다.
@@ -58,6 +90,7 @@ function syncDocumentLang(locale: string): void {
 }
 
 i18n.on('languageChanged', syncDocumentLang);
+i18n.on('languageChanged', rememberLocale);
 syncDocumentLang(i18n.language || DEFAULT_UI_LOCALE);
 
 export function changeUiLocale(locale: UiLocale): void {

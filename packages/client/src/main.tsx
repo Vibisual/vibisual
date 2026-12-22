@@ -25,7 +25,7 @@ import { AppThemeHost } from './components/Theme/AppThemeHost.js';
 // index.css 보다 먼저 실어야 `--font-sans` 첫 후보(Pretendard)가 첫 페인트부터 잡힌다.
 import './assets/fonts/fonts.css';
 import './index.css';
-import './i18n/index.js';
+import { restoreUiLocale } from './i18n/index.js';
 
 // §4 — 가능한 한 일찍 설치한다 — 부팅 초기 에러도 잡도록.
 installRendererDiagnostics();
@@ -77,7 +77,8 @@ if (overlay || overlayMenu) document.documentElement.classList.add('overlay-wind
 
 // §5.4 #15 — Inspector(Alt 홀드)는 어느 창에서든 써야 하므로 부팅 지점에서 한 번만 마운트한다.
 // shell 안에 또 두면 useInspector 가 두 번 돌아 클립보드 복사가 중복된다.
-createRoot(rootElement).render(
+const root = createRoot(rootElement);
+const renderApp = (): void => root.render(
   <StrictMode>
     <AppErrorBoundary>
       {/* §4 앱 테마 — 고른 테마를 이 창의 `<html>` 에 싣는다. 별창·오버레이·지휘통제실·내부 앱 창도
@@ -110,3 +111,6 @@ createRoot(rootElement).render(
     </AppErrorBoundary>
   </StrictMode>,
 );
+
+// §9 (H) — 지난번 언어를 읽은 뒤에 첫 칠을 한다. 못 읽어도 영어로 그린다.
+void restoreUiLocale().then(renderApp);
