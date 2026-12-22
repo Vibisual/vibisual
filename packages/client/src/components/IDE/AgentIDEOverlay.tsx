@@ -519,7 +519,9 @@ export const AgentIDEOverlay = memo(function AgentIDEOverlay({
     ...bodyLayout,
     navOpen: mobileNavOpen,
     setNavOpen: setMobileNavOpen,
-  }), [bodyLayout, mobileNavOpen]);
+    // 아래 렌더가 `previewOnly` 면 활동바·사이드바를 세우지 않는다 — 같은 조건이어야 한다.
+    sidebarAvailable: !previewOnly,
+  }), [bodyLayout, mobileNavOpen, previewOnly]);
 
   // 폰 내비 스크림 — 스크림 자체를 눌렀다 뗐을 때만 닫는다(사이드바에서 시작한 드래그로는 ❌).
   const mobileNavBackdrop = useBackdropDismiss(() => setMobileNavOpen(false));

@@ -156,6 +156,28 @@ describe('installScrollCompensationGuard', () => {
     expect(scroller.calls).toEqual([]);
   });
 
+  it('listens in the capture phase so it samples before the list re-renders in its own scroll handler', () => {
+    const scroller = new Scroller();
+    const add = vi.spyOn(scroller, 'addEventListener');
+    const remove = vi.spyOn(scroller, 'removeEventListener');
+    const release = installScrollCompensationGuard(scroller as unknown as HTMLElement);
+    expect(add).toHaveBeenCalledWith('scroll', expect.any(Function), expect.objectContaining({ capture: true }));
+    release();
+    expect(remove).toHaveBeenCalledWith('scroll', add.mock.calls[0]![1], expect.objectContaining({ capture: true }));
+  });
+
+  it('keeps a shift the list made during the same scroll even when wheel notches are far apart', () => {
+    // Without smooth scrolling (remote desktop) each notch is one scroll event, often more than the expiry apart.
+    const { scroller, scrollTo, compensate } = fixture([100, 100, 100, 100, 100, 100], 350);
+    let grow = 0;
+    scroller.addEventListener('scroll', () => { scroller.rows[0]!.height += grow; grow = 0; });
+    scrollTo(340);
+    grow = 280;
+    scrollTo(240, PENDING_SHIFT_EXPIRE_MS + 30);
+    compensate(280);
+    expect(scroller.calls).toEqual([[{ behavior: 'auto', top: 280 }]]);
+  });
+
   it('passes the request through before any scroll has set an anchor', () => {
     const { scroller, compensate } = fixture([100, 100, 100], 50);
     compensate(80);

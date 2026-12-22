@@ -9,6 +9,8 @@ export interface IDEBodyLayoutValue extends IDEBodyLayout {
   navOpen: boolean;
   /** 서랍을 펴고 닫는다. 활동바가 자리에 남아 있는 상태에서 항목을 누르면 여기로 편다. */
   setNavOpen: (open: boolean) => void;
+  /** 이 자리에 사이드바(탐색기)가 서는가. 파일 창·에이전트 없는 판은 없다 — 사이드바를 여는 손잡이는 다른 길을 쓴다(§5.5 #17-27 ⑱ (d)). */
+  sidebarAvailable: boolean;
 }
 
 /** 컨텍스트 밖(테스트·미리보기) 폴백 — 아무것도 접지 않는다. */
@@ -23,6 +25,7 @@ const FALLBACK: IDEBodyLayoutValue = {
   titleBarNarrow: false,
   navOpen: false,
   setNavOpen: () => { /* 창 밖에는 펼 서랍이 없다 */ },
+  sidebarAvailable: false,
 };
 
 export const IDEBodyLayoutContext = createContext<IDEBodyLayoutValue>(FALLBACK);

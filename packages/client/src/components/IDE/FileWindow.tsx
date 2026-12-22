@@ -41,6 +41,7 @@ const FILE_WINDOW_BODY: IDEBodyLayoutValue = {
   titleBarNarrow: false,
   navOpen: false,
   setNavOpen: () => { /* 파일 창에는 서랍이 없다 */ },
+  sidebarAvailable: false,
 };
 
 const NO_FILES: readonly IDEEditorFile[] = [];

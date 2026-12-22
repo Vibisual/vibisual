@@ -201,7 +201,7 @@ describe('발화 주체 — 대화 정렬이 좌우를 가르는 기준', () => 
     expect(readingItemAttrs('command')).toEqual({ 'data-ide-role': 'user', 'data-ide-prose': '' });
   });
   it('AI 가 낸 것은 말·카드·도구를 가리지 않고 전부 AI 쪽이다', () => {
-    for (const kind of ['text', 'result', 'plan', 'tool', 'toolgroup', 'report', 'question', 'review', 'list', 'ask', 'thinking-live']) {
+    for (const kind of ['text', 'result', 'plan', 'tool', 'toolgroup', 'report', 'question', 'review', 'list', 'ask', 'permission', 'thinking-live']) {
       expect(readingItemSpeaker(kind)).toBe('ai');
     }
   });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { IDE_EDITOR_WIDTH } from '@vibisual/shared';
-import { IDE_BODY, IDE_PIECE_FOLD, diffStacked, dockGrowthOnClose, dragEditorWidth, editorGrowth, findBarStacked, ideSidebarWidth, promptRailCompact, resolveIDEBodyLayout, terminalRailOverlays, type IDEBodyInput } from './ideResponsive.js';
+import { IDE_BODY, IDE_PIECE_FOLD, diffStacked, dockGrowthOnClose, dragEditorWidth, editorGrowth, findBarStacked, ideSidebarWidth, promptRailCompact, resolveIDEBodyLayout, terminalChipParts, terminalRailOverlays, type IDEBodyInput } from './ideResponsive.js';
 
 /** 창 안 반응형 회귀 — 어떤 창 폭에서도 대화가 하한 아래로 찌부러지지 않는다(깨지면 글자가 세로로 서고 상태바가 넘친다). */
 
@@ -62,6 +62,16 @@ describe('조각 접기 — 저마다 받은 칸 폭으로 묻는다', () => {
     expect(terminalRailOverlays(fits - 1)).toBe(true);
     // 기본 도킹 두께(480px) 창 — 레일을 옆에 세우면 360px 이 터미널을 120px 로 누른다.
     expect(terminalRailOverlays(480)).toBe(true);
+  });
+});
+
+// §4 (CMD 2차 ⑫(H)) — 글자가 다 접혀도 도트와 툴팁은 남으므로 정보가 사라지지 않는다.
+describe('terminalChipParts', () => {
+  it('좁아질수록 제목·고지문 → CLI 이름 → 상태 글자 순으로 접는다', () => {
+    expect(terminalChipParts(0)).toEqual({ state: true, cli: true, title: true, note: true });
+    expect(terminalChipParts(IDE_PIECE_FOLD.TERMINAL_CHIP_TITLE_W - 1)).toEqual({ state: true, cli: true, title: false, note: false });
+    expect(terminalChipParts(IDE_PIECE_FOLD.TERMINAL_CHIP_CLI_W - 1)).toEqual({ state: true, cli: false, title: false, note: false });
+    expect(terminalChipParts(IDE_PIECE_FOLD.TERMINAL_CHIP_STATE_W - 1)).toEqual({ state: false, cli: false, title: false, note: false });
   });
 });
 

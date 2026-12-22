@@ -120,9 +120,11 @@ function attachGuard(scroller: HTMLElement): () => void {
   };
 
   scroller.scrollBy = guardedScrollBy as typeof scroller.scrollBy;
-  scroller.addEventListener('scroll', onScroll, { passive: true });
+  // capture — virtuoso 가 제 scroll 핸들러에서 새 항목을 그리기 전에 기준을 잡는다(설치 순서와 무관, §5.5 #17-55 ⑥).
+  // 뒤에서 잡으면 그 렌더의 밀림이 기준에 묻히고, 칸 간격이 120ms 를 넘는 휠(원격 데스크톱)에선 정당한 보정까지 막는다.
+  scroller.addEventListener('scroll', onScroll, { passive: true, capture: true });
   return () => {
-    scroller.removeEventListener('scroll', onScroll);
+    scroller.removeEventListener('scroll', onScroll, { capture: true });
     if (scroller.scrollBy === guardedScrollBy) delete (scroller as { scrollBy?: unknown }).scrollBy;
     anchor = null;
     listEl = null;

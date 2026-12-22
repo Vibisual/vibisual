@@ -36,6 +36,10 @@ export const IDE_PIECE_FOLD = {
   DIFF_STACK_W: 480,
   /** CMD 카드 레일(§4)의 펼친 폭 — `IDETerminalCardRail` 의 `w-[360px]` 와 짝이다. */
   TERMINAL_RAIL_W: 360,
+  /** 터미널 머리줄 상태 칩(§4 CMD 2차 ⑫(H)) — 이보다 좁으면 엔진 제목 → CLI 이름 → 상태 낱말 순으로 접는다. 도트와 진행률은 남는다. */
+  TERMINAL_CHIP_TITLE_W: 760,
+  TERMINAL_CHIP_CLI_W: 560,
+  TERMINAL_CHIP_STATE_W: 400,
   /** 입력 탐색 레일을 접어 대화 오른쪽을 비울 폭. */
   PROMPT_RAIL_FOLD_W: 640,
 } as const;
@@ -60,6 +64,17 @@ export function diffStacked(width: number): boolean {
  */
 export function terminalRailOverlays(width: number): boolean {
   return width > 0 && width < IDE_PIECE_FOLD.TERMINAL_RAIL_W + IDE_BODY.MIN_STREAM_W;
+}
+
+/** 터미널 머리줄이 이 폭에서 펴는 조각 — 터미널 칸 자기 폭으로 묻는다. 접힌 칩 글자는 툴팁이 말하고, 고지문(`note`)은 몇 글자만 남을 바에 접는다. */
+export function terminalChipParts(width: number): { state: boolean; cli: boolean; title: boolean; note: boolean } {
+  const fits = (min: number): boolean => width <= 0 || width >= min;
+  return {
+    state: fits(IDE_PIECE_FOLD.TERMINAL_CHIP_STATE_W),
+    cli: fits(IDE_PIECE_FOLD.TERMINAL_CHIP_CLI_W),
+    title: fits(IDE_PIECE_FOLD.TERMINAL_CHIP_TITLE_W),
+    note: fits(IDE_PIECE_FOLD.TERMINAL_CHIP_TITLE_W),
+  };
 }
 
 export interface IDEBodyInput {

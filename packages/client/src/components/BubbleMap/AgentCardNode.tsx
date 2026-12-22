@@ -14,6 +14,7 @@ import { useAgentCardTuckStore } from '../../stores/agentCardTuck.js';
 import { getInternalApp, appOutputExtensions } from '../../apps/registry.js';
 import { IME_ENTER_OWNER, isComposingKeyEvent } from '../../utils/inputComposition.js';
 import { useEnterSubmit } from '../../hooks/useEnterSubmit.js';
+import { useComposingHold } from '../../hooks/useComposingHold.js';
 import { readFieldSelection } from '../../hooks/textFieldActions.js';
 import { codexProviderOf } from '../Codex/codexModelEntry.js';
 import { localProviderOf } from '../LocalModel/localModelEntry.js';
@@ -143,6 +144,9 @@ export const AgentCardNode = memo(function AgentCardNode({ id, data, selected }:
   // ── 초안 — IDE 입력창과 같은 칸(말풍선에서 치던 글이 IDE 에서 이어진다) ──
   const sessionDraft = useGraphStore((s) => s.agentSessionInputs[agentSessionInputKey(agentId, inputSessionId)]);
   const draft = sessionDraft?.text ?? '';
+  // 보낸 뒤 세션이 바뀌거나 실패 글이 되돌아와도 조합 중인 칸에는 바로 쓰지 않는다(§6 — TSF 가 메인 프로세스를 죽인다).
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const field = useComposingHold(inputRef, inputSessionId, pendingTask ? pendingTask.text : draft);
   const sessionWork = useAgentCardWork(agentId, sessionId);
 
   // ── 위성 칩 — 이 에이전트를 참조하는 앱 노드들(지문 구독 → getState 재구성) ──
@@ -464,9 +468,10 @@ export const AgentCardNode = memo(function AgentCardNode({ id, data, selected }:
             {...IME_ENTER_OWNER}
             data-text-menu="own"
             onContextMenu={handleFieldContextMenu}
-            value={pendingTask ? pendingTask.text : draft}
+            ref={inputRef}
+            value={field.value}
             readOnly={!!pendingTask || reserving}
-            onChange={(e) => { setDestinationChoice(null); useGraphStore.getState().setAgentSessionInputText(agentId, inputSessionId, e.target.value); }}
+            onChange={(e) => { setDestinationChoice(null); useGraphStore.getState().setAgentSessionInputText(agentId, field.owner, field.adopt(e.target.value)); }}
             onFocus={() => setTyping(true)}
             onBlur={() => setTyping(false)}
             onKeyDown={(e) => {

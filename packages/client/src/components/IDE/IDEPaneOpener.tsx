@@ -15,6 +15,7 @@ import { editorFileFromRelPath } from './editorModel.js';
 import { splitRelPath } from './explorerModel.js';
 import { formatPromptStamp } from './promptStamp.js';
 import { PANE_KIND_TEXT, PaneKindGlyph } from './paneKinds.js';
+import { PaneOpenerFolderTree } from './PaneOpenerFolderTree.js';
 import {
   OPENER_RENDER_MAX,
   cachedFindResult,
@@ -45,7 +46,7 @@ export const IDEPaneOpener = memo(function IDEPaneOpener({ kind, openerKey }: {
   const paneKey = useIDEPaneKey();
   const { fillPaneOpener, setActiveView, toggleSidebar } = useIDEPaneActions();
   const sidebarCollapsed = useIDEPaneValue((o) => o.sidebarCollapsed);
-  const { sidebarDrawer, setNavOpen } = useIDEBodyLayout();
+  const { sidebarDrawer, setNavOpen, sidebarAvailable } = useIDEBodyLayout();
   const text = PANE_KIND_TEXT[kind];
 
   // ─── 목록 — 설 때마다 새로 받되, 받아 둔 것이 있으면 그것부터 그린다 ───
@@ -123,12 +124,21 @@ export const IDEPaneOpener = memo(function IDEPaneOpener({ kind, openerKey }: {
     }
   }, [openAddress, address]);
 
-  /** [폴더 따라 찾기] — 활동바가 뷰를 펴는 그 문법 그대로(접혀 있으면 펴고, 서랍이면 서랍까지). */
+  /** 사이드바가 없는 자리에서 [폴더 따라 찾기] 로 펼친 트리(본문 자리). */
+  const [folderTree, setFolderTree] = useState(false);
+  useEffect(() => { setFolderTree(false); }, [rootPath, kind]);
+
+  /** [폴더 따라 찾기] — 활동바가 뷰를 펴는 그 문법 그대로(접혀 있으면 펴고, 서랍이면 서랍까지). 사이드바가 없는 자리는 본문에 같은 트리. */
   const browseFolders = useCallback((): void => {
+    if (!sidebarAvailable) { setFolderTree((on) => !on); return; }
     setActiveView('files');
     if (sidebarCollapsed) toggleSidebar();
     if (sidebarDrawer) setNavOpen(true);
-  }, [setActiveView, sidebarCollapsed, toggleSidebar, sidebarDrawer, setNavOpen]);
+  }, [sidebarAvailable, setActiveView, sidebarCollapsed, toggleSidebar, sidebarDrawer, setNavOpen]);
+  const pickFromTree = useCallback((relPath: string): void => {
+    if (!rootPath) return;
+    fillPaneOpener(openerKey, editorFileFromRelPath(relPath, rootPath));
+  }, [rootPath, openerKey, fillPaneOpener]);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>): void => {
     // 입력기가 먹은 키(한글 조합 확정 · 후보 고르기)는 우리 것이 아니다.
@@ -292,7 +302,7 @@ export const IDEPaneOpener = memo(function IDEPaneOpener({ kind, openerKey }: {
       </div>
 
       <ScrollFade fill className="min-h-0 flex-1">
-        {body}
+        {folderTree && rootPath ? <PaneOpenerFolderTree rootPath={rootPath} onPick={pickFromTree} /> : body}
       </ScrollFade>
 
       {/* 끝까지 못 찾았으면 그 사실을 말한다 — 조용히 자르면 없는 줄 알고 찾기를 그만둔다(⑱ (g)). */}
@@ -310,13 +320,21 @@ export const IDEPaneOpener = memo(function IDEPaneOpener({ kind, openerKey }: {
         <button
           type="button"
           onClick={browseFolders}
-          title={t('ide.paneOpener.browseHint')}
-          className="flex flex-shrink-0 items-center gap-1 rounded border border-gray-700 px-1.5 py-0.5 text-gray-300 transition-colors hover:bg-gray-800"
+          disabled={!sidebarAvailable && !rootPath}
+          title={folderTree ? undefined : t('ide.paneOpener.browseHint')}
+          aria-pressed={sidebarAvailable ? undefined : folderTree}
+          className="flex flex-shrink-0 items-center gap-1 rounded border border-gray-700 px-1.5 py-0.5 text-gray-300 transition-colors hover:bg-gray-800 disabled:opacity-30"
         >
-          <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z" />
-          </svg>
-          {t('ide.paneOpener.browse')}
+          {folderTree ? (
+            <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+            </svg>
+          ) : (
+            <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z" />
+            </svg>
+          )}
+          {folderTree ? t('ide.paneOpener.backToList') : t('ide.paneOpener.browse')}
         </button>
       </div>
     </div>
