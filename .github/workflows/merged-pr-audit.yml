@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # base 브랜치를 받는다(기본 동작) — PR 쪽 ref 를 지정하지 마라.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 판정 로직 자체 검사
         run: |

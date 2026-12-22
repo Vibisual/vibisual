@@ -101,17 +101,17 @@ jobs:
     # continue-on-error 를 걸지 않는다 — fail-fast: false 라 mac 이 넘어져도 win/linux 발행은 끝나고 런만 빨갛게 남는다.
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v5
         with:
           version: 10
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - name: Install Rust compute target
@@ -246,7 +246,7 @@ jobs:
 
       # 체크섬만 따로 올린다 — 설치본과 합치면 `notes` 잡이 700MB 를 받아야 한다.
       - name: Upload checksums
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: checksums-${{ matrix.artifact }}
           path: packages/desktop/dist/SHA256SUMS-*.txt
@@ -257,7 +257,7 @@ jobs:
       # 카운터(공개 설치 수)에 잡힌다. 같은 파일이라 검증은 약해지지 않고, 업로드 손상은 electron-updater 가 `latest*.yml` 의
       # sha512 로 설치 직전에 다시 잰다.
       - name: Upload installers for smoke
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           # 러너마다 제 OS 산출물만 있어(arm64 러너 `-arm64.dmg`, Intel 은 접미사 없는 `.dmg`) 같은 글롭으로 제 것만 집는다.
@@ -320,7 +320,7 @@ jobs:
       # 빌드 잡들의 체크섬을 SHA256SUMS.txt 하나로 모아 릴리스 자산으로 올린다(패키지 매니페스트의 sha256 공급원).
       - name: Collect checksums
         if: github.ref_type == 'tag'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: checksums-*
           path: sums
@@ -359,12 +359,12 @@ jobs:
           echo "SHA256SUMS.txt 를 release #$ID 에 올렸다."
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
 
       # 태그 푸시면 태그의 버전으로, 수동 트리거면 인자 없이(스크립트가 packages/desktop/package.json version 을 읽는다).
       - name: Write download notes

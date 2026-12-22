@@ -6,7 +6,7 @@
   "type": "module",
   "description": "Vibisual 플러그인 커널 (§5.11) — 플러그인 하나 = 하위 폴더 하나",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

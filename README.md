@@ -207,7 +207,7 @@ APPDIR="$PWD/squashfs-root" ./squashfs-root/AppRun
 
 ### Build from source (contributors)
 
-Requires Node.js 20+, pnpm and Rust (rustup). CPU-intensive kernels compile to
+Requires Node.js 22+, pnpm and Rust (rustup). CPU-intensive kernels compile to
 embedded WebAssembly; users of the packaged app do not need Rust installed.
 See [Rust compute](packages/compute/README.md) for the build and compatibility rules.
 

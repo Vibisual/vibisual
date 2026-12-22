@@ -76,7 +76,7 @@ jobs:
 
       - name: 설치본 검사 스크립트 받기
         if: steps.gate.outputs.run == 'yes'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           sparse-checkout: .github/scripts
           persist-credentials: false
@@ -184,7 +184,7 @@ jobs:
       # ⚠️ `always() && …` 로 쓰지 마라 — 취소된 런에서도 돈다. 앱이 죽어도 찍힌 것은 봐야 해 `!cancelled()` 를 쓴다.
       - name: 스크린샷 올리기
         if: ${{ !cancelled() && steps.gate.outputs.run == 'yes' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mac-${{ matrix.arch }}-screens
           path: shots

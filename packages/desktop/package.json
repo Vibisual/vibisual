@@ -7,7 +7,7 @@
   "description": "Vibisual Electron desktop shell — main process runs the server in-process (§3.7)",
   "author": "Vibisual",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "main": "./out/main/index.cjs",
   "scripts": {

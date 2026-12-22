@@ -85,19 +85,19 @@ jobs:
           echo "설치본을 가져올 릴리스 런: ${RUN_ID:-(못 찾음 — 릴리스 자산으로 떨어진다)}"
           echo "RUN_ID=$RUN_ID" >> "$GITHUB_ENV"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
 
       # 설치본 확보 — ⚠️ 릴리스 자산(`gh release download`)을 기본 경로로 되돌리지 마라. 그 다운로드는 공개 다운로드 수
       # (사이트의 "설치 수")에 잡힌다. 같은 파일을 release.yml `Upload installers for smoke` 아티팩트로 받는다.
       - name: Fetch installers (artifact)
         id: installers
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ matrix.artifact }}
           path: artifact
@@ -356,7 +356,7 @@ jobs:
       # 수동으로 예전 태그를 검사할 때도 현재 워크플로와 같은 검증기를 쓴다.
       - name: Checkout macOS verifier
         if: runner.os == 'macOS'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.workflow_sha }}
           path: smoke-tools
@@ -611,7 +611,7 @@ jobs:
 
       - name: 실패 진단 보존 (stdout, startup, crash dumps)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: smoke-diagnostics-${{ matrix.artifact }}
           retention-days: 7
@@ -641,10 +641,10 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Resolve tag
         shell: bash

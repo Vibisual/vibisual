@@ -6,7 +6,7 @@
   "description": "Vibistudio (§5.13) — 프로그래머블 영상 제작 내부 앱의 코어. 타임라인 문서 스키마 + 순수 해소기.",
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

@@ -23,7 +23,7 @@ jobs:
     name: Licensing consent
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 판정 로직 자체 검사
         run: node .github/scripts/pr-license-consent.mjs --selftest

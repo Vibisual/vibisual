@@ -22,7 +22,7 @@ jobs:
     name: Signed-off-by
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # base..head 범위 계산에 전체 이력이 필요하다.
           fetch-depth: 0

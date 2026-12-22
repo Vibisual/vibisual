@@ -32,17 +32,17 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v5
         with:
           version: 10
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       # 릴리스 본문의 자산 분류 규칙(win/mac-arm64/mac-x64/deb/rpm/AppImage) — 의존성 없는 순수 JS 라 설치 앞에 둔다.
@@ -99,7 +99,7 @@ jobs:
       # 실패한 OS 의 단계별 화면·앱 로그·가짜 엔진 호출 기록. 사람이 그 OS 를 손으로 열어 보지 않아도 원인을 고른다.
       - name: Upload app smoke artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: app-smoke-${{ matrix.os }}
           path: ${{ runner.temp }}/vibisual-e2e
