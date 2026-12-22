@@ -1,8 +1,11 @@
 /**
  * §5.4 #34 — "이 버블을 지우면 무엇이 되는가"를 `Delete` 키와 우클릭 메뉴가 나눠 쓰는 순수 함수 한 벌(각자 판정하면 같은 버블에 다른 일을 한다).
- * DOM·스토어 ❌ — 인자만 본다.
+ * DOM·`graphStore` ❌ — 인자만 본다. 지운 것은 실행 취소 목록(§5.4 #44)에 적는다.
  */
 import type { BubbleData } from '@vibisual/shared';
+
+import { canvasHistory, type CanvasActionKind } from '../../stores/canvasHistory.js';
+import { requestJson } from '../../utils/apiRequest.js';
 
 /**
  * - `none` 골격(`root`·`back`) — 메뉴 항목 없음 · `trash` 커스텀 에이전트 → 휴지통 · `worktree` merge 가드 전용 흐름(§5.7 #26) · `remove` 즉시 제거.
@@ -61,6 +64,8 @@ export interface BubbleDeleteRunner {
   requestTrashPurge: (ids: string[]) => void;
   requestWorktreeDelete: (nodeId: string, label: string) => void;
   selectNode: (id: string | null) => void;
+  /** 실행 취소(§5.4 #44)를 적을 프로젝트 탭. */
+  activeProject?: string | null;
 }
 
 /** `Delete` 키와 우클릭 메뉴가 이 실행을 나눠 쓴다 — 판정만 공유하면 실행이 갈린다. */
@@ -82,11 +87,16 @@ export function runBubbleDelete(
       runner.requestWorktreeDelete(nodeId, label);
       return;
     case 'trash':
-    case 'remove':
-      // 창구는 하나다 — 커스텀 에이전트면 서버가 휴지통으로 돌린다(§5.10).
-      void fetch(`/api/bubble/${nodeId}`, { method: 'DELETE' }).catch(() => {});
+    case 'remove': {
+      // 창구는 하나다 — 커스텀 에이전트면 서버가 휴지통으로 돌린다(§5.10). 되돌릴 수 있는 것은 휴지통으로 간 것뿐이다.
+      const sent = requestJson<{ trashed?: boolean } | undefined>(`/api/bubble/${nodeId}`, 'DELETE');
+      if (action.kind === 'trash') {
+        canvasHistory.record(runner.activeProject, 'trashAgents',
+          sent.then((r) => (r.ok && r.data?.trashed === true ? [{ kind: 'trashAgents', agents: [{ id: nodeId }] }] : [])));
+      }
       runner.selectNode(null);
       return;
+    }
   }
 }
 
@@ -96,6 +106,8 @@ export interface SelectionDeletePlan {
   purgeIds: string[];
   /** 배치 삭제 대상 버블. 개별 DELETE 를 N 번 쏘면 스냅샷이 N 번 와 버블이 나눠 사라진다. */
   bubbleIds: string[];
+  /** 그중 휴지통으로 가는 것 — 실행 취소가 되살릴 수 있다(§5.4 #44). */
+  trashIds: string[];
   taskEdgeIds: string[];
   commentBoxIds: string[];
   captureIds: string[];
@@ -155,7 +167,7 @@ export function planSelectionDelete(
   opts: { inTrashView: boolean },
 ): SelectionDeletePlan {
   const plan: SelectionDeletePlan = {
-    purgeIds: [], bubbleIds: [], taskEdgeIds: [], commentBoxIds: [], captureIds: [],
+    purgeIds: [], bubbleIds: [], trashIds: [], taskEdgeIds: [], commentBoxIds: [], captureIds: [],
     appBubbleIds: [], playBubbleIds: [], specDocIds: [], labRunIds: [], shelfBubbleIds: [],
     skippedWorktreeIds: [], kind: 'none', count: 0,
   };
@@ -169,7 +181,7 @@ export function planSelectionDelete(
       if (action.kind === 'purge') { plan.purgeIds.push(n.id); continue; }
       if (action.kind === 'worktree') { plan.skippedWorktreeIds.push(n.id); continue; }
       if (action.kind !== 'trash' && action.kind !== 'remove') continue;
-      if (action.kind === 'trash') sawTrash = true; else sawOther = true;
+      if (action.kind === 'trash') { sawTrash = true; plan.trashIds.push(n.id); } else sawOther = true;
       plan.bubbleIds.push(n.id);
       continue;
     }
@@ -221,6 +233,8 @@ export interface SelectionDeleteRunner {
   deleteSpecDoc: (id: string) => void | Promise<unknown>;
   deleteLabRun: (id: string) => void | Promise<unknown>;
   deleteShelfBubble: (id: string) => void | Promise<unknown>;
+  /** 실행 취소(§5.4 #44)를 적을 프로젝트 탭. */
+  activeProject?: string | null;
 }
 
 /** `Delete` 키와 묶음 메뉴가 같은 손잡이 목록을 쓴다 — 각자 적으면 새 종류를 한쪽만 빠뜨린다(§5.4 #34). */
@@ -235,7 +249,17 @@ export function selectionDeleteRunnerOf(s: SelectionDeleteRunner): SelectionDele
     deleteSpecDoc: s.deleteSpecDoc,
     deleteLabRun: s.deleteLabRun,
     deleteShelfBubble: s.deleteShelfBubble,
+    activeProject: s.activeProject ?? null,
   };
+}
+
+/** 묶음에서 되돌릴 수 있는 것이 한 종류뿐이면 그 이름으로 적는다 — "에이전트 지우기"가 "여러 개 지우기"보다 정확하다. */
+function selectionHistoryKind(plan: SelectionDeletePlan): CanvasActionKind {
+  const kinds: CanvasActionKind[] = [];
+  if (plan.trashIds.length > 0) kinds.push('trashAgents');
+  if (plan.commentBoxIds.length > 0) kinds.push('deleteBox');
+  if (plan.taskEdgeIds.length > 0) kinds.push('deleteEdge');
+  return kinds.length === 1 ? kinds[0]! : 'deleteSelection';
 }
 
 /** 계획대로 지운다 — `Delete` 키와 묶음 우클릭 메뉴가 이 함수를 나눠 쓴다. */
@@ -245,6 +269,11 @@ export function runSelectionDelete(plan: SelectionDeletePlan, runner: SelectionD
     runner.requestTrashPurge(plan.purgeIds);
     return;
   }
+  // §5.4 #44 (C) — 한 번에 지운 것은 한 번에 돌아온다.
+  canvasHistory.grouped(runner.activeProject, selectionHistoryKind(plan), () => deleteSelection(plan, runner));
+}
+
+function deleteSelection(plan: SelectionDeletePlan, runner: SelectionDeleteRunner): void {
   for (const id of plan.taskEdgeIds) runner.deleteTaskEdge(id);
   for (const id of plan.commentBoxIds) void runner.deleteCommentBox(id);
   for (const id of plan.captureIds) void runner.deleteCaptureBubble(id);
@@ -255,11 +284,13 @@ export function runSelectionDelete(plan: SelectionDeletePlan, runner: SelectionD
   for (const id of plan.shelfBubbleIds) void runner.deleteShelfBubble(id);
   if (plan.bubbleIds.length > 0) {
     // 한 번의 스냅샷으로 동시에 사라지게 — 배치 창구 하나로 보낸다.
-    void fetch('/api/bubbles/delete', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids: plan.bubbleIds }),
-    }).catch(() => {});
+    const sent = requestJson<{ deleted?: string[] } | undefined>('/api/bubbles/delete', 'POST', { ids: plan.bubbleIds });
+    if (plan.trashIds.length > 0) {
+      canvasHistory.record(runner.activeProject, 'trashAgents', sent.then((r) => {
+        const deleted = new Set(r.ok ? r.data?.deleted : []);
+        return [{ kind: 'trashAgents', agents: plan.trashIds.filter((id) => deleted.has(id)).map((id) => ({ id })) }];
+      }));
+    }
   }
 }
 

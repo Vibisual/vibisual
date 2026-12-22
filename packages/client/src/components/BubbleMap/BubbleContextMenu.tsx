@@ -329,6 +329,7 @@ export function BubbleContextMenu({ nodes, edges, x, y, onAgentForm, textField, 
         requestTrashPurge: st.requestTrashPurge,
         requestWorktreeDelete: st.requestWorktreeDelete,
         selectNode: st.selectNode,
+        activeProject: st.activeProject,
       });
       return;
     }

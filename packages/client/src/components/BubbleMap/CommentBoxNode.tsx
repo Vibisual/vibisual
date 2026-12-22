@@ -2,6 +2,8 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { NodeResizer, useViewport, type NodeProps } from '@xyflow/react';
 import { COMMENT_BOX_DEFAULTS, COMMENT_BOX_LOD } from '@vibisual/shared';
+import { canvasHistory } from '../../stores/canvasHistory.js';
+import type { Rect } from '../../stores/canvasHistoryOps.js';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { pickReadableTextColor } from '../../utils/commentBoxStyle.js';
 import { isInteractiveTarget, useBubbleSelectGesture } from './bubbleSelectGesture.js';
@@ -128,7 +130,9 @@ export const CommentBoxNode = memo(function CommentBoxNode({
   // 라이브 리사이즈 — 매 프레임 store 의 commentBoxes 를 직접 갱신해서 캔버스 즉시 반영.
   // PATCH 는 끝에서만 보내 서버 트래픽 절약. 리사이즈 동안 WS snapshot 이 옛 geometry 로
   // 덮어쓰는 것 막기 위해 락을 건다.
-  const handleResizeStart: React.ComponentProps<typeof NodeResizer>['onResizeStart'] = () => {
+  const resizeFrom = useRef<Rect | null>(null);
+  const handleResizeStart: React.ComponentProps<typeof NodeResizer>['onResizeStart'] = (_evt, { x, y, width, height }) => {
+    resizeFrom.current = { x, y, width, height };
     setCommentBoxDragLock(d.commentBoxId, true);
   };
   const handleResize: React.ComponentProps<typeof NodeResizer>['onResize'] = (_evt, params) => {
@@ -140,6 +144,12 @@ export const CommentBoxNode = memo(function CommentBoxNode({
     });
   };
   const handleResizeEnd: React.ComponentProps<typeof NodeResizer>['onResizeEnd'] = (_evt, params) => {
+    const from = resizeFrom.current;
+    resizeFrom.current = null;
+    if (from && (from.width !== params.width || from.height !== params.height)) {
+      const to = { x: params.x, y: params.y, width: params.width, height: params.height };
+      canvasHistory.record(useGraphStore.getState().activeProject, 'resizeBox', [{ kind: 'resizeBox', id: d.commentBoxId, from, to }]);
+    }
     void (async () => {
       await updateCommentBox(d.commentBoxId, {
         x: params.x,

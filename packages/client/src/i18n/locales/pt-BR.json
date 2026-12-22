@@ -365,7 +365,9 @@
         "copyT": "Copiar e colar",
         "copyD": "Selecione agentes personalizados e conexões, depois {{copy}} / {{paste}} para cloná-los em outro projeto.",
         "findT": "Buscar um comando",
-        "findD": "Pressione {{key}} ou escolha {{file}} › {{item}} e digite parte de um nome: todos os comandos, janelas, projetos e agentes estão em uma única lista. Os comandos que não podem ser executados agora ficam esmaecidos, com o motivo."
+        "findD": "Pressione {{key}} ou escolha {{file}} › {{item}} e digite parte de um nome: todos os comandos, janelas, projetos e agentes estão em uma única lista. Os comandos que não podem ser executados agora ficam esmaecidos, com o motivo.",
+        "undoT": "Desfazer no canvas",
+        "undoD": "{{undo}} desfaz mover bolhas; adicionar, mover, redimensionar ou excluir uma caixa de comentário; adicionar ou excluir uma conexão de tarefa; e mover um agente para a Lixeira. {{redo}} refaz. Os últimos 50 passos de cada projeto ficam guardados até você fechar o app. Os comandos enviados aos agentes e as alterações em arquivos não entram."
       },
       "history": {
         "intro": "O Vibisual lembra seus projetos entre execuções.",
@@ -9404,6 +9406,28 @@
       "lead": "Crie um agente e dê uma tarefa a ele. Você acompanha o que ele faz aqui mesmo, no canvas.",
       "hintMouse": "Você também pode clicar com o botão direito no canvas.",
       "hintTouch": "Você também pode manter o dedo pressionado no canvas."
+    },
+    "history": {
+      "undone": "Desfeito: {{what}}",
+      "redone": "Refeito: {{what}}",
+      "gone": "Ignorado porque o item não existe mais ou está bloqueado: {{what}}",
+      "skipped": "{{count}} item(ns) inexistente(s) ou bloqueado(s) ignorado(s)",
+      "nothingToUndo": "Não há nada para desfazer neste canvas.",
+      "nothingToRedo": "Não há nada para refazer neste canvas.",
+      "what": {
+        "move": "mover",
+        "tidy": "organizar bolhas",
+        "resizeBox": "redimensionar a caixa de comentário",
+        "createBox": "adicionar uma caixa de comentário",
+        "deleteBox": "excluir uma caixa de comentário",
+        "createEdge": "adicionar uma conexão de tarefa",
+        "deleteEdge": "excluir uma conexão de tarefa",
+        "trashAgents": "mover um agente para a Lixeira",
+        "deleteSelection": "excluir vários itens"
+      }
+    },
+    "worktree": {
+      "createFailed": "O worktree não foi criado. {{reason}}"
     }
   },
   "common": {
@@ -9550,7 +9574,10 @@
           "paste": "Colar",
           "deleteSelection": "Excluir seleção",
           "createAgent": "Criar agente",
-          "createCommentBox": "Adicionar uma caixa de comentário"
+          "createCommentBox": "Adicionar uma caixa de comentário",
+          "undo": "Desfazer no canvas",
+          "redo": "Refazer no canvas",
+          "redoAlt": "Refazer no canvas (alternativo)"
         },
         "bookmark": {
           "assign": "Atribuir slot de marcador",

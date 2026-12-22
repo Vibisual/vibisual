@@ -365,7 +365,9 @@
         "copyT": "复制与粘贴",
         "copyD": "选中自定义 Agent 和边，然后按 {{copy}} / {{paste}} 即可将它们复制到另一个项目中。",
         "findT": "查找命令",
-        "findD": "按 {{key}} 或选择 {{file}} › {{item}}，然后输入名称的一部分，即可在一个列表中找到所有命令、窗口、项目和 Agent。当前无法执行的命令会变暗并注明原因。"
+        "findD": "按 {{key}} 或选择 {{file}} › {{item}}，然后输入名称的一部分，即可在一个列表中找到所有命令、窗口、项目和 Agent。当前无法执行的命令会变暗并注明原因。",
+        "undoT": "撤销画布操作",
+        "undoD": "按 {{undo}} 可撤销移动气泡，添加、移动、调整大小或删除注释框，添加或删除任务边，以及将 Agent 移到回收站；按 {{redo}} 可重做。每个项目保留最近 50 步，直到你关闭应用。发送给 Agent 的命令和文件更改不包括在内。"
       },
       "history": {
         "intro": "Vibisual 会在多次运行之间记住您的项目。",
@@ -9404,6 +9406,28 @@
       "lead": "创建一个 Agent，把任务交给它。它做的事情会显示在这张画布上。",
       "hintMouse": "在画布上右键点击也可以。",
       "hintTouch": "长按画布也可以。"
+    },
+    "history": {
+      "undone": "已撤销：{{what}}",
+      "redone": "已重做：{{what}}",
+      "gone": "目标已不存在或已锁定，已跳过：{{what}}",
+      "skipped": "跳过了 {{count}} 个已不存在或已锁定的项目",
+      "nothingToUndo": "此画布上没有可撤销的操作。",
+      "nothingToRedo": "此画布上没有可重做的操作。",
+      "what": {
+        "move": "移动",
+        "tidy": "整理气泡",
+        "resizeBox": "调整注释框大小",
+        "createBox": "添加注释框",
+        "deleteBox": "删除注释框",
+        "createEdge": "添加任务边",
+        "deleteEdge": "删除任务边",
+        "trashAgents": "将 Agent 移到回收站",
+        "deleteSelection": "删除多个项目"
+      }
+    },
+    "worktree": {
+      "createFailed": "未能创建 Worktree。{{reason}}"
     }
   },
   "common": {
@@ -9550,7 +9574,10 @@
           "paste": "粘贴",
           "deleteSelection": "删除所选",
           "createAgent": "创建 Agent",
-          "createCommentBox": "添加注释框"
+          "createCommentBox": "添加注释框",
+          "undo": "撤销画布操作",
+          "redo": "重做画布操作",
+          "redoAlt": "重做画布操作（备用）"
         },
         "bookmark": {
           "assign": "分配书签槽位",

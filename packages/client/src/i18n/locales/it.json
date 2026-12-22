@@ -365,7 +365,9 @@
         "copyT": "Copia e incolla",
         "copyD": "Seleziona agent personalizzati ed edge, poi usa {{copy}} / {{paste}} per clonarli in un altro progetto.",
         "findT": "Trova un comando",
-        "findD": "Premi {{key}} o scegli {{file}} › {{item}} e digita parte di un nome: comandi, finestre, progetti e agenti sono in un unico elenco. I comandi non eseguibili al momento sono attenuati, con il motivo."
+        "findD": "Premi {{key}} o scegli {{file}} › {{item}} e digita parte di un nome: comandi, finestre, progetti e agenti sono in un unico elenco. I comandi non eseguibili al momento sono attenuati, con il motivo.",
+        "undoT": "Annulla sulla tela",
+        "undoD": "{{undo}} annulla lo spostamento di bolle, l’aggiunta, lo spostamento, il ridimensionamento o l’eliminazione di un riquadro di commento, l’aggiunta o l’eliminazione di un Task Edge e lo spostamento di un agente nel Cestino; {{redo}} li ripete. Per ogni progetto restano gli ultimi 50 passaggi finché non chiudi l’app. I comandi inviati agli agenti e le modifiche ai file non sono inclusi."
       },
       "history": {
         "intro": "Vibisual ricorda i tuoi progetti tra un avvio e l'altro.",
@@ -9404,6 +9406,28 @@
       "lead": "Crea un agente e affidagli un'attività. Vedrai quello che fa proprio qui, sul canvas.",
       "hintMouse": "Puoi anche fare clic con il tasto destro sul canvas.",
       "hintTouch": "Puoi anche tenere premuto il canvas."
+    },
+    "history": {
+      "undone": "Annullato: {{what}}",
+      "redone": "Ripetuto: {{what}}",
+      "gone": "Saltato perché l’elemento non esiste più o è bloccato: {{what}}",
+      "skipped": "{{count}} elemento/i mancante/i o bloccato/i saltato/i",
+      "nothingToUndo": "Non c’è nulla da annullare su questa tela.",
+      "nothingToRedo": "Non c’è nulla da ripetere su questa tela.",
+      "what": {
+        "move": "spostamento",
+        "tidy": "riordino delle bolle",
+        "resizeBox": "ridimensionamento del riquadro di commento",
+        "createBox": "aggiunta di un riquadro di commento",
+        "deleteBox": "eliminazione di un riquadro di commento",
+        "createEdge": "aggiunta di un Task Edge",
+        "deleteEdge": "eliminazione di un Task Edge",
+        "trashAgents": "spostamento di un agente nel Cestino",
+        "deleteSelection": "eliminazione di più elementi"
+      }
+    },
+    "worktree": {
+      "createFailed": "Il worktree non è stato creato. {{reason}}"
     }
   },
   "common": {
@@ -9550,7 +9574,10 @@
           "paste": "Incolla",
           "deleteSelection": "Elimina selezione",
           "createAgent": "Crea agente",
-          "createCommentBox": "Aggiungi un riquadro di commento"
+          "createCommentBox": "Aggiungi un riquadro di commento",
+          "undo": "Annulla sulla tela",
+          "redo": "Ripeti sulla tela",
+          "redoAlt": "Ripeti sulla tela (alternativa)"
         },
         "bookmark": {
           "assign": "Assegna slot segnalibro",

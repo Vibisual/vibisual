@@ -129,6 +129,7 @@ import { buildSpawnField, isSpawnZoneSeated, satelliteUpstreamOf, seatSpawnZoneB
 import { useHeatScale } from '../../hooks/useHeatScale.js';
 import { useCanvasClipboard } from '../../hooks/useCanvasClipboard.js';
 import { useBookmarks } from '../../hooks/useBookmarks.js';
+import { useCanvasHistory } from '../../hooks/useCanvasHistory.js';
 import { useCoarsePointer, useIsNarrowViewport, useLongPress, isNarrowViewportNow } from '../../hooks/useIsMobile.js';
 import { isCanvasSurfaceTarget } from './canvasSurface.js';
 import { useNodeLongPressMenu } from './nodeLongPressMenu.js';
@@ -2595,6 +2596,14 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
   }, []);
   useEffect(() => cancelTidy, [cancelTidy]);
 
+  // §5.4 #44 — 실행 취소·다시 실행. 끌기·정리의 출발과 도착은 여기로 알린다.
+  const moveHistory = useCanvasHistory({
+    viewKey, recordable: interiorView === null, enabled: !covered, viewMemory,
+    flowNodesRef, positionsRef, satInfosRef, setFlowNodes, cancelTidy, onSatelliteDrag, onSatelliteDragStop, wake,
+    onMoved: () => { recomputeAllBoxesRef.current(); flushPositionsFetch(); },
+    onToast: (msg, kind) => setCanvasToast({ msg, kind }),
+  });
+
   /** 렌더되는 지름 — `BubbleNode` 와 **같은 자**를 쓴다(어긋나면 그 버블만 이웃을 밟는다). */
   const tidyDiameterOf = useCallback((node: Node): number => {
     const data = node.data as unknown as BubbleData | undefined;
@@ -2744,6 +2753,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
     // 그 한 틱이 방금 앉힌 자리를 밀어 "다 왔다가 튀는" 것처럼 보인다.
     pauseFor(span + TIDY_LAYOUT.DURATION_MS);
     setTidying(true);
+    moveHistory.tidied(from, to);
 
     const startedAt = performance.now();
     const step = (now: number): void => {
@@ -2795,7 +2805,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
     tidyRafRef.current = requestAnimationFrame(step);
   }, [
     cancelTidy, collectTidyTargets, layoutBoundsForTidy, pauseFor, setFlowNodes,
-    onSatelliteDrag, onSatelliteDragStop, wake, flushPositionsFetch, t, tidyHalfHeightOf,
+    onSatelliteDrag, onSatelliteDragStop, wake, flushPositionsFetch, t, tidyHalfHeightOf, moveHistory,
   ]);
 
   /**
@@ -2999,6 +3009,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
     setCtxMenu(null);
     // §5.4 #33 — 손이 끼어들면 정리 이동은 그 자리에서 멈춘다(사용자 손이 언제나 이긴다).
     cancelTidy();
+    moveHistory.dragStarted();
 
     // §6 — 묶음 동료(위 `groupMateLock` 주석). 버블은 물리 바디를, store 노드는 드래그 락과 바디를 함께 잡는다.
     if (dragged && dragged.length > 1) {
@@ -3101,7 +3112,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
       }
       commentDragStartRef.current = { boxId: node.id, snapshot: snap };
     }
-  }, [onSatelliteDrag, isLinkGrabNode, linkSatelliteRefs, cancelTidy, groupMateLock]);
+  }, [onSatelliteDrag, isLinkGrabNode, linkSatelliteRefs, cancelTidy, groupMateLock, moveHistory]);
 
   const handleNodeDrag = useCallback((event: React.MouseEvent, node: Node, dragged?: Node[]) => {
     positionsRef.current.set(node.id, node.position);
@@ -3218,6 +3229,8 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
 
   const handleNodeDragStop = useCallback((_: React.MouseEvent, node: Node, dragged?: Node[]) => {
     onSatelliteDragStop(node.id);
+    // 아래 갈래가 저마다 일찍 돌아가므로 맨 앞에서 적는다(§5.4 #44).
+    moveHistory.dragStopped(node, dragged, linkDragRef.current?.snapshot, commentDragStartRef.current?.snapshot);
 
     // §6 — 묶음 동료 마무리. 버블은 물리 관할로 돌려보내고, store 노드는 놓은 자리를 저장한 뒤 락을 푼다.
     //   손에 잡힌 노드가 store 노드면 아래에서 일찍 돌아가 버블 좌표 저장(`flushPositionsFetch`)·메모 상자 멤버십
@@ -3399,7 +3412,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
 
     // 드래그 놓는 순간 전체 노드 위치를 서버에 저장 (자식 위치 포함)
     flushPositionsFetch();
-  }, [onSatelliteDragStop, flushPositionsFetch, recomputeAllBoxesInActiveProject, setFlowNodes, recomputeBoxMembership, groupMateCommit]);
+  }, [onSatelliteDragStop, flushPositionsFetch, recomputeAllBoxesInActiveProject, setFlowNodes, recomputeBoxMembership, groupMateCommit, moveHistory]);
 
   // Comment Box 크기가 바뀌면 멤버십을 다시 센다(width/height 만, 디바운스).
   const commentDimsSig = useMemo(
@@ -3554,6 +3567,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
       requestTrashPurge: state.requestTrashPurge,
       requestWorktreeDelete: state.requestWorktreeDelete,
       selectNode: state.selectNode,
+      activeProject: state.activeProject,
     });
   }, [selectedCanvasItems]);
   useCommand('canvas.deleteSelection', handleDelete);

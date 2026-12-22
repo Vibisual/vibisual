@@ -365,7 +365,9 @@
         "copyT": "Copiar y pegar",
         "copyD": "Selecciona agentes personalizados y edges, luego usa {{copy}} / {{paste}} para clonarlos en otro proyecto.",
         "findT": "Buscar un comando",
-        "findD": "Presiona {{key}} o elige {{file}} › {{item}} y escribe parte de un nombre: todos los comandos, ventanas, proyectos y agentes están en una sola lista. Los comandos que no se pueden ejecutar ahora aparecen atenuados con el motivo."
+        "findD": "Presiona {{key}} o elige {{file}} › {{item}} y escribe parte de un nombre: todos los comandos, ventanas, proyectos y agentes están en una sola lista. Los comandos que no se pueden ejecutar ahora aparecen atenuados con el motivo.",
+        "undoT": "Deshacer en el lienzo",
+        "undoD": "{{undo}} deshace mover burbujas; agregar, mover, redimensionar o eliminar un cuadro de comentario; agregar o eliminar un Task Edge; y mover un agente a la papelera. {{redo}} lo rehace. Se guardan los últimos 50 pasos de cada proyecto hasta que cierras la aplicación. No incluye los comandos enviados a los agentes ni los cambios en archivos."
       },
       "history": {
         "intro": "Vibisual recuerda tus proyectos entre sesiones.",
@@ -9404,6 +9406,28 @@
       "lead": "Crea un agente y dale una tarea. Vas a ver lo que hace aquí mismo, en el lienzo.",
       "hintMouse": "También puedes hacer clic derecho en el lienzo.",
       "hintTouch": "También puedes mantener presionado el lienzo."
+    },
+    "history": {
+      "undone": "Deshecho: {{what}}",
+      "redone": "Rehecho: {{what}}",
+      "gone": "Omitido porque el elemento ya no existe o está bloqueado: {{what}}",
+      "skipped": "se omitieron {{count}} elemento(s) inexistentes o bloqueados",
+      "nothingToUndo": "No hay nada que deshacer en este lienzo.",
+      "nothingToRedo": "No hay nada que rehacer en este lienzo.",
+      "what": {
+        "move": "mover",
+        "tidy": "ordenar burbujas",
+        "resizeBox": "cambiar el tamaño del cuadro de comentario",
+        "createBox": "agregar un cuadro de comentario",
+        "deleteBox": "eliminar un cuadro de comentario",
+        "createEdge": "agregar un Task Edge",
+        "deleteEdge": "eliminar un Task Edge",
+        "trashAgents": "mover un agente a la papelera",
+        "deleteSelection": "eliminar varios elementos"
+      }
+    },
+    "worktree": {
+      "createFailed": "No se creó el Worktree. {{reason}}"
     }
   },
   "common": {
@@ -9550,7 +9574,10 @@
           "paste": "Pegar",
           "deleteSelection": "Eliminar selección",
           "createAgent": "Crear agente",
-          "createCommentBox": "Agregar un cuadro de comentario"
+          "createCommentBox": "Agregar un cuadro de comentario",
+          "undo": "Deshacer en el lienzo",
+          "redo": "Rehacer en el lienzo",
+          "redoAlt": "Rehacer en el lienzo (alterno)"
         },
         "bookmark": {
           "assign": "Asignar ranura de marcador",

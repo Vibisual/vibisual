@@ -365,7 +365,9 @@
         "copyT": "Copy & paste",
         "copyD": "Select custom agents and edges, then {{copy}} / {{paste}} to clone them into another project.",
         "findT": "Find a command",
-        "findD": "Press {{key}} or choose {{file}} › {{item}}, then type part of a name — every command, window, project and agent is in one list. Commands that can’t run right now are dimmed, with the reason."
+        "findD": "Press {{key}} or choose {{file}} › {{item}}, then type part of a name — every command, window, project and agent is in one list. Commands that can’t run right now are dimmed, with the reason.",
+        "undoT": "Undo on the canvas",
+        "undoD": "{{undo}} takes back moving bubbles, adding, moving, resizing or deleting a comment box, adding or deleting a task edge, and moving an agent to Trash; {{redo}} does it again. The last 50 steps are kept per project until you close the app. Commands sent to agents and file changes are not included."
       },
       "history": {
         "intro": "Vibisual remembers your projects between runs.",
@@ -9404,6 +9406,28 @@
       "lead": "Create an agent and give it a task. You can watch what it does right here on the canvas.",
       "hintMouse": "You can also right-click the canvas.",
       "hintTouch": "You can also press and hold the canvas."
+    },
+    "history": {
+      "undone": "Undone: {{what}}",
+      "redone": "Redone: {{what}}",
+      "gone": "Skipped because the target is gone or locked: {{what}}",
+      "skipped": "skipped {{count}} that are gone or locked",
+      "nothingToUndo": "There is nothing to undo on this canvas.",
+      "nothingToRedo": "There is nothing to redo on this canvas.",
+      "what": {
+        "move": "moving",
+        "tidy": "tidying bubbles",
+        "resizeBox": "resizing a comment box",
+        "createBox": "adding a comment box",
+        "deleteBox": "deleting a comment box",
+        "createEdge": "adding a task edge",
+        "deleteEdge": "deleting a task edge",
+        "trashAgents": "moving an agent to Trash",
+        "deleteSelection": "deleting several items"
+      }
+    },
+    "worktree": {
+      "createFailed": "The worktree was not created. {{reason}}"
     }
   },
   "common": {
@@ -9550,7 +9574,10 @@
           "paste": "Paste",
           "deleteSelection": "Delete selection",
           "createAgent": "Create agent",
-          "createCommentBox": "Add a comment box"
+          "createCommentBox": "Add a comment box",
+          "undo": "Undo on the canvas",
+          "redo": "Redo on the canvas",
+          "redoAlt": "Redo on the canvas (alternate)"
         },
         "bookmark": {
           "assign": "Assign bookmark slot",

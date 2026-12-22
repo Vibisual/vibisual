@@ -365,7 +365,9 @@
         "copyT": "Copier-coller",
         "copyD": "Sélectionnez des agents personnalisés et des arêtes, puis {{copy}} / {{paste}} pour les cloner dans un autre projet.",
         "findT": "Trouver une commande",
-        "findD": "Appuyez sur {{key}} ou choisissez {{file}} › {{item}}, puis saisissez une partie du nom : commandes, fenêtres, projets et agents sont dans une seule liste. Les commandes indisponibles pour le moment sont grisées, avec la raison."
+        "findD": "Appuyez sur {{key}} ou choisissez {{file}} › {{item}}, puis saisissez une partie du nom : commandes, fenêtres, projets et agents sont dans une seule liste. Les commandes indisponibles pour le moment sont grisées, avec la raison.",
+        "undoT": "Annuler sur le canevas",
+        "undoD": "{{undo}} annule le déplacement de bulles, l’ajout, le déplacement, le redimensionnement ou la suppression d’une zone de commentaire, l’ajout ou la suppression d’une arête de tâche et la mise à la corbeille d’un agent ; {{redo}} les rétablit. Les 50 dernières étapes de chaque projet sont conservées jusqu’à la fermeture de l’application. Les commandes envoyées aux agents et les modifications de fichiers ne sont pas concernées."
       },
       "history": {
         "intro": "Vibisual se souvient de vos projets d'une exécution à l'autre.",
@@ -9404,6 +9406,28 @@
       "lead": "Créez un agent et confiez-lui une tâche. Vous suivrez son travail ici même, sur le canevas.",
       "hintMouse": "Vous pouvez aussi faire un clic droit sur le canevas.",
       "hintTouch": "Vous pouvez aussi appuyer longuement sur le canevas."
+    },
+    "history": {
+      "undone": "Annulé : {{what}}",
+      "redone": "Rétabli : {{what}}",
+      "gone": "Ignoré, car la cible n’existe plus ou est verrouillée : {{what}}",
+      "skipped": "{{count}} élément(s) disparu(s) ou verrouillé(s) ignoré(s)",
+      "nothingToUndo": "Il n’y a rien à annuler sur ce canevas.",
+      "nothingToRedo": "Il n’y a rien à rétablir sur ce canevas.",
+      "what": {
+        "move": "déplacement",
+        "tidy": "rangement des bulles",
+        "resizeBox": "redimensionnement de la zone de commentaire",
+        "createBox": "ajout d’une zone de commentaire",
+        "deleteBox": "suppression d’une zone de commentaire",
+        "createEdge": "ajout d’une arête de tâche",
+        "deleteEdge": "suppression d’une arête de tâche",
+        "trashAgents": "mise à la corbeille d’un agent",
+        "deleteSelection": "suppression de plusieurs éléments"
+      }
+    },
+    "worktree": {
+      "createFailed": "Le worktree n’a pas été créé. {{reason}}"
     }
   },
   "common": {
@@ -9550,7 +9574,10 @@
           "paste": "Coller",
           "deleteSelection": "Supprimer la sélection",
           "createAgent": "Créer un agent",
-          "createCommentBox": "Ajouter une zone de commentaire"
+          "createCommentBox": "Ajouter une zone de commentaire",
+          "undo": "Annuler sur le canevas",
+          "redo": "Rétablir sur le canevas",
+          "redoAlt": "Rétablir sur le canevas (alternatif)"
         },
         "bookmark": {
           "assign": "Assigner un emplacement de favori",

@@ -140,6 +140,7 @@ export function GuideWindow({ open, onClose, initialCategory }: GuideWindowProps
       intro: t('panel.guide.navigation.intro', { defaultValue: 'Move around large maps quickly.' }),
       entries: [
         { title: t('panel.guide.navigation.findT'), desc: t('panel.guide.navigation.findD', { key: bindingLabel(resolved['global.commandPalette']) || '—', file: t('panel.fileMenu.file'), item: t('panel.fileMenu.findCommand') }) },
+        { title: t('panel.guide.navigation.undoT'), desc: t('panel.guide.navigation.undoD', { undo: bindingLabel(resolved['canvas.undo']) || '—', redo: bindingLabel(resolved['canvas.redo']) || '—' }) },
         { title: t('panel.guide.navigation.panT', { defaultValue: 'Pan & zoom' }), desc: t('panel.guide.navigation.panD', { defaultValue: 'Drag the canvas to pan and scroll to zoom; the minimap shows where you are.' }) },
         { title: t('panel.guide.navigation.tabsT', { defaultValue: 'Tabs & detach' }), desc: t('panel.guide.navigation.tabsD', { defaultValue: 'Each open folder is a tab; drag a tab out of the bar to pop it into its own window.' }) },
         { title: t('panel.guide.navigation.inspectorT', { defaultValue: 'Inspector' }), desc: t('panel.guide.navigation.inspectorD', { defaultValue: 'Hold Alt to highlight elements and click to copy; Shift-drag to select a region.' }) },

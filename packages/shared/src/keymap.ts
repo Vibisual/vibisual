@@ -415,6 +415,22 @@ export const COMMANDS = {
     defaultBinding: 'Ctrl+V',
     labelKey: 'common.shortcuts.cmd.canvas.paste',
   },
+  // §5.4 #44 — 글 쓰는 자리의 되돌리기는 브라우저·편집기 몫이라 `typingSafe` 를 주지 않는다.
+  'canvas.undo': {
+    scope: 'canvas',
+    defaultBinding: 'Ctrl+Z',
+    labelKey: 'common.shortcuts.cmd.canvas.undo',
+  },
+  'canvas.redo': {
+    scope: 'canvas',
+    defaultBinding: 'Ctrl+Shift+Z',
+    labelKey: 'common.shortcuts.cmd.canvas.redo',
+  },
+  'canvas.redoAlt': {
+    scope: 'canvas',
+    defaultBinding: 'Ctrl+Y',
+    labelKey: 'common.shortcuts.cmd.canvas.redoAlt',
+  },
   // §5.4 #13 — 우클릭 만들기 메뉴를 화면 가운데에 연다(새 만들기 경로 ❌).
   'canvas.createAgent': {
     scope: 'canvas',

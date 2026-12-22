@@ -365,7 +365,9 @@
         "copyT": "Kopieren & Einfügen",
         "copyD": "Benutzerdefinierte Agenten und Kanten auswählen, dann mit {{copy}} / {{paste}} in ein anderes Projekt klonen.",
         "findT": "Befehl suchen",
-        "findD": "{{key}} drücken oder {{file}} › {{item}} wählen und einen Teil des Namens eingeben – alle Befehle, Fenster, Projekte und Agenten stehen in einer Liste. Befehle, die gerade nicht gehen, sind mit Begründung ausgegraut."
+        "findD": "{{key}} drücken oder {{file}} › {{item}} wählen und einen Teil des Namens eingeben – alle Befehle, Fenster, Projekte und Agenten stehen in einer Liste. Befehle, die gerade nicht gehen, sind mit Begründung ausgegraut.",
+        "undoT": "Auf dem Canvas rückgängig machen",
+        "undoD": "{{undo}} nimmt zurück: Bubbles verschieben, Kommentarfelder hinzufügen, verschieben, in der Größe ändern oder löschen, Task Edges hinzufügen oder löschen und Agenten in den Papierkorb legen; {{redo}} führt es erneut aus. Pro Projekt bleiben die letzten 50 Schritte bis zum Schließen der App erhalten. An Agenten gesendete Befehle und Dateiänderungen gehören nicht dazu."
       },
       "history": {
         "intro": "Vibisual merkt sich Ihre Projekte über mehrere Sitzungen hinweg.",
@@ -9404,6 +9406,28 @@
       "lead": "Erstelle einen Agent und gib ihm eine Aufgabe. Was er tut, siehst du direkt hier auf der Arbeitsfläche.",
       "hintMouse": "Ein Rechtsklick auf die Arbeitsfläche geht auch.",
       "hintTouch": "Du kannst auch lange auf die Arbeitsfläche drücken."
+    },
+    "history": {
+      "undone": "Rückgängig gemacht: {{what}}",
+      "redone": "Wiederholt: {{what}}",
+      "gone": "Übersprungen, weil das Ziel fehlt oder gesperrt ist: {{what}}",
+      "skipped": "{{count}} fehlende oder gesperrte Element(e) übersprungen",
+      "nothingToUndo": "Auf diesem Canvas gibt es nichts rückgängig zu machen.",
+      "nothingToRedo": "Auf diesem Canvas gibt es nichts zu wiederholen.",
+      "what": {
+        "move": "Verschieben",
+        "tidy": "Bubbles aufräumen",
+        "resizeBox": "Größe des Kommentarfelds ändern",
+        "createBox": "Kommentarfeld hinzufügen",
+        "deleteBox": "Kommentarfeld löschen",
+        "createEdge": "Task Edge hinzufügen",
+        "deleteEdge": "Task Edge löschen",
+        "trashAgents": "Agent in den Papierkorb legen",
+        "deleteSelection": "Mehrere Elemente löschen"
+      }
+    },
+    "worktree": {
+      "createFailed": "Der Worktree wurde nicht erstellt. {{reason}}"
     }
   },
   "common": {
@@ -9550,7 +9574,10 @@
           "paste": "Einfügen",
           "deleteSelection": "Auswahl löschen",
           "createAgent": "Agent erstellen",
-          "createCommentBox": "Kommentarfeld hinzufügen"
+          "createCommentBox": "Kommentarfeld hinzufügen",
+          "undo": "Auf dem Canvas rückgängig machen",
+          "redo": "Auf dem Canvas wiederholen",
+          "redoAlt": "Auf dem Canvas wiederholen (alternativ)"
         },
         "bookmark": {
           "assign": "Lesezeichenplatz zuweisen",

@@ -48,6 +48,20 @@ describe('CanvasViewMemory', () => {
     expect(memory.read(folder)).toEqual({ viewport: VIEW_B, positions: new Map() });
   });
 
+  it('보고 있지 않은 화면의 자리만 고치고 카메라는 그대로 둔다 — 기억이 없으면 아무것도 만들지 않는다', () => {
+    const memory = new CanvasViewMemory(new Map());
+    memory.enter(A, null, []);
+    memory.settle(A);
+    memory.enter(B, VIEW_A, nodes(10, 20));
+    memory.patchPositions(A, (positions) => {
+      expect(positions.get('__trash__')).toEqual({ x: 10, y: 20 });
+      return new Map([['__trash__', { x: 1, y: 2 }], ['agent', { x: 3, y: 4 }]]);
+    });
+    memory.patchPositions(B, () => new Map([['agent', { x: 9, y: 9 }]]));
+    expect(memory.read(A)).toEqual({ viewport: VIEW_A, positions: new Map([['__trash__', { x: 1, y: 2 }], ['agent', { x: 3, y: 4 }]]) });
+    expect(memory.read(B)).toBeUndefined();
+  });
+
   it('A → B → A에서 각 프로젝트의 카메라와 배치를 되찾는다', () => {
     const memory = new CanvasViewMemory(new Map());
     expect(memory.key).toBeNull();

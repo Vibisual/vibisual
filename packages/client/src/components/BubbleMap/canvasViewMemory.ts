@@ -45,6 +45,13 @@ export class CanvasViewMemory {
     return saved ? copySnapshot(saved) : undefined;
   }
 
+  /** 보고 있지 않은 화면의 자리를 고친다 — 돌아가면 이 자리다. 기억이 없으면 서버 자리가 이미 정답이다. */
+  patchPositions(key: string, next: (positions: ReadonlyMap<string, XYPosition>) => ReadonlyMap<string, XYPosition>): void {
+    const saved = this.cache.get(key);
+    if (!saved) return;
+    for (const [id, position] of next(saved.positions)) saved.positions.set(id, { ...position });
+  }
+
   /** Other projects can change while away; retain cameras, but re-read their server layouts. */
   clearPositions(): void {
     for (const saved of this.cache.values()) saved.positions.clear();

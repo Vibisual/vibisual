@@ -39,6 +39,7 @@ import { permissionPromptSync, askQuestionPromptSync, promptSendOutcome, type Pr
 import { restorePendingPrompts } from '../utils/pendingPrompts.js';
 import { registerPersistFlush } from '../utils/persistFlush.js';
 import { requestJson, type RequestResult } from '../utils/apiRequest.js';
+import { canvasHistory } from './canvasHistory.js';
 import { decodeSessionInputDrafts, encodeSessionInputDrafts } from './sessionInputDrafts.js';
 import { followIframeTabUrls } from '../utils/iframeTabFollow.js';
 import { structuralShare } from './structuralShare.js';
@@ -3441,11 +3442,9 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     }).catch(() => {});
   },
   createTaskEdge: (sourceAgentId, targetAgentId, command, forwardMode, templateId, options) => {
-    fetch(`${API_BASE}/api/task-edges`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sourceAgentId, targetAgentId, command, forwardMode, templateId, ...options }),
-    }).catch(() => {});
+    canvasHistory.record(get().activeProject, 'createEdge', requestJson<{ data: TaskEdge }>(
+      `${API_BASE}/api/task-edges`, 'POST', { sourceAgentId, targetAgentId, command, forwardMode, templateId, ...options },
+    ).then((made) => (made.ok ? [{ kind: 'createEdge', edge: made.data.data }] : [])));
   },
   updateTaskEdge: (id, updates) => {
     fetch(`${API_BASE}/api/task-edges/${id}`, {
@@ -3455,7 +3454,9 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     }).catch(() => {});
   },
   deleteTaskEdge: (id) => {
-    fetch(`${API_BASE}/api/task-edges/${id}`, { method: 'DELETE' }).catch(() => {});
+    const edge = get().taskEdges[id];
+    canvasHistory.record(get().activeProject, 'deleteEdge', requestJson(`${API_BASE}/api/task-edges/${id}`, 'DELETE')
+      .then((gone) => (gone.ok && edge ? [{ kind: 'deleteEdge', edge }] : [])));
   },
   patchCommentBoxLocal: (id, updates) => set((s) => ({
     commentBoxes: s.commentBoxes.map((b) => (b.id === id ? { ...b, ...updates } : b)),
@@ -3468,26 +3469,18 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     return s;
   }),
   createCommentBox: async (input) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/comment-boxes`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-      if (!res.ok) return null;
-      const data = await res.json() as { ok: boolean; data?: CommentBox };
-      const box = data.data ?? null;
-      // WS snapshot 도착 전이라도 직후 호출자(예: recomputeBoxMembership) 가 박스를 찾을 수 있도록
-      // 낙관적 로컬 삽입. 다음 snapshot 이 권위 값으로 자연스럽게 덮어쓴다.
-      if (box) {
-        set((s) => (s.commentBoxes.some((b) => b.id === box.id)
-          ? s
-          : { commentBoxes: [...s.commentBoxes, box] }));
-      }
-      return box;
-    } catch {
-      return null;
+    const request = requestJson<{ data?: CommentBox } | undefined>(`${API_BASE}/api/comment-boxes`, 'POST', input)
+      .then((made) => (made.ok ? made.data?.data ?? null : null));
+    canvasHistory.record(get().activeProject, 'createBox', request.then((made) => (made ? [{ kind: 'createBox', box: made }] : [])));
+    const box = await request;
+    // WS snapshot 도착 전이라도 직후 호출자(예: recomputeBoxMembership) 가 박스를 찾을 수 있도록
+    // 낙관적 로컬 삽입. 다음 snapshot 이 권위 값으로 자연스럽게 덮어쓴다.
+    if (box) {
+      set((s) => (s.commentBoxes.some((b) => b.id === box.id)
+        ? s
+        : { commentBoxes: [...s.commentBoxes, box] }));
     }
+    return box;
   },
   updateCommentBox: async (id, updates) => {
     // 낙관적 로컬 패치 (드래그 종료 등 한방 업데이트용)
@@ -3503,14 +3496,16 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     } catch { /* 서버 스냅샷이 다음 턴에 덮어씀 */ }
   },
   deleteCommentBox: async (id) => {
+    const box = get().commentBoxes.find((b) => b.id === id);
     // 낙관적 로컬 제거
     set((s) => ({
       commentBoxes: s.commentBoxes.filter((b) => b.id !== id),
       selectedCommentBoxId: s.selectedCommentBoxId === id ? null : s.selectedCommentBoxId,
     }));
-    try {
-      await fetch(`${API_BASE}/api/comment-boxes/${id}`, { method: 'DELETE' });
-    } catch { /* 재연결 후 다음 snapshot 에서 동기화 */ }
+    // 서버에 닿지 못했으면 재연결 뒤 다음 snapshot 이 되돌려 놓는다.
+    const gone = requestJson(`${API_BASE}/api/comment-boxes/${id}`, 'DELETE');
+    canvasHistory.record(get().activeProject, 'deleteBox', gone.then((done) => (done.ok && box ? [{ kind: 'deleteBox', box }] : [])));
+    await gone;
   },
   // §5.5 #17-20 ⑩ 공통 디버그 층 — 중단점
 

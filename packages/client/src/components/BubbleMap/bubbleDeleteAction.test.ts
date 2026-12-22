@@ -4,7 +4,7 @@
  * 못 박는 셋: 지우기 기본 키는 `Delete` 하나 · 캔버스가 `Backspace` 를 다시 받지 않음 · 키와 메뉴가 같은 판정·실행.
  * glob 이 비면 조용히 통과하므로 "읽어 왔다"를 먼저 못 박는다.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMANDS } from '@vibisual/shared';
 
 import {
@@ -14,10 +14,14 @@ import {
   planSelectionDelete,
   runBubbleDelete,
   runSelectionDelete,
+  selectionDeleteRunnerOf,
   type BubbleDeleteRunner,
   type DeletableBubble,
   type SelectionDeleteRunner,
 } from './bubbleDeleteAction.js';
+import { canvasHistory, type StepResult } from '../../stores/canvasHistory.js';
+import { FakeCanvasServer } from '../../stores/canvasHistoryFixture.js';
+import { performOp } from '../../stores/canvasHistoryOps.js';
 import { isCanvasSurfaceTarget } from './canvasSurface.js';
 
 const SOURCES = import.meta.glob('./*.tsx', {
@@ -330,7 +334,7 @@ describe('묶음 삭제 실행 — 한 번의 스냅샷으로 사라진다', () 
     return f;
   }
   const empty = {
-    purgeIds: [], bubbleIds: [], taskEdgeIds: [], commentBoxIds: [], captureIds: [],
+    purgeIds: [], bubbleIds: [], trashIds: [], taskEdgeIds: [], commentBoxIds: [], captureIds: [],
     appBubbleIds: [], playBubbleIds: [], specDocIds: [], labRunIds: [], shelfBubbleIds: [],
     skippedWorktreeIds: [], kind: 'remove' as const, count: 0,
   };
@@ -378,5 +382,72 @@ describe('묶음 삭제 실행 — 한 번의 스냅샷으로 사라진다', () 
     expect(r.calls).toMatchObject({
       app: ['app-1'], play: ['play-1'], spec: ['spec-1'], lab: ['lab-1'], shelf: ['shelf-1'],
     });
+  });
+});
+
+describe('지운 것을 실행 취소 목록에 적는다 (§5.4 #44)', () => {
+  let serial = 0;
+  let project = '';
+  let server: FakeCanvasServer;
+  let prev: typeof fetch;
+  beforeEach(() => {
+    project = `undo-${serial += 1}`;
+    server = new FakeCanvasServer();
+    prev = globalThis.fetch;
+    globalThis.fetch = server.fetch as unknown as typeof fetch;
+  });
+  afterEach(() => { globalThis.fetch = prev; });
+
+  const undo = (): Promise<StepResult | null> => canvasHistory.step(project, 'undo', (op) => performOp(op, server.world()));
+  const one = (kind: 'trash' | 'remove', id: string): void => runBubbleDelete(id, id, { kind, pinned: false }, {
+    requestTrashPurge: () => {}, requestWorktreeDelete: () => {}, selectNode: () => {}, activeProject: project,
+  });
+  const many = (nodes: string[], over: Partial<SelectionDeleteRunner> = {}, extra: { id: string; type: string; data?: unknown }[] = []): void => {
+    const map = Object.fromEntries(nodes.map((id) => [id, bubble({ customCreated: server.agents.has(id) })]));
+    runSelectionDelete(
+      planSelectionDelete([...nodes.map((id) => ({ id, type: 'bubble' })), ...extra], [], map, { inTrashView: false }),
+      selectionDeleteRunnerOf({
+        requestTrashPurge: () => {}, deleteTaskEdge: () => {}, deleteCommentBox: () => {}, deleteCaptureBubble: () => {}, deleteAppBubble: () => {},
+        deletePlayBubble: () => {}, deleteSpecDoc: () => {}, deleteLabRun: () => {}, deleteShelfBubble: () => {}, activeProject: project, ...over,
+      }),
+    );
+  };
+
+  it('휴지통으로 간 에이전트만 적는다 — 바로 걷히는 버블은 되살릴 창구가 없다', async () => {
+    server.agents.set('a1', false);
+    one('remove', 'file-1');
+    one('trash', 'a1');
+    expect(await undo()).toMatchObject({ kind: 'trashAgents', gone: 0 });
+    expect(server.agents.get('a1')).toBe(false);
+    expect(await undo()).toBeNull();
+  });
+
+  it('고정돼 있어 서버가 막은 지우기는 적지 않는다', async () => {
+    server.agents.set('a1', false);
+    server.pinned.add('a1');
+    one('trash', 'a1');
+    many(['a1']);
+    expect(await undo()).toBeNull();
+  });
+
+  it('묶음에서 휴지통으로 간 것만 한 번에 돌아온다', async () => {
+    for (const id of ['a1', 'a2', 'a3']) server.agents.set(id, false);
+    server.pinned.add('a3');
+    many(['a1', 'file-1', 'a2', 'a3']);
+    expect(await undo()).toMatchObject({ kind: 'trashAgents', gone: 0, done: [{ agents: [{ id: 'a1' }, { id: 'a2' }] }] });
+    expect([...server.agents.values()]).toEqual([false, false, false]);
+  });
+
+  it('상자와 에이전트를 함께 지우면 기록 하나고 이름은 "여러 가지"다', async () => {
+    server.agents.set('a1', false);
+    const box = server.addBox();
+    const deleteCommentBox = (id: string): void => {
+      server.boxes.delete(id);
+      canvasHistory.record(project, 'deleteBox', [{ kind: 'deleteBox', box }]);
+    };
+    many(['a1'], { deleteCommentBox }, [{ id: box.id, type: 'commentBox', data: { commentBoxId: box.id } }]);
+    expect(canvasHistory.depth(project).undo).toBe(1);
+    expect(await undo()).toMatchObject({ kind: 'deleteSelection', gone: 0 });
+    expect([server.boxes.size, server.agents.get('a1')]).toEqual([1, false]);
   });
 });

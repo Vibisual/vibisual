@@ -365,7 +365,9 @@
         "copyT": "Salin & tempel",
         "copyD": "Pilih agent kustom dan edge, lalu {{copy}} / {{paste}} untuk mengklonnya ke proyek lain.",
         "findT": "Cari perintah",
-        "findD": "Tekan {{key}} atau pilih {{file}} › {{item}}, lalu ketik sebagian nama — semua perintah, jendela, proyek, dan agent ada dalam satu daftar. Perintah yang belum bisa dijalankan tampil redup beserta alasannya."
+        "findD": "Tekan {{key}} atau pilih {{file}} › {{item}}, lalu ketik sebagian nama — semua perintah, jendela, proyek, dan agent ada dalam satu daftar. Perintah yang belum bisa dijalankan tampil redup beserta alasannya.",
+        "undoT": "Urungkan di canvas",
+        "undoD": "{{undo}} mengurungkan pemindahan bubble; penambahan, pemindahan, pengubahan ukuran, atau penghapusan kotak komentar; penambahan atau penghapusan Task Edge; dan pemindahan agent ke Sampah. {{redo}} mengulanginya. 50 langkah terakhir tiap proyek disimpan sampai Anda menutup aplikasi. Perintah yang dikirim ke agent dan perubahan file tidak termasuk."
       },
       "history": {
         "intro": "Vibisual mengingat proyek Anda setiap kali Anda membukanya kembali.",
@@ -9404,6 +9406,28 @@
       "lead": "Buat agent dan beri tugas. Anda bisa melihat apa yang dikerjakannya langsung di canvas ini.",
       "hintMouse": "Anda juga bisa klik kanan pada canvas.",
       "hintTouch": "Anda juga bisa menekan lama canvas."
+    },
+    "history": {
+      "undone": "Diurungkan: {{what}}",
+      "redone": "Diulangi: {{what}}",
+      "gone": "Dilewati karena targetnya sudah tidak ada atau terkunci: {{what}}",
+      "skipped": "{{count}} item yang sudah tidak ada atau terkunci dilewati",
+      "nothingToUndo": "Tidak ada yang dapat diurungkan di canvas ini.",
+      "nothingToRedo": "Tidak ada yang dapat diulangi di canvas ini.",
+      "what": {
+        "move": "memindahkan",
+        "tidy": "merapikan bubble",
+        "resizeBox": "mengubah ukuran kotak komentar",
+        "createBox": "menambahkan kotak komentar",
+        "deleteBox": "menghapus kotak komentar",
+        "createEdge": "menambahkan Task Edge",
+        "deleteEdge": "menghapus Task Edge",
+        "trashAgents": "memindahkan agent ke Sampah",
+        "deleteSelection": "menghapus beberapa item"
+      }
+    },
+    "worktree": {
+      "createFailed": "Worktree tidak berhasil dibuat. {{reason}}"
     }
   },
   "common": {
@@ -9550,7 +9574,10 @@
           "paste": "Tempel",
           "deleteSelection": "Hapus seleksi",
           "createAgent": "Buat agent",
-          "createCommentBox": "Tambahkan kotak komentar"
+          "createCommentBox": "Tambahkan kotak komentar",
+          "undo": "Urungkan di canvas",
+          "redo": "Ulangi di canvas",
+          "redoAlt": "Ulangi di canvas (alternatif)"
         },
         "bookmark": {
           "assign": "Tetapkan slot bookmark",
