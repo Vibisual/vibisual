@@ -193,7 +193,7 @@ export function workspaceSiteReporterScript(): string {
 }
 
 /**
- * 두 조각(위치 신고 b·요소 집기 i)은 `<head>` 바로 뒤(없으면 `<html>` 뒤, 그것도 없으면 맨 앞) — 페이지가 옮겨 가기 전에 첫 위치를 알려야 한다.
+ * 두 조각(위치 신고 b·요소 집기 i)은 `<head>` 바로 뒤(없으면 `<html>` 뒤 → doctype 뒤 → 맨 앞) — 페이지가 옮겨 가기 전에 첫 위치를 알려야 한다.
  * 스크롤바 톤(`previewScrollbarInjection`)만 맨 뒤 — 페이지 스타일시트보다 늦어야 기본 스크롤바를 앱 톤으로 덮는다(자기 스크롤바를 꾸민 페이지는 특정도로 이긴다).
  */
 export function injectWorkspaceSiteAgents(html: string): string {
@@ -210,8 +210,17 @@ export function injectWorkspaceSiteAgents(html: string): string {
     const at = htmlTag.index + htmlTag[0].length;
     return html.slice(0, at) + script + html.slice(at) + tail;
   }
+  // `<html>`·`<head>` 를 생략한 문서(`<!doctype html><meta …>`)는 doctype 뒤에 둔다 — 앞에 서면 브라우저가 쿼크 모드로 그린다.
+  const doctype = WORKSPACE_SITE_DOCTYPE_PROLOG.exec(html);
+  if (doctype) {
+    const at = doctype[0].length;
+    return html.slice(0, at) + script + html.slice(at) + tail;
+  }
   return script + html + tail;
 }
+
+/** 문서 맨 앞의 BOM·공백·주석 뒤 doctype 까지. 이보다 앞에 무엇이든 서면 표준 모드를 잃는다. */
+const WORKSPACE_SITE_DOCTYPE_PROLOG = /^\uFEFF?(?:\s|<!--[\s\S]*?-->)*<!doctype\b[^>]*>/i;
 
 // ⑮ (i) 페이지 안 요소를 Alt 로 집는다 — 패키지 앱에서 이 iframe 은 오리진이 달라 인스펙터가 `contentDocument` 를 못 읽고 `IDEHtmlPreview` 만 잡는다.
 // ① `annotateWorkspaceSiteSource` 가 시작 태그마다 원본 줄:칸을 적고(우리 파일이라 추측할 이유가 없다)

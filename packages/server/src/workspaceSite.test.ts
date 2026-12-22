@@ -296,6 +296,13 @@ describe('injectWorkspaceSiteAgents — 부모와 말하는 두 조각', () => {
     expect(injectWorkspaceSiteAgents('<p>x</p>').indexOf('<script>')).toBe(0);
   });
 
+  it('<html>·<head> 를 생략한 문서는 doctype 뒤에 둔다 — 앞에 서면 쿼크 모드가 된다', () => {
+    const doc = '<!doctype html><meta charset="utf-8"><title>t</title><p>x</p>';
+    expect(injectWorkspaceSiteAgents(doc).indexOf('<script>')).toBe('<!doctype html>'.length);
+    const lead = '\uFEFF\n<!-- 생성됨 -->\n<!DOCTYPE html>';
+    expect(injectWorkspaceSiteAgents(`${lead}<p>x</p>`).indexOf('<script>')).toBe(lead.length);
+  });
+
   it('위치 신고 조각은 문서를 다 읽은 뒤 바탕(칠한 색·다크 여부)을 함께 싣는다', () => {
     interface FakePage {
       readyState: string;
