@@ -1,15 +1,24 @@
-import { parseVerificationTarget, parseVerificationAction, parseVerificationCheck, VERIFICATION_AUTOMATION, bundleSatelliteKey, satelliteSourceNodeId } from '@vibisual/shared';
+import { bundleSatelliteKey, satelliteSourceNodeId } from '@vibisual/shared';
 import { canPromoteLabResult } from '@vibisual/shared';
 import { labAcceptance } from './labVariant.js';
 import path from 'node:path';
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { validatePathWithinRoot } from './pathValidator.js';
 // 경로 대소문자 정책 SSOT — win32/darwin 만 접고 linux 는 접지 않는다(`shared/pathCase.ts`).
-import { CASE_INSENSITIVE_FS, HOST_PLATFORM, pathKey, samePath } from './pathKey.js';
-import { relocateMissingCwd, worktreeRootOf } from './worktreeLocation.js';
+import { HOST_PLATFORM, pathKey, samePath } from './pathKey.js';
+import { relocateMissingCwd } from './worktreeLocation.js';
 // §5.1 #2-1 — 작업물 별자리(위성 상한의 "묶음은 자리 하나")와 내용 언급(비동기로 읽어 스냅샷 사본에만 싣는다).
-import { BUNDLE_BUBBLE, CONSTELLATION, EXTERNAL_NODE_KEY_MARK, createMentionResolver, isPreviewBundleFile, previewBundleKindOf, isMentionScannablePath, keepSatelliteSeats, type KindBundleKind, type MentionCandidate } from '@vibisual/shared';
+import {
+  BUNDLE_BUBBLE,
+  CONSTELLATION,
+  createMentionResolver,
+  isPreviewBundleFile,
+  previewBundleKindOf,
+  isMentionScannablePath,
+  keepSatelliteSeats,
+  type KindBundleKind,
+  type MentionCandidate,
+} from '@vibisual/shared';
 import { buildPreviewSessionState, type PreviewSessionState } from './previewSessionState.js';
 import { buildPreviewInventory, type PreviewInventoryGroup } from './previewBundleInventory.js';
 import type { BundleFilePage } from '@vibisual/shared';
@@ -75,7 +84,6 @@ import type {
   SpecItem,
   ReviewRequest,
   ReviewDecision,
-  ReviewRequestStatus,
   ReviewFileChange,
   LabRun,
   ShelfBubble,
@@ -109,10 +117,6 @@ import type {
   SessionLoop,
   VerificationRun,
   VerificationDemo,
-  VerificationDemoStep,
-  VerificationDemoFrame,
-  VerifyVerdict,
-  SessionLoopContextMode,
   SessionGoal,
   SessionGoalStatus,
   SessionGoalProgress,
@@ -127,8 +131,107 @@ import type {
   ContextScopeLevel,
   SessionMemo,
 } from '@vibisual/shared';
-import { LOCAL_AGENT_COLOR, ALL_MODEL_DEFAULT_LABEL_RE, MAX_BASH_HISTORY, MAX_FILE_EDITS, MAX_WRITE_DIFF_BYTES, DEFAULT_MAX_SATELLITES, SATELLITE_MAX_BOUNDS, FOLDER_FILES_PAGE_SIZE, FOLDER_FILES_PAGE_MAX, MAX_AGENTS, SATELLITE_TYPES, FOLDER_BUBBLE_TYPES, AGENT_FADE_DURATION, BUBBLE_TTL, GHOST_FADE_DURATION, FILE_EXISTENCE_MISS_THRESHOLD, FRONTEND_SERVER_PATTERNS, IFRAME_DEAD_GRACE_MS, parseModelFamily, DEFAULT_AGENT_CONFIG, AVAILABLE_AGENT_TOOLS, BACKFILL_AGENT_TOOLS, AGENT_TOOLS_BACKFILL_GEN, DEFAULT_UI_LOCALE, COMMENT_BOX_DEFAULTS, READ_TOOLS, TASK_EDGE_AUTO_REWORK_COMMAND_LABEL, AGENT_REPORT_MAX_PER_AGENT, AGENT_QUESTIONS_MAX_PER_AGENT, AGENT_REVIEWS_MAX_PER_AGENT, AGENT_LISTS_MAX_PER_AGENT, AGENT_FEEDBACK_MAX_PER_AGENT, DELETED_AGENT_TOMBSTONE_MAX, CMD_AGENT_COLOR, MAX_AGENT_EVENTS, SESSION_GOAL_NOTE_MAX, SESSION_GOAL_HISTORY_MAX, SESSION_GOAL_STEPS_MAX, SESSION_GOAL_STEP_TEXT_MAX, SESSION_GOAL_TEXT_MAX, SESSION_GOAL_PAST_TEXT_MAX, mergeGoalSteps, sanitizeGlyphPath, sanitizeScenePaths, normalizeKindSurface, sanitizeKindBlurb, applySceneTemplate, VISUAL_KIND_SEEDS, VISUAL_KIND_STARTERS, VISUAL_KIND_MAX, VISUAL_KIND_DORMANT_REF, VISUAL_KIND_TRASH_DAYS, AUTO_AGENT_RUN_MAX_PER_AGENT, AUTO_AGENT_RUN_DEFAULT_REWORK_BUDGET, isExpiredByDays, capMapSize, capSetSize, SESSION_KEYED_MAP_MAX, ROOT_NODE_KEY_PREFIX, LEGACY_ROOT_NODE_KEY, SPEC_TITLE_MAX, SPEC_BODY_MAX, SPEC_MAX_ITEMS, SPEC_ITEM_TEXT_MAX, REVIEW_FILES_MAX, REVIEW_DIFF_MAX_BYTES, REVIEW_REQUESTS_MAX_PER_PROJECT, REVIEW_DECISIONS_MAX, REVIEW_REASON_MAX, LAB_TITLE_MAX, LAB_TASK_MAX, LAB_VARIANT_LABEL_MAX, LAB_RULES_APPEND_MAX, LAB_SUMMARY_MAX, LAB_MAX_VARIANTS, LAB_RUNS_MAX_PER_PROJECT, SHELF_TITLE_MAX, SHELF_LABEL_MAX, SHELF_COMMAND_MAX, SHELF_PROMPT_MAX, SHELF_MAX_ITEMS, SHELF_BUBBLES_MAX_PER_PROJECT, SHELF_RUN_OUTPUT_MAX_CHARS, normalizeShelfIcon, normalizeShelfColor, isSessionRunning, isBackgroundShellTask, resolveSessionRunState, agentBadgeShare, VERIFICATION_RUNS_MAX_PER_SESSION, VERIFICATION_ATTEMPTS_MAX, VERIFICATION_REASON_MAX, VERIFICATION_DEMO_MAX_PER_SESSION, VERIFICATION_DEMO_STEPS_MAX, VERIFICATION_DEMO_STEP_TEXT_MAX, VERIFICATION_DEMO_LABEL_MAX, VERIFICATION_DEMO_EXPECTED_MAX, VERIFICATION_DEMO_FRAMES_MAX, DEFAULT_MAX_WEB_ENTRIES, WEB_ENTRY_MAX_BOUNDS, WEB_TOOLS, WEB_KEY_MARK, webNodeKey, extractWebEntry, toolAxis, buildGoalActions, isInteractiveEntrypoint, agentEngineOf, resolveCmdCliKind } from '@vibisual/shared';
-import type { ServerKind, UiLocale, ExecutionMode, AgentProvider, ModelRegistry, CmdCliKind } from '@vibisual/shared';
+import {
+  LOCAL_AGENT_COLOR,
+  ALL_MODEL_DEFAULT_LABEL_RE,
+  MAX_BASH_HISTORY,
+  MAX_FILE_EDITS,
+  MAX_WRITE_DIFF_BYTES,
+  DEFAULT_MAX_SATELLITES,
+  SATELLITE_MAX_BOUNDS,
+  FOLDER_FILES_PAGE_SIZE,
+  FOLDER_FILES_PAGE_MAX,
+  MAX_AGENTS,
+  SATELLITE_TYPES,
+  FOLDER_BUBBLE_TYPES,
+  AGENT_FADE_DURATION,
+  BUBBLE_TTL,
+  GHOST_FADE_DURATION,
+  FILE_EXISTENCE_MISS_THRESHOLD,
+  IFRAME_DEAD_GRACE_MS,
+  parseModelFamily,
+  DEFAULT_AGENT_CONFIG,
+  AVAILABLE_AGENT_TOOLS,
+  BACKFILL_AGENT_TOOLS,
+  AGENT_TOOLS_BACKFILL_GEN,
+  DEFAULT_UI_LOCALE,
+  COMMENT_BOX_DEFAULTS,
+  READ_TOOLS,
+  TASK_EDGE_AUTO_REWORK_COMMAND_LABEL,
+  AGENT_REPORT_MAX_PER_AGENT,
+  AGENT_QUESTIONS_MAX_PER_AGENT,
+  AGENT_REVIEWS_MAX_PER_AGENT,
+  AGENT_LISTS_MAX_PER_AGENT,
+  AGENT_FEEDBACK_MAX_PER_AGENT,
+  DELETED_AGENT_TOMBSTONE_MAX,
+  CMD_AGENT_COLOR,
+  MAX_AGENT_EVENTS,
+  SESSION_GOAL_NOTE_MAX,
+  SESSION_GOAL_HISTORY_MAX,
+  SESSION_GOAL_STEPS_MAX,
+  SESSION_GOAL_STEP_TEXT_MAX,
+  SESSION_GOAL_TEXT_MAX,
+  sanitizeGlyphPath,
+  sanitizeScenePaths,
+  normalizeKindSurface,
+  sanitizeKindBlurb,
+  applySceneTemplate,
+  VISUAL_KIND_SEEDS,
+  VISUAL_KIND_STARTERS,
+  VISUAL_KIND_MAX,
+  VISUAL_KIND_DORMANT_REF,
+  VISUAL_KIND_TRASH_DAYS,
+  AUTO_AGENT_RUN_MAX_PER_AGENT,
+  AUTO_AGENT_RUN_DEFAULT_REWORK_BUDGET,
+  isExpiredByDays,
+  capMapSize,
+  capSetSize,
+  SESSION_KEYED_MAP_MAX,
+  ROOT_NODE_KEY_PREFIX,
+  LEGACY_ROOT_NODE_KEY,
+  SPEC_TITLE_MAX,
+  SPEC_BODY_MAX,
+  SPEC_MAX_ITEMS,
+  SPEC_ITEM_TEXT_MAX,
+  REVIEW_FILES_MAX,
+  REVIEW_DIFF_MAX_BYTES,
+  REVIEW_REQUESTS_MAX_PER_PROJECT,
+  REVIEW_DECISIONS_MAX,
+  REVIEW_REASON_MAX,
+  LAB_TITLE_MAX,
+  LAB_TASK_MAX,
+  LAB_VARIANT_LABEL_MAX,
+  LAB_SUMMARY_MAX,
+  LAB_MAX_VARIANTS,
+  LAB_RUNS_MAX_PER_PROJECT,
+  SHELF_TITLE_MAX,
+  SHELF_LABEL_MAX,
+  SHELF_COMMAND_MAX,
+  SHELF_PROMPT_MAX,
+  SHELF_MAX_ITEMS,
+  SHELF_BUBBLES_MAX_PER_PROJECT,
+  SHELF_RUN_OUTPUT_MAX_CHARS,
+  normalizeShelfIcon,
+  normalizeShelfColor,
+  isSessionRunning,
+  isBackgroundShellTask,
+  resolveSessionRunState,
+  agentBadgeShare,
+  VERIFICATION_RUNS_MAX_PER_SESSION,
+  VERIFICATION_DEMO_MAX_PER_SESSION,
+  DEFAULT_MAX_WEB_ENTRIES,
+  WEB_ENTRY_MAX_BOUNDS,
+  WEB_TOOLS,
+  WEB_KEY_MARK,
+  webNodeKey,
+  extractWebEntry,
+  toolAxis,
+  buildGoalActions,
+  isInteractiveEntrypoint,
+  agentEngineOf,
+  resolveCmdCliKind,
+} from '@vibisual/shared';
+import type { UiLocale, ExecutionMode, AgentProvider, ModelRegistry, CmdCliKind } from '@vibisual/shared';
 import type { UsageLimitedSessionRef } from './usageLimitResume.js';
 import { CODEX_AGENT_COLOR } from '@vibisual/shared';
 // §5.22 — 권한·감사 경계.
@@ -181,7 +284,6 @@ import {
   volatilePlaceOf,
   type ExternalPromotionCandidate,
 } from '@vibisual/shared';
-import os from 'node:os';
 // §4 (설정 3층) — 에이전트 설정은 **이 버블이 정한 칸만** 저장하고 읽을 때 겹친다. 칸 비교(미설정 표기 접기)는
 //   화면의 "기본값과 다름" 점과 **같은 함수**를 써야 어긋나지 않는다(shared 한 곳).
 import { resolveAgentConfig, sparsifyAgentConfig, dropRetiredAgentConfigFields, hasAgentConfigOverrides, resolveAgentDefaults, resolveInheritedDefaults, backfillAgentTools, migrateCmdAgentColor } from '@vibisual/shared';
@@ -268,11 +370,10 @@ import type { LocalSession } from './sessionDiscovery.js';
 import { resolveSessionTitle, readLastAssistantMessage, readLastAssistantMessageByPath, readContextInfo, discoverSessions, findPidBySession, isSessionInUse, getSessionJsonlPath, listJsonlSessionIds, findEntrypointBySession, scanSessionLiveness, type SessionLiveness, isTranscriptInterrupted, hasSessionJsonlAt, carrySessionJsonlTo } from './sessionDiscovery.js';
 import { readCodexContext, readCodexTokenUsage } from './codexContext.js';
 import { FileFacts } from './fileFacts.js';
-import { readGitLocation } from './gitLocation.js';
 import { locateTranscript, locateTranscriptNow, peekContextInfo, peekSessionTurns, peekTranscriptBytes, peekUserMessages } from './transcriptWatch.js';
 import { logger } from '../logger.js';
 import { appStateGetRetention } from './appState.js';
-import { isLiveWorktreeDir, isWorktreeUnderConstruction, noteWorktreeRoot } from './worktreeLiveness.js';
+import { isLiveWorktreeDir, isWorktreeUnderConstruction } from './worktreeLiveness.js';
 import { dbg } from './debugLog.js';
 import { userDefaultsService } from './userDefaultsService.js';
 // §5.10 — 폐기된 브레인 요약이 앉아 있던 스냅샷 자리를 잇는다(통폐합).
@@ -280,6 +381,66 @@ import { getAutoGoalSummary as computeAutoGoalSummary } from './autoGoalService.
 import { autoGoalDiskRevision } from './autoGoalLifecycle.js';
 import { bashProcedureOutcome, shellResultDetails } from './bashProcedureOutcome.js';
 import { applyTaskEdgeStatus, type TaskEdgeStatusOptions } from './taskEdgeStatus.js';
+import {
+  appBubbleDimension,
+  sanitizePlayBubbleOnLoad,
+  sanitizeSpecDocOnLoad,
+  sanitizeReviewRequestOnLoad,
+  sanitizeLabVariantConfig,
+  sanitizeLabRunOnLoad,
+  sanitizeShelfBubbleOnLoad,
+  demoteStaleActivityOnLoad,
+} from './graphLoadSanitize.js';
+import {
+  normalize,
+  specSettingsKey,
+  projectDisplayName,
+  foldCase,
+  resolveRelative,
+  isAbsoluteNormalized,
+  withRepositoryRoot,
+  detectWorktree,
+  originalCaseAncestor,
+} from './projectLocation.js';
+export { resolveGitWorktreeParent } from './projectLocation.js';
+import {
+  hashString,
+  readDiffSideFromDisk,
+  isPostToolPhase,
+  DIRECTORY_PATH_TOOLS,
+  extractFilePath,
+  extractBashOutput,
+  extractDirToolFiles,
+  BASH_READ_TOOL_NAME,
+  BASH_WRITE_TOOL_NAME,
+  BASH_SEARCH_TOOL_NAME,
+  PRESENTED_TOOL_NAME,
+  type PresentedFileOwner,
+  EXT_KEY_MARK,
+  WEB_READ_TOOL_NAME,
+  EXTERNAL_JUNCTION_TOOL,
+  EXTERNAL_PLACE_CTX,
+  SPECIAL_TOOL_TYPES,
+} from './toolPayload.js';
+export type { PresentedFileOwner } from './toolPayload.js';
+import { readDevServerMarker, detectServerKind, iframePortKey, IFRAME_LAUNCH_CLAIM_BOOT_MS, type IframeSatelliteGate } from './iframeServerHints.js';
+import {
+  normalizeVerificationRun,
+  normalizeVerificationDemo,
+  normalizeSessionLoop,
+  normalizeSessionGoal,
+  pushPastText,
+  summarizeGoalSeed,
+  deriveGoalPercent,
+  rebuildGoalSteps,
+  type GoalStepInput,
+  sameGoalSteps,
+} from './sessionRecordNormalize.js';
+export { normalizeVerificationRun, normalizeVerificationDemo, normalizeSessionLoop } from './sessionRecordNormalize.js';
+import { VersionedMap, type SliceVersionSource } from './versionedMap.js';
+export { VersionedMap, type SliceVersionSource } from './versionedMap.js';
+import { tabLineageSessionIds, findSubInLineage, CUSTOM_SESSION_KEY_PREFIX, isCustomSessionKey } from './tabLineage.js';
+export { tabLineageSessionIds, CUSTOM_SESSION_KEY_PREFIX, isCustomSessionKey } from './tabLineage.js';
 
 // ─── 유틸 (순수 함수) ───
 
@@ -299,210 +460,6 @@ function idTail(): string {
 }
 
 /**
- * §5.4 #36 (G) — PATCH 로 온 앱 노드 한 변의 길이. 유한한 양수만 받아 `max` 로 자르고, 못 받으면 `null`(칸을 안 건드린다).
- * 하한은 형태마다 달라 그리는 쪽이 자른다.
- */
-function appBubbleDimension(value: unknown, max: number): number | null {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
-  return Math.min(max, value);
-}
-
-function sanitizePlayBubbleOnLoad(bubble: PlayBubble): PlayBubble {
-  const { url: _url, port: _port, attached: _attached, error: _error, ...rest } = bubble;
-  return { ...rest, status: 'idle', previewOpen: false };
-}
-
-/** §5.15 — 디스크의 스펙 정규화. 구버전·손상 체크포인트에서 빠졌을 필드만 채운다(`items` → 빈 배열, `bodyRevision` → 0). 사람이 쓴 문장은 자르지 않는다. */
-function sanitizeSpecDocOnLoad(doc: SpecDoc): SpecDoc {
-  return {
-    ...doc,
-    title: typeof doc.title === 'string' ? doc.title : '',
-    body: typeof doc.body === 'string' ? doc.body : '',
-    items: Array.isArray(doc.items) ? doc.items.filter((it) => it && typeof it.id === 'string') : [],
-    bodyRevision: typeof doc.bodyRevision === 'number' ? doc.bodyRevision : 0,
-  };
-}
-
-/** §5.16 — 디스크의 리뷰 정규화. 빠졌을 필드만 채우고 사람이 쓴 반려 사유는 자르지 않는다(판단 근거가 조용히 사라진다). */
-function sanitizeReviewRequestOnLoad(req: ReviewRequest): ReviewRequest {
-  const status: ReviewRequestStatus =
-    req.status === 'approved' || req.status === 'rejected' || req.status === 'held' ? req.status : 'pending';
-  return {
-    ...req,
-    files: Array.isArray(req.files) ? req.files.filter((f) => f && typeof f.path === 'string') : [],
-    diff: typeof req.diff === 'string' ? req.diff : '',
-    status,
-    decisions: Array.isArray(req.decisions) ? req.decisions.filter((d) => d && typeof d.id === 'string') : [],
-  };
-}
-
-/** §5.18 — 변형이 흔드는 설정 축만 남긴다(없는 키는 기준 에이전트 설정에서). 빈 문자열은 필드째 뺀다 — 빈 값으로 덮으면 기준 설정의 모델이 사라진다. */
-function sanitizeLabVariantConfig(cfg: LabVariantConfig | undefined): LabVariantConfig {
-  const out: LabVariantConfig = {};
-  if (!cfg) return out;
-  if (typeof cfg.model === 'string' && cfg.model.trim() !== '') out.model = cfg.model.trim();
-  if (typeof cfg.effort === 'string' && cfg.effort.trim() !== '') out.effort = cfg.effort.trim();
-  if (typeof cfg.permissionMode === 'string' && cfg.permissionMode.trim() !== '') {
-    out.permissionMode = cfg.permissionMode.trim();
-  }
-  if (typeof cfg.maxTurns === 'number' && Number.isFinite(cfg.maxTurns) && cfg.maxTurns > 0) {
-    out.maxTurns = Math.floor(cfg.maxTurns);
-  }
-  if (typeof cfg.rulesAppend === 'string' && cfg.rulesAppend.trim() !== '') {
-    out.rulesAppend = cfg.rulesAppend.slice(0, LAB_RULES_APPEND_MAX);
-  }
-  return out;
-}
-
-/** §5.18 — 디스크의 랩 정규화. `running` 잔상을 내린다(플레이 버블과 같은 규율). 사람이 쓴 과제·측정 결과는 손대지 않는다. */
-function sanitizeLabRunOnLoad(run: LabRun): LabRun {
-  const variants: LabVariant[] = Array.isArray(run.variants)
-    ? run.variants
-      .filter((v) => v && typeof v.id === 'string')
-      .map((v) => {
-        const result = v.result;
-        if (!result) return { ...v, config: sanitizeLabVariantConfig(v.config) };
-        // 재시작 직후에 도는 변형은 없다 — 끊긴 것으로 표시해 표가 거짓말하지 않게 한다.
-        const status = result.status === 'running' || result.status === 'pending' ? 'stopped' : result.status;
-        return { ...v, config: sanitizeLabVariantConfig(v.config), result: { ...result, status } };
-      })
-    : [];
-  const hasResult = variants.some((v) => v.result !== undefined);
-  return {
-    ...run,
-    title: typeof run.title === 'string' ? run.title : '',
-    task: typeof run.task === 'string' ? run.task : '',
-    variants,
-    status: hasResult ? 'done' : 'draft',
-  };
-}
-
-/** §5.20 — 디스크의 선반 정규화. `running` 잔상을 내리고, 아이콘·색은 고정 목록 안으로 되돌린다(옛 값·손으로 고친 체크포인트가 아무 글리프나 그리지 못하게). */
-function sanitizeShelfBubbleOnLoad(bubble: ShelfBubble): ShelfBubble {
-  const items: ShelfItem[] = Array.isArray(bubble.items)
-    ? bubble.items
-      .filter((i) => i && typeof i.id === 'string')
-      .slice(0, SHELF_MAX_ITEMS)
-      .map((i) => {
-        const kind: ShelfItemKind = i.kind === 'prompt' ? 'prompt' : 'command';
-        const run = i.lastRun;
-        const next: ShelfItem = {
-          ...i,
-          kind,
-          icon: normalizeShelfIcon(i.icon, kind),
-          color: normalizeShelfColor(i.color),
-        };
-        // 재시작 직후에 도는 항목은 없다 — 끊긴 것으로 표시한다.
-        if (run && run.status === 'running') {
-          next.lastRun = { ...run, status: 'failed', error: run.error ?? 'interrupted by restart' };
-        }
-        return next;
-      })
-    : [];
-  return {
-    ...bubble,
-    title: typeof bubble.title === 'string' ? bubble.title : '',
-    items,
-  };
-}
-/**
- * §2.4 — 디스크에서 올라온 `active`/`completed` 잔상을 내린다(앱과 함께 죽은 세션의 것). 파일·폴더도 빼지 마라 —
- * `isAlive` 5분 TTL 도 통과해(active 는 늘 alive) 펄스 링을 단 채 영영 남는다. 레거시 `awaiting_input` 도 여기서(유니온에서 빠져 raw 비교).
- */
-function demoteStaleActivityOnLoad(bubble: BubbleData): void {
-  if (
-    bubble.status === 'active'
-    || bubble.status === 'completed'
-    || (bubble.status as string) === 'awaiting_input'
-  ) {
-    bubble.status = 'idle';
-    bubble.fadeStartedAt = undefined;
-  }
-}
-
-function hashString(str: string): number {
-  let hash = 5381;
-  for (let i = 0; i < str.length; i++) {
-    hash = ((hash << 5) + hash + str.charCodeAt(i)) >>> 0;
-  }
-  return hash;
-}
-
-/**
- * 노드/프로젝트 Map 키 — 슬래시 통일 + 끝 슬래시 제거 + 그 플랫폼이 실제로 무시할 때만 소문자(정책은 `shared/pathCase.ts`).
- * 무조건 접으면 Linux 에서 `Feature-X`·`feature-x` 두 프로젝트가 한 키로 뭉개져 한쪽이 조용히 덮인다.
- */
-function normalize(filePath: string): string {
-  return foldCase(filePath.replace(/\\/g, '/').replace(/\/+$/, ''));
-}
-
-/**
- * §5.11 정독 게이트 — 설정 맵의 키는 경로다(표시명은 basename 충돌 때 바뀔 수 있어 손으로 정한 설정을 잃는다).
- * 케이스는 `pathKey` 가 그 플랫폼이 무시할 때만 접는다(linux 에서 접으면 케이스만 다른 두 프로젝트가 설정을 나눠 쓴다).
- */
-function specSettingsKey(projectPath: string): string {
-  return pathKey(path.resolve(projectPath));
-}
-
-/** 프로젝트 탭 이름 — `path.basename` 이 `''` 인 경로(`'/'`·`'C:/'`)는 경로 자체를 적는다(빈 이름이면 배지만 뜬 탭이 된다 — 실측: mac). */
-function projectDisplayName(cwd: string): string {
-  const slashed = cwd.replace(/\\/g, '/');
-  return path.basename(slashed) || slashed || cwd;
-}
-
-/**
- * 이미 정규화된 상대 경로를 `normalize()` 결과와 맞물리게 접는다.
- * 노드 키를 만드는 자리에서만 쓴다(확장자·검색어 소문자화와 혼동 금지).
- */
-function foldCase(s: string): string {
-  return CASE_INSENSITIVE_FS ? s.toLowerCase() : s;
-}
-
-/** cwd + 상대경로를 합쳐 `..`/`.` 까지 접는다 — `normalize()` 만 쓰면 `..\\foo` 같은 입력(Grep `..\\TEST\\xxx`)이 가짜 `..` 폴더 버블로 박힌다. */
-function resolveRelative(cwd: string, relPath: string): string {
-  const joined = `${cwd}/${relPath}`.replace(/\\/g, '/');
-  return foldCase(path.posix.normalize(joined).replace(/\/+$/, ''));
-}
-
-/**
- * diff 한 쪽을 디스크에서 읽는다(`Write` 사전 본문·§2.1 #3 공용). 거대 파일은 앞부분만(훅 경로가 막히지 않게 — `clampDiffSide` 가 어차피 자른다), 못 읽으면 `null`.
- * `rejectBinary` 면 NUL 이 보이면 `null` — 리다이렉트가 바이너리를 향해도 이력에 쓰레기가 안 남게(`Write` 는 안 켠다).
- */
-function readDiffSideFromDisk(rawPath: string, opts?: { rejectBinary?: boolean }): string | null {
-  try {
-    const fsPath = rawPath.replace(/[\\/]/g, path.sep);
-    const st = fs.existsSync(fsPath) ? fs.statSync(fsPath) : null;
-    if (!st || !st.isFile()) return null;
-    const cap = MAX_WRITE_DIFF_BYTES + 64;
-    let text: string;
-    if (st.size <= cap) {
-      text = fs.readFileSync(fsPath, 'utf8');
-    } else {
-      const fd = fs.openSync(fsPath, 'r');
-      try {
-        const buf = Buffer.allocUnsafe(cap);
-        const read = fs.readSync(fd, buf, 0, cap, 0);
-        text = buf.toString('utf8', 0, read);
-      } finally {
-        fs.closeSync(fd);
-      }
-    }
-    if (opts?.rejectBinary && text.includes('\0')) return null;
-    return text;
-  } catch {
-    return null; // 바이너리/권한/인코딩 실패 → 판정 불가
-  }
-}
-
-/**
- * §3.6 — 사후 이벤트인가. `PostToolUseFailure` 도 사후다(끝난 도구이고 파일은 중간까지 바뀌었을 수 있다).
- * 판정은 이 한 곳 — 흩어지면 새 종료류 이벤트가 늘 때 한쪽만 고쳐진다.
- */
-function isPostToolPhase(payload: HookEventPayload): boolean {
-  return payload.hook_event_name === 'PostToolUse' || payload.hook_event_name === 'PostToolUseFailure';
-}
-
-/**
  * §5.1 #2-1 (F) ① — 한 sub 의 **지금 앱 작업**. `nodeIds` 는 이 인스턴스에 실재하는 앱 노드, `since` 는 그 작업 명령이
  * 나간 시각(작업 폴더 훑기가 "그 뒤에 생긴 파일"을 가르는 기준 — 모르면 0 이고 훑지 않는다).
  */
@@ -513,666 +470,8 @@ interface AppWorkContext {
   readonly since: number;
 }
 
-/**
- * normalize() 결과가 절대 경로인지(Windows 드라이브 또는 POSIX root). 드라이브 문자는 대소문자를 가리지 않는다 —
- * `normalize()` 가 소문자로 접지 않으므로 소문자만 보면 대소문자 구분 FS 에서 `C:/…` 를 상대경로로 오판한다.
- */
-function isAbsoluteNormalized(normalizedPath: string): boolean {
-  return /^[a-zA-Z]:\//.test(normalizedPath) || normalizedPath.startsWith('/');
-}
-
-interface GitProjectLocation {
-  repositoryRoot: string;
-  worktreeParent: { parentPath: string; worktreeName: string } | null;
-}
-
-const gitProjectLocations = new Map<string, GitProjectLocation | null>();
-
-/**
- * cwd 가 linked 워크트리인지 판정해 메인 워크트리 경로를 낸다(cwd 단위 캐시). `--isolation worktree` 는 repo 밖에도 만들어
- * 경로 패턴만으론 부모를 잘못 잡는다(작업이 `(ext)` 고아로 뜬다). `--show-toplevel` ≠ `--git-common-dir` 의 부모이면 linked.
- */
-function gitProjectLocation(cwd: string): GitProjectLocation | null {
-  const key = normalize(cwd);
-  const cached = gitProjectLocations.get(key);
-  if (cached !== undefined) return cached;
-  let result: GitProjectLocation | null = null;
-  try {
-    // §9 (E) ① — 파일로 먼저 읽는다. git 은 파일만으로 못 정할 때만 띄운다(`undefined`).
-    const read = readGitLocation(cwd);
-    const [topRaw, commonRaw] = read === undefined
-      ? execFileSync(
-        'git',
-        ['-C', cwd, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'],
-        { windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] },
-      ).toString().split('\n').map((s) => s.trim()).filter(Boolean)
-      : read ? [read.toplevel, read.commonDir] : [];
-    if (topRaw && commonRaw) {
-      const wtRoot = normalize(topRaw);
-      result = { repositoryRoot: topRaw.replace(/\\/g, '/'), worktreeParent: null };
-      // linked 워크트리의 common-dir 은 `<메인repo>/.git` → 부모 = 그 디렉토리.
-      // 메인 워크트리면 common-dir 이 `<repo>/.git` 이고 toplevel==repo 라 부모가 자기 자신 → 워크트리 아님.
-      const commonDir = normalize(commonRaw);
-      const mainRoot = normalize(path.dirname(commonRaw));
-      if (/(^|\/)\.git$/.test(commonDir) && mainRoot && mainRoot !== wtRoot) {
-        result.worktreeParent = { parentPath: mainRoot, worktreeName: path.basename(wtRoot) };
-      }
-    }
-  } catch { /* git 없음 / repo 아님 — 워크트리 아님으로 처리 */ }
-  gitProjectLocations.set(key, result);
-  return result;
-}
-
-export function resolveGitWorktreeParent(cwd: string): GitProjectLocation['worktreeParent'] {
-  return gitProjectLocation(cwd)?.worktreeParent ?? null;
-}
-
-/** Restoring checkpoints precedes worktree detection. Walk local markers without spawning Git during startup. */
-function repositoryRootForFolder(cwd: string): string | undefined {
-  const known = gitProjectLocations.get(normalize(cwd));
-  if (known !== undefined) return known?.repositoryRoot;
-  if (!path.isAbsolute(cwd)) return undefined;
-  try {
-    let dir = path.resolve(cwd);
-    for (;;) {
-      const marker = fs.statSync(path.join(dir, '.git'), { throwIfNoEntry: false });
-      if (marker?.isDirectory() || marker?.isFile()) return dir.replace(/\\/g, '/');
-      const parent = path.dirname(dir);
-      if (parent === dir) return undefined;
-      dir = parent;
-    }
-  } catch { return undefined; }
-}
-
-function withRepositoryRoot(info: ProjectInfo): ProjectInfo {
-  if (!info?.path) return info;
-  const root = repositoryRootForFolder(info.path);
-  // 등록·복원이 모두 여기를 지난다 — 패턴 밖 워크트리 뿌리를 죽음 판정기에 알린다. 복원 때는 지워진 뒤라
-  //   새로 잰 뿌리가 부모로 떨어지므로 저장돼 있던 값도 함께 넘긴다(부모를 품는 후보는 `worktreeRootOf` 가 버린다).
-  //   뿌리는 `.git` 이 있던 `repositoryRoot` 만 — 프로젝트 경로(하위 폴더)를 넣으면 살아 있는 워크트리가 죽음으로 읽힌다.
-  if (info.parentProjectPath) {
-    for (const candidate of [info.repositoryRoot, root]) {
-      if (!candidate) continue;
-      const wtRoot = worktreeRootOf({ ...info, repositoryRoot: candidate }, HOST_PLATFORM);
-      if (wtRoot && samePath(wtRoot, candidate)) noteWorktreeRoot(wtRoot);
-    }
-  }
-  if (root === info.repositoryRoot) return info;
-  const updated = { ...info };
-  if (root) updated.repositoryRoot = root;
-  else delete updated.repositoryRoot;
-  return updated;
-}
-
-interface DetectedWorktree {
-  parentPath: string;
-  worktreeName: string;
-  parentAbsPath?: string;
-  /** 워크트리 뿌리(`normalize()` 결과). cwd 가 그 안 하위 폴더여도 뿌리다 — 등록 단위는 언제나 뿌리(§5.7 #26). */
-  worktreeRoot: string;
-  /** git 이 돌려준 뿌리(실제 대소문자 표기). 경로 패턴으로 알아본 것엔 없다. */
-  worktreeRootPath?: string;
-}
-
-/**
- * worktree cwd 감지 — ① `.claude/worktrees/<name>` 경로 패턴(git 없는 핫패스) ② 빗나가면 `git rev-parse`. 입력은 `normalize()` 결과.
- * `parentAbsPath` 가 있으면 prefix 로 자르지 말고 그 절대경로로 부모를 등록한다.
- */
-function detectWorktree(normalizedCwd: string): DetectedWorktree | null {
-  const m = normalizedCwd.match(/^(.+?)\/\.claude\/worktrees\/([^/]+)\/?$/);
-  if (m) return { parentPath: m[1]!, worktreeName: m[2]!, worktreeRoot: normalizedCwd.replace(/\/+$/, '') };
-  const loc = gitProjectLocation(normalizedCwd);
-  const git = loc?.worktreeParent;
-  if (loc && git) {
-    return { ...git, parentAbsPath: git.parentPath, worktreeRoot: normalize(loc.repositoryRoot), worktreeRootPath: loc.repositoryRoot };
-  }
-  return null;
-}
-
-/**
- * 정규화된 조상 경로를 원본 경로의 표기(대소문자)로 되돌린다 — 등록된 경로가 탭·패널에 그대로 보인다.
- * 원본이 그 조상 아래가 아니면(링크·유니코드 접기로 길이가 어긋남) 정규화 값 그대로.
- */
-function originalCaseAncestor(originalPath: string, normalizedAncestor: string): string {
-  const head = originalPath.replace(/\\/g, '/').slice(0, normalizedAncestor.length);
-  return normalize(head) === normalizedAncestor ? head : normalizedAncestor;
-}
-
-/** 도구별 파일 경로 추출 — 이 표에 없는 도구는 캔버스에 없다. §2.1 #3 — `AUDIT_WRITE_TOOLS`·`DIFF_INPUT_TOOLS` 와 도구를 맞춘다(빠지면 감사엔 남고 지도엔 안 그려진다). */
-const FILE_PATH_KEYS: Record<string, readonly string[]> = {
-  Read: ['file_path'],
-  Write: ['file_path'],
-  Edit: ['file_path'],
-  MultiEdit: ['file_path'],
-  // 후보가 둘인 유일한 도구 — 정규 칸은 `notebook_path` 지만 `file_path` 로 오는 호출도 있다.
-  // 후보 목록을 두는 이유가 이것 하나다(shared `parseEditToolObject` 의 폴백과 같은 순서).
-  NotebookEdit: ['notebook_path', 'file_path'],
-  Grep: ['path'],
-  Glob: ['path'],
-};
-
-/** Grep/Glob의 path는 보통 디렉토리 — 파일 취급하면 (ext) 레이블/타입이 꼬인다. */
-const DIRECTORY_PATH_TOOLS = new Set(['Grep', 'Glob']);
-
-function extractFilePath(
-  toolInput: Record<string, unknown>,
-  toolName: string,
-): string | null {
-  const keys = FILE_PATH_KEYS[toolName];
-  if (!keys) return null;
-  for (const key of keys) {
-    const raw = toolInput[key];
-    if (typeof raw === 'string') return normalize(raw);
-  }
-  return null;
-}
-
-/** tool_response에서 Bash 출력 텍스트 추출 */
-function extractBashOutput(response: Record<string, unknown> | undefined): string {
-  if (!response) return '';
-  // content 배열 형태: [{ type: 'text', text: '...' }]
-  const content = response['content'];
-  if (Array.isArray(content)) {
-    const texts: string[] = [];
-    for (const item of content) {
-      if (typeof item === 'object' && item !== null && 'text' in item) {
-        const text = (item as Record<string, unknown>)['text'];
-        if (typeof text === 'string') texts.push(text);
-      }
-    }
-    if (texts.length > 0) return texts.join('\n');
-  }
-  // stdout/stderr 형태
-  const stdout = response['stdout'];
-  const stderr = response['stderr'];
-  const parts: string[] = [];
-  if (typeof stdout === 'string' && stdout) parts.push(stdout);
-  if (typeof stderr === 'string' && stderr) parts.push(`[stderr] ${stderr}`);
-  if (parts.length > 0) return parts.join('\n');
-  // 단순 문자열
-  if (typeof response['output'] === 'string') return response['output'];
-  return '';
-}
-
-/** tool_response 에서 텍스트 본문을 관대하게 추출 (Grep/Glob 등 — content 가 string 인 경우 포함). */
-function extractToolText(response: Record<string, unknown> | undefined): string {
-  if (!response) return '';
-  const content = response['content'];
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) {
-    const texts: string[] = [];
-    for (const item of content) {
-      if (typeof item === 'string') { texts.push(item); continue; }
-      if (typeof item === 'object' && item !== null && 'text' in item) {
-        const text = (item as Record<string, unknown>)['text'];
-        if (typeof text === 'string') texts.push(text);
-      }
-    }
-    if (texts.length > 0) return texts.join('\n');
-  }
-  for (const key of ['stdout', 'output', 'text', 'result']) {
-    const v = response[key];
-    if (typeof v === 'string' && v) return v;
-  }
-  return '';
-}
-
-/**
- * Grep/Glob 폴더 호출의 tool_response 에서 결과 파일 절대경로를 뽑는다(§2.1 — 줄당 경로 또는 줄 앞 path 토큰).
- * 경로는 cwd 또는 `folderAbs` 기준이라 두 base 로 풀되, 디스크에 실재하고 `folderAbs` 하위인 파일만 받는다(잘못된 base 의 가짜 경로 배제).
- */
-function extractDirToolFiles(
-  toolResponse: Record<string, unknown> | undefined,
-  cwd: string | undefined,
-  folderAbs: string,
-  limit: number,
-): string[] {
-  if (limit <= 0) return [];
-  const folderNorm = normalize(folderAbs);
-  const bases = [folderAbs, cwd].filter((b): b is string => !!b);
-  if (bases.length === 0) return [];
-  const out: string[] = [];
-  const seen = new Set<string>();
-  let documentCount = 0;
-
-  // Claude Code Grep `files_with_matches` / Glob 의 실제 tool_response 는
-  // `{filenames: string[], numFiles, mode?, truncated?, durationMs?}` 구조 — 텍스트 파싱 전에 우선 사용.
-  // 절대경로(또는 cwd 기준 상대경로)로 들어오므로 text 파싱과 동일한 검증(폴더 하위 + 실존)을 거친다.
-  const structured = toolResponse?.['filenames'];
-  if (Array.isArray(structured)) {
-    for (const raw of structured) {
-      if (typeof raw !== 'string' || !raw) continue;
-      const candidate = raw.replace(/\\/g, '/');
-      const preview = isPreviewBundleFile(candidate);
-      if (!preview && documentCount >= limit) continue;
-      for (const base of bases) {
-        let resolved: string;
-        try { resolved = path.resolve(base, candidate); } catch { continue; }
-        const norm = normalize(resolved);
-        if (norm === folderNorm || !norm.startsWith(`${folderNorm}/`)) continue;
-        if (seen.has(norm)) break;
-        let isFile = false;
-        try { isFile = fs.statSync(resolved).isFile(); } catch { isFile = false; }
-        if (!isFile) continue;
-        seen.add(norm);
-        out.push(norm);
-        if (!preview) documentCount += 1;
-        break;
-      }
-    }
-    return out;
-  }
-
-  // 텍스트 fallback — Grep `content`/`count` 모드 또는 legacy `content: string` 응답.
-  const text = extractToolText(toolResponse);
-  if (!text) return [];
-  for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    if (/^Found \d+ (files?|matches?)$/i.test(line)) continue;
-    if (/^No files found$/i.test(line)) continue;
-    // content(`path:line:text`) / count(`path:count`) 모드 → 선두 path 토큰만
-    let candidate = line;
-    const contentM = line.match(/^(.+?):\d+:/);
-    const countM = line.match(/^(.+?):\d+$/);
-    if (contentM) candidate = contentM[1]!;
-    else if (countM) candidate = countM[1]!;
-    candidate = candidate.trim().replace(/\\/g, '/');
-    if (!candidate) continue;
-    const preview = isPreviewBundleFile(candidate);
-    if (!preview && documentCount >= limit) continue;
-    // 두 base 로 해석 → folderAbs 하위 + 실존 파일인 첫 결과 채택
-    for (const base of bases) {
-      let resolved: string;
-      try {
-        resolved = path.resolve(base, candidate);
-      } catch {
-        continue;
-      }
-      const norm = normalize(resolved);
-      if (norm === folderNorm || !norm.startsWith(`${folderNorm}/`)) continue;
-      if (seen.has(norm)) break;
-      let isFile = false;
-      try {
-        isFile = fs.statSync(resolved).isFile();
-      } catch {
-        isFile = false;
-      }
-      if (!isFile) continue;
-      seen.add(norm);
-      out.push(norm);
-      if (!preview) documentCount += 1;
-      break;
-    }
-  }
-  return out;
-}
-
-/** §2.1 #3 — Bash 로 읽은 경로에 붙일 도구 이름. `READ_TOOLS` 에 속해야 엣지가 읽기 방향으로 선다. */
-const BASH_READ_TOOL_NAME = 'Read';
-
-/** §2.1 #3 쓰기 축 — Bash 로 고친 경로에 붙일 도구 이름. `READ_TOOLS` **밖**이라 엣지가 쓰기 방향으로 선다. */
-const BASH_WRITE_TOOL_NAME = 'Write';
-
-/** §5.1 #1-1 (E) — 폴더를 준 셸 검색(`grep -r`·`rg`·`Select-String`)에 붙일 도구 이름. Grep 도구와 같은 길(읽기 방향 · 폴더 읽기). */
-const BASH_SEARCH_TOOL_NAME = 'Grep';
-
-/** §5.25 (O) — 세션이 대화에 내건 파일에 붙일 도구 이름. 셸 읽기와 같이 읽기 방향이다. */
-const PRESENTED_TOOL_NAME = 'Read';
-
-/** §5.25 (O) — 내건 파일의 주인. 훅 라우트는 본문을, 스트림 경로는 세션·sub 만 넘긴다. */
-export type PresentedFileOwner = Pick<HookEventPayload, 'session_id'>
-  & Partial<Pick<HookEventPayload, 'cwd' | '_vibisualSubAgentId' | '_vibisualOwnerTermId'>>;
-
-/**
- * 외부 노드 키의 표식 — `<wtPrefix>__ext__<절대경로>`. 키 조립·해체가 한 자리에서 나오게 한다. 값은 shared 가 정본이다 —
- * §5.1 #2-1 (D) 같은 종류 묶음(`planKindBundles`)이 이 키와 화면의 경로를 같은 자로 잰다.
- */
-const EXT_KEY_MARK = EXTERNAL_NODE_KEY_MARK;
-
-/** §5.23 — 도메인 버블에 붙일 도구 이름. `READ_TOOLS` 에 속해야 엣지가 읽기 방향(도메인 → 에이전트)으로 선다. */
-const WEB_READ_TOOL_NAME = 'Read';
-
-/** 접합(junction) 외부 폴더에 찍힐 도구 이름 — 에이전트가 직접 만진 자리가 아니다. */
-const EXTERNAL_JUNCTION_TOOL = 'Folder';
-
-/**
- * §2.1 (D) — 알려진 자리 사전의 바깥 사실(홈·임시·플랫폼). shared 순수 모듈엔 인자로 넘긴다(함수 안에서 플랫폼을 읽으면 그 분기는 검증되지 않는다).
- * 프로세스 수명 동안 불변이라 한 번만 읽는다(rebuild 는 훅 경로다).
- */
-const EXTERNAL_PLACE_CTX = {
-  home: os.homedir().replace(/\\/g, '/'),
-  temp: os.tmpdir().replace(/\\/g, '/'),
-  platform: HOST_PLATFORM,
-} as const;
-
-/**
- * §5.1 #1-1 (A) — 셸 도구는 `Bash`·`PowerShell` 둘(shared `SHELL_TOOL_NAMES` 와 같은 목록). Windows 는 PowerShell 이 주 셸이라(공식 문서)
- * 빠지면 그 명령의 이력·버블·서버 감지·보험 사본이 다 사라진다. 새 버블 종류 없이 같은 `bash` 위성(숨김)·이력에 남는다.
- */
-const SPECIAL_TOOL_TYPES: Record<string, BubbleType> = {
-  Bash: 'bash',
-  PowerShell: 'bash',
-};
-
-/** Bash 명령어 + 선택적 로그 텍스트로 프론트엔드/백엔드 서버 판별 */
-function detectServerKind(command: string, logText?: string): ServerKind {
-  const haystack = (command + ' ' + (logText ?? '')).toLowerCase();
-  for (const pattern of FRONTEND_SERVER_PATTERNS) {
-    if (haystack.includes(pattern)) return 'frontend';
-  }
-  return 'backend';
-}
-
-/** §7.11 — iframe 위성 dedup 키 = 포트 문자열(host alias·경로·쿼리 무시 — 한 프로젝트 안에서 포트가 서버를 유일하게 가리킨다). 파싱 실패면 null. */
-function iframePortKey(url: string | undefined): string | null {
-  if (!url) return null;
-  try {
-    const u = new URL(url);
-    return u.port || (u.protocol === 'https:' ? '443' : '80');
-  } catch {
-    return null;
-  }
-}
-
-/** §7.11 / §3.5 — "우리가 방금 띄웠다" 기록의 부팅 유예. 포트가 끝내 안 열리면 이만큼 뒤에 버린다(셸 출력 감시 상한 `MAX_POLL_DURATION_MS` 3분과 같은 리듬). */
-const IFRAME_LAUNCH_CLAIM_BOOT_MS = 180_000;
-
-/** §7.11 / §3.5 — iframe 위성 입구(`createIframeSatellite`)의 판정 옵션. 판정이 비동기일 수 있어 짝 ServerEntry 등록은 `onPlaced` 로 넘긴다(거절된 위성에 entry 만 남지 않게). */
-interface IframeSatelliteGate {
-  /** 이 위성의 우리 쪽 증거. 생략 = `launch`(백그라운드 셸 경로들 — 우리 셸이 띄웠다). */
-  evidence?: ServerEvidence;
-  /** 위성이 서 있게 됐을 때(새로 만들었거나 이미 있었을 때) — 인자 = 위성 주소. */
-  onPlaced?: (url: string) => void;
-  /** 소속 판정이 서지 않아 만들지 않았을 때. */
-  onRejected?: () => void;
-}
-
-// §4 (설정 3층) — 도구 목록 백필은 shared `backfillAgentTools` 한 곳이다 — 전역 프리셋이 빠지면 판올림 전 목록이 신규 에이전트 전부의 상한이 된다(실측 11/48).
-
-/** §5.5 #17-17 — 디스크의 세션 목표 정규화(복원·병합 공용). 빠진 필드를 채우고 퍼센트·이력 길이를 조인다(손상 파일 하나가 UI 게이지를 망치지 않게). */
-function normalizeSessionGoal(goal: SessionGoal): SessionGoal {
-  const history: SessionGoalProgress[] = Array.isArray(goal.history)
-    ? goal.history.filter((h): h is SessionGoalProgress => !!h && typeof h.at === 'number')
-    : [];
-  // 구판 체크포인트에는 steps 가 없다(빈 배열로).
-  const steps: SessionGoalStep[] = Array.isArray(goal.steps)
-    ? goal.steps
-        .filter((s): s is SessionGoalStep => !!s && typeof s.text === 'string')
-        .slice(0, SESSION_GOAL_STEPS_MAX)
-        // §5.5 #17-17 ⑰(a) — 행 표식은 `true` 만 뜻이 있다. 손상된 파일의 `"yes"` 같은 값이 참으로 읽히면
-        //   목록이 통째로 한 행이 된다.
-        .map((s) => {
-          if (s.parallel === true || s.parallel === undefined) return s;
-          const { parallel: _bad, ...rest } = s;
-          return rest;
-        })
-    : [];
-  // §5.5 #17-17 ⑰(c) — 변천 기록. 구판 파일에는 없다(키를 만들지 않는다) · 상한으로 조인다.
-  const pastTexts = Array.isArray(goal.pastTexts)
-    ? goal.pastTexts
-        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
-        .slice(-SESSION_GOAL_PAST_TEXT_MAX)
-    : [];
-  const { pastTexts: _rawPast, ...base } = goal;
-  return {
-    ...base,
-    // 구판에는 authoredBy 가 없다 — 세션 소유(자동 관리)로 본다.
-    authoredBy: goal.authoredBy === 'user' ? 'user' : 'session',
-    steps,
-    // 단계가 있으면 저장된 숫자를 믿지 않고 체크리스트에서 다시 센다(둘이 어긋난 파일 방어).
-    percent: steps.length > 0
-      ? deriveGoalPercent(steps)
-      : Math.max(0, Math.min(100, Math.round(goal.percent ?? 0))),
-    status: goal.status ?? 'active',
-    history: history.slice(Math.max(0, history.length - SESSION_GOAL_HISTORY_MAX)),
-    revision: typeof goal.revision === 'number' ? goal.revision : 0,
-    ...(pastTexts.length > 0 ? { pastTexts } : {}),
-  };
-}
-
-/** §5.5 #17-17 ⑰(c) — 목표 문장이 바뀔 때 옛 문장을 변천 기록에 붙인다(상한을 넘으면 앞부터). 모든 경로(세션·사용자·새 명령)가 이 한 곳을 지난다 — 따로 쌓으면 기록에 구멍이 난다. */
-function pushPastText(prev: SessionGoal | undefined, oldText: string): string[] | undefined {
-  const cur = prev?.pastTexts ?? [];
-  const trimmed = oldText.trim();
-  if (!trimmed) return cur.length > 0 ? cur : undefined;
-  const next = [...cur, trimmed];
-  return next.slice(Math.max(0, next.length - SESSION_GOAL_PAST_TEXT_MAX));
-}
-
-/** §5.5 #17-17 — 세션 명령에서 목표 머리글 한 줄을 뽑는다(자동 생성 전용 · 사이드바 폭 w-52 에 맞춘다). */
-function summarizeGoalSeed(command: string): string {
-  const flat = command.replace(/\s+/g, ' ').trim();
-  if (!flat) return '';
-  return flat.length > GOAL_SEED_MAX ? `${flat.slice(0, GOAL_SEED_MAX).trimEnd()}…` : flat;
-}
-
-/** 자동 생성 목표 머리글의 최대 길이 — 사용자가 적거나 에이전트가 다듬은 문장에는 적용되지 않는다. */
-const GOAL_SEED_MAX = 200;
-
 /** 활성 에이전트 id 집합 메모의 벽시계 상한(ms) — 스냅샷 한 벌을 짓는 동안만 재사용하고 그 밖에서는 다시 센다(스냅샷 캐시 TTL 보다 늘 짧게). */
 const ACTIVE_AGENT_MEMO_MS = 50;
-
-/** §5.5 #17-17 — 체크리스트에서 퍼센트 파생(`done/전체`). 단계가 없으면 0. */
-function deriveGoalPercent(steps: SessionGoalStep[]): number {
-  if (steps.length === 0) return 0;
-  const done = steps.filter((s) => s.status === 'done').length;
-  return Math.round((done / steps.length) * 100);
-}
-
-/** §5.5 #17-17 ⑧ — 본문이 같은 기존 단계의 id 를 재사용해 다시 세운다(통째로 다시 보내도 체크박스가 튀지 않게). 같은 본문이 여럿이면 앞에서부터 하나씩. */
-function rebuildGoalSteps(
-  prev: SessionGoalStep[],
-  incoming: GoalStepInput[],
-  now: number,
-): SessionGoalStep[] {
-  const pool = new Map<string, SessionGoalStep[]>();
-  for (const p of prev) {
-    const list = pool.get(p.text);
-    if (list) list.push(p);
-    else pool.set(p.text, [p]);
-  }
-  const out: SessionGoalStep[] = [];
-  for (const raw of incoming.slice(0, SESSION_GOAL_STEPS_MAX)) {
-    const text = (raw?.text ?? '').trim().slice(0, SESSION_GOAL_STEP_TEXT_MAX);
-    if (!text) continue;
-    const status: SessionGoalStepStatus =
-      raw.status === 'done' || raw.status === 'in_progress' ? raw.status : 'pending';
-    // §5.5 #17-17 ⑪(a)(e) — 에이전트가 실어 보낸 종류·확신은 그대로 받는다(없으면 재사용분 유지).
-    const kind = typeof raw.kind === 'string' && raw.kind.trim() ? raw.kind.trim().slice(0, 40) : undefined;
-    const confidence = raw.confidence === 'low' || raw.confidence === 'high' ? raw.confidence : undefined;
-    const reuse = pool.get(text)?.shift();
-    const step: SessionGoalStep = reuse
-      ? {
-          ...reuse,
-          status,
-          updatedAt: reuse.status === status ? reuse.updatedAt : now,
-          ...(kind ? { kind } : {}),
-          ...(confidence ? { confidence } : {}),
-        }
-      : {
-          id: `gs-${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-          text,
-          status,
-          updatedAt: now,
-          ...(kind ? { kind } : {}),
-          ...(confidence ? { confidence } : {}),
-        };
-    // §5.5 #17-17 ⑰(b) — 행 표식. **안 실어 보냈으면(undefined) 같은 본문의 이전 값을 물려받는다** —
-    //   사용자가 나란히 놓은 것이 표식을 모르는 신고 한 번에 도로 세로 한 줄이 되면 안 된다.
-    //   `false` 는 명시 해제(JSON 으로만 낼 수 있다 — 블록 문법에는 "떼기" 표식이 없다).
-    if (raw.parallel === true) step.parallel = true;
-    else if (raw.parallel === false) delete step.parallel;
-    out.push(step);
-  }
-  // §5.5 #17-17 ⑪(d) — 사용자가 끼워 넣은 단계는 세션 목록에 없어도 지우지 않는다.
-  return mergeGoalSteps(out, prev);
-}
-
-/**
- * §5.5 #17-17 — 바깥(REST 체·블록 파서·계획 훅)에서 들어오는 단계 한 줄의 모양.
- * `parallel` 은 3값이다 — `true` 붙임 · `false` 뗌 · 없음 = 이전 값 유지(⑰(b)).
- */
-type GoalStepInput = {
-  text: string;
-  status?: SessionGoalStepStatus;
-  kind?: string;
-  confidence?: 'high' | 'low';
-  parallel?: boolean;
-};
-
-/** 단계 목록이 실질적으로 같은가(본문·순서·상태·행 표식). §5.5 #17-17 ⑰(b) — 행 표식만 바뀌어도 "바뀜"이다(같다고 하면 `∥` 를 붙여도 화면이 그대로다). */
-function sameGoalSteps(a: SessionGoalStep[], b: SessionGoalStep[]): boolean {
-  if (a.length !== b.length) return false;
-  return a.every((s, i) => s.text === b[i]?.text && s.status === b[i]?.status && !!s.parallel === !!b[i]?.parallel);
-}
-
-/** `<root>/.vibisual/dev-server.json` 를 cwd 기준으로 위로 탐색하여 읽는다. */
-function readDevServerMarker(
-  startCwd: string | undefined,
-): { port: number; clientPort: number } | null {
-  if (!startCwd) return null;
-  let dir = startCwd;
-  for (let i = 0; i < 10; i++) {
-    try {
-      const markerPath = path.join(dir, '.vibisual', 'dev-server.json');
-      if (fs.existsSync(markerPath)) {
-        const data = JSON.parse(fs.readFileSync(markerPath, 'utf8')) as Record<string, unknown>;
-        const port = typeof data.port === 'number' ? data.port : null;
-        const clientPort = typeof data.clientPort === 'number' ? data.clientPort : null;
-        if (port != null && clientPort != null) return { port, clientPort };
-        return null;
-      }
-    } catch { /* ignore & keep walking */ }
-    const parent = path.dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  return null;
-}
-
-/**
- * §5.5 #17-11 ⑪·⑫ — `normalizeSessionLoop`: 디스크의 루프 설정을 지금 타입으로(사용자가 짠 설정이라 버릴 수 없다).
- * 새 필드는 "꺼짐 = 종전 동작", 옛 `autoCompact: boolean` 은 `contextMode` 로 승계한다(순수 함수 — 시험이 이 승계를 지킨다).
- */
-/** §5.5 #17-35 — 디스크의 검증 한 건을 안전한 모양으로. 여기서 막지 않으면 화면이 아니라 복원 자체가 터진다(§3.2). */
-export function normalizeVerificationRun(run: VerificationRun): VerificationRun {
-  const attempts = Array.isArray(run.attempts)
-    ? run.attempts
-        .filter((a) => a && typeof a === 'object' && typeof a.command === 'string')
-        .slice(0, VERIFICATION_ATTEMPTS_MAX)
-    : [];
-  const verdict: VerifyVerdict =
-    run.verdict === 'pass' || run.verdict === 'fail' || run.verdict === 'held' ? run.verdict : 'unknown';
-  return {
-    ...run,
-    attempts,
-    target: parseVerificationTarget(run.target),
-    evidence: Array.isArray(run.evidence) ? run.evidence.filter((e) => e && typeof e.id === 'string' && typeof e.rel === 'string' && typeof e.sha256 === 'string').slice(0, VERIFICATION_AUTOMATION.maxEvidence) : undefined,
-    toolEvents: Array.isArray(run.toolEvents) ? run.toolEvents.filter((e) => e && typeof e.id === 'string' && ['observe', 'act', 'check'].includes(e.operation) && typeof e.ok === 'boolean').slice(0, VERIFICATION_AUTOMATION.maxEvents) : undefined,
-    procedure: Array.isArray(run.procedure) ? normalizeVerificationSteps(run.procedure) : undefined,
-    requiredSteps: typeof run.requiredSteps === 'number' && Number.isInteger(run.requiredSteps) ? Math.max(0, Math.min(VERIFICATION_DEMO_STEPS_MAX, run.requiredSteps)) : undefined,
-    verdict,
-    reason: typeof run.reason === 'string' ? run.reason.slice(0, VERIFICATION_REASON_MAX) : undefined,
-  };
-}
-
-/**
- * §5.5 #17-35 ⑧ — 디스크의 시연 한 건을 안전한 모양으로. 프레임은 경로가 문자열인 것만 남기고 파일 존재는 안 본다 —
- * 로드 경로에서 디스크를 뒤지면 복원이 느려지고, 잠시 안 보이는 드라이브가 시연을 지운다(존재는 실릴 때 서버가 확인).
- */
-function normalizeVerificationSteps(raw: VerificationDemoStep[]): VerificationDemoStep[] {
-  return Array.isArray(raw)
-    ? raw
-        .filter((st) => st && typeof st === 'object' && typeof st.text === 'string')
-        .map((st) => ({
-          atMs: typeof st.atMs === 'number' && st.atMs >= 0 ? st.atMs : 0,
-          text: st.text.slice(0, VERIFICATION_DEMO_STEP_TEXT_MAX),
-          ...(parseVerificationAction(st.action) ? { action: parseVerificationAction(st.action) } : {}),
-          ...(parseVerificationCheck(st.check) ? { check: parseVerificationCheck(st.check) } : {}),
-        }))
-        .slice(0, VERIFICATION_DEMO_STEPS_MAX)
-    : [];
-}
-
-export function normalizeVerificationDemo(demo: VerificationDemo): VerificationDemo {
-  const steps = normalizeVerificationSteps(demo.steps);
-  const frames: VerificationDemoFrame[] = Array.isArray(demo.frames)
-    ? demo.frames
-        .filter((f) => f && typeof f === 'object' && typeof f.rel === 'string' && f.rel.length > 0)
-        .map((f) => ({ rel: f.rel, atMs: typeof f.atMs === 'number' && f.atMs >= 0 ? f.atMs : 0 }))
-        .slice(0, VERIFICATION_DEMO_FRAMES_MAX)
-    : [];
-  return {
-    ...demo,
-    target: parseVerificationTarget(demo.target),
-    label: typeof demo.label === 'string' ? demo.label.slice(0, VERIFICATION_DEMO_LABEL_MAX) : '',
-    sourceName: typeof demo.sourceName === 'string' ? demo.sourceName : '',
-    steps,
-    frames,
-    expected: typeof demo.expected === 'string'
-      ? demo.expected.slice(0, VERIFICATION_DEMO_EXPECTED_MAX)
-      : undefined,
-    durationMs: typeof demo.durationMs === 'number' && demo.durationMs > 0 ? demo.durationMs : 0,
-    recordedAt: typeof demo.recordedAt === 'number' && demo.recordedAt > 0 ? demo.recordedAt : Date.now(),
-  };
-}
-
-export function normalizeSessionLoop(loop: SessionLoop): SessionLoop {
-  const legacyAutoCompact = (loop as SessionLoop & { autoCompact?: boolean }).autoCompact === true;
-  const mode = loop.contextMode;
-  const contextMode: SessionLoopContextMode =
-    mode === 'compact' || mode === 'clear' || mode === 'none'
-      ? mode
-      : (legacyAutoCompact ? 'compact' : 'none');
-  const normalized: SessionLoop = {
-    ...loop,
-    contextMode,
-    spentCostUsd: typeof loop.spentCostUsd === 'number' && loop.spentCostUsd > 0 ? loop.spentCostUsd : 0,
-    spentTokens: typeof loop.spentTokens === 'number' && loop.spentTokens > 0 ? loop.spentTokens : 0,
-    oneTaskPerRound: loop.oneTaskPerRound === true,
-    commitEachRound: loop.commitEachRound === true,
-  };
-  delete (normalized as SessionLoop & { autoCompact?: boolean }).autoCompact;
-  return normalized;
-}
-
-// ─── §9 (2d) 슬라이스별 버전 ───
-
-/**
- * §9 (2d) — 버전이 붙은 `Map`: `set`/`delete`/`clear` 를 가로채 스스로 센다(지점마다 손으로 bump 를 심으면 반드시 하나를 빠뜨린다).
- * ⚠ 제자리 변경(`map.get(k)!.push(x)`)은 못 잡는다 — `memoSlice` 의 TTL 안전망과 **한 쌍이다, 한쪽만 남기지 마라.**
- * ⚠ 생성자 초기 항목 금지 — `Map` 생성자가 `set` 을 부를 때 `mapVersion` 필드가 아직 없다(`super()` 뒤에 깔린다). 빈 맵 뒤 `set` 으로 채운다.
- */
-export class VersionedMap<K, V> extends Map<K, V> {
-  private mapVersion = 0;
-
-  constructor() {
-    super();
-  }
-
-  /** 변경 시각이 아니라 **횟수**다 — 같은 tick 안의 연속 변경도 구분된다. */
-  get version(): number {
-    return this.mapVersion;
-  }
-
-  override set(key: K, value: V): this {
-    this.mapVersion += 1;
-    return super.set(key, value);
-  }
-
-  override delete(key: K): boolean {
-    const existed = super.delete(key);
-    // 없는 키를 지우는 호출은 변경이 아니다 — 여기서 올리면 정리 스윕이 돌 때마다 memo 가 빗나간다.
-    if (existed) this.mapVersion += 1;
-    return existed;
-  }
-
-  override clear(): void {
-    if (this.size > 0) this.mapVersion += 1;
-    super.clear();
-  }
-}
 
 /**
  * §5.24 — 히트 척도 한 축의 최대값 묶음. 소유 프로젝트를 모르는 노드는 모든 프로젝트에 세므로 따로 들다 합칠 때 각 칸에 얹는다.
@@ -1187,47 +486,12 @@ export interface HeatAxisMaxes {
   unownedValues: number[];
 }
 
-/** `memoSlice` 가 "안 바뀌었나"를 묻는 대상. `VersionedMap` 이 구조적으로 이 모양이다. */
-export interface SliceVersionSource {
-  readonly version: number;
-}
-
 // ─── ProjectGraph 클래스 ───
 
 export interface ProcessResult {
   agent: BubbleData;
   topFolder?: BubbleData;
   edge?: ActivityEdge;
-}
-
-/** §5.26 (D) — 마커 하나를 어디까지 읽었나. 판정을 30분까지 미뤄 같은 마커를 여러 스윕이 보므로, 매번 처음부터 읽으면 10초 스윕 전량 재파싱이 된다(§9). 영속 ❌. */
-/** §5.26 (K) ① — 지금 세션이 아니라 지나온 계보(교대·`/clear`)에 그 UUID 를 든 탭. 닫아 둔 탭(archive)도 본다. */
-/**
- * §5.26 (P) ④ — 살아 있는·닫아 둔 탭이 교대로 넘긴 옛 CLI 세션 UUID(지금 세션은 뺀다).
- * `/clear` 칸은 넣지 않는다 — 사람이 비운 대화라 종전대로 부활 후보·보존 판정을 따른다(스위치를 끈 세션이 종전과 같게).
- */
-export function tabLineageSessionIds(): Set<string> {
-  const out = new Set<string>();
-  for (const group of [subAgentManager.getSnapshot(), subAgentManager.getArchiveSnapshot()]) {
-    for (const list of Object.values(group)) {
-      for (const s of list) {
-        for (const h of s.sessionLineage ?? []) if (h.reason === 'rollover' && h.sessionId) out.add(h.sessionId);
-      }
-    }
-  }
-  return out;
-}
-
-function findSubInLineage(sessionId: string): SubAgent | undefined {
-  if (!sessionId) return undefined;
-  for (const group of [subAgentManager.getSnapshot(), subAgentManager.getArchiveSnapshot()]) {
-    for (const list of Object.values(group)) {
-      for (const s of list) {
-        if (s.sessionId === sessionId || s.sessionLineage?.some((h) => h.sessionId === sessionId)) return s;
-      }
-    }
-  }
-  return undefined;
 }
 
 interface CompactScanState {
@@ -1249,17 +513,6 @@ interface CompactScanState {
   summaryOffset?: number;
   /** 이번 스윕에서 파일 끝까지 봤나. 결론은 **다 보고 나서만** 낸다. */
   atEof: boolean;
-}
-
-/**
- * 커스텀 버블의 세션 키 머리말(`createCustomAgent` 가 짓는다). CLI 세션 id(UUID)와 겹치지 않는다.
- * 이 키는 **합성**이라 디스크에 세션 파일이 없고, 버블을 만든 인스턴스 하나에만 산다.
- */
-export const CUSTOM_SESSION_KEY_PREFIX = 'custom-';
-
-/** 커스텀 버블의 합성 세션 키인가 — 훅 버블로 찍거나 생존 판정에 넣으면 안 되는 키다(§3.5). */
-export function isCustomSessionKey(sessionId: string): boolean {
-  return sessionId.startsWith(CUSTOM_SESSION_KEY_PREFIX);
 }
 
 /** 경로마다 "없는가"를 libuv 스레드에서 확인한다(§9 「일하는 동안의 메인 스레드」). 확인 자체가 실패하면 `undefined` — 판정하지 않는다. */
