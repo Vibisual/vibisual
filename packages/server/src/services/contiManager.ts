@@ -250,7 +250,7 @@ export interface ContiScriptInput {
   frameCount?: number;
 }
 
-/** STAMP_CATALOG 를 LLM 프롬프트용 인라인 텍스트로 렌더 — 카탈로그 항목은 shared/constants.ts 만 고치면 자동 반영된다. */
+/** STAMP_CATALOG 를 LLM 프롬프트용 인라인 텍스트로 렌더 — 카탈로그 항목은 shared/contiSpec.ts 만 고치면 자동 반영된다. */
 function buildStampCatalogText(): string {
   const lines: string[] = [];
   const byCategory: Record<string, string[]> = {};
