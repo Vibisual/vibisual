@@ -40,9 +40,12 @@ export function createSandbox(scenario: string): Sandbox {
   // Auto-update would fetch the real engine into ~/.vibisual/cli-engines and outrank the fake on PATH. It is a
   // per-user setting the app reads at load, so the fixture writes it the way the Options window would.
   fs.mkdirSync(path.join(s.home, '.vibisual'), { recursive: true });
+  // The smoke run checks the approval card, so agents are pinned to Manual: the built-in Claude default is `auto`,
+  // which leaves every call to the CLI classifier and never shows a card.
   fs.writeFileSync(path.join(s.home, '.vibisual', 'user-defaults.json'), JSON.stringify({
     claudeAutoUpdate: { enabled: false },
     codexAutoUpdate: { enabled: false },
+    agentConfig: { permissionMode: 'default' },
   }));
   return s;
 }

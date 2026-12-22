@@ -380,7 +380,7 @@ export function OverlayShell({ agentId, projectId, initiallyExpanded = false }: 
       <AgentIDEOverlay disableDock fullWindow onCollapseToBubble={collapseToBubble} />
       {/* 이 렌더러는 IDEPaneHost 를 쓰지 않는 단일 별창이다. 검증 녹화 층도 한 벌만 둔다. */}
       <VerifyDemoLayer />
-      <PermissionPromptStack />
+      <PermissionPromptStack ownAgentId={agentId} />
 
       {/* §5.5 #17-6 (H-16) — 앱 안에서 불렸을 때의 기척. 클릭통과(`pointer-events-none`)라
           비치는 동안에도 창은 그대로 쓴다. 끝나면 스스로 빠져 DOM 에 남지 않는다. */}

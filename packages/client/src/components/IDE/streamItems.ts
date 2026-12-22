@@ -23,6 +23,7 @@ import { StreamErrorAccumulator } from './streamErrorDedup.js';
 import { turnResultText, turnStopLabelKey } from './turnStopLabel.js';
 import { liveLineActivityAt, liveLineMode, sessionTurnStartedAt, type LiveLineMode } from '../../utils/sessionActivity.js';
 import { followUpDeliveryOf, sameFollowUpDelivery, type FollowUpDeliveryDisplay } from './followUpDelivery.js';
+import type { InlinePermission } from '../../utils/permissionPlacement.js';
 
 // ─── 계획(TodoWrite) 인식 (§5.5 #17-12) ───
 
@@ -276,6 +277,14 @@ export interface StreamAsk {
   timestamp: number;
 }
 
+/** §5.3 #12-1 (B) — 답을 기다리는 권한 카드. 정렬에 끼지 않고 늘 꼬리에 선다. */
+export interface StreamPermission {
+  kind: 'permission';
+  id: string;
+  permission: InlinePermission;
+  timestamp: number;
+}
+
 /** 명령어 프롬프트 블록 */
 export interface StreamCommand {
   kind: 'command';
@@ -332,10 +341,23 @@ export interface StreamTurnStop {
   timestamp: number;
 }
 
+/**
+ * §5.26 (P) ⑥ — 탭이 새 CLI 대화 파일로 넘어간 자리(실패면 옛 대화로 이어 보낸 자리). 스트림 줄이 아니라 탭의 계보 시각으로
+ * 화면이 끼운다(`sessionRolloverDividers.ts`) — 새 `StreamEventType` 을 만들면 그 열거를 도는 자리마다 턴이 어긋난다.
+ */
+export interface StreamSessionRollover {
+  kind: 'rollover';
+  id: string;
+  failed: boolean;
+  /** 넘어가기 전 대화록 크기. 모르면 없다. */
+  bytes?: number;
+  timestamp: number;
+}
+
 export type StreamItem =
   | StreamText | StreamGroup | StreamSystem | StreamResult | StreamError | StreamPlan | StreamStep
-  | StreamThinkingLive | StreamReport | StreamQuestion | StreamReview | StreamList | StreamAsk
-  | StreamImage | StreamTurnStop;
+  | StreamThinkingLive | StreamReport | StreamQuestion | StreamReview | StreamList | StreamAsk | StreamPermission
+  | StreamImage | StreamTurnStop | StreamSessionRollover;
 
 export type StreamItemFull = StreamItem | StreamCommand;
 
@@ -1144,6 +1166,7 @@ export function mergeCardsIntoItems(
   reviews?: AgentReview[],
   lists?: AgentList[],
   askRequests?: AskUserQuestionRequest[],
+  permission?: InlinePermission | null,
 ): StreamItemFull[] {
   // §5.5 #17-18 ⑥ — 대기 중(`queued`) 말풍선은 정렬에 참여시키지 않고 **맨 끝**에 붙인다.
   //   아직 안 나간 글이라 시간축 위에 자리가 없다 — 출력이 자라는 동안 계속 아래로 밀리며
@@ -1224,6 +1247,12 @@ export function mergeCardsIntoItems(
   //   정렬 **뒤**에 걷는 이유: "바로 앞이 카드"라는 자리 조건은 시간순으로 놓인 뒤에야 성립한다.
   // ⑦-8 — 그다음 카드 뒤에 이어 쓴 결론을 카드 위로(걷은 뒤라야 발송 보고 한 줄이 카드 위로 올라오지 않는다).
   const visible = settleCardsBelowTrailingText(dropCardEchoTexts(items), subCardSettleRole);
+
+  // §5.3 #12-1 (B) — 권한 카드는 정렬 뒤에 붙인다. 정렬에 넣으면 뒤에 나간 명령이 60초짜리 물음을 위로 밀어낸다.
+  if (permission) {
+    const { request } = permission;
+    visible.push({ kind: 'permission', id: `permission-${request.requestId}`, permission, timestamp: request.createdAt });
+  }
 
   // 라이브 1줄 — 정렬에 참여시키지 않고 항상 맨 끝.
   // §5.5 #17-15 — 활성 thinking 블록이 인디케이터를 겸하던 중복 회피는 사라졌다(블록 자체가 없다).
@@ -1321,9 +1350,14 @@ export function sameStreamItem(a: StreamItemFull, b: StreamItemFull): boolean {
     case 'review':   return (a as StreamReview).review === b.review && !!(a as StreamReview).live === !!b.live;
     case 'list':     return (a as StreamList).list === b.list && !!(a as StreamList).live === !!b.live;
     case 'ask':      return (a as StreamAsk).request === b.request;
+    case 'permission': {
+      const x = (a as StreamPermission).permission;
+      return x.request === b.permission.request && x.total === b.permission.total;
+    }
     // §5.5 #17-12 ③-6 (g) — 낱말이 바뀌면 다시 그린다. 자리는 정렬이 정하므로 timestamp 는 여기 안 넣는다
     //   (재사용된 옛 객체가 자리를 붙잡지 못한다 — 정렬은 매번 새 객체로 다시 계산된 배열에서 일어난다).
     case 'turnstop': return (a as StreamTurnStop).labelKey === b.labelKey;
+    case 'rollover': return (a as StreamSessionRollover).failed === b.failed && (a as StreamSessionRollover).bytes === b.bytes;
   }
 }
 

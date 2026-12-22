@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useGraphStore } from '../../stores/graphStore.js';
@@ -17,10 +17,9 @@ import { shortcutLabel } from '../../utils/platform.js';
 import { isImeConsumedKey } from '../../utils/inputComposition.js';
 import { decideEnterKey } from '../../utils/inputEnterKey.js';
 import { Z_LAYER } from '../../theme/zLayers.js';
-// §5.3 #12-1 「카드가 서는 자리」 — 보고 있으면 IDE 안, 아니면 팝업. 판정은 순수 함수 한 곳.
-import { inlinePermissionsFor, isPermissionPopupWhenAway, resolvePermissionPlacement } from '../../utils/permissionPlacement.js';
+// §5.3 #12-1 「카드가 서는 자리」 — 보고 있으면 대화 안, 아니면 팝업. 판정은 순수 함수 한 곳.
+import { detachedIDEAgentIds, isPermissionPopupWhenAway, resolvePermissionPlacement, type InlinePermission } from '../../utils/permissionPlacement.js';
 import { usePermissionViewers } from '../../stores/permissionViewers.js';
-import { IDEWindowFocusEnabledContext } from '../IDE/splitCellContext.js';
 
 /** §5.3 #12-1 — 스택 모달 간 z-index 시작값. */
 const BASE_Z = Z_LAYER.PERMISSION;
@@ -114,7 +113,7 @@ function PermissionModal({
   isTop: boolean;
   indexFromTop: number;
   total: number;
-  /** §5.3 #12-1 (B) — IDE 입력창 위에 서는 카드. 자리만 다르고 답·사유·띠는 같다. */
+  /** §5.3 #12-1 (B) — 대화 스트림 안에 서는 카드. 자리만 다르고 답·사유·띠는 같다. */
   inline?: boolean;
 }): React.JSX.Element {
   const { t } = useTranslation();
@@ -216,14 +215,14 @@ function PermissionModal({
 
   return (
     <div
-      className={inline ? 'flex justify-center px-3 pb-2' : 'pointer-events-none fixed inset-0 flex items-center justify-center'}
+      className={inline ? 'px-3 py-2' : 'pointer-events-none fixed inset-0 flex items-center justify-center'}
       style={inline ? undefined : { zIndex }}
     >
       {/* 폰에서는 카드가 화면보다 길어진다(자물쇠·위험 띠 + 2×2 단추) — 머리줄과 [허용]/[거절]이 화면 밖으로
           잘리지 않게 카드 안에서 스크롤한다. 데스크톱은 종전 그대로(번쩍임 덮개가 카드 밖으로 커지는 연출 유지). */}
       <div
         className={inline
-          ? 'relative flex w-full min-w-0 max-w-3xl flex-col rounded-lg border-2 bg-gray-900 shadow-lg'
+          ? 'relative flex w-full min-w-0 flex-col rounded-md border-2 bg-gray-900 shadow-lg'
           : 'relative flex w-[520px] max-w-[92vw] flex-col rounded-lg border-2 bg-gray-900 shadow-2xl transition-all duration-200 ease-out max-md:max-h-[calc(100dvh-1rem)] max-md:overflow-y-auto'}
         style={inline ? { borderColor: request.agentColor } : {
           transform: `translate(${translateX}px, ${translateY}px) scale(${scale})`,
@@ -345,7 +344,7 @@ function PermissionModal({
         )}
 
         {/* Body — tool_input 요약 */}
-        <div className={`flex flex-col gap-2 overflow-auto px-4 py-3 ${inline ? 'max-h-40' : 'max-h-64'}`}>
+        <div className={`flex flex-col gap-2 px-4 py-3 ${inline ? '' : 'max-h-64 overflow-auto'}`}>
           <div className="text-[12px] text-gray-500">
             {t('panel.permissionPrompt.bodyHint', {
               defaultValue: 'This agent is about to call a tool. Approve or deny to continue.',
@@ -441,7 +440,10 @@ function InlineStyles(): React.JSX.Element {
 }
 
 /** §5.3 #12-1 — 대기 권한 요청 스택 모달. 배열 앞이 오래된 것, top(최신)만 전면·포커스·키보드. backdrop 은 한 장. */
-export function PermissionPromptStack(): React.JSX.Element | null {
+export function PermissionPromptStack({ ownAgentId }: {
+  /** 이 창이 어느 에이전트의 별창이면 그 id — 자기 에이전트의 요청을 "다른 창이 맡았다"로 미루지 않게. */
+  ownAgentId?: string;
+} = {}): React.JSX.Element | null {
   const pending = useGraphStore((s) => s.pendingPermissions);
   // §5.3 #12-1 — 이 창의 activeProject(메인 = 현재 탭, 별창 = 자기 탭) 카드만 띄운다 — 전환 시 누출·여러 창 중복을 막는다(§3.5 한 프로젝트 한 창).
   // projectName 이 빈 요청만 모든 창에.
@@ -460,13 +462,13 @@ export function PermissionPromptStack(): React.JSX.Element | null {
   const popupWhenAway = useGraphStore((s) => isPermissionPopupWhenAway(s.userDefaults));
 
   const ordered = useMemo(() => {
-    const detachedAgentIds = new Set(overlayWindows.filter((w) => w.expanded).map((w) => w.agentId));
+    const detachedAgentIds = detachedIDEAgentIds(overlayWindows, ownAgentId);
     // createdAt 오래된 순(뒤에 쌓임) → 최신은 배열 마지막 = top
     return Object.values(pending)
       .filter((req) => !req.projectName || req.projectName === activeProject)
       .filter((req) => resolvePermissionPlacement(req, viewers, detachedAgentIds, popupWhenAway).kind === 'popup')
       .sort((a, b) => a.createdAt - b.createdAt);
-  }, [pending, activeProject, viewers, overlayWindows, popupWhenAway]);
+  }, [pending, activeProject, viewers, overlayWindows, ownAgentId, popupWhenAway]);
 
   if (ordered.length === 0) return null;
 
@@ -504,41 +506,12 @@ export function PermissionPromptStack(): React.JSX.Element | null {
   );
 }
 
-/**
- * §5.3 #12-1 (B) — IDE 입력창 위에 서는 권한 카드. 이 칸이 보여 주는 에이전트·세션의 요청만, 한 번에 한 장(먼저 물은 것부터).
- * 떠 있는 동안 자기를 "보는 자리"로 등록한다 — 그 등록이 전역 팝업을 물린다. 숨은 창의 칸은 등록하지 않는다.
- */
-export function PermissionInlineDock({ agentId, sessionId }: { agentId: string; sessionId: string | null }): React.JSX.Element | null {
-  const key = useId();
-  const visible = useContext(IDEWindowFocusEnabledContext);
-  const register = usePermissionViewers((s) => s.register);
-  const unregister = usePermissionViewers((s) => s.unregister);
-  const viewers = usePermissionViewers((s) => s.viewers);
-  const pending = useGraphStore((s) => s.pendingPermissions);
-
-  useEffect(() => {
-    if (!visible) return;
-    register({ key, agentId, sessionId });
-    return () => unregister(key);
-  }, [visible, key, agentId, sessionId, register, unregister]);
-
-  const mine = useMemo(() => inlinePermissionsFor(Object.values(pending), viewers, key), [pending, viewers, key]);
-  const first = mine[0];
-  if (!first) return null;
-
+/** §5.3 #12-1 (B) — 대화 스트림 끝에 항목으로 서는 권한 카드. 어느 요청을 세울지는 `useInlinePermission` 이 고른다. */
+export function PermissionStreamCard({ permission }: { permission: InlinePermission }): React.JSX.Element {
   return (
     <>
       <InlineStyles />
-      <PermissionModal
-        key={first.requestId}
-        request={first}
-        zIndex={0}
-        depth={0}
-        isTop
-        indexFromTop={0}
-        total={mine.length}
-        inline
-      />
+      <PermissionModal request={permission.request} zIndex={0} depth={0} isTop indexFromTop={0} total={permission.total} inline />
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  detachedIDEAgentIds,
   inlinePermissionsFor,
   isPermissionPopupWhenAway,
   pickPermissionViewer,
@@ -49,6 +50,20 @@ describe('resolvePermissionPlacement', () => {
 
   it('treats a request without a session as visible in any cell of that agent', () => {
     expect(resolvePermissionPlacement({ agentId: 'a1' }, [viewer('k', 'a1', 's9')], NONE, true)).toEqual({ kind: 'inline', viewerKey: 'k' });
+  });
+});
+
+describe('detachedIDEAgentIds', () => {
+  const windows = [{ agentId: 'a1', expanded: true }, { agentId: 'a2', expanded: false }, { agentId: 'a3', expanded: true }];
+
+  it('counts only windows expanded into an IDE', () => {
+    expect([...detachedIDEAgentIds(windows)]).toEqual(['a1', 'a3']);
+  });
+
+  it('leaves out the window that is asking, so a request it is not showing still pops up there', () => {
+    const own = detachedIDEAgentIds(windows, 'a1');
+    expect([...own]).toEqual(['a3']);
+    expect(resolvePermissionPlacement({ agentId: 'a1', subAgentId: 's1' }, [viewer('k', 'a1', 's2')], own, true)).toEqual({ kind: 'popup' });
   });
 });
 

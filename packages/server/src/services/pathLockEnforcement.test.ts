@@ -8,6 +8,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import type { AuditBoundaryConfig, PathLockHit } from '@vibisual/shared';
+import { gatePermissionMode } from '@vibisual/shared';
 import { codexPermissionHooksRequired, planCodexPermission } from './codexPermissionPolicy.js';
 import { describeLockTargets, lockAskReason, lockDenyReason, unmanagedLockAnswer } from './pathLockGate.js';
 
@@ -194,6 +195,51 @@ describe('§5.4 #36 (C) handler.mjs — 연결 강제 답을 클로드 규격으
     const plain = await fakeServer(() => ({ ok: true, decision: 'allow', reason: 'bypass' }));
     const second = await run(handlerPath, ['--server', plain.base, '--token', 'tok'], preToolUse(), cleanEnv());
     expect(JSON.parse(second.split('\n')[0]!).hookSpecificOutput).toEqual({ hookEventName: 'PreToolUse', permissionDecision: 'allow' });
+  });
+});
+
+/**
+ * §4 (2-a) ⑤⑥ — auto 는 CLI 분류기에 맡긴다. 깨질 자리: 훅이 `cli-auto-classifier` 를 명시 allow 로 바꿈(분류기를 건너뛴다 — 2.1.339 실측) ·
+ * 비켜 서며 연결 앱 안내를 잃음 · CLI 실제 모드를 안 실음(auto 를 못 써 Manual 로 시작한 세션이 사람도 분류기도 없이 돈다).
+ */
+describe('§4 (2-a) ⑤⑥ auto — 분류기에 맡기고, 못 쓰면 Manual 로 묻는다', () => {
+  it('cli-auto-classifier 허용은 명시 allow 없이 {continue:true} 로 비켜 선다', async () => {
+    const { base } = await fakeServer(() => ({ ok: true, decision: 'allow', reason: 'cli-auto-classifier' }));
+    const stdout = await run(handlerPath, ['--server', base, '--token', 'tok'], preToolUse({ permission_mode: 'auto' }), cleanEnv());
+    expect(JSON.parse(stdout.split('\n')[0]!)).toEqual({ continue: true });
+  });
+
+  it('비켜 서도 연결 앱 안내는 판정 칸 없이 싣는다', async () => {
+    const { base } = await fakeServer(() => ({ ok: true, decision: 'allow', reason: 'cli-auto-classifier', additionalContext: 'linked to a node' }));
+    const stdout = await run(handlerPath, ['--server', base, '--token', 'tok'], preToolUse({ permission_mode: 'auto' }), cleanEnv());
+    expect(JSON.parse(stdout.split('\n')[0]!)).toEqual({
+      hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: 'linked to a node' },
+    });
+  });
+
+  it('CLI 의 실제 권한 모드를 cliPermissionMode 로 싣고, 없으면 칸을 만들지 않는다', async () => {
+    const { base, received } = await fakeServer(() => ({ ok: true, decision: 'allow', reason: 'not-managed' }));
+    await run(handlerPath, ['--server', base, '--token', 'tok'], preToolUse({ permission_mode: 'default' }), cleanEnv());
+    await run(handlerPath, ['--server', base, '--token', 'tok'], preToolUse({ permission_mode: undefined }), cleanEnv());
+    const checks = received.filter((r) => r.url === '/api/permission-check');
+    expect(checks).toHaveLength(2);
+    expect(checks[0]!.body['cliPermissionMode']).toBe('default');
+    expect(checks[1]!.body).not.toHaveProperty('cliPermissionMode');
+  });
+
+  it('게이트 모드 — 설정 auto 인데 CLI 가 auto 가 아니면 Manual, 그 밖은 설정대로', () => {
+    expect(gatePermissionMode('auto', 'auto')).toBe('auto');
+    expect(gatePermissionMode('auto', 'default')).toBe('default');
+    expect(gatePermissionMode('auto', 'plan')).toBe('default');
+    // 옛 훅(칸 없음)은 설정대로 — 종전 판정을 바꾸지 않는다.
+    expect(gatePermissionMode('auto', undefined)).toBe('auto');
+    expect(gatePermissionMode('auto', '')).toBe('auto');
+    // CLI 보고로 설정보다 넓어지지 않는다(bypass 라고 해도 설정대로 묻는다).
+    expect(gatePermissionMode('default', 'bypassPermissions')).toBe('default');
+    expect(gatePermissionMode('acceptEdits', 'auto')).toBe('acceptEdits');
+    // 빈 설정은 종전처럼 Manual(§4 (2-a) ④).
+    expect(gatePermissionMode('', 'auto')).toBe('default');
+    expect(gatePermissionMode(undefined, null)).toBe('default');
   });
 });
 

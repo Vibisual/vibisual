@@ -14,6 +14,12 @@ export type PermissionPlacement =
   | { kind: 'held' }
   | { kind: 'elsewhere' };
 
+/** §5.3 #12-1 (B) — 대화 스트림 끝에 서는 카드 한 장. total = 이 칸이 기다리는 요청 수(`1 / N`). */
+export interface InlinePermission {
+  request: PermissionRequest;
+  total: number;
+}
+
 type PlacedRequest = Pick<PermissionRequest, 'agentId' | 'subAgentId'>;
 
 /** 미설정 = 켬 — 옵션을 만지지 않은 사람은 종전처럼 팝업을 본다. */
@@ -30,6 +36,14 @@ export function pickPermissionViewer(request: PlacedRequest, viewers: readonly P
     if (!fallback && (viewer.sessionId === null || !request.subAgentId)) fallback = viewer;
   }
   return fallback;
+}
+
+/** 별창 IDE 가 맡은 에이전트들. 별창 자신은 빼고 센다 — 넣으면 본창도 그 창도 서로 미뤄 카드가 아무 데도 안 선다. */
+export function detachedIDEAgentIds(
+  windows: readonly { agentId: string; expanded: boolean }[],
+  ownAgentId?: string,
+): ReadonlySet<string> {
+  return new Set(windows.filter((w) => w.expanded && w.agentId !== ownAgentId).map((w) => w.agentId));
 }
 
 export function resolvePermissionPlacement(

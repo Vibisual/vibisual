@@ -1,17 +1,11 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isPillCandidate, isWaitingCard, orderPills, type UnseenCardKind, type UnseenCardMeta } from './unseenCardPillModel.js';
 
 /**
  * §5.5 — "놓친 카드" pill 스택. 뷰포트에 `DWELL_MS` 이상 머문 카드만 "봤다"(IntersectionObserver) — 스쳐 간 카드·화면 밖 카드는 입력창 위 pill 로.
  * 잦은 visibility 변경은 이 컴포넌트 안에 가둔다(부모 IDEMainArea 가 다시 그려지면 입력이 늦어진다).
  */
-
-export type UnseenCardKind = 'report' | 'question' | 'review' | 'list';
-export interface UnseenCardMeta {
-  id: string;
-  kind: UnseenCardKind;
-  createdAt: number;
-}
 
 // 카드가 뷰포트에 이만큼(ms) 연속 머무르면 "사용자가 봤다"로 확정(스쳐 지나감과 실제 체류를 구분).
 const DWELL_MS = 900;
@@ -70,6 +64,17 @@ const KIND_STYLES: Record<UnseenCardKind, KindStyle> = {
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+      </svg>
+    ),
+  },
+  permission: {
+    label: 'panel.permissionPrompt.title',
+    text: 'text-amber-300',
+    border: 'border-amber-500/60 hover:border-amber-400/80',
+    dot: 'animate-pulse bg-amber-400',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3 4.5 6v5.5c0 4.5 3.1 8.3 7.5 9.5 4.4-1.2 7.5-5 7.5-9.5V6Z" />
       </svg>
     ),
   },
@@ -164,7 +169,7 @@ export const UnseenCardPills = memo(function UnseenCardPills({ scrollEl, cards, 
     for (const c of cards) if (!map.has(c.id)) map.set(c.id, now);
     for (const id of [...map.keys()]) if (!present.has(id)) map.delete(id);
     const pendingGrace = cards.filter(
-      (c) => c.createdAt > mountAtRef.current && !seen.has(c.id) && !visible.has(c.id) && now - (map.get(c.id) ?? now) < GRACE_MS,
+      (c) => isPillCandidate(c, { seen, visible, mountedAt: mountAtRef.current }) && now - (map.get(c.id) ?? now) < GRACE_MS,
     );
     if (pendingGrace.length === 0) return;
     const soonest = Math.max(16, Math.min(...pendingGrace.map((c) => GRACE_MS - (now - (map.get(c.id) ?? now)))));
@@ -179,12 +184,12 @@ export const UnseenCardPills = memo(function UnseenCardPills({ scrollEl, cards, 
 
   const now = performance.now();
   const unseen = cards.filter(
-    (c) => c.createdAt > mountAtRef.current && !seen.has(c.id) && !visible.has(c.id) && now - (firstAppearRef.current.get(c.id) ?? now) >= GRACE_MS,
+    (c) => isPillCandidate(c, { seen, visible, mountedAt: mountAtRef.current }) && now - (firstAppearRef.current.get(c.id) ?? now) >= GRACE_MS,
   );
   if (unseen.length === 0) return null;
 
-  // 최신(놓쳤을 가능성 큰) 카드를 위에 쌓는다("개수가 많으면 그 위로 스택").
-  const ordered = [...unseen].reverse();
+  // 답을 기다리는 카드가 맨 위, 그다음 최신(놓쳤을 가능성 큰) 카드("개수가 많으면 그 위로 스택").
+  const ordered = orderPills(unseen);
   const shown = ordered.slice(0, MAX_VISIBLE);
   const overflow = ordered.length - shown.length;
 
@@ -221,17 +226,20 @@ export const UnseenCardPills = memo(function UnseenCardPills({ scrollEl, cards, 
                 <path d="M5 12h14M12 5l7 7-7 7" />
               </svg>
             </button>
-            <button
-              type="button"
-              onClick={() => markSeen(card.id)}
-              title={t('ide.unseenCards.dismiss')}
-              aria-label={t('ide.unseenCards.dismiss')}
-              className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-700/60 hover:text-gray-200"
-            >
-              <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
-            </button>
+            {/* 기다리는 카드는 닫을 수 없다 — 닫으면 못 본 채 무응답 정책으로 넘어간다. */}
+            {!isWaitingCard(card) && (
+              <button
+                type="button"
+                onClick={() => markSeen(card.id)}
+                title={t('ide.unseenCards.dismiss')}
+                aria-label={t('ide.unseenCards.dismiss')}
+                className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-700/60 hover:text-gray-200"
+              >
+                <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            )}
           </div>
         );
       })}
