@@ -6,7 +6,7 @@ import { buildLedgerBrief } from './sessionLedgerBrief.js';
 import { buildRolloverBlock } from './compactDiff.js';
 
 /** §5.26 (L) ③ — 창구를 받는 세션(우리 헤드리스 Claude)만 창구를 안다. CMD·훅·코덱스는 기록 위치만 받는다. */
-const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 function fnBody(name: string): string {
   const start = source.indexOf(`function ${name}(`);

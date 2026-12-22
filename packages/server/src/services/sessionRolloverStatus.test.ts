@@ -85,7 +85,7 @@ describe('§7.23 ⑤ 교대 상태 한 줄', () => {
 });
 
 describe('§7.23 ⑤ 배선', () => {
-  const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
   it('상태 라우트는 판정만 한다 — 교대를 걸거나 마커를 즉석 대조하지 않는다', () => {
     const start = source.indexOf('function sessionRolloverStatusFor(');

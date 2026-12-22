@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
  * §5.26 (K-a) — index.ts 배선: 사람이 친 것만 지시로 적힌다. 루프 회차·loopback 명령은 적지 않고,
  * 우리가 띄운 탭의 첫 훅(UUID 가 붙기 전)은 큐 쪽이 이미 적었으니 훅이 또 적지 않는다.
  */
-const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 function fnBody(name: string): string {
   const start = source.indexOf(`function ${name}(`);
