@@ -19,6 +19,7 @@ export interface ComputeExports {
   image_has_transparency(src: number, count: number): number;
   image_trim(src: number, width: number, height: number, r: number, g: number, b: number, alpha: number, transparent: number, tolerance: number, out: number): number;
   material_generate(config: number, size: number, preset: number, seed: number, output: number): number;
+  recall_scan(hay: number, hayLen: number, terms: number, termEnds: number, termCount: number, output: number, cap: number): number;
   surface_wear(config: number, openings: number, openingCount: number, color: number, ao: number, baseWidth: number, baseHeight: number, pixelsX: number, pixelsY: number, seed: number, output: number): number;
 }
 
@@ -39,6 +40,11 @@ function getModule(): WebAssembly.Module {
     compiled = new WebAssembly.Module(bytes);
   }
   return compiled;
+}
+
+/** The compiled module itself — structured-cloneable, so a worker can instantiate it without resolving package paths. */
+export function getComputeModule(): WebAssembly.Module {
+  return getModule();
 }
 
 /** Create isolated Wasm memory; numerical kernels normally share one instance. */

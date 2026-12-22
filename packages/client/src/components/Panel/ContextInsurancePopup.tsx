@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CompactMarker, FilePreimage, ProjectInsuranceLedger, ResurrectableSession } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
@@ -37,8 +37,10 @@ import {
   type InsuranceTab,
 } from '../../utils/insuranceView.js';
 import { LayerRoot } from '../Layout/LayerRoot.js';
+import { useBoxTier } from '../../hooks/useBoxTier.js';
+import { InsuranceLedgerTab } from './InsuranceLedgerTab.js';
 
-// SCENARIO.md §5.26 / §7.23 — 컨텍스트 보험 팝업(압축 이력·요약 누락·파일 사본·부활 한 창). 서버 값을 그대로 그리고 판정은 `utils/insuranceView.ts`.
+// SCENARIO.md §5.26 / §7.23 — 컨텍스트 보험 팝업(압축 이력·요약 누락·파일 사본·부활·장부 한 창). 서버 값을 그대로 그리고 판정은 `utils/insuranceView.ts`·`utils/sessionLedgerView.ts`.
 
 interface ContextInsurancePopupProps {
   onClose: () => void;
@@ -46,6 +48,10 @@ interface ContextInsurancePopupProps {
   agentId: string;
   /** §7.23 — 상태바가 세운 세션 좌표를 그대로 받는다(따로 찾으면 두 칸의 주어가 갈린다). */
   scope: InsuranceSessionScope;
+  /** 처음 열 갈피 — IDE 대화의 교대 구분선은 장부 갈피로 연다(§7.23). */
+  initialTab?: InsuranceTab;
+  /** 장부 갈피의 교대 상태 줄이 에이전트 설정창(토큰 절약 칸)으로 가는 길. 없으면 그 링크를 세우지 않는다. */
+  onOpenAgentSettings?: () => void;
 }
 
 /** 전문 원장 응답 — 방송 스냅샷과 달리 부활 후보까지 채워져 온다. */
@@ -67,12 +73,16 @@ function Chip({ tone, children }: { tone: 'ok' | 'warn' | 'mute'; children: Reac
   return <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[12px] font-semibold ${cls}`}>{children}</span>;
 }
 
-export function ContextInsurancePopup({ onClose, agentId, scope }: ContextInsurancePopupProps): React.JSX.Element {
+export function ContextInsurancePopup({ onClose, agentId, scope, initialTab, onOpenAgentSettings }: ContextInsurancePopupProps): React.JSX.Element {
   const { t } = useTranslation();
   const backdrop = useBackdropDismiss(onClose);
   const activeProject = useGraphStore((s) => s.activeProject);
   const snapshotLedgers = useGraphStore((s) => s.contextInsurance);
-  const [tab, setTab] = useState<InsuranceTab>('compacts');
+  const [tab, setTab] = useState<InsuranceTab>(initialTab ?? 'compacts');
+  const openOptions = useGraphStore((s) => s.openOptions);
+  // body 로 포털한 창이라 앱 뿌리의 `data-box` 를 못 본다 — 덮개(화면 전체)를 재 `box-compact:` 를 켠다.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useBoxTier(rootRef);
   /** §7.23 — 범위 기본은 가장 좁은 세션이다(여는 자리가 IDE 상태바 컨텍스트 칸이라 물음이 "이 세션이 뭘 잃었나"다). */
   const [wantedScope, setWantedScope] = useState<InsuranceScopeLevel>('session');
   /** 전문 원장 — 스냅샷엔 최근분만·부활 후보 없음이라 열 때 한 번 받는다. 실패하면 스냅샷 몫으로. */
@@ -98,7 +108,7 @@ export function ContextInsurancePopup({ onClose, agentId, scope }: ContextInsura
 
   const led = full ?? findInsuranceLedger(snapshotLedgers, activeProject);
 
-  /* §7.23 — 네 갈피가 같은 눈금을 따른다. 고른 눈금을 쓸 수 없으면 한 칸 넓힌다(세션 탭 없는 훅 버블: `session` → `agent`). */
+  /* §7.23 — 다섯 갈피가 같은 눈금을 따른다. 고른 눈금을 쓸 수 없으면 한 칸 넓힌다(세션 탭 없는 훅 버블: `session` → `agent`). */
   const scopeLevels = useMemo(() => availableScopeLevels(scope), [scope]);
   const scopeLevel = resolveScopeLevel(wantedScope, scope);
 
@@ -197,7 +207,7 @@ export function ContextInsurancePopup({ onClose, agentId, scope }: ContextInsura
   }, [reload, agentId]);
 
   return (
-    <LayerRoot className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 backdrop-blur-sm" {...backdrop}>
+    <LayerRoot ref={rootRef} className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 backdrop-blur-sm" {...backdrop}>
       <div
         className="mx-4 flex max-h-[80dvh] w-full max-w-2xl flex-col rounded-lg border border-gray-700 bg-gray-900 shadow-2xl shadow-black/50"
         onClick={(e) => e.stopPropagation()}
@@ -396,6 +406,21 @@ export function ContextInsurancePopup({ onClose, agentId, scope }: ContextInsura
                   </button>
                 </div>
               )))}
+
+            {/* ── 장부 ── */}
+            {tab === 'ledger' && (
+              <InsuranceLedgerTab
+                projectName={activeProject}
+                led={led}
+                level={scopeLevel}
+                scope={scope}
+                levels={scopeLevels}
+                onWiden={setWantedScope}
+                onChanged={() => { void reload(); }}
+                onOpenTokenSaver={() => { onClose(); openOptions('advanced'); }}
+                {...(onOpenAgentSettings ? { onOpenAgentSettings: () => { onClose(); onOpenAgentSettings(); } } : {})}
+              />
+            )}
           </div>
         </ScrollFade>
 

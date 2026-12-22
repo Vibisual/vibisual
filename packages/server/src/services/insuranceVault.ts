@@ -14,6 +14,7 @@ import {
   INSURANCE_SUMMARY_SCAN_MAX_BYTES,
   INSURANCE_TITLE_SCAN_MAX_BYTES,
   INSURANCE_TRANSCRIPTS_DIR,
+  SESSION_LEDGER_DIR,
 } from '@vibisual/shared';
 import { moveFileToTrash } from './storageRetention.js';
 
@@ -39,17 +40,51 @@ export interface PreimageResult {
   skipped?: VaultSkip;
 }
 
+/** 한 번 읽은 폴더 목록으로 답하는 존재 판정 — 대조 한 회차 동안만 쓰고 버린다. */
+export interface VaultPresence {
+  hasMirror(sessionId: string): boolean;
+  hasBlob(sha: string): boolean;
+}
+
+/** 저장고를 훑어 얻은 파일 목록 — 고아 정리의 후보다. 참조 판정은 옮기는 순간의 원장으로 한다. */
+export interface VaultSurvey {
+  blobs: readonly string[];
+  mirrors: readonly string[];
+}
+
 export class InsuranceVault {
   constructor(private deps: InsuranceVaultDeps) {}
 
   /**
    * 저장고 크기 — **매번 재지 않고 이어 간다**(예산 판정이 훅 경로마다 불려, 재귀 스캔이면 금고가 클수록 훅이 느리다).
-   * 처음 한 번 재고 쓴 만큼 더하고 버린 만큼 뺀다(바꾸는 자리가 이 파일에 닫혀 있다). 바깥 변경은 보존 정리의 `invalidateMeasure()` 가 되돌린다.
+   * 처음 한 번 재고 쓴 만큼 더하고 버린 만큼 뺀다(바꾸는 자리가 이 파일에 닫혀 있다). 바깥 변경은 보존 정리의 `survey()` 가 되돌린다.
    */
   private measured = new Map<string, number>();
+  /** 훑는 동안 저장고가 바뀐 프로젝트 — 그 회차의 합계는 어긋났을 수 있어 쓰지 않는다. */
+  private changedDuringSurvey = new Set<string>();
+
+  /** 지난 실행이 적어 둔 크기로 시작한다 — 켜자마자 저장고 전체를 훑지 않게(§9 (E)). 잰 값이 있으면 그쪽이 이긴다. */
+  seedMeasure(projectName: string, bytes: number | undefined): void {
+    if (bytes === undefined || !Number.isFinite(bytes) || bytes < 0 || this.measured.has(projectName)) return;
+    this.measured.set(projectName, bytes);
+  }
+
+  /** 저장고를 메인 스레드를 붙잡지 않고 훑는다 — 크기를 새로 재고 파일 목록을 준다. 저장 폴더를 모르면 `null`. */
+  async survey(projectName: string): Promise<VaultSurvey | null> {
+    const root = this.dir(projectName);
+    if (!root) return null;
+    this.changedDuringSurvey.delete(projectName);
+    const blobs = await surveyDir(path.join(root, INSURANCE_BLOBS_DIR));
+    const mirrors = await surveyDir(path.join(root, INSURANCE_TRANSCRIPTS_DIR));
+    if (!this.changedDuringSurvey.delete(projectName) || !this.measured.has(projectName)) {
+      this.measured.set(projectName, blobs.bytes + mirrors.bytes);
+    }
+    return { blobs: blobs.files, mirrors: mirrors.files };
+  }
 
   /** 캐시가 서 있을 때만 델타를 얹는다. 없으면 다음 `measure()` 가 한 번 제대로 재고 시작한다. */
   private addMeasured(projectName: string, delta: number): void {
+    this.changedDuringSurvey.add(projectName);
     const cur = this.measured.get(projectName);
     if (cur === undefined) return;
     this.measured.set(projectName, Math.max(0, cur + delta));
@@ -136,90 +171,79 @@ export class InsuranceVault {
     }
   }
 
-  hasBlob(projectName: string, sha: string): boolean {
+  /**
+   * 색인 대조용 존재 판정 — 폴더 목록을 한 번씩만 읽어 답한다(§9). 부팅 복원은 사본 수천 개를 한 번에 묻는데
+   * 하나씩 `existsSync` 하면 그 수만큼 창이 멈춘다. 없는 폴더 = 빈 목록, 그 밖의 읽기 실패는 하나씩 다시 묻는다.
+   */
+  presence(projectName: string): VaultPresence {
     const root = this.dir(projectName);
-    if (!root) return false;
-    try {
-      return fs.existsSync(this.blobPath(root, sha));
-    } catch {
-      return false;
-    }
+    const lists = new Map<string, ReadonlySet<string> | null>();
+    const listed = (dir: string): ReadonlySet<string> | null => {
+      const hit = lists.get(dir);
+      if (hit !== undefined) return hit;
+      let names: ReadonlySet<string> | null;
+      try {
+        names = new Set(fs.readdirSync(dir));
+      } catch (err) {
+        names = (err as NodeJS.ErrnoException).code === 'ENOENT' ? new Set() : null;
+      }
+      lists.set(dir, names);
+      return names;
+    };
+    const has = (fp: string): boolean => listed(path.dirname(fp))?.has(path.basename(fp)) ?? fs.existsSync(fp);
+    return {
+      hasMirror: (sessionId) => root !== null && has(this.mirrorPath(root, sessionId)),
+      hasBlob: (sha) => root !== null && has(this.blobPath(root, sha)),
+    };
   }
 
-  /** 참조되지 않는 blob 만 지운다 — 삭제 후보는 **고아뿐**이다(§5.26 (H)). */
-  pruneOrphanBlobs(projectName: string, referenced: ReadonlySet<string>): { removed: number; bytes: number } {
+  /** 참조되지 않는 blob 만 지운다 — 삭제 후보는 **고아뿐**이다(§5.26 (H)). `survey` 를 주면 폴더를 다시 읽지 않는다. */
+  pruneOrphanBlobs(projectName: string, referenced: ReadonlySet<string>, survey?: VaultSurvey | null): { removed: number; bytes: number } {
     const root = this.dir(projectName);
-    const out = { removed: 0, bytes: 0 };
-    if (!root) return out;
-    const base = path.join(root, INSURANCE_BLOBS_DIR);
-    let shards: string[];
-    try {
-      shards = fs.readdirSync(base);
-    } catch {
-      return out;
-    }
-    for (const shard of shards) {
-      const shardDir = path.join(base, shard);
-      let files: string[];
-      try {
-        files = fs.readdirSync(shardDir);
-      } catch {
-        continue;
-      }
-      for (const f of files) {
-        if (referenced.has(f)) continue;
-        const fp = path.join(shardDir, f);
-        try {
-          const size = fs.statSync(fp).size;
-          // 지우지 않고 휴지통을 거친다(§5.26 (H)) — 참조가 0이라는 판정이 틀렸을 때
-          // 되돌릴 수단이 남아야 한다. 실패하면 남겨 둔다(못 옮긴 것을 지우면 그게 손실이다).
-          if (!this.toTrash(projectName, fp)) continue;
-          out.removed += 1;
-          out.bytes += size;
-        } catch (err) {
-          this.log(`[insurance] prune blob failed: ${fp}`, err);
-        }
-      }
-      // 빈 껍데기 폴더는 치운다(다음 스캔이 헛도는 것을 막는다).
+    if (!root) return { removed: 0, bytes: 0 };
+    const files = survey ? survey.blobs : listFilesUnder(path.join(root, INSURANCE_BLOBS_DIR));
+    const orphans = files.filter((fp) => !referenced.has(path.basename(fp)));
+    const out = this.trashOrphans(projectName, orphans);
+    // 빈 껍데기 폴더는 치운다(다음 스캔이 헛도는 것을 막는다).
+    for (const shardDir of new Set(orphans.map((fp) => path.dirname(fp)))) {
       try {
         if (fs.readdirSync(shardDir).length === 0) fs.rmdirSync(shardDir);
       } catch { /* 다른 쓰기와 겹쳤을 뿐 — 다음 회차가 치운다 */ }
     }
-    if (out.bytes > 0) this.addMeasured(projectName, -out.bytes);
     return out;
   }
 
-  /** 고아 **미러**를 놓는다(§5.26 (H)) — 미러는 마커로만 닿아, 마커가 밀려나면 아무도 못 여는 바이트가 된다. */
-  pruneOrphanMirrors(projectName: string, referenced: ReadonlySet<string>): { removed: number; bytes: number } {
-    const root = this.dir(projectName);
+  /**
+   * 지우지 않고 휴지통을 거친다(§5.26 (H)) — 참조가 0이라는 판정이 틀렸을 때 되돌릴 수단이 남아야 한다.
+   * 실패하면 남겨 둔다(못 옮긴 것을 지우면 그게 손실이다). 목록을 뜬 뒤 이미 사라진 것은 조용히 지나간다.
+   */
+  private trashOrphans(projectName: string, files: readonly string[]): { removed: number; bytes: number } {
     const out = { removed: 0, bytes: 0 };
-    if (!root) return out;
-    const base = path.join(root, INSURANCE_TRANSCRIPTS_DIR);
-    let files: string[];
-    try {
-      files = fs.readdirSync(base);
-    } catch {
-      return out;
-    }
-    // 파일명은 `mirrorPath` 가 **좁힌** 세션 id 다. 원장이 든 원본 id 와 그대로 견주면
-    // 좁히기가 실제로 글자를 바꾼 세션에서 살아 있는 미러를 고아로 오판한다 — 같은 함수로 좁혀 견준다.
-    const keys = new Set<string>();
-    for (const id of referenced) keys.add(safeSessionKey(id));
-    for (const f of files) {
-      if (!f.endsWith('.jsonl')) continue;
-      if (keys.has(f.slice(0, -'.jsonl'.length))) continue;
-      const fp = path.join(base, f);
+    for (const fp of files) {
       try {
         const size = fs.statSync(fp).size;
         if (!this.toTrash(projectName, fp)) continue;
         out.removed += 1;
         out.bytes += size;
       } catch (err) {
-        this.log(`[insurance] prune mirror failed: ${fp}`, err);
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') this.log(`[insurance] prune failed: ${fp}`, err);
       }
     }
     if (out.bytes > 0) this.addMeasured(projectName, -out.bytes);
     return out;
+  }
+
+  /** 고아 **미러**를 놓는다(§5.26 (H)) — 미러는 마커로만 닿아, 마커가 밀려나면 아무도 못 여는 바이트가 된다. */
+  pruneOrphanMirrors(projectName: string, referenced: ReadonlySet<string>, survey?: VaultSurvey | null): { removed: number; bytes: number } {
+    const root = this.dir(projectName);
+    if (!root) return { removed: 0, bytes: 0 };
+    const files = survey ? survey.mirrors : listFilesUnder(path.join(root, INSURANCE_TRANSCRIPTS_DIR));
+    // 파일명은 `mirrorPath` 가 **좁힌** 세션 id 다. 원장이 든 원본 id 와 그대로 견주면
+    // 좁히기가 실제로 글자를 바꾼 세션에서 살아 있는 미러를 고아로 오판한다 — 같은 함수로 좁혀 견준다.
+    const keys = new Set<string>();
+    for (const id of referenced) keys.add(safeSessionKey(id));
+    return this.trashOrphans(projectName, files.filter((fp) =>
+      fp.endsWith('.jsonl') && !keys.has(path.basename(fp, '.jsonl'))));
   }
 
   // ─── 파일 사본 (§5.26 (C)) ───
@@ -287,6 +311,17 @@ export class InsuranceVault {
       this.log(`[insurance] trash failed: ${absPath}`, err);
       return false;
     }
+  }
+
+  /** §5.26 (K-c) 장부 폴더 `<save>/insurance/ledger` — 만들지 않는다(쓰는 쪽이 만든다). */
+  ledgerDir(projectName: string): string | null {
+    const root = this.dir(projectName);
+    return root ? path.join(root, SESSION_LEDGER_DIR) : null;
+  }
+
+  /** §5.26 (K-d) 장부 파일도 휴지통을 거친다. 못 옮기면 `false`(지우지 않는다). */
+  trashFile(projectName: string, absPath: string): boolean {
+    return this.toTrash(projectName, absPath);
   }
 
   private mirrorPath(root: string, sessionId: string): string {
@@ -535,18 +570,46 @@ function safeSessionKey(sessionId: string): string {
 
 function measureDirBytes(dir: string): number {
   let total = 0;
+  for (const fp of listFilesUnder(dir)) {
+    try { total += fs.statSync(fp).size; } catch { /* 방금 지워졌을 뿐 */ }
+  }
+  return total;
+}
+
+function listFilesUnder(dir: string): string[] {
   let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
   } catch {
-    return 0;
+    return [];
   }
+  return entries.flatMap((e) => (e.isDirectory() ? listFilesUnder(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+}
+
+/** 한 번에 물어보는 파일 수. */
+const SURVEY_BATCH = 32;
+
+/** `measureDirBytes` 의 기다리지 않는 판 — 사라진 파일은 크기만 빠진다. */
+async function surveyDir(dir: string): Promise<{ files: string[]; bytes: number }> {
+  let entries: fs.Dirent[];
+  try {
+    entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch {
+    return { files: [], bytes: 0 };
+  }
+  const own = entries.filter((e) => !e.isDirectory()).map((e) => path.join(dir, e.name));
+  let files = own;
+  let bytes = 0;
   for (const e of entries) {
-    const fp = path.join(dir, e.name);
-    if (e.isDirectory()) total += measureDirBytes(fp);
-    else {
-      try { total += fs.statSync(fp).size; } catch { /* 방금 지워졌을 뿐 */ }
-    }
+    if (!e.isDirectory()) continue;
+    const sub = await surveyDir(path.join(dir, e.name));
+    files = files.concat(sub.files);
+    bytes += sub.bytes;
   }
-  return total;
+  for (let at = 0; at < own.length; at += SURVEY_BATCH) {
+    const sizes = await Promise.all(own.slice(at, at + SURVEY_BATCH).map((fp) =>
+      fs.promises.stat(fp).then((st) => st.size, () => 0)));
+    for (const size of sizes) bytes += size;
+  }
+  return { files, bytes };
 }

@@ -304,7 +304,7 @@ describe('§3.2 영속 왕복 — 색인이 사라지면 바이트는 고아가 
 });
 
 describe('§3.2.3 보존 — 예산은 실제로 지운다', () => {
-  it('나이가 지난 마커는 걷힌다', () => {
+  it('나이가 지난 마커는 걷힌다', async () => {
     retention = { ...retention, insuranceRetentionDays: 1 };
     const transcriptPath = writeTranscript();
     const m = ledger.recordCompact({
@@ -312,19 +312,19 @@ describe('§3.2.3 보존 — 예산은 실제로 지운다', () => {
       at: Date.now() - 3 * 24 * 60 * 60 * 1000,
     })!;
     expect(m).toBeDefined();
-    expect(ledger.applyRetention()).toBe(true);
+    expect(await ledger.applyRetention()).toBe(true);
     expect(ledger.full(PROJECT)?.markers.length).toBe(0);
     expect(ledger.full(PROJECT)?.retired?.markers).toBe(1);
   });
 
-  it('`0` 은 무제한이라 아무것도 걷지 않는다', () => {
+  it('`0` 은 무제한이라 아무것도 걷지 않는다', async () => {
     retention = { ...retention, insuranceRetentionDays: 0 };
     const transcriptPath = writeTranscript();
     ledger.recordCompact({
       projectName: PROJECT, sessionId: 's1', trigger: 'auto', transcriptPath,
       at: Date.now() - 3650 * 24 * 60 * 60 * 1000,
     });
-    ledger.applyRetention();
+    await ledger.applyRetention();
     expect(ledger.full(PROJECT)?.markers.length).toBe(1);
   });
 });
@@ -598,5 +598,92 @@ describe('§7.23 [지금 사본 뜨기] — 손 사본은 압축이 아니다', 
     expect(markers.filter((m) => m.snapshot).length).toBe(1);
     expect(revived.latestMarker(PROJECT, 's1')?.id).toBe(real.id);
     expect(revived.pendingOutcomes().every((m) => !m.snapshot)).toBe(true);
+  });
+});
+
+describe('§5.26 (E) ① 장부 조각 — 결과를 기다리지 않고 한 번만', () => {
+  it('요약 대조 전에도 장부 조각의 마커가 잡힌다', () => {
+    const transcriptPath = writeTranscript();
+    ledger.recordCompact({ projectName: PROJECT, sessionId: 's1', trigger: 'auto', transcriptPath });
+    expect(ledger.peekBriefing('s1')).toBeUndefined();
+    expect(ledger.peekLedgerBriefing('s1')).toBeDefined();
+  });
+
+  it('peek 은 못 박지 않고, mark 뒤에는 다시 나오지 않는다', () => {
+    const transcriptPath = writeTranscript();
+    const m = ledger.recordCompact({ projectName: PROJECT, sessionId: 's1', trigger: 'auto', transcriptPath })!;
+    expect(ledger.peekLedgerBriefing('s1')?.id).toBe(m.id);
+    expect(ledger.peekLedgerBriefing('s1')?.id).toBe(m.id);
+    expect(ledger.markLedgerBriefed(PROJECT, m.id)).toBe(true);
+    expect(ledger.markLedgerBriefed(PROJECT, m.id)).toBe(false);
+    expect(ledger.peekLedgerBriefing('s1')).toBeUndefined();
+  });
+
+  it('take 는 한 번만 주고, 복구 브리핑(`briefedAt`)과 서로 간섭하지 않는다', () => {
+    const transcriptPath = writeTranscript();
+    const m = ledger.recordCompact({ projectName: PROJECT, sessionId: 's1', trigger: 'auto', transcriptPath })!;
+    ledger.attachOutcome(PROJECT, m.id, {
+      at: Date.now(), summaryBytes: 100, carriedCount: 0,
+      notCarried: { openFiles: ['/a/b.ts'], recentEdits: [], runningTasks: [], goalSteps: [], teammates: [] },
+    });
+    expect(ledger.takeLedgerBriefing('s1')).toBeDefined();
+    expect(ledger.takeLedgerBriefing('s1')).toBeUndefined();
+    expect(ledger.peekBriefing('s1')).toBeDefined();
+  });
+
+  it('손 사본은 압축이 아니라 장부 조각도 싣지 않는다', () => {
+    const transcriptPath = writeTranscript();
+    ledger.recordCompact({ projectName: PROJECT, sessionId: 's1', trigger: 'manual', transcriptPath, snapshot: true });
+    expect(ledger.peekLedgerBriefing('s1')).toBeUndefined();
+  });
+
+  it('`ledgerBriefedAt` 은 체크포인트 왕복에서 살아남는다 — 재기동 뒤 같은 조각이 또 실리지 않게', () => {
+    const transcriptPath = writeTranscript();
+    const m = ledger.recordCompact({ projectName: PROJECT, sessionId: 's1', trigger: 'auto', transcriptPath })!;
+    ledger.markLedgerBriefed(PROJECT, m.id);
+    const revived = makeLedger();
+    revived.restore(ledger.toCheckpoint(PROJECT));
+    expect(revived.peekLedgerBriefing('s1')).toBeUndefined();
+  });
+});
+
+describe('§5.26 (K-c) 세션 장부 — 색인은 체크포인트, 본문은 파일', () => {
+  const rec = (l: InsuranceLedgerService, id: string, text: string) => l.recordSessionLedger({
+    projectName: PROJECT, lineageId: 'sub-1', id, kind: 'directive', text, origin: { at: 1, via: 'queue' },
+  });
+
+  it('장부만 있어도 체크포인트가 선다(빈 원장 판정이 장부를 본다)', () => {
+    expect(ledger.toCheckpoint(PROJECT)).toBeUndefined();
+    expect(rec(ledger, 'cmd:1', '테스트는 고치지 말 것').ok).toBe(true);
+    const cp = ledger.toCheckpoint(PROJECT);
+    expect(cp?.sessionLedgers?.[0]?.lineageId).toBe('sub-1');
+    expect(cp?.sessionLedgers?.[0]?.counts.directives).toBe(1);
+  });
+
+  it('복원하면 파일에서 다시 접는다', () => {
+    rec(ledger, 'cmd:1', '첫 지시');
+    rec(ledger, 'cmd:2', '둘째 지시');
+    const revived = makeLedger();
+    revived.restore(ledger.toCheckpoint(PROJECT));
+    expect(revived.sessionLedger.list(PROJECT, 'sub-1').map((e) => e.text)).toEqual(['첫 지시', '둘째 지시']);
+  });
+
+  it('파일이 사라졌으면 "장부 파일 없음"으로 선다(없는 것을 있다고 적지 않는다)', () => {
+    rec(ledger, 'cmd:1', '첫 지시');
+    const cp = ledger.toCheckpoint(PROJECT);
+    fs.rmSync(path.join(saveDir, 'insurance', 'ledger'), { recursive: true, force: true });
+    const revived = makeLedger();
+    revived.restore(cp);
+    expect(revived.sessionLedger.index(PROJECT, 'sub-1')?.missing).toBe(true);
+    expect(revived.sessionLedger.list(PROJECT, 'sub-1')).toEqual([]);
+  });
+
+  it('병합은 계보 합집합 — 마커가 없어도 장부 색인은 들어온다', () => {
+    rec(ledger, 'cmd:1', '첫 지시');
+    const cp = ledger.toCheckpoint(PROJECT);
+    const other = makeLedger();
+    other.merge(cp);
+    other.merge(cp);
+    expect(other.sessionLedger.listIndexes(PROJECT).length).toBe(1);
   });
 });

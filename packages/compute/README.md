@@ -67,6 +67,12 @@ Current execution boundaries:
   including a worker round trip. Main-thread packing and result mapping took
   0.4 ms. Unchanged layouts are cached, concurrent identical requests share one
   job, and obsolete page results cannot replace the current view.
+- Session recall (`recall_scan`) runs in a per-request server worker that
+  receives the compiled module through `workerData`. Queries with ASCII
+  letters need case folding and use Rust; on a synthetic 64 MiB transcript it
+  took 29-66 ms including Wasm copies versus 113-183 ms for a folded JS copy plus
+  `Buffer.indexOf`. Queries without ASCII letters stay on native
+  `Buffer.indexOf` (9.6 ms versus 28.8 ms), a measured exception.
 - Satellite return-path checks and stream indexing run synchronously because
   their result belongs to the current physics step or render. Keep their
   boundary-inclusive cost within the frame budget; larger future jobs belong in

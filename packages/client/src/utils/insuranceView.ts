@@ -9,11 +9,12 @@ import type {
   ResurrectableSession,
 } from '@vibisual/shared';
 import { isShellToolName } from '@vibisual/shared';
+import { scopedLedgerEntryCount } from './sessionLedgerView.js';
 
-/** §7.23 — 팝업의 네 갈피. */
-export type InsuranceTab = 'compacts' | 'notCarried' | 'preimages' | 'resurrect';
+/** §7.23 — 팝업의 다섯 갈피(⑤ 장부는 §5.26 (K)·(P)). */
+export type InsuranceTab = 'compacts' | 'notCarried' | 'preimages' | 'resurrect' | 'ledger';
 
-export const INSURANCE_TABS: InsuranceTab[] = ['compacts', 'notCarried', 'preimages', 'resurrect'];
+export const INSURANCE_TABS: InsuranceTab[] = ['compacts', 'notCarried', 'preimages', 'resurrect', 'ledger'];
 
 /** 갈피 제목의 i18n 키. */
 export const INSURANCE_TAB_LABEL_KEY: Record<InsuranceTab, string> = {
@@ -21,6 +22,7 @@ export const INSURANCE_TAB_LABEL_KEY: Record<InsuranceTab, string> = {
   notCarried: 'panel.insurance.tabs.notCarried',
   preimages: 'panel.insurance.tabs.preimages',
   resurrect: 'panel.insurance.tabs.resurrect',
+  ledger: 'panel.insurance.tabs.ledger',
 };
 
 /** 그 프로젝트의 원장 한 장. 없으면 `undefined` — 화면은 "아직 겪지 않았다"로 적는다. */
@@ -110,6 +112,10 @@ export interface InsuranceSessionScope {
   subAgentId?: string | null;
   /** 그 탭의 CLI 세션 UUID(`SubAgent.sessionId`). */
   sessionId?: string | null;
+  /** §5.26 (P) ③ 그 탭이 거쳐 온 옛 CLI 세션 UUID 들(`SubAgent.sessionLineage`) — 교대 전 줄도 같은 탭의 것이다. */
+  lineageSessionIds?: readonly string[] | null;
+  /** §5.26 (K) ① 그 탭의 장부 계보 키(`ledgerLineageId` → 탭 id). 탭이 없으면 비운다 — 장부는 세션 UUID 로 찾는다. */
+  ledgerLineageId?: string | null;
 }
 
 /** 원장의 세션 줄들이 공통으로 갖는 좌표(감시 한 줄 · 세션별 집계 한 줄). */
@@ -124,6 +130,7 @@ export function matchesInsuranceSession(row: InsuranceSessionRow, scope: Insuran
   if (scope.subAgentId || scope.sessionId) {
     if (scope.subAgentId && row.subAgentId === scope.subAgentId) return true;
     if (scope.sessionId && row.sessionId === scope.sessionId) return true;
+    if (row.sessionId && scope.lineageSessionIds?.includes(row.sessionId)) return true;
     return false;
   }
   return !!row.agentId && row.agentId === scope.agentId;
@@ -258,11 +265,12 @@ export function scopeRowCount(
   if (tab === 'notCarried') return scopedNotCarriedRows(led, level, scope).length;
   if (tab === 'compacts') return filterByScope(led.markers, level, scope).length;
   if (tab === 'preimages') return filterByScope(led.preimages, level, scope).length;
+  if (tab === 'ledger') return scopedLedgerEntryCount(led, level, scope);
   return filterByScope(led.resurrectable, level, scope).length;
 }
 
 /**
- * §5.26 (I) ⑤ — 눈금 안에서 압축이 실패로 끝난 횟수. 「압축 기록」 갈피 이름 옆 칩이 쓰고, 주어는 이 창의 눈금이다(네 갈피가 같은 눈금).
+ * §5.26 (I) ⑤ — 눈금 안에서 압축이 실패로 끝난 횟수. 「압축 기록」 갈피 이름 옆 칩이 쓰고, 주어는 이 창의 눈금이다(다섯 갈피가 같은 눈금).
  * 세는 것은 서버다(§3.1) — 전선의 `markers` 는 잘려 있어 세면 어긋난다.
  * - `project` — 서버가 접은 `counts.failedCompacts` 를 그대로 읽는다(세션 줄을 다시 더하지 않는다).
  * - `agent`·`session` — `sessionCounts` 에서 `rowInScope` 에 드는 줄만 더한다(칩과 목록이 같은 세션을 가리킨다). 집계를 못 받았으면 0 —

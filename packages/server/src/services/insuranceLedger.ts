@@ -18,6 +18,7 @@ import {
   INSURANCE_MARKERS_MAX_PER_PROJECT,
   INSURANCE_PREIMAGES_MAX_PER_PROJECT,
   INSURANCE_PREIMAGE_MAX_BYTES,
+  INSURANCE_SNAPSHOT_LEDGERS,
   INSURANCE_SNAPSHOT_MARKERS,
   INSURANCE_SNAPSHOT_PREIMAGES,
   INSURANCE_TAIL_MAX_CHARS,
@@ -25,8 +26,10 @@ import {
   isExpiredByDays,
 } from '@vibisual/shared';
 import { pathKey } from './pathKey.js';
-import { InsuranceVault, fileMtime, fileSize, hashHead } from './insuranceVault.js';
+import { InsuranceVault, fileMtime, fileSize, hashHead, type VaultSurvey } from './insuranceVault.js';
 import { emptyWorkingSet } from './compactDiff.js';
+import { SessionLedgerService } from './sessionLedger.js';
+import type { SessionLedgerEditInput, SessionLedgerRecordInput, SessionLedgerRecordResult } from './sessionLedger.js';
 
 /** 보존 축을 밖에서 읽어 온다 — 서비스가 앱 상태를 직접 물면 시험이 그 기계의 설정 파일에 좌우된다. */
 export type InsuranceRetentionReader = () => Pick<
@@ -94,6 +97,25 @@ export class InsuranceLedgerService {
     private retention: InsuranceRetentionReader,
     private log: (message: string, err: unknown) => void = () => {},
   ) {}
+
+  /** §5.26 (K) 세션 장부 — 원장의 셋째 배열(색인)로 네 지점을 함께 지난다. 바깥은 아래 위임 메서드로만 고친다(프로젝트 원장이 서게). */
+  readonly sessionLedger = new SessionLedgerService({
+    ledgerDir: (projectName) => this.vault.ledgerDir(projectName),
+    trash: (projectName, absPath) => this.vault.trashFile(projectName, absPath),
+    log: (message, err) => this.log(message, err),
+  });
+
+  recordSessionLedger(input: SessionLedgerRecordInput, now?: number): SessionLedgerRecordResult {
+    if (!input.projectName) return { ok: false, id: input.id, error: 'empty' };
+    this.state(input.projectName); // 장부만 있는 프로젝트도 방송·체크포인트에 서게
+    return this.sessionLedger.record(input, now);
+  }
+
+  editSessionLedger(input: SessionLedgerEditInput): SessionLedgerRecordResult {
+    if (!input.projectName) return { ok: false, id: input.id ?? '', error: 'empty' };
+    this.state(input.projectName);
+    return this.sessionLedger.edit(input);
+  }
 
   private state(projectName: string): LedgerState {
     let s = this.ledgers.get(projectName);
@@ -219,6 +241,15 @@ export class InsuranceLedgerService {
     return best;
   }
 
+  /** id 로 마커 하나(프로젝트를 모르는 자리 — §5.26 (P) 교대 블록·커밋). */
+  markerById(markerId: string): CompactMarker | undefined {
+    for (const state of this.ledgers.values()) {
+      const m = state.markerById.get(markerId);
+      if (m) return m;
+    }
+    return undefined;
+  }
+
   /** `PostCompact` 를 결과 없는 최근 마커에 새긴다(결과가 붙은 마커면 다음 압축 것이거나 중복). 마커가 없으면 아무것도 안 한다 — 지어낸 마커는 오프셋이 없어 (D) 가 전체를 요약으로 읽는다. */
   notePostCompact(sessionId: string, now: number = Date.now()): boolean {
     const marker = this.findLatestMarker(sessionId);
@@ -262,6 +293,8 @@ export class InsuranceLedgerService {
       if (shortfall) {
         m.resumeShortfall = true;
         delete m.briefedAt;
+        // §5.26 (G) — 되살아난 빈 문맥에는 장부도 처음이다.
+        delete m.ledgerBriefedAt;
       }
       return true;
     }
@@ -293,6 +326,35 @@ export class InsuranceLedgerService {
     const m = this.ledgers.get(projectName)?.markerById.get(markerId);
     if (!m || m.briefedAt) return false;
     m.briefedAt = now;
+    return true;
+  }
+
+  /**
+   * §5.26 (E) ① 장부 조각을 실을 마커 — 손 사본 아닌 최근 마커이고 `ledgerBriefedAt` 이 비었으면. `outcome` 을 기다리지 않는다
+   * (요약 판정은 +2~28분 늦고, 장부는 요약과 무관한 원문이다). 못 박지 않는다 — 조립은 주입원 표를 잴 때도 불린다.
+   */
+  peekLedgerBriefing(sessionId: string): CompactMarker | undefined {
+    let best: CompactMarker | undefined;
+    for (const state of this.ledgers.values()) {
+      const m = state.latestBySession.get(sessionId);
+      if (m && !m.ledgerBriefedAt && (!best || m.at > best.at)) best = m;
+    }
+    return best;
+  }
+
+  /** 훅 경로용 — 집는 순간 못 박는다(그 통로는 보냈는지 되물을 자리가 없다). */
+  takeLedgerBriefing(sessionId: string, now: number = Date.now()): CompactMarker | undefined {
+    const m = this.peekLedgerBriefing(sessionId);
+    if (!m) return undefined;
+    m.ledgerBriefedAt = now;
+    return m;
+  }
+
+  /** 실제로 보낸 뒤 못 박는다. 이미 찍혔으면 `false`. */
+  markLedgerBriefed(projectName: string, markerId: string, now: number = Date.now()): boolean {
+    const m = this.ledgers.get(projectName)?.markerById.get(markerId);
+    if (!m || m.ledgerBriefedAt) return false;
+    m.ledgerBriefedAt = now;
     return true;
   }
 
@@ -366,13 +428,15 @@ export class InsuranceLedgerService {
   // ─── (H) 보존 정책 ───
 
   /** 캡·나이·예산 한 바퀴(바뀌면 `true`). **부팅 시 한 번이 정본 시점**(§3.2.3) — 설정 변경 때만 돌면 나이 만료·고아 회수가 영영 안 돈다. */
-  applyRetention(now: number = Date.now()): boolean {
+  async applyRetention(now: number = Date.now()): Promise<boolean> {
     const days = this.retention().insuranceRetentionDays;
     let changed = false;
-    for (const [projectName, state] of this.ledgers) {
-      // 한 바퀴의 시작에서 크기 캐시를 버린다 — 이 자리가 유일하게 "천천히 표류했을 수 있다"를
-      // 아는 순간이다(바깥에서 폴더를 지웠거나 휴지통을 비웠을 수 있다).
-      this.vault.invalidateMeasure(projectName);
+    for (const projectName of [...this.ledgers.keys()]) {
+      // 한 바퀴의 시작에서 크기를 새로 잰다 — 이 자리가 유일하게 "천천히 표류했을 수 있다"를
+      // 아는 순간이다(바깥에서 폴더를 지웠거나 휴지통을 비웠을 수 있다). 훑기는 메인 스레드 밖이다(§9 (E)).
+      const survey = await this.vault.survey(projectName);
+      const state = this.ledgers.get(projectName);
+      if (!state) continue; // 훑는 사이에 이름이 바뀌었거나 닫혔다
       const liveSessions = this.liveSessions?.() ?? new Set<string>();
       const beforeM = state.markers.length;
       const beforeP = state.preimages.length;
@@ -392,9 +456,11 @@ export class InsuranceLedgerService {
       const trimmedM = this.trimMarkers(projectName, state);
       const trimmedP = this.trimPreimages(projectName, state);
       if (trimmedM || trimmedP) changed = true;
-      if (this.enforceVaultBudget(projectName)) changed = true;
-      if (this.pruneOrphans(projectName, state)) changed = true;
+      if (this.enforceVaultBudget(projectName, survey)) changed = true;
+      if (this.pruneOrphans(projectName, state, survey)) changed = true;
     }
+    // §5.26 (K-d) — 장부도 같은 한 바퀴에서 나이·계보 수를 보고 묘비를 걷는다.
+    if (this.sessionLedger.applyRetention(days, now)) changed = true;
     return changed;
   }
 
@@ -463,7 +529,7 @@ export class InsuranceLedgerService {
    * 마커는 수백 바이트이고, 마커만 있어도 압축 실패·요약 부실·resume 문맥 소실 셋은
    * 옛 JSONL 로 복구된다(§5.26 (B) 마지막 항목).
    */
-  private enforceVaultBudget(projectName: string): boolean {
+  private enforceVaultBudget(projectName: string, survey?: VaultSurvey | null): boolean {
     const maxMB = this.retention().insuranceVaultMaxMB;
     if (!Number.isFinite(maxMB) || maxMB <= 0) return false; // 0 = 무제한(§3.2.3)
     const budget = maxMB * 1024 * 1024;
@@ -492,7 +558,7 @@ export class InsuranceLedgerService {
       p.skipped = 'budget';
       changed = true;
     }
-    if (changed) this.pruneOrphans(projectName, state);
+    if (changed) this.pruneOrphans(projectName, state, survey);
     return changed;
   }
 
@@ -500,19 +566,19 @@ export class InsuranceLedgerService {
    * 고아 바이트 그물(§5.26 (H)) — 폴더를 훑어 부팅 `applyRetention`·예산 초과 때만, 평소는 `trimMarkers`/`trimPreimages` 표적 회수.
    * blob 과 미러 **둘 다** — 마커 없는 미러는 부활 목록이 닿지 못한다.
    */
-  private pruneOrphans(projectName: string, state: LedgerState): boolean {
+  private pruneOrphans(projectName: string, state: LedgerState, survey?: VaultSurvey | null): boolean {
     const referenced = new Set<string>();
     for (const p of state.preimages) {
       if (p.sha256) referenced.add(p.sha256);
     }
-    const blobs = this.vault.pruneOrphanBlobs(projectName, referenced);
+    const blobs = this.vault.pruneOrphanBlobs(projectName, referenced, survey);
     if (blobs.removed > 0) state.retired.bytes += blobs.bytes;
 
     // 살아 있는 세션의 미러는 마커가 아직 없어도 남긴다 — 압축이 이제 막 시작된 세션의
     // 사본을 우리가 먼저 지우면, 그 세션이 죽었을 때 되살릴 것이 없다(§3.2.3 규칙 2).
     const sessions = new Set<string>(this.liveSessions?.() ?? []);
     for (const m of state.markers) sessions.add(m.sessionId);
-    const mirrors = this.vault.pruneOrphanMirrors(projectName, sessions);
+    const mirrors = this.vault.pruneOrphanMirrors(projectName, sessions, survey);
     if (mirrors.removed > 0) state.retired.bytes += mirrors.bytes;
 
     return blobs.removed > 0 || mirrors.removed > 0;
@@ -556,8 +622,9 @@ export class InsuranceLedgerService {
   toCheckpoint(projectName: string, now: number = Date.now()): ProjectInsuranceLedger | undefined {
     const state = this.ledgers.get(projectName);
     if (!state) return undefined;
+    // ⚠ 장부 색인도 본다 — 빠지면 장부만 있는 프로젝트가 저장되지 않아 껐다 켤 때 장부 파일이 주인 없는 고아가 된다(§5.26 (K-c)).
     if (state.markers.length === 0 && state.preimages.length === 0 && state.retired.markers === 0
-      && state.retired.preimages === 0 && state.retired.bytes === 0) {
+      && state.retired.preimages === 0 && state.retired.bytes === 0 && !this.sessionLedger.hasAny(projectName)) {
       return undefined; // 빈 필드로 체크포인트를 늘리지 않는다
     }
     return this.build(projectName, state, now);
@@ -590,6 +657,13 @@ export class InsuranceLedgerService {
     }
     if (state.retired.markers > 0 || state.retired.preimages > 0 || state.retired.bytes > 0) {
       ledger.retired = { ...state.retired };
+    }
+    // 방송(잘린 목록)에는 최근 계보만, 디스크 포맷·전량 조회에는 전부.
+    const sessionLedgers = this.sessionLedger.listIndexes(projectName, markerLimit === undefined ? undefined : INSURANCE_SNAPSHOT_LEDGERS);
+    if (sessionLedgers.length > 0) {
+      ledger.sessionLedgers = sessionLedgers;
+      const latest = sessionLedgers.reduce((n, i) => Math.max(n, i.updatedAt), 0);
+      if (latest > ledger.updatedAt) ledger.updatedAt = latest;
     }
     return ledger;
   }
@@ -629,6 +703,8 @@ export class InsuranceLedgerService {
     state.preimages.sort((a, b) => b.at - a.at);
     this.reindex(state);
     this.ledgers.set(ledger.projectName, state);
+    this.vault.seedMeasure(ledger.projectName, ledger.counts?.vaultBytes);
+    this.sessionLedger.restore(ledger.projectName, ledger.sessionLedgers);
     // 복원 직후 사본이 실제로 남아 있는지 대조한다 — 미러가 예산에 밀려 지워졌는데
     // `mirrored: true` 로 되살아나면 화면이 없는 사본을 있다고 말한다.
     this.reconcileMirrors(ledger.projectName, state);
@@ -638,9 +714,12 @@ export class InsuranceLedgerService {
   merge(ledger: ProjectInsuranceLedger | undefined): void {
     if (!ledger?.projectName) return;
     const state = this.state(ledger.projectName);
+    this.vault.seedMeasure(ledger.projectName, ledger.counts?.vaultBytes);
     if (state.markers.length === 0 && state.preimages.length === 0) {
       state.retired = ledger.retired ? { ...ledger.retired } : emptyRetired();
     }
+    // 장부 색인은 마커·사본과 따로 합친다 — 아래 "더한 줄이 없으면 끝" 앞에서 해야 장부만 든 체크포인트가 빠지지 않는다.
+    this.sessionLedger.merge(ledger.projectName, ledger.sessionLedgers);
     let added = false;
     for (const raw of ledger.markers ?? []) {
       if (!raw?.id || state.markerById.has(raw.id)) continue;
@@ -670,6 +749,7 @@ export class InsuranceLedgerService {
     // 물려받는다. 합치는 길이든 그대로 옮기는 길이든 같으므로 갈라지기 전에 한 번 버린다.
     this.vault.invalidateMeasure(from);
     this.vault.invalidateMeasure(to);
+    this.sessionLedger.relabel(from, to);
     for (const m of state.markers) m.projectName = to;
     for (const p of state.preimages) p.projectName = to;
     this.ledgers.delete(from);
@@ -713,13 +793,14 @@ export class InsuranceLedgerService {
    * 예산 LRU 로 미러가 지워졌거나 사용자가 폴더를 지운 뒤 되살아난 색인이 여기서 걸린다.
    */
   private reconcileMirrors(projectName: string, state: LedgerState): void {
+    const present = this.vault.presence(projectName);
     for (const m of state.markers) {
       if (!m.mirrored) continue;
-      if (!this.vault.mirrorFile(projectName, m.sessionId)) m.mirrored = false;
+      if (!present.hasMirror(m.sessionId)) m.mirrored = false;
     }
     for (const p of state.preimages) {
       if (!p.sha256 || p.skipped) continue;
-      if (!this.vault.hasBlob(projectName, p.sha256)) {
+      if (!present.hasBlob(p.sha256)) {
         delete p.sha256;
         p.skipped = 'budget';
       }
@@ -839,6 +920,7 @@ function sanitizeMarker(raw: CompactMarker): CompactMarker {
   if (raw.model) m.model = raw.model;
   if (raw.outcome) m.outcome = { ...raw.outcome };
   if (Number.isFinite(raw.briefedAt)) m.briefedAt = raw.briefedAt;
+  if (Number.isFinite(raw.ledgerBriefedAt)) m.ledgerBriefedAt = raw.ledgerBriefedAt;
   // 완료 훅 도착 사실은 재시작을 넘어 살아야 한다 — 껐다 켠 뒤 스윕이 이 마커를 다시 집는데,
   // 그때 이 표식이 없으면 "완료 훅이 온 적 없다"로 읽어 멀쩡한 압축을 실패로 못 박는다.
   if (Number.isFinite(raw.postCompactAt)) m.postCompactAt = raw.postCompactAt;
@@ -852,6 +934,7 @@ function sanitizeMarker(raw: CompactMarker): CompactMarker {
   if (rekeyed) {
     m.sessionId = rekeyed;
     if (m.briefedAt === undefined) m.briefedAt = m.outcome?.at ?? m.at;
+    if (m.ledgerBriefedAt === undefined) m.ledgerBriefedAt = m.briefedAt;
   }
   return m;
 }

@@ -150,3 +150,58 @@ describe('§5.26 (E) 훅 경로 — 바깥 세션은 그대로 받는다', () =>
     expect(graph.peekCompactBriefing(EXTERNAL)).toBeDefined();
   });
 });
+
+describe('§5.26 (P) 요약 줄 위치 — 교대가 요약만 떼어 읽는 자리', () => {
+  it('대조 결과에 요약 줄의 바이트 위치가 실리고, 그 자리는 요약 줄의 시작이다', () => {
+    const { graph } = setup();
+    const outcome = graph.peekCompactBriefing(TAB_A)?.outcome;
+    expect(typeof outcome?.summaryOffset).toBe('number');
+    const buf = fs.readFileSync(path.join(root, `${TAB_A}.jsonl`));
+    const line = buf.subarray(outcome!.summaryOffset!).toString('utf8').split('\n')[0]!;
+    expect(JSON.parse(line).isCompactSummary).toBe(true);
+  });
+});
+
+describe('§5.26 (E) ① 훅 경로 — 장부 조각', () => {
+  const marker = { id: 'm1', projectName: 'p', sessionId: EXTERNAL } as CompactMarker;
+
+  function ledgerDeps(over: Partial<HookRecoveryDeps> = {}): HookRecoveryDeps & { takeLedger: ReturnType<typeof vi.fn> } {
+    return {
+      isAssembledByUs: () => false,
+      enabled: () => true,
+      take: () => undefined,
+      takeLedger: vi.fn(() => marker),
+      buildLedger: () => '\n\n# 세션 장부 — 조각',
+      ...over,
+    } as HookRecoveryDeps & { takeLedger: ReturnType<typeof vi.fn> };
+  }
+
+  it('요약 대조를 기다리지 않고 장부 조각을 싣는다', () => {
+    expect(takeHookRecoveryBriefing(EXTERNAL, ledgerDeps())).toContain('# 세션 장부');
+  });
+
+  it('장부 조각이 복구 브리핑보다 앞선다', () => {
+    const graph = new ProjectGraph();
+    graph.registerProject(root);
+    const file = transcript(EXTERNAL);
+    graph.recordCompactMarker({ sessionId: EXTERNAL, transcriptPath: file, cwd: root, runningTasks: [TASK] });
+    appendCompaction(file);
+    graph.sweepCompactOutcomes();
+    const out = takeHookRecoveryBriefing(EXTERNAL, ledgerDeps({ take: (sid) => graph.takeCompactBriefing(sid) }));
+    expect(out.indexOf('# 세션 장부')).toBeGreaterThanOrEqual(0);
+    expect(out.indexOf('# 세션 장부')).toBeLessThan(out.indexOf('# 방금 대화가 압축됐다'));
+  });
+
+  it('우리가 조립하는 세션·꺼 둔 세션에서는 꺼내지도 않는다', () => {
+    const assembled = ledgerDeps({ isAssembledByUs: () => true });
+    expect(takeHookRecoveryBriefing(EXTERNAL, assembled)).toBe('');
+    expect(assembled.takeLedger).not.toHaveBeenCalled();
+    const off = ledgerDeps({ enabled: () => false });
+    expect(takeHookRecoveryBriefing(EXTERNAL, off)).toBe('');
+    expect(off.takeLedger).not.toHaveBeenCalled();
+  });
+
+  it('장부가 비면 0바이트', () => {
+    expect(takeHookRecoveryBriefing(EXTERNAL, ledgerDeps({ buildLedger: () => '' }))).toBe('');
+  });
+});

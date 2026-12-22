@@ -8,6 +8,7 @@ mod image;
 mod video;
 mod material;
 mod surface_wear;
+mod recall;
 
 #[no_mangle]
 pub extern "C" fn compute_api_version() -> u32 { 1 }

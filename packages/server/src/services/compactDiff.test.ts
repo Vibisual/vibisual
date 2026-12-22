@@ -9,6 +9,7 @@ import {
   emptyWorkingSet,
   extractSummaryText,
   hasNotCarried,
+  scanCompactChunk,
 } from './compactDiff.js';
 
 // §5.26 (D)(E) — 압축 전후 대조 + 복원 브리핑. 판정에 모델이 없어 이 시험이 지키는 것은 정확도가 아니라 정직함이다 —
@@ -167,5 +168,43 @@ describe('§5.26 (G) buildFreshResurrectBlock — fresh 부활 첫 턴 브리핑
     expect(block.length).toBeLessThanOrEqual(600);
     expect(block).toContain('/keep/me.jsonl');
     expect(block).toContain('다음 턴부터 실리지 않는다');
+  });
+});
+
+describe('§5.26 (P) scanCompactChunk — 요약 줄의 바이트 위치', () => {
+  it('요약 줄이 조각 안에서 시작하는 바이트(여러 바이트 글자 포함)', () => {
+    const before = `${JSON.stringify({ type: 'user', message: { content: '한글 앞 대화' } })}\n`;
+    const boundary = `${JSON.stringify({ type: 'system', subtype: 'compact_boundary' })}\n`;
+    const summary = `${JSON.stringify({ type: 'user', isCompactSummary: true, message: { content: '요약 본문' } })}\n`;
+    const chunk = before + boundary + summary;
+    const out = scanCompactChunk(chunk);
+    expect(out.summaryText).toContain('요약 본문');
+    expect(out.summaryLineOffset).toBe(Buffer.byteLength(before + boundary, 'utf8'));
+    const buf = Buffer.from(chunk, 'utf8');
+    expect(buf.subarray(out.summaryLineOffset!).toString('utf8').startsWith('{"type":"user","isCompactSummary"')).toBe(true);
+  });
+
+  it('요약을 못 보면 위치도 없다', () => {
+    const out = scanCompactChunk(`${JSON.stringify({ type: 'system', subtype: 'compact_boundary' })}\n`);
+    expect(out.summaryLineOffset).toBeUndefined();
+  });
+});
+
+describe('§5.26 (K-e) buildFreshResurrectBlock — 장부 조각', () => {
+  it('장부만 있어도 블록이 선다', () => {
+    const block = buildFreshResurrectBlock({ ledgerBlock: '## 세션 장부 — 이전 대화의 지시·결정 원문\n- [지시] 테스트 고치지 말 것' });
+    expect(block).toContain('테스트 고치지 말 것');
+  });
+
+  it('넘치면 작업셋 본문부터 덜고 장부는 남긴다', () => {
+    const many = Array.from({ length: 40 }, (_, i) => `/very/long/path/segment/number/${i}/file-${i}.ts`);
+    const block = buildFreshResurrectBlock({
+      transcriptPath: '/keep/me.jsonl',
+      ledgerBlock: '## 세션 장부\n- [금지] main 에 push 금지',
+      workingSet: ws({ openFiles: many, recentEdits: many, runningTasks: many }),
+    }, 900);
+    expect(block.length).toBeLessThanOrEqual(900);
+    expect(block).toContain('main 에 push 금지');
+    expect(block).toContain('/keep/me.jsonl');
   });
 });

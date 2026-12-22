@@ -13,13 +13,21 @@ export interface HookRecoveryDeps {
   enabled: () => boolean;
   /** 꺼내며 못 박는다(`takeCompactBriefing`). */
   take: (claudeSessionId: string) => CompactMarker | undefined;
+  /** §5.26 (E) ① 장부 조각 — 꺼내며 `ledgerBriefedAt` 을 박는다(`takeLedgerBriefing`). 결과를 기다리지 않는다. */
+  takeLedger?: (claudeSessionId: string) => CompactMarker | undefined;
+  /** 그 마커의 계보로 장부 조각을 만든다. 빈 장부면 빈 문자열. */
+  buildLedger?: (marker: CompactMarker) => string;
 }
 
 export function takeHookRecoveryBriefing(claudeSessionId: string, deps: HookRecoveryDeps): string {
   if (!claudeSessionId) return '';
   // 꺼내기 **전에** 거른다 — 꺼낸 뒤 버리면 `briefedAt` 이 찍혀 스폰 경로가 실을 마커가 사라진다.
   if (deps.isAssembledByUs(claudeSessionId) || !deps.enabled()) return '';
+  const ledgerMarker = deps.takeLedger?.(claudeSessionId);
+  const ledger = ledgerMarker && deps.buildLedger ? deps.buildLedger(ledgerMarker) : '';
   const marker = deps.take(claudeSessionId);
-  if (!marker?.outcome || !hasNotCarried(marker.outcome.notCarried)) return '';
-  return buildRecoveryBlock(marker.outcome.notCarried);
+  const recovery = marker?.outcome && hasNotCarried(marker.outcome.notCarried)
+    ? buildRecoveryBlock(marker.outcome.notCarried)
+    : '';
+  return ledger + recovery;
 }

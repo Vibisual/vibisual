@@ -99,8 +99,8 @@ function ledger(over: Partial<ProjectInsuranceLedger> = {}): ProjectInsuranceLed
 }
 
 describe('§7.23 갈피', () => {
-  it('네 갈피가 모두 제목 키를 가진다 — 키가 빠지면 빈 갈피가 그려진다', () => {
-    expect(INSURANCE_TABS).toHaveLength(4);
+  it('다섯 갈피가 모두 제목 키를 가진다 — 키가 빠지면 빈 갈피가 그려진다', () => {
+    expect(INSURANCE_TABS).toEqual(['compacts', 'notCarried', 'preimages', 'resurrect', 'ledger']);
     for (const id of INSURANCE_TABS) {
       expect(INSURANCE_TAB_LABEL_KEY[id]).toMatch(/^panel\.insurance\.tabs\./);
     }
@@ -324,6 +324,16 @@ describe('§5.26 (I) matchesInsuranceSession — 두 id 는 namespace 가 다르
     expect(matchesInsuranceSession(other, { agentId: 'agent-1' })).toBe(false);
     // 소유 버블을 모르는 줄은 아무 데도 붙이지 않는다(넘겨짚지 않는다).
     expect(matchesInsuranceSession({ sessionId: 'uuid-3' }, { agentId: 'agent-1' })).toBe(false);
+  });
+
+  it('§5.26 (P) 교대 전 옛 세션의 줄도 같은 탭의 것이다 — 계보 UUID 로 잡힌다', () => {
+    const old = { sessionId: 'uuid-old', agentId: 'agent-1' };
+    const scope = { agentId: 'agent-1', subAgentId: 'sub-a', sessionId: 'uuid-new', lineageSessionIds: ['uuid-old'] };
+    expect(matchesInsuranceSession(old, scope)).toBe(true);
+    // 계보에 없는 형제 세션은 여전히 들어오지 않는다.
+    expect(matchesInsuranceSession({ sessionId: 'uuid-2', subAgentId: 'sub-b', agentId: 'agent-1' }, scope)).toBe(false);
+    // 계보가 없으면 종전 판정 그대로.
+    expect(matchesInsuranceSession(old, { agentId: 'agent-1', subAgentId: 'sub-a', sessionId: 'uuid-new' })).toBe(false);
   });
 });
 

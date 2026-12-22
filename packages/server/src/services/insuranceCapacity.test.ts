@@ -213,15 +213,15 @@ describe('§5.26 (H) 캡에 밀려난 줄의 바이트를 그 자리에서 회�
 });
 
 describe('§5.26 (H) 보존 한 바퀴 — 부팅 정리가 부르는 그 길', () => {
-  it('마커·사본 두 캡이 **둘 다** 적용된다 — `||` 로 묶으면 뒤가 안 돈다', () => {
+  it('마커·사본 두 캡이 **둘 다** 적용된다 — `||` 로 묶으면 뒤가 안 돈다', async () => {
     ledger.restore(overCapLedger(INSURANCE_MARKERS_MAX_PER_PROJECT + 2, INSURANCE_PREIMAGES_MAX_PER_PROJECT + 2));
-    ledger.applyRetention();
+    await ledger.applyRetention();
     const led = ledger.full(PROJECT);
     expect(led?.markers.length).toBe(INSURANCE_MARKERS_MAX_PER_PROJECT);
     expect(led?.preimages.length).toBe(INSURANCE_PREIMAGES_MAX_PER_PROJECT);
   });
 
-  it('원장이 안 가리키는 미러까지 걷어 낸다 — blob 만 걷고 미러는 두던 비대칭', () => {
+  it('원장이 안 가리키는 미러까지 걷어 낸다 — blob 만 걷고 미러는 두던 비대칭', async () => {
     const transcriptPath = writeTranscript();
     const m = ledger.recordCompact({
       projectName: PROJECT, sessionId: 'gone', trigger: 'auto', transcriptPath,
@@ -232,11 +232,11 @@ describe('§5.26 (H) 보존 한 바퀴 — 부팅 정리가 부르는 그 길', 
     // 마커가 사라진 원장을 세우고 한 바퀴 돌린다.
     const fresh = makeLedger();
     fresh.restore(emptyLedger(1));
-    fresh.applyRetention();
+    await fresh.applyRetention();
     expect(mirrorsOnDisk().has('gone')).toBe(false);
   });
 
-  it('살아 있는 세션의 미러는 마커가 없어도 남긴다 (§3.2.3 규칙 2)', () => {
+  it('살아 있는 세션의 미러는 마커가 없어도 남긴다 (§3.2.3 규칙 2)', async () => {
     const transcriptPath = writeTranscript();
     const m = ledger.recordCompact({
       projectName: PROJECT, sessionId: 'alive', trigger: 'auto', transcriptPath,
@@ -246,19 +246,19 @@ describe('§5.26 (H) 보존 한 바퀴 — 부팅 정리가 부르는 그 길', 
     const fresh = makeLedger();
     fresh.liveSessions = () => new Set(['alive']);
     fresh.restore(emptyLedger(1));
-    fresh.applyRetention();
+    await fresh.applyRetention();
     // 압축이 이제 막 시작된 세션의 사본을 먼저 지우면, 그 세션이 죽었을 때 되살릴 것이 없다.
     expect(mirrorsOnDisk().has('alive')).toBe(true);
   });
 
-  it('나이가 지난 줄은 만료되고 그 바이트도 함께 회수된다', () => {
+  it('나이가 지난 줄은 만료되고 그 바이트도 함께 회수된다', async () => {
     const old = Date.now() - 30 * 24 * 60 * 60 * 1000;
     const p = writeFile('aged.txt', 'aged-body');
     ledger.recordPreimage({ projectName: PROJECT, sessionId: 's1', absPath: p, toolName: 'Write', at: old });
     expect(blobsOnDisk().size).toBe(1);
 
     retention = { ...DEFAULT_RETENTION_SETTINGS, insuranceRetentionDays: 14 };
-    ledger.applyRetention();
+    await ledger.applyRetention();
     expect(ledger.full(PROJECT)?.preimages.length).toBe(0);
     expect(blobsOnDisk().size).toBe(0);
   });
@@ -300,7 +300,7 @@ describe('§5.26 (H) measure() — 훅 경로에서 금고를 다시 훑지 않�
     expect(vault.measure(PROJECT)).toBe(newVault().measure(PROJECT));
   }, CAP_WALK_TIMEOUT_MS);
 
-  it('보존 한 바퀴는 캐시를 버리고 다시 잰다 — 바깥에서 폴더가 바뀌었을 수 있다', () => {
+  it('보존 한 바퀴는 캐시를 버리고 다시 잰다 — 바깥에서 폴더가 바뀌었을 수 있다', async () => {
     for (let i = 0; i < 3; i += 1) addPreimage(`c-${i}`);
     const before = vault.measure(PROJECT);
     expect(before).toBeGreaterThan(0);
@@ -309,7 +309,7 @@ describe('§5.26 (H) measure() — 훅 경로에서 금고를 다시 훑지 않�
     fs.rmSync(path.join(saveDir, 'insurance', 'blobs'), { recursive: true, force: true });
     expect(vault.measure(PROJECT)).toBe(before); // 아직 캐시가 그대로다
 
-    ledger.applyRetention();
+    await ledger.applyRetention();
     expect(vault.measure(PROJECT)).toBe(0);
   });
 });

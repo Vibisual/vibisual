@@ -3,7 +3,16 @@
 // 그래서 결과 이름이 `notCarried` 다 — "잃어버린 것"이 아니라 "요약에 안 나타났다"까지가 아는 것이고 화면도 그렇게 적는다(§5.19 (H)·§2.1 과 같은 규율).
 
 import type { CompactNotCarried, CompactWorkingSet } from '@vibisual/shared';
-import { INSURANCE_BRIEF_MAX_CHARS, INSURANCE_FRESH_BRIEF_MAX_CHARS, INSURANCE_WORKING_SET_MAX } from '@vibisual/shared';
+import {
+  INSURANCE_BRIEF_MAX_CHARS,
+  INSURANCE_FRESH_BRIEF_MAX_CHARS,
+  INSURANCE_SUMMARY_SCAN_MAX_BYTES,
+  INSURANCE_WORKING_SET_MAX,
+  SESSION_ROLLOVER_BRIEF_MAX_CHARS,
+  SESSION_ROLLOVER_SUMMARY_MAX_CHARS,
+  SESSION_ROLLOVER_TAIL_SCAN_MAX_BYTES,
+} from '@vibisual/shared';
+import { fileSize, readTail } from './insuranceVault.js';
 
 /** 빈 `workingSet` — 그래프가 아무것도 모를 때의 정직한 값. */
 export function emptyWorkingSet(): CompactWorkingSet {
@@ -201,6 +210,8 @@ export interface CompactScanChunk {
   summaryText?: string;
   /** 요약 레코드 한 줄의 바이트 — 화면의 `summaryBytes` 는 이 값이다(자란 총량이 아니다). */
   summaryBytes: number;
+  /** 요약 줄이 이 조각 안에서 시작하는 바이트 위치(조각 첫 바이트 = 0). 부르는 쪽이 조각의 파일 오프셋을 더해 `outcome.summaryOffset` 으로 적는다. */
+  summaryLineOffset?: number;
   /** **온전히 읽은 마지막 줄**까지의 바이트. 다음 스캔은 여기서 이어 읽는다. */
   consumedBytes: number;
   /** 이 조각의 **마지막 온전한 줄**이 경계였나. 다음 조각의 carry 로 넘긴다. */
@@ -231,7 +242,11 @@ export function scanCompactChunk(
   };
   if (!complete) return out;
 
+  let lineStart = 0;
+  let nextStart = 0;
   for (const line of complete.split('\n')) {
+    lineStart = nextStart;
+    nextStart += Buffer.byteLength(line, 'utf8') + 1;
     const trimmed = line.trim();
     if (!trimmed || trimmed[0] !== '{') continue;
     let obj: Record<string, unknown>;
@@ -268,6 +283,7 @@ export function scanCompactChunk(
     if (!joined) continue; // 본문 없는 `user` 줄(도구 결과만 든 줄)은 요약이 아니다
     out.summaryText = joined;
     out.summaryBytes = Buffer.byteLength(line, 'utf8');
+    out.summaryLineOffset = lineStart;
   }
   out.justAfterBoundary = justAfter;
   return out;
@@ -363,6 +379,8 @@ export interface FreshResurrectSource {
   transcriptPath?: string;
   /** 그 세션 마지막 압축 마커의 작업셋. 압축이 한 번도 없었으면 없다. */
   workingSet?: CompactWorkingSet;
+  /** §5.26 (K-e) 그 계보의 장부 조각(`buildLedgerBrief` carry 모양). 작업셋 앞에 서고, 넘치면 작업셋부터 던다. */
+  ledgerBlock?: string;
 }
 
 /** fresh 브리핑은 빈 문맥의 첫 턴이라 한 줄에 더 많이 싣는다((E) 는 6). 작업셋 상한이 이미 있다(`INSURANCE_WORKING_SET_MAX`). */
@@ -377,7 +395,8 @@ export function buildFreshResurrectBlock(
   maxChars: number = INSURANCE_FRESH_BRIEF_MAX_CHARS,
 ): string {
   const ws = src.workingSet;
-  if (!src.title && !src.transcriptPath && !ws) return '';
+  const ledger = src.ledgerBlock?.trim() ?? '';
+  if (!src.title && !src.transcriptPath && !ws && !ledger) return '';
   const head: string[] = [
     `
 
@@ -387,6 +406,8 @@ export function buildFreshResurrectBlock(
   ];
   if (src.title) head.push(`- 이전 대화: ${oneLine(src.title)}`);
   if (src.transcriptPath) head.push(`- 이전 대화 기록: ${src.transcriptPath} — 크다. 통째로 읽지 말고 필요한 부분만 찾아 읽어라.`);
+  // 장부는 머리(기록 위치) 뒤·작업셋 앞 — 작업셋은 다시 만들 수 있는 짐작이고 장부는 원문이라, 넘치면 작업셋부터 덜어 낸다.
+  if (ledger) head.push(ledger);
   const body: string[] = [];
   if (ws) {
     body.push('- 아래는 마지막 압축 직전에 그 세션이 붙잡고 있던 것이다.');
@@ -419,4 +440,176 @@ function pushListN(lines: string[], label: string, items: readonly string[], per
   const shown = items.slice(0, perLine);
   const rest = items.length - shown.length;
   lines.push(`- ${label}: ${shown.join(', ')}${rest > 0 ? ` 외 ${rest}건` : ''}`);
+}
+
+/**
+ * §5.26 (P) ② — 요약 줄 하나를 그 바이트 위치에서 다시 읽는다(`outcome.summaryOffset`). 미러는 원본의 앞부분 복사라 위치가 같다.
+ * 그 자리가 온전한 JSON 한 줄이 아니면(파일이 갈렸거나 미러가 거기까지 없다) `undefined` — 엉뚱한 줄을 요약이라 싣지 않는다.
+ * 요약 줄은 스윕 창(`INSURANCE_SUMMARY_SCAN_MAX_BYTES`) 안에서 찾은 것이라 그보다 길 수 없다.
+ */
+export function readSummaryLineAt(
+  filePath: string,
+  offset: number,
+  maxBytes: number = INSURANCE_SUMMARY_SCAN_MAX_BYTES,
+): string | undefined {
+  return readSummaryLine(filePath, offset, maxBytes)?.text;
+}
+
+/** `readSummaryLineAt` 에 그 줄이 끝난 바이트(다음 줄 머리 — 파일 절대)를 더해 준다. 조건 4-c 꼬리 판정이 거기서 읽는다. */
+export function readSummaryLine(
+  filePath: string,
+  offset: number,
+  maxBytes: number = INSURANCE_SUMMARY_SCAN_MAX_BYTES,
+): { text: string; endOffset: number } | undefined {
+  if (!filePath || !Number.isFinite(offset) || offset < 0) return undefined;
+  const raw = readTail(filePath, offset, Math.max(1, maxBytes));
+  const nl = raw.indexOf('\n');
+  const rawLine = nl >= 0 ? raw.slice(0, nl) : raw;
+  const line = rawLine.trim();
+  if (!line || line[0] !== '{') return undefined;
+  let obj: Record<string, unknown>;
+  try {
+    obj = JSON.parse(line) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  if (obj.isCompactSummary !== true && obj.type !== 'user') return undefined;
+  const text: string[] = [];
+  collectText(obj, text, 0);
+  const joined = text.join('\n').trim();
+  if (!joined) return undefined;
+  return { text: joined, endOffset: offset + Buffer.byteLength(rawLine, 'utf8') + (nl >= 0 ? 1 : 0) };
+}
+
+/** 꼬리의 줄이 요약에 없는 대화인가 — 모델 응답(합성 줄 제외)·도구 사용·도구 결과. 경계·첨부·명령 출력·메타 줄은 아니다. */
+function isUnsummarizedRecord(obj: Record<string, unknown>): boolean {
+  const message = obj.message as { model?: unknown; content?: unknown } | undefined;
+  if (obj.type === 'assistant') return message?.model !== '<synthetic>';
+  if (obj.type !== 'user' || !Array.isArray(message?.content)) return false;
+  return message.content.some((b) => Boolean(b) && typeof b === 'object' && (b as { type?: unknown }).type === 'tool_result');
+}
+
+/**
+ * §5.26 (P) 조건 4-c — 요약 줄 뒤 꼬리(순수). 턴 경계 압축(조용한 선행 압축·손 `/compact`)의 꼬리는 경계 뒤 첨부·명령 출력뿐이라 `clean`,
+ * 턴 도중 자동 압축 뒤에 그 턴이 이어 한 일(응답·도구)이 있으면 `dirty` — 그 요약에는 그것이 없다.
+ * 깨진 줄은 판정 재료가 아니다(마지막 줄이 쓰이는 중일 수 있다).
+ */
+export function classifyRolloverTail(tail: string): 'clean' | 'dirty' {
+  for (const raw of tail.split('\n')) {
+    const line = raw.trim();
+    // 구조 키를 바이트로 먼저 거른다 — 문자열 값 안의 따옴표는 이스케이프돼 이 꼴로 나오지 않는다. 큰 첨부 줄은 풀지 않는다.
+    if (!line || line[0] !== '{' || !/"type":"(assistant|tool_result)"/.test(line)) continue;
+    let obj: Record<string, unknown>;
+    try {
+      obj = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    if (isUnsummarizedRecord(obj)) return 'dirty';
+  }
+  return 'clean';
+}
+
+/** 조건 4-c 파일 판정 — `fromOffset`(요약 줄 다음)부터 끝까지. 상한을 넘는 꼬리는 읽지 않고 `dirty`(턴 경계 압축의 꼬리는 그렇게 크지 않다). */
+export function scanRolloverTail(
+  filePath: string,
+  fromOffset: number,
+  maxBytes: number = SESSION_ROLLOVER_TAIL_SCAN_MAX_BYTES,
+): 'clean' | 'dirty' {
+  const size = fileSize(filePath);
+  if (size === null || size <= fromOffset) return 'clean';
+  if (size - fromOffset > maxBytes) return 'dirty';
+  return classifyRolloverTail(readTail(filePath, fromOffset, maxBytes));
+}
+
+/** §5.26 (P) ② 교대 블록의 재료 — 서버가 모은 사실만(파일 접근은 부르는 쪽). */
+export interface RolloverSource {
+  /** 마지막 압축 요약 원문. 못 읽었으면 없다. */
+  summaryText?: string;
+  /** 그 요약 줄의 원문 위치 — 중략·못 읽음일 때 찾아갈 자리. */
+  summaryAt?: { path: string; offset: number };
+  /** (K-e) 장부 조각(`carry` 모양). */
+  ledgerBlock?: string;
+  /** 그 압축 뒤에 받은 지시 원문(적힌 순서). */
+  directivesAfter?: readonly string[];
+  /** 계보의 옛 기록(최신부터). `path` 가 없으면 원본도 미러도 없는 구간이다. */
+  transcripts: readonly { sessionId: string; path?: string; bytes?: number; mirrored?: boolean }[];
+  /** (L) ③ 되찾기 안내 한 줄(창구를 받는 세션에만). */
+  recallLine?: string;
+}
+
+const MB_BYTES = 1024 * 1024;
+
+/** 넘치는 요약은 가운데를 접는다 — 앞(무엇을 하던 대화인가)과 뒤(어디까지 왔나)가 둘 다 쓸모 있다. */
+function elideMiddle(text: string, max: number, where: string): string {
+  if (text.length <= max) return text;
+  const marker = (n: number): string => `\n…(중략 ${n}자${where ? ` — 원문: ${where}` : ''})…\n`;
+  const room = Math.max(0, max - marker(text.length).length);
+  const head = Math.ceil(room / 2);
+  const tail = room - head;
+  return `${text.slice(0, head)}${marker(text.length - head - tail)}${tail > 0 ? text.slice(text.length - tail) : ''}`;
+}
+
+/**
+ * §5.26 (P) ② — 새 CLI 세션 첫 턴의 교대 블록: 요약 원문 + 장부 + 요약 뒤 지시 + 옛 기록 위치(+ 되찾기 안내). 문구는 (E) 처럼 로케일을 타지 않는다.
+ * 넘치면 요약 뒤 지시를 오래된 것부터 덜고, 그래도 넘치면 요약 가운데를 더 접는다 — 장부와 기록 위치(원문으로 갈 길)는 남긴다.
+ */
+export function buildRolloverBlock(
+  src: RolloverSource,
+  maxChars: number = SESSION_ROLLOVER_BRIEF_MAX_CHARS,
+  summaryMaxChars: number = SESSION_ROLLOVER_SUMMARY_MAX_CHARS,
+): string {
+  const where = src.summaryAt ? `${src.summaryAt.path} 의 ${src.summaryAt.offset} 바이트 줄` : '';
+  const head = [
+    `
+
+# 대화 파일을 새로 열었다 (자동 안내 · 첫 턴만)
+이 탭의 대화는 이어지고 있다. 이전 대화 파일이 너무 커져, 방금 압축이 끝난 자리에서 새 대화 파일로 넘어왔다 — 이전 대화의 문맥은 아래 요약으로만 실렸다.
+아래 요약은 CLI 가 만든 압축 요약 **원문**이다. 장부는 사용자가 준 지시·결정의 원문이다. 더 필요한 것은 이전 기록에서 찾아 읽어라.`,
+  ];
+  const ledger = src.ledgerBlock?.trim() ?? '';
+  const after = [...(src.directivesAfter ?? [])].map((t) => oneLine(t)).filter(Boolean);
+  const tail: string[] = [];
+  if (src.transcripts.length > 0) {
+    tail.push('## 이전 대화 기록 (최신부터 — 크다. 통째로 읽지 말고 필요한 부분만 찾아 읽어라)');
+    for (const t of src.transcripts) {
+      if (!t.path) {
+        tail.push(`- 세션 ${t.sessionId.slice(0, 8)}: 기록 없음`);
+        continue;
+      }
+      const size = typeof t.bytes === 'number' ? ` · ${(t.bytes / MB_BYTES).toFixed(1)}MB` : '';
+      tail.push(`- ${t.path} (세션 ${t.sessionId.slice(0, 8)}${size}${t.mirrored ? ' · 금고 사본' : ''})`);
+    }
+  }
+  if (src.recallLine?.trim()) tail.push(src.recallLine.trim());
+  tail.push('- 이 안내는 **다음 턴부터 실리지 않는다.**');
+
+  const compose = (summaryMax: number, afterShown: readonly string[]): string => {
+    const body: string[] = [];
+    body.push('## 마지막 압축 요약 (원문)');
+    body.push(src.summaryText
+      ? elideMiddle(src.summaryText.trim(), summaryMax, where)
+      : `- 요약 원문을 읽지 못했다${where ? ` — 원문 위치: ${where}` : ''}. 아래 장부와 이전 기록을 참고해라.`);
+    if (ledger) body.push(ledger);
+    if (after.length > 0) {
+      body.push('## 요약 뒤에 받은 지시 (원문 · 적힌 순서)');
+      for (const t of afterShown) body.push(`- ${t}`);
+      const hidden = after.length - afterShown.length;
+      if (hidden > 0) body.push(`- 그리고 앞선 지시 ${hidden}건 더 — 장부·이전 기록에 있다`);
+    }
+    return [...head, ...body, ...tail].join('\n');
+  };
+
+  let shown = after;
+  let summaryMax = summaryMaxChars;
+  let text = compose(summaryMax, shown);
+  while (text.length > maxChars && shown.length > 0) {
+    shown = shown.slice(1);
+    text = compose(summaryMax, shown);
+  }
+  if (text.length > maxChars && src.summaryText) {
+    summaryMax = Math.max(0, summaryMax - (text.length - maxChars));
+    text = compose(summaryMax, shown);
+  }
+  return text.length > maxChars ? text.slice(0, maxChars) : text;
 }

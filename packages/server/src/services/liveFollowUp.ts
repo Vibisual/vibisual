@@ -16,6 +16,8 @@ export interface LiveFollowUpOptions {
   /** The session accepts its next live input; the engine queue keeps the order from here. */
   onReceived(): void;
   onSettled(): void;
+  /** §5.26 (K-a) ⓐ — 엔진이 실제로 받은 덧말(세션 장부가 지시 원문으로 적는다). */
+  onDelivered?(message: { id: string; text: string; deliveredAt: number }): void;
 }
 
 const pendingCommands = new Set<string>();
@@ -95,7 +97,9 @@ export function trySendLiveFollowUp(incoming: QueuedCommand, options: LiveFollow
       } else {
         // Keep a stable independent message ID, original input and attachments in history.
         // The engine adapter delays completion until this acknowledgement has been recorded.
-        base.followUps = [...(base.followUps ?? []), { ...submitted, deliveredAt: Date.now() }];
+        const deliveredAt = Date.now();
+        base.followUps = [...(base.followUps ?? []), { ...submitted, deliveredAt }];
+        try { options.onDelivered?.({ id: submitted.id, text: submitted.text, deliveredAt }); } catch { /* 장부는 보조 기록 */ }
         const currentQueue = options.getQueue();
         const currentIndex = currentQueue?.indexOf(incoming) ?? -1;
         if (currentIndex >= 0) currentQueue!.splice(currentIndex, 1);
