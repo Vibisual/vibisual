@@ -6732,7 +6732,10 @@
         "stopped": "Dihentikan",
         "error": "Gagal",
         "budget": "Anggaran habis"
-      }
+      },
+      "saveFailed": "Loop tidak dimulai. Pengaturan Anda tetap tersimpan di sini. {{reason}}",
+      "stopFailed": "Loop tidak berhenti. {{reason}}",
+      "deleteFailed": "Loop tidak dihapus. {{reason}}"
     },
     "plan": {
       "title": "Rencana",
@@ -9586,6 +9589,16 @@
       "failedTitle": "Tidak bisa memperbaiki {{name}}: {{reason}}",
       "actionInstall": "pasang",
       "actionEnable": "aktifkan"
+    },
+    "requestFailed": {
+      "offline": "Tidak dapat menghubungi server aplikasi. Coba lagi sebentar lagi.",
+      "forbidden": "Di sini hanya bisa dibaca, jadi tidak dapat diubah.",
+      "missing": "Targetnya sudah tidak ada.",
+      "conflict": "Sementara itu, isinya diubah di tempat lain. Muat ulang lalu coba lagi.",
+      "tooLarge": "Isinya terlalu besar.",
+      "invalid": "Server tidak menerima nilai ini. Periksa isian Anda.",
+      "failed": "Permintaan tidak dapat diselesaikan. Coba lagi.",
+      "notSaved": "Tidak tersimpan. Perubahan Anda masih ada di sini. {{reason}}"
     }
   },
   "commandCenter": {

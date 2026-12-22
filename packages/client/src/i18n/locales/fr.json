@@ -6732,7 +6732,10 @@
         "stopped": "Arrêtée",
         "error": "Échouée",
         "budget": "Budget atteint"
-      }
+      },
+      "saveFailed": "La boucle n’a pas démarré. Vos réglages sont conservés ici. {{reason}}",
+      "stopFailed": "La boucle n’a pas été arrêtée. {{reason}}",
+      "deleteFailed": "La boucle n’a pas été supprimée. {{reason}}"
     },
     "plan": {
       "title": "Plan",
@@ -9586,6 +9589,16 @@
       "failedTitle": "Impossible de corriger {{name}} : {{reason}}",
       "actionInstall": "installer",
       "actionEnable": "activer"
+    },
+    "requestFailed": {
+      "offline": "Impossible de joindre le serveur de l’application. Réessayez dans un instant.",
+      "forbidden": "Cet élément est en lecture seule ici et ne peut pas être modifié.",
+      "missing": "La cible n’existe plus.",
+      "conflict": "L’élément a été modifié ailleurs entre-temps. Rechargez-le puis réessayez.",
+      "tooLarge": "Le contenu est trop volumineux.",
+      "invalid": "Le serveur a refusé cette valeur. Vérifiez votre saisie.",
+      "failed": "La demande n’a pas pu aboutir. Réessayez.",
+      "notSaved": "Non enregistré. Vos modifications sont conservées. {{reason}}"
     }
   },
   "commandCenter": {

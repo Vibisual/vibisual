@@ -6732,7 +6732,10 @@
         "stopped": "정지됨",
         "error": "실패",
         "budget": "예산 소진"
-      }
+      },
+      "saveFailed": "루프를 시작하지 못했습니다. 입력한 설정은 그대로 남아 있습니다. {{reason}}",
+      "stopFailed": "루프를 멈추지 못했습니다. {{reason}}",
+      "deleteFailed": "루프를 지우지 못했습니다. {{reason}}"
     },
     "plan": {
       "title": "계획",
@@ -9586,6 +9589,16 @@
       "failedTitle": "{{name}} 을(를) 고치지 못했습니다: {{reason}}",
       "actionInstall": "설치",
       "actionEnable": "켜기"
+    },
+    "requestFailed": {
+      "offline": "앱 서버에 닿지 못했습니다. 잠시 뒤 다시 시도해 주세요.",
+      "forbidden": "여기서는 읽기만 할 수 있어 바꿀 수 없습니다.",
+      "missing": "대상이 이미 없어졌습니다.",
+      "conflict": "그 사이 다른 곳에서 바뀌었습니다. 새로 불러온 뒤 다시 시도해 주세요.",
+      "tooLarge": "내용이 너무 큽니다.",
+      "invalid": "서버가 이 값을 받지 않았습니다. 입력한 값을 확인해 주세요.",
+      "failed": "처리하지 못했습니다. 다시 시도해 주세요.",
+      "notSaved": "저장하지 못했습니다. 고친 내용은 그대로 남아 있습니다. {{reason}}"
     }
   },
   "commandCenter": {

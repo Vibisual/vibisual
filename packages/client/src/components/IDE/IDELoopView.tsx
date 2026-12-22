@@ -12,6 +12,7 @@ import { useGraphStore, selectIDEOverlay, agentSessionInputKey } from '../../sto
 import { useIDEPaneValue } from './idePane.js';
 import { useSessionFormDraft } from '../../stores/sessionFormDrafts.js';
 import { ScrollFade } from '../ScrollFade.js';
+import type { RequestFailReason, RequestResult } from '../../utils/apiRequest.js';
 
 // §5.5 #17-11 ⑨ — 세션 탭 하나의 루프 설정 뷰(사이드바 `w-52` — 세션을 보면서 만진다).
 // ⑬ 폼 = 서버 값 ← 세션별 초안(`useSessionFormDraft` — [시작] 전 입력이 탭 이동에 사라지지 않게).
@@ -136,6 +137,15 @@ export const IDELoopView = memo(function IDELoopView({ agentId }: Props): React.
   // §5.5 #17-11 ⑫(f) — 본문을 파일에서 읽는 루프는 본문 칸이 비어 있어도 시작할 수 있다.
   const canSubmit = !isReadOnlyAgent && !!activeSessionId && (command.trim().length > 0 || commandFile.trim().length > 0);
 
+  // 거절된 조작 — 어느 세션 탭의 것인지 함께 들어, 탭을 옮기면 남의 실패가 보이지 않는다.
+  const [failure, setFailure] = useState<{ scopeId: string; text: 'saveFailed' | 'stopFailed' | 'deleteFailed'; reason: RequestFailReason } | null>(null);
+  const track = useCallback(async (text: 'saveFailed' | 'stopFailed' | 'deleteFailed', request: Promise<RequestResult>): Promise<boolean> => {
+    setFailure(null);
+    const result = await request;
+    if (!result.ok && scopeId) setFailure({ scopeId, text, reason: result.reason });
+    return result.ok;
+  }, [scopeId]);
+
   const handleStart = useCallback(() => {
     if (!activeSessionId || (!command.trim() && !commandFile.trim())) return;
     // 빈 칸 = 무제한. 숫자가 아니면 0(무제한)으로 떨어뜨린다 — 서버도 같은 규칙으로 다시 거른다.
@@ -143,7 +153,7 @@ export const IDELoopView = memo(function IDELoopView({ agentId }: Props): React.
       const n = Number(v.trim());
       return Number.isFinite(n) && n > 0 ? n : 0;
     };
-    void saveSessionLoop({
+    void track('saveFailed', saveSessionLoop({
       agentId,
       subAgentId: activeSessionId,
       command: command.trim(),
@@ -160,27 +170,25 @@ export const IDELoopView = memo(function IDELoopView({ agentId }: Props): React.
       commitEachRound,
       commandFile: commandFile.trim(),
       enabled: true,
-    }).then(
-      // §5.5 #17-11 ⑬ — 저장이 끝났으면 초안은 역할을 다했다(그 값은 이제 서버가 갖는다).
-      clearLoopDraft,
-      // 저장이 실패하면 초안을 그대로 남긴다 — 사용자가 친 값을 여기서 잃으면 안 된다.
-      () => undefined,
-    );
+    })).then((saved) => {
+      // §5.5 #17-11 ⑬ — 서버가 받은 뒤에만 초안을 지운다. 거절됐으면 친 값이 그대로 남아야 한다.
+      if (saved) clearLoopDraft();
+    });
   }, [
     activeSessionId, agentId, command, mode, total, intervalSec, stopOnError, contextMode,
     maxCostUsd, maxKTokens, maxMinutes, progressFile, oneTaskPerRound, commitEachRound, commandFile,
-    saveSessionLoop, clearLoopDraft,
+    saveSessionLoop, clearLoopDraft, track,
   ]);
 
   const handleStop = useCallback(() => {
     if (!activeSessionId) return;
-    void endSessionLoop(agentId, activeSessionId, 'stop');
-  }, [activeSessionId, agentId, endSessionLoop]);
+    void track('stopFailed', endSessionLoop(agentId, activeSessionId, 'stop'));
+  }, [activeSessionId, agentId, endSessionLoop, track]);
 
   const handleDelete = useCallback(() => {
     if (!activeSessionId) return;
-    void endSessionLoop(agentId, activeSessionId, 'delete');
-  }, [activeSessionId, agentId, endSessionLoop]);
+    void track('deleteFailed', endSessionLoop(agentId, activeSessionId, 'delete'));
+  }, [activeSessionId, agentId, endSessionLoop, track]);
 
   // 세션 탭이 없으면 설정 대상이 없다 — 루프가 "세션 단위"라는 사실을 화면이 먼저 말한다.
   if (!activeSessionId) {
@@ -503,6 +511,12 @@ export const IDELoopView = memo(function IDELoopView({ agentId }: Props): React.
               {t('ide.loop.delete')}
             </button>
           </div>
+
+          {failure && failure.scopeId === scopeId && (
+            <p role="alert" className="break-words text-[12px] leading-relaxed text-red-400">
+              {t(`ide.loop.${failure.text}`, { reason: t(`common.requestFailed.${failure.reason}`) })}
+            </p>
+          )}
 
           <p className="text-[12px] leading-relaxed text-gray-500">{t('ide.loop.note')}</p>
         </div>

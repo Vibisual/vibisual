@@ -6732,7 +6732,10 @@
         "stopped": "已停止",
         "error": "失败",
         "budget": "已达预算"
-      }
+      },
+      "saveFailed": "循环未启动。您输入的设置仍保留在此处。{{reason}}",
+      "stopFailed": "循环未停止。{{reason}}",
+      "deleteFailed": "循环未删除。{{reason}}"
     },
     "plan": {
       "title": "计划",
@@ -9586,6 +9589,16 @@
       "failedTitle": "无法修复 {{name}}：{{reason}}",
       "actionInstall": "安装",
       "actionEnable": "启用"
+    },
+    "requestFailed": {
+      "offline": "无法连接应用服务器。请稍后再试。",
+      "forbidden": "此处为只读，无法更改。",
+      "missing": "目标已不存在。",
+      "conflict": "期间已在其他地方被更改。请重新加载后再试。",
+      "tooLarge": "内容过大。",
+      "invalid": "服务器未接受该值。请检查输入内容。",
+      "failed": "未能完成请求。请重试。",
+      "notSaved": "未保存。您的更改仍保留在此处。{{reason}}"
     }
   },
   "commandCenter": {

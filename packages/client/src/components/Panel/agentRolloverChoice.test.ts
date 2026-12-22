@@ -20,9 +20,9 @@ describe('agentRolloverChoice', () => {
     expect(withAgentRolloverPayload({}, 'on').sessionRollover).toBe(true);
   });
 
-  it('both save paths of the settings popup carry the choice', () => {
+  it('the one save path of the settings popup carries the choice', () => {
     const src = readFileSync(new URL('./AgentConfigPopup.tsx', import.meta.url), 'utf8');
-    expect(src.match(/withAgentRolloverPayload\(buildPayload\(\), sessionRolloverChoice\)/g)?.length).toBe(2);
-    expect(src).not.toMatch(/JSON\.stringify\(buildPayload\(\)\)/);
+    expect(src.match(/withAgentRolloverPayload\(buildPayload\(\), sessionRolloverChoice\)/g)?.length).toBe(1);
+    expect(src.match(/\/api\/agent-config\/\$\{agentId\}/g)?.length).toBe(1);
   });
 });

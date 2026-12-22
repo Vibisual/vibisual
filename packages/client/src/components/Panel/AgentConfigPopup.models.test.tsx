@@ -98,3 +98,34 @@ it.each([
   expect(onClose).toHaveBeenCalledTimes(1);
   expect(alerts()).toBe(0);
 });
+
+it('keeps the rules editor and its text open until the server accepts the save', async () => {
+  const onClose = vi.fn();
+  await act(async () => {
+    view = create(<AgentConfigPopup agentId="agent" config={{ ...DEFAULT_AGENT_CONFIG, rules: 'old' }} currentColor="#111" onClose={onClose} />);
+  });
+  const buttonsSaying = (key: string) => view.root.findAllByType('button').filter((node) => node.children.includes(i18n.t(key)));
+  const editors = () => view.root.findAllByType('textarea').filter((node) => node.props.placeholder === i18n.t('panel.agentConfig.rulesEditor.placeholder'));
+  const opener = view.root.findAllByType('button').find((node) => String(node.props.onClick).includes('setShowRulesEditor(true)'));
+  act(() => opener!.props.onClick());
+  act(() => editors()[0]!.props.onChange({ target: { value: 'new rule' } }));
+
+  let answer!: (res: Response) => void;
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; })));
+  await act(async () => { buttonsSaying('panel.agentConfig.save').at(-1)!.props.onClick(); });
+  expect(editors()).toHaveLength(1);
+  expect(buttonsSaying('panel.agentConfig.saving').at(-1)!.props.disabled).toBe(true);
+
+  await act(async () => { answer(new Response('{}', { status: 413 })); });
+  expect(editors()[0]!.props.value).toBe('new rule');
+  const alerts = view.root.findAll((node) => node.props.role === 'alert');
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]!.children.join('')).toContain(i18n.t('common.requestFailed.tooLarge'));
+
+  const accepted = vi.fn(async (_url: string, _init: RequestInit) => new Response('{}'));
+  vi.stubGlobal('fetch', accepted);
+  await act(async () => { buttonsSaying('panel.agentConfig.save').at(-1)!.props.onClick(); });
+  expect(JSON.parse(String(accepted.mock.calls[0]![1].body))).toMatchObject({ rules: 'new rule' });
+  expect(editors()).toHaveLength(0);
+  expect(onClose).not.toHaveBeenCalled();
+});

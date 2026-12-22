@@ -6732,7 +6732,10 @@
         "stopped": "Parado",
         "error": "Falhou",
         "budget": "Orçamento atingido"
-      }
+      },
+      "saveFailed": "O loop não foi iniciado. Suas configurações continuam aqui. {{reason}}",
+      "stopFailed": "O loop não foi interrompido. {{reason}}",
+      "deleteFailed": "O loop não foi excluído. {{reason}}"
     },
     "plan": {
       "title": "Plano",
@@ -9586,6 +9589,16 @@
       "failedTitle": "Não foi possível corrigir {{name}}: {{reason}}",
       "actionInstall": "instalar",
       "actionEnable": "ligar"
+    },
+    "requestFailed": {
+      "offline": "Não foi possível acessar o servidor do app. Tente novamente em instantes.",
+      "forbidden": "Aqui o item é somente leitura e não pode ser alterado.",
+      "missing": "O item não existe mais.",
+      "conflict": "Foi alterado em outro lugar nesse meio-tempo. Recarregue e tente novamente.",
+      "tooLarge": "O conteúdo é grande demais.",
+      "invalid": "O servidor não aceitou o valor. Confira o que você digitou.",
+      "failed": "Não foi possível concluir a solicitação. Tente novamente.",
+      "notSaved": "Não foi salvo. Suas alterações continuam aqui. {{reason}}"
     }
   },
   "commandCenter": {

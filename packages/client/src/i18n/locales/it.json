@@ -6732,7 +6732,10 @@
         "stopped": "Interrotto",
         "error": "Fallito",
         "budget": "Budget raggiunto"
-      }
+      },
+      "saveFailed": "Il ciclo non è stato avviato. Le impostazioni inserite restano qui. {{reason}}",
+      "stopFailed": "Il ciclo non è stato fermato. {{reason}}",
+      "deleteFailed": "Il ciclo non è stato eliminato. {{reason}}"
     },
     "plan": {
       "title": "Piano",
@@ -9586,6 +9589,16 @@
       "failedTitle": "Impossibile correggere {{name}}: {{reason}}",
       "actionInstall": "installa",
       "actionEnable": "attiva"
+    },
+    "requestFailed": {
+      "offline": "Impossibile raggiungere il server dell’app. Riprova tra un momento.",
+      "forbidden": "Qui è in sola lettura, quindi non può essere modificato.",
+      "missing": "L’elemento non esiste più.",
+      "conflict": "Nel frattempo è stato modificato altrove. Ricaricalo e riprova.",
+      "tooLarge": "Il contenuto è troppo grande.",
+      "invalid": "Il server non ha accettato il valore. Controlla quanto inserito.",
+      "failed": "Impossibile completare la richiesta. Riprova.",
+      "notSaved": "Non salvato. Le modifiche restano qui. {{reason}}"
     }
   },
   "commandCenter": {

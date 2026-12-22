@@ -84,6 +84,7 @@ import { resolveSkillPluginState, skillLoadsNow } from '@vibisual/shared';
 import { RECENT_USE_RING, normalizeRecentUseRingCount } from '@vibisual/shared';
 import { SkillStateTag } from '../SkillStateTag.js';
 import { clientPathPlatform } from '../../utils/platform.js';
+import { requestJson, type RequestFailReason } from '../../utils/apiRequest.js';
 import { AGENT_ROLLOVER_CHOICES, agentRolloverChoiceOf, agentRolloverValueOf, withAgentRolloverPayload, type AgentRolloverChoice } from './agentRolloverChoice.js';
 
 const API_BASE = '';
@@ -712,7 +713,7 @@ export function AgentConfigPopup({
   const [rulesHistoryOpen, setRulesHistoryOpen] = useState(false);
   const rulesHistory = base.rulesHistory ?? [];
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState<RequestFailReason | null>(null);
   const [contextItems, setContextItems] = useState<{ name: string; type: string; summary?: string; lines?: number; path?: string }[]>([]);
   const [contextOpen, setContextOpen] = useState(false);
   /** §5.5 #17-33 ⑦ — 서버와 같은 `AvailableSkill` 모양을 쓴다(따로 들면 새 칸이 조용히 빠진다). */
@@ -1315,21 +1316,19 @@ export function AgentConfigPopup({
       : null
   );
 
-  const handleSave = useCallback(async () => {
+  /** 이 창의 저장은 전부 여기로 온다(전량 페이로드). 거부된 저장에 창을 닫으면 성공처럼 보이고 고친 값도 사라진다(§4 상태바 모델 칸 ⑥ (라)) — `close` 는 서버가 받은 뒤에만 부른다. */
+  const saveConfig = useCallback(async (close: () => void) => {
     setSaving(true);
-    setSaveFailed(false);
-    try {
-      const res = await fetch(`${API_BASE}/api/agent-config/${agentId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(withAgentRolloverPayload(buildPayload(), sessionRolloverChoice)),
-      });
-      // 거부된 저장에 창을 닫으면 성공처럼 보이고 고친 값도 사라진다(§4 상태바 모델 칸 ⑥ (라)).
-      if (res.ok) onClose();
-      else setSaveFailed(true);
-    } catch { setSaveFailed(true); }
-    finally { setSaving(false); }
-  }, [agentId, buildPayload, sessionRolloverChoice, onClose]);
+    setSaveFailed(null);
+    const result = await requestJson(
+      `${API_BASE}/api/agent-config/${agentId}`, 'PUT', withAgentRolloverPayload(buildPayload(), sessionRolloverChoice),
+    );
+    setSaving(false);
+    if (result.ok) close();
+    else setSaveFailed(result.reason);
+  }, [agentId, buildPayload, sessionRolloverChoice]);
+  const handleSave = useCallback(() => saveConfig(onClose), [saveConfig, onClose]);
+  const handleSaveRules = useCallback(() => saveConfig(closeRulesEditor), [saveConfig, closeRulesEditor]);
 
   const availableToAdd = AVAILABLE_AGENT_TOOLS.filter((t) => !tools.includes(t));
 
@@ -1588,7 +1587,7 @@ export function AgentConfigPopup({
   );
 
   const saveFailedNote = saveFailed
-    ? <span role="alert" className="text-[12px] text-red-400">{t('panel.options.saveFailed')}</span>
+    ? <span role="alert" className="text-[12px] text-red-400">{t('common.requestFailed.notSaved', { reason: t(`common.requestFailed.${saveFailed}`) })}</span>
     : null;
 
   // §4 (상태바 모델 칸 ②) — 모델 구역 카드. 조각·상태·저장(`handleSave` 전량 PUT)이 전체 보기와 한 벌이다.
@@ -2909,7 +2908,7 @@ export function AgentConfigPopup({
             </button>
           ) : <span />}
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            {saveFailedNote}
+            {!showRulesEditor && saveFailedNote}
             <button type="button" onClick={onClose} className="rounded px-3 py-1.5 text-xs text-gray-400 hover:bg-gray-800 hover:text-gray-200">{t('panel.agentConfig.cancel')}</button>
             <button type="button" onClick={handleSave} disabled={saving} className="rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50">{saving ? t('panel.agentConfig.saving') : t('panel.agentConfig.save')}</button>
           </div>
@@ -3032,19 +3031,15 @@ export function AgentConfigPopup({
                 </>)}
               </div>
             </div>
-            <div className="flex items-center justify-end gap-2 border-t border-gray-700 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-700 px-4 py-3">
+              {saveFailedNote}
               <button type="button" onClick={() => setShowRulesEditor(false)} className="rounded px-3 py-1.5 text-xs text-gray-400 hover:bg-gray-800 hover:text-gray-200">{t('panel.agentConfig.cancel')}</button>
               <button
                 type="button"
-                onClick={() => {
-                  // §5.3 #28 (K) — 인라인 Save 도 `buildPayload` 전량 페이로드.
-                  fetch(`${API_BASE}/api/agent-config/${agentId}`, {
-                    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(withAgentRolloverPayload(buildPayload(), sessionRolloverChoice)),
-                  }).catch(() => {});
-                  setShowRulesEditor(false);
-                }}
-                className="rounded bg-blue-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
-              >{t('panel.agentConfig.save')}</button>
+                onClick={handleSaveRules}
+                disabled={saving}
+                className="rounded bg-blue-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+              >{saving ? t('panel.agentConfig.saving') : t('panel.agentConfig.save')}</button>
             </div>
           </div>
         </div>

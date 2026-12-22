@@ -6732,7 +6732,10 @@
         "stopped": "Stopped",
         "error": "Failed",
         "budget": "Budget reached"
-      }
+      },
+      "saveFailed": "The loop was not started. Your settings are kept here. {{reason}}",
+      "stopFailed": "The loop was not stopped. {{reason}}",
+      "deleteFailed": "The loop was not deleted. {{reason}}"
     },
     "plan": {
       "title": "Plan",
@@ -9586,6 +9589,16 @@
       "failedTitle": "Could not fix {{name}}: {{reason}}",
       "actionInstall": "install",
       "actionEnable": "turn on"
+    },
+    "requestFailed": {
+      "offline": "Could not reach the app server. Try again in a moment.",
+      "forbidden": "This item is read-only here, so it cannot be changed.",
+      "missing": "The target no longer exists.",
+      "conflict": "It was changed somewhere else in the meantime. Reload it and try again.",
+      "tooLarge": "The content is too large.",
+      "invalid": "The server did not accept the value. Check what you entered.",
+      "failed": "The request could not be completed. Try again.",
+      "notSaved": "Not saved. Your changes are still here. {{reason}}"
     }
   },
   "commandCenter": {

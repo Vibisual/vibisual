@@ -6732,7 +6732,10 @@
         "stopped": "Detenido",
         "error": "Fallido",
         "budget": "Presupuesto agotado"
-      }
+      },
+      "saveFailed": "El bucle no se inició. Tu configuración se conserva aquí. {{reason}}",
+      "stopFailed": "El bucle no se detuvo. {{reason}}",
+      "deleteFailed": "El bucle no se eliminó. {{reason}}"
     },
     "plan": {
       "title": "Plan",
@@ -9586,6 +9589,16 @@
       "failedTitle": "No se pudo arreglar {{name}}: {{reason}}",
       "actionInstall": "instalar",
       "actionEnable": "activar"
+    },
+    "requestFailed": {
+      "offline": "No se pudo contactar al servidor de la aplicación. Vuelve a intentarlo en un momento.",
+      "forbidden": "Aquí es de solo lectura, por lo que no se puede cambiar.",
+      "missing": "El elemento ya no existe.",
+      "conflict": "Se modificó en otro lugar mientras tanto. Vuelve a cargarlo e inténtalo otra vez.",
+      "tooLarge": "El contenido es demasiado grande.",
+      "invalid": "El servidor no aceptó el valor. Revisa lo que ingresaste.",
+      "failed": "No se pudo completar la solicitud. Vuelve a intentarlo.",
+      "notSaved": "No se guardó. Tus cambios siguen aquí. {{reason}}"
     }
   },
   "commandCenter": {

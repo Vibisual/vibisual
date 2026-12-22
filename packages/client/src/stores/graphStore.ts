@@ -38,6 +38,7 @@ import type { PathLock, PathLockTarget } from '@vibisual/shared';
 import { permissionPromptSync, askQuestionPromptSync, promptSendOutcome, type PromptSendError, type PromptSendOutcome } from '../utils/pendingPromptSync.js';
 import { restorePendingPrompts } from '../utils/pendingPrompts.js';
 import { registerPersistFlush } from '../utils/persistFlush.js';
+import { requestJson, type RequestResult } from '../utils/apiRequest.js';
 import { decodeSessionInputDrafts, encodeSessionInputDrafts } from './sessionInputDrafts.js';
 import { followIframeTabUrls } from '../utils/iframeTabFollow.js';
 import { structuralShare } from './structuralShare.js';
@@ -2807,9 +2808,9 @@ interface GraphState extends LayoutBoundsState {
     commitEachRound: boolean;
     commandFile?: string;
     enabled: boolean;
-  }) => Promise<void>;
+  }) => Promise<RequestResult>;
   /** §5.5 #17-11 — 루프 정지(설정 유지) 또는 삭제. */
-  endSessionLoop: (agentId: string, subAgentId: string, mode: 'stop' | 'delete') => Promise<void>;
+  endSessionLoop: (agentId: string, subAgentId: string, mode: 'stop' | 'delete') => Promise<RequestResult>;
   /** §5.5 #17-17 — graph_snapshot 의 세션 목표 반영. */
   applySessionGoals: (goals: Record<string, SessionGoal> | undefined) => void;
   applyVisualKinds: (kinds: Record<string, VisualKindCard> | undefined) => void;
@@ -7670,35 +7671,27 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   saveSessionLoop: async (input) => {
     // §5.5 #17-29 — 루프는 회차마다 큐에 명령을 넣는 또 하나의 입력구다. 훅 버블에는 걸지 않는다
     //   (서버도 같은 술어로 403 — 화면이 앞서가 "켜진 것처럼" 보이지 않게 여기서 먼저 끊는다).
-    if (isReadOnlyHookAgent(get().agents.find((a) => a.id === input.agentId))) return;
-    await fetch(`${API_BASE}/api/session-loop/${encodeURIComponent(input.agentId)}/${encodeURIComponent(input.subAgentId)}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        command: input.command,
-        mode: input.mode,
-        ...(input.mode === 'count' ? { total: input.total } : {}),
-        intervalMs: input.intervalMs,
-        stopOnError: input.stopOnError,
-        contextMode: input.contextMode,
-        maxCostUsd: input.maxCostUsd ?? 0,
-        maxTokens: input.maxTokens ?? 0,
-        maxDurationMs: input.maxDurationMs ?? 0,
-        progressFile: input.progressFile ?? '',
-        oneTaskPerRound: input.oneTaskPerRound,
-        commitEachRound: input.commitEachRound,
-        commandFile: input.commandFile ?? '',
-        enabled: input.enabled,
-      }),
-    }).catch(() => {});
+    if (isReadOnlyHookAgent(get().agents.find((a) => a.id === input.agentId))) return { ok: false, status: 403, reason: 'forbidden' };
+    return requestJson(`${API_BASE}/api/session-loop/${encodeURIComponent(input.agentId)}/${encodeURIComponent(input.subAgentId)}`, 'PUT', {
+      command: input.command,
+      mode: input.mode,
+      ...(input.mode === 'count' ? { total: input.total } : {}),
+      intervalMs: input.intervalMs,
+      stopOnError: input.stopOnError,
+      contextMode: input.contextMode,
+      maxCostUsd: input.maxCostUsd ?? 0,
+      maxTokens: input.maxTokens ?? 0,
+      maxDurationMs: input.maxDurationMs ?? 0,
+      progressFile: input.progressFile ?? '',
+      oneTaskPerRound: input.oneTaskPerRound,
+      commitEachRound: input.commitEachRound,
+      commandFile: input.commandFile ?? '',
+      enabled: input.enabled,
+    });
   },
-  endSessionLoop: async (agentId, subAgentId, mode) => {
-    await fetch(`${API_BASE}/api/session-loop/${encodeURIComponent(agentId)}/${encodeURIComponent(subAgentId)}`, {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ stopOnly: mode === 'stop' }),
-    }).catch(() => {});
-  },
+  endSessionLoop: (agentId, subAgentId, mode) => requestJson(
+    `${API_BASE}/api/session-loop/${encodeURIComponent(agentId)}/${encodeURIComponent(subAgentId)}`, 'DELETE', { stopOnly: mode === 'stop' },
+  ),
   // §5.5 #17-17 — 서버가 매 스냅샷에 전량을 싣는다(삭제도 곧 사라짐으로 반영).
   applySessionGoals: (goals) => set((s) => ({ sessionGoals: structuralShare(s.sessionGoals, goals ?? {}) })),
   applyVisualKinds: (kinds) => set((s) => ({ visualKinds: structuralShare(s.visualKinds, kinds ?? {}) })),

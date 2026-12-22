@@ -6732,7 +6732,10 @@
         "stopped": "Gestoppt",
         "error": "Fehlgeschlagen",
         "budget": "Budget erreicht"
-      }
+      },
+      "saveFailed": "Die Schleife wurde nicht gestartet. Deine Einstellungen bleiben erhalten. {{reason}}",
+      "stopFailed": "Die Schleife wurde nicht angehalten. {{reason}}",
+      "deleteFailed": "Die Schleife wurde nicht gelöscht. {{reason}}"
     },
     "plan": {
       "title": "Plan",
@@ -9586,6 +9589,16 @@
       "failedTitle": "{{name}} konnte nicht repariert werden: {{reason}}",
       "actionInstall": "installieren",
       "actionEnable": "einschalten"
+    },
+    "requestFailed": {
+      "offline": "Der App-Server ist nicht erreichbar. Versuche es gleich noch einmal.",
+      "forbidden": "Hier ist nur Lesen möglich, daher lässt sich nichts ändern.",
+      "missing": "Das Ziel existiert nicht mehr.",
+      "conflict": "Der Inhalt wurde inzwischen an anderer Stelle geändert. Lade ihn neu und versuche es noch einmal.",
+      "tooLarge": "Der Inhalt ist zu groß.",
+      "invalid": "Der Server hat den Wert nicht angenommen. Prüfe deine Eingabe.",
+      "failed": "Die Anfrage konnte nicht abgeschlossen werden. Versuche es noch einmal.",
+      "notSaved": "Nicht gespeichert. Deine Änderungen bleiben erhalten. {{reason}}"
     }
   },
   "commandCenter": {
