@@ -4,12 +4,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { graphStoreSource } from '../../stores/graphStoreSource.testHelpers.js';
 
 const sources = import.meta.glob(
   [
     './IDEGoalMapView.tsx', './StageCanvasMenu.tsx', './goalDropTarget.ts',
     '../BubbleMap/EdgeMask.tsx', '../BubbleMap/edgeOccluders.ts', '../BubbleMap/CurvedEdge.tsx',
-    '../BubbleMap/TaskEdgeComponent.tsx', '../../stores/graphStore.ts',
+    '../BubbleMap/TaskEdgeComponent.tsx',
   ],
   { eager: true, query: '?raw', import: 'default' },
 ) as Record<string, string>;
@@ -25,7 +26,11 @@ function source(path: string): string {
 
 /** 주석을 걷어 낸 본문 — 규약을 적어 둔 주석 문장이 검사를 통과시키지 않게. */
 function code(path: string): string {
-  return source(path)
+  return withoutComments(source(path));
+}
+
+function withoutComments(text: string): string {
+  return text
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .split('\n')
     .filter((l) => !l.trim().startsWith('//'))
@@ -136,7 +141,7 @@ describe('㉖(d)(e) 긋고 걷는 손잡이가 배선돼 있다', () => {
 });
 
 describe('㉖(c)·(h)-3 그은 선과 끊은 자리는 자리와 같은 축에 산다', () => {
-  const store = code('../../stores/graphStore.ts');
+  const store = withoutComments(graphStoreSource);
 
   it('클라 로컬에만 남는다 — 전선·체크포인트로 가지 않는다', () => {
     expect(store).toMatch(/const GOAL_WIRES_KEY = 'vibisual:goalWires';/);
@@ -154,7 +159,7 @@ describe('㉖(c)·(h)-3 그은 선과 끊은 자리는 자리와 같은 축에 �
   });
 
   it('판정은 순수 모듈 한 벌이 소유한다 — 저장고가 자기 규칙을 따로 들지 않는다', () => {
-    expect(store).toMatch(/import \{ addCut, addCuts, addWire, removeWire, removeWiresOf, pruneWires, type GoalPinSide, type GoalWire \}/);
+    expect(store).toMatch(/import \{ addCut, addCuts, addWire, removeWire, removeWiresOf, pruneWires[^}]*\} from '[^']*\/goalDropTarget\.js'/);
   });
 });
 

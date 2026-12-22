@@ -12,6 +12,7 @@ import {
   resolveOpenIDEDestination,
   type OverlayWindowInfo,
 } from './detachedIDEFocus.js';
+import { graphStoreSource } from './graphStoreSource.testHelpers.js';
 
 const expandedWindow: OverlayWindowInfo = { agentId: 'a1', projectId: 'proj', expanded: true };
 const collapsedWidget: OverlayWindowInfo = { agentId: 'a1', projectId: 'proj', expanded: false };
@@ -241,7 +242,6 @@ describe('(H-27) ⑦ agentIDEPaneKey — 세션은 그 에이전트의 창에만
 
 // ─── 소스 집행 — 판정을 실제로 그렇게 쓰는지 ────────────────────────────────
 
-const storeSources = import.meta.glob('./*.ts', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 const hookSources = import.meta.glob('../hooks/*.ts', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 const transportSources = import.meta.glob('../transport/*.ts', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 // (H-27) ⑦ 세션을 세우는 줄은 컴포넌트에도 있다 — 창 키 없는 호출이 어디에도 남지 않았는지 전부 훑는다.
@@ -267,7 +267,7 @@ function block(src: string, startMarker: string, endMarker: string): string {
 
 describe('openIDEOverlay — 여는 손잡이가 전부 지나는 그 한 곳', () => {
   const open = block(
-    source(storeSources, './graphStore.ts'),
+    graphStoreSource,
     'openIDEOverlay: (agentId, opts) => {',
     '// §5.19 (B) — All Model 버블은',
   );
@@ -306,7 +306,7 @@ describe('되돌아오는 길은 `redock` 으로 표시한다', () => {
 });
 
 describe('(H-27) openIDEOverlay — 접힌 버블 갈림에 넘기는 두 값', () => {
-  const store = source(storeSources, './graphStore.ts');
+  const store = graphStoreSource;
   const open = block(store, 'openIDEOverlay: (agentId, opts) => {', '// §5.19 (B) — All Model 버블은');
 
   it('ⓐ 는 아래 `already` 와 **같은 슬롯 주인**으로 잰다 — 어긋나면 앱 안 창을 못 보고 밖의 버블까지 펴 두 벌이 된다', () => {
@@ -360,7 +360,7 @@ function sourceEndingWith(suffix: string): string {
 }
 
 describe('(H-27) ⑦ 세션을 골라 여는 손짓 — 세울 세션을 여는 길에 싣는다', () => {
-  const store = source(storeSources, './graphStore.ts');
+  const store = graphStoreSource;
   const whole = block(store, 'openIDEOverlay: (agentId, opts) => {', 'closeIDEOverlay:');
   const head = block(store, 'openIDEOverlay: (agentId, opts) => {', '// §5.19 (B) — All Model 버블은');
 
@@ -422,8 +422,7 @@ describe('(H-27) ⑦ 세션을 골라 여는 손짓 — 세울 세션을 여는 
     expect(keyless.test('get().setIDEActiveSession(bookmark.sessionId);')).toBe(true);
     expect(keyless.test('now.setIDEActiveSession(sentTo, own);')).toBe(false);
     expect(Object.keys(clientSources).length).toBeGreaterThan(200);
-    const graph = Object.entries(clientSources).find(([key]) => key === './graphStore.ts' || key.endsWith('/stores/graphStore.ts'));
-    expect(graph?.[1]).toContain('after.setIDEActiveSession(focus.sessionId, paneKey);');
+    expect(graphStoreSource).toContain('after.setIDEActiveSession(focus.sessionId, paneKey);');
     expect(sourceEndingWith('/components/IDE/AgentIDEOverlay.tsx')).toContain('setIDEActiveSession(sessionId, paneKey)');
     const offenders = Object.entries(clientSources)
       .filter(([key]) => !key.includes('.test.'))

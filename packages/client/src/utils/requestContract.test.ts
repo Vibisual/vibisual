@@ -69,7 +69,13 @@ const SHOWN_IN_PLACE: Readonly<Record<string, number>> = {
   'hooks/useSessionStop.ts': 1,
   'hooks/useVoiceAsr.ts': 1,
   'stores/debugSessions.ts': 2,
-  'stores/graphStore.ts': 14,
+  'stores/graph/agentCreation.ts': 2,
+  'stores/graph/appThemes.ts': 4,
+  'stores/graph/codexSetup.ts': 1,
+  'stores/graph/commands.ts': 1,
+  'stores/graph/contiBoard.ts': 1,
+  'stores/graph/onboarding.ts': 2,
+  'stores/graph/verification.ts': 3,
   'stores/mediaConvert.ts': 2,
 };
 

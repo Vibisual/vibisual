@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import indexCss from 'virtual:vibisual-css-source/index';
 import { IDE_ACTIVITY_ITEMS, DEFAULT_ACTIVITY_ORDER, activityItem } from './ideActivityItems.js';
 import { migrateIDEViewType } from '../../stores/graphStore.js';
+import { graphStoreSource } from '../../stores/graphStoreSource.testHelpers.js';
 import { viewsForProviderKind } from './ideProviderViews.js';
 
 /** §5.5 #16-1 — 활동바 항목은 정본 표의 데이터다. 표 밖 JSX 로 칸을 적지 마라 — 순서·구성 패널엔 안 나오는데 화면엔 떠 있어 눈으로 안 잡힌다(소스 문자열로 본다). */
@@ -10,10 +11,6 @@ const activityBarSource = import.meta.glob('./IDEActivityBar.tsx', {
 }) as Record<string, string>;
 
 const customizeSource = import.meta.glob('./IDEActivityBarCustomize.tsx', {
-  query: '?raw', import: 'default', eager: true,
-}) as Record<string, string>;
-
-const storeSource = import.meta.glob('../../stores/graphStore.ts', {
   query: '?raw', import: 'default', eager: true,
 }) as Record<string, string>;
 
@@ -38,9 +35,8 @@ describe('§5.5 #16-1 활동바 정본 표', () => {
 
   it('IDE 뷰가 하나도 빠지지 않았다 — 표 밖의 칸은 순서·구성에서 영영 사라진다', () => {
     // `migrateIDEViewType` 이 들고 있는 정본 목록을 소스에서 읽어 표와 맞댄다.
-    const src = Object.values(storeSource)[0] ?? '';
-    const decl = src.match(/const known: IDEViewType\[\] = \[([^\]]+)\]/);
-    expect(decl, 'graphStore 에 known 목록이 있어야 한다').toBeTruthy();
+    const decl = graphStoreSource.match(/const known: IDEViewType\[\] = \[([^\]]+)\]/);
+    expect(decl, '스토어에 known 목록이 있어야 한다').toBeTruthy();
     const known = (decl?.[1] ?? '').split(',')
       .map((s) => s.trim().replace(/^'|'$/g, ''))
       .filter(Boolean);

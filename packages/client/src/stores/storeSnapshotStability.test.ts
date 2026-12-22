@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { selectOrphanIDEPanes } from './graphStore.js';
+import { graphStoreSource } from './graphStoreSource.testHelpers.js';
 
 /**
  * zustand 스냅샷 안정성 — **구독 셀렉터는 같은 상태에 같은 참조를 돌려줘야 한다.**
@@ -102,7 +103,7 @@ function lineOf(src: string, index: number): number {
 }
 
 /**
- * `graphStore.ts` 에서 **배열을 돌려주는** `select*` 이름을 모은다. 손으로 적어 두면 새 셀렉터가
+ * 그래프 스토어 소스에서 **배열을 돌려주는** `select*` 이름을 모은다. 손으로 적어 두면 새 셀렉터가
  * 조용히 검사 밖으로 빠지므로 소스에서 직접 읽는다.
  */
 function arrayReturningSelectors(storeSource: string): string[] {
@@ -172,17 +173,14 @@ describe('zustand 스냅샷 안정성 규약', () => {
   });
 
   it('배열을 돌려주는 select* 목록을 스토어 소스에서 찾아낸다', () => {
-    const store = sources.find((s) => s.path === 'stores/graphStore.ts');
-    expect(store, 'graphStore.ts 를 못 읽었다').toBeDefined();
-    const names = arrayReturningSelectors(stripComments(store?.text ?? ''));
+    const names = arrayReturningSelectors(stripComments(graphStoreSource));
     // 이름이 하나도 안 잡히면 아래 검사가 통째로 헛돈다.
     expect(names).toContain('selectOrphanIDEPanes');
     expect(names).toContain('selectCanvasAgentBubbles');
   });
 
   it('구독 셀렉터가 새 배열·새 객체를 돌려주지 않는다', () => {
-    const store = sources.find((s) => s.path === 'stores/graphStore.ts');
-    const selectorNames = arrayReturningSelectors(stripComments(store?.text ?? ''));
+    const selectorNames = arrayReturningSelectors(stripComments(graphStoreSource));
     const selectorMarkers = selectorNames.map((n) => `${n}(`);
 
     const violations: string[] = [];

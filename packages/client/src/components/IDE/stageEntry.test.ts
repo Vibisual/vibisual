@@ -1,9 +1,9 @@
 /** §5.5 #17-17 ⑪(k) — 무대로 가는 입구는 하나다(소스 글자로 본다 — 활동바에 칸을 다시 내면 뜻이 겹치고 지도가 사이드바에 갇힌다). */
 
 import { describe, expect, it } from 'vitest';
+import { graphStoreSource } from '../../stores/graphStoreSource.testHelpers.js';
 
 const tsx = import.meta.glob('./*.tsx', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
-const stores = import.meta.glob('../../stores/*.ts', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 /** ⑳ — 좌표·선 판정의 순수 모듈. 걷어낸 세로 정렬 판정이 되살아나지 않았는지 여기서 본다. */
 const pure = import.meta.glob('./goalDropTarget.ts', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 /** ⑯ — 문구 규약은 소스가 아니라 로케일에 산다. 12 로케일을 한꺼번에 본다(한 벌만 고치면 나머지가 남는다). */
@@ -15,7 +15,7 @@ const locales = import.meta.glob('../../i18n/locales/*.json', { eager: true, imp
 >;
 
 function source(name: string): string {
-  const found = tsx[`./${name}`] ?? stores[`../../stores/${name}`] ?? pure[`./${name}`] ?? hooks[`../../hooks/${name}`];
+  const found = tsx[`./${name}`] ?? pure[`./${name}`] ?? hooks[`../../hooks/${name}`];
   if (found === undefined) throw new Error(`소스를 못 찾음: ${name}`);
   return found;
 }
@@ -30,7 +30,7 @@ describe('⑪(k) 활동바는 「단계 지도」 칸을 갖지 않는다', () =
   });
 
   it("IDEViewType 에서 'goalMap' 이 빠졌다", () => {
-    const src = source('graphStore.ts');
+    const src = graphStoreSource;
     const at = src.indexOf('export type IDEViewType');
     expect(at, 'IDEViewType 선언을 못 찾음').toBeGreaterThan(-1);
     const decl = src.slice(at, src.indexOf(';', at));
@@ -38,7 +38,7 @@ describe('⑪(k) 활동바는 「단계 지도」 칸을 갖지 않는다', () =
   });
 
   it("저장돼 있던 'goalMap' 은 목표로 내려앉는다 — 길을 잃지 않게", () => {
-    const src = source('graphStore.ts');
+    const src = graphStoreSource;
     expect(src).toContain("if (v === 'goalMap') return 'goal';");
   });
 });
@@ -130,13 +130,13 @@ describe('㉔ 우측에 서는 판은 하나 — 무대는 그 판의 탭이다'
   });
 
   it('저장하는 폭은 한 벌뿐이다 — 탭을 옮길 때마다 판이 넓어졌다 좁아지지 않게', () => {
-    const src = source('graphStore.ts');
+    const src = graphStoreSource;
     expect(src).not.toContain('ideStageWidth:');
     expect(src).not.toContain('setIdeStageWidth');
   });
 
   it('여닫는 것이 곧 탭을 고르고 놓는 일이다 — 열면 앞으로, 닫으면 남은 파일로', () => {
-    const src = source('graphStore.ts');
+    const src = graphStoreSource;
     const at = src.indexOf('setIDEStageOpen: (open, paneKey)');
     expect(at, 'setIDEStageOpen 을 못 찾음').toBeGreaterThan(-1);
     const body = src.slice(at, at + 1000);
@@ -145,7 +145,7 @@ describe('㉔ 우측에 서는 판은 하나 — 무대는 그 판의 탭이다'
   });
 
   it('세션을 옮겨도 무대에 남는다 — 파일 스태시(⑯)가 지도를 덮지 않는다', () => {
-    const src = source('graphStore.ts');
+    const src = graphStoreSource;
     expect(src).toContain('const stageStays = cur.stageOpen && cur.activeEditorPath === null;');
     expect(src).toContain('const activeEditorPath = stageStays ? null : scoped.activeEditorPath;');
   });
@@ -153,7 +153,7 @@ describe('㉔ 우측에 서는 판은 하나 — 무대는 그 판의 탭이다'
   it('[뷰 보기] 는 "무대를 앞으로" 다 — 파일 탭을 보고 있으면 닫지 않고 무대로 가져온다', () => {
     // 무대가 열려 있어도 판이 파일을 비추고 있으면 화면에 없는 것과 같다. 그때 토글이 "닫아라"로
     // 읽히면 사용자는 무대를 보려고 **두 번** 눌러야 한다(한 번은 닫고, 한 번은 다시 열고).
-    const src = source('graphStore.ts');
+    const src = graphStoreSource;
     expect(src).toContain('const showing = cur.stageOpen && cur.activeEditorPath === null;');
     expect(src).toContain('const next = open ?? !showing;');
   });
@@ -387,7 +387,7 @@ describe('⑭(d) 자유 배치 — 자리는 클라 로컬, 서버에는 순서�
   });
 
   it('자리는 폭·밀도와 같은 축이다 — localStorage 에 살고 서버로 가지 않는다', () => {
-    const src = source('graphStore.ts');
+    const src = graphStoreSource;
     expect(src).toContain("const GOAL_NODE_LAYOUT_KEY = 'vibisual:goalNodeLayout';");
     expect(src).toContain('saveJSON(GOAL_NODE_LAYOUT_KEY, next);');
     // 키 개수에 상한이 없으면 그것만으로 언젠가 용량 결함이 된다.
@@ -459,11 +459,11 @@ describe('⑰ 흐름은 갈라진다 — 나란히 놓으면 병렬 행 · 목�
     expect(src).toContain('/api/auto-goal/state?');
     // 조회 키는 **경로**다 — 표시명으로 물으면 같은 폴더가 다른 이름으로 떠 있을 때 빈 목록이 온다.
     expect(src).toContain('projectPath, agentId');
-    expect(source('graphStore.ts')).not.toContain('autoGoalSkills');
+    expect(graphStoreSource).not.toContain('autoGoalSkills');
   });
 
   it('(a) 자리를 잊는 문이 스토어에 있다 — 세션 배치에서 그 노드 하나만 지운다', () => {
-    const src = source('graphStore.ts');
+    const src = graphStoreSource;
     expect(src).toContain('forgetGoalNodePosition');
     expect(src).toContain('const { [stepId]: _dropped, ...rest } = cur;');
   });
@@ -646,7 +646,7 @@ describe('㉒ 무대는 실황을 갖는다 — 그 단계가 만드는 것이 �
   });
 
   it('실황 접기는 무대 폭과 같은 자리에 산다(㉒(e)) — 세션마다 갈라 두지 않는다', () => {
-    const store = source('graphStore.ts');
+    const store = graphStoreSource;
     expect(store).toContain('ideStageLive: boolean');
     expect(store).toContain('setIdeStageLive');
     expect(store).toContain("const IDE_STAGE_LIVE_KEY = 'vibisual:ideStageLive'");

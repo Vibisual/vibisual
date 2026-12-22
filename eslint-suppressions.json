@@ -331,7 +331,7 @@
       "count": 6
     }
   },
-  "packages/client/src/stores/graphStore.ts": {
+  "packages/client/src/stores/graph/ideWindows.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
     }
