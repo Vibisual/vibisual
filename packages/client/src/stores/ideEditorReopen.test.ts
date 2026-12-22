@@ -54,12 +54,11 @@ describe('IDE 창을 다시 열어도 우측 탭은 남는다', () => {
     expect(pane().editorFiles[0]?.dirty).toBeUndefined();
   });
 
-  it.each(['tab', 'panel'] as const)('직접 닫은 %s는 재열기 때 살아나지 않는다', (target) => {
+  it('직접 닫은 탭은 재열기 때 살아나지 않는다', () => {
     open();
     store().openIDEPaneOpener('html', PROJECT);
     reopen();
-    if (target === 'tab') store().closeIDEEditorFile('//opener/html', PROJECT);
-    else store().closeIDEEditor(PROJECT);
+    store().closeIDEEditorFile('//opener/html', PROJECT);
     reopen();
     expect(pane().editorFiles).toEqual([]);
     expect(pane().activeEditorPath).toBeNull();

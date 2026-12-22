@@ -1896,7 +1896,7 @@ export function hideOverlaySelfByWindowId(windowId: number): boolean {
 }
 
 // "불투명도 100/75/50%" — 접힘 버블에만 즉시 적용하고 값은 기억(펼침 시 1, 접으면 이 값 복원).
-export function setOverlayOpacitySelfByWindowId(windowId: number, opacity: number): boolean {
+function setOverlayOpacitySelfByWindowId(windowId: number, opacity: number): boolean {
   const entry = overlaysByWindowId.get(windowId);
   if (!entry || entry.window.isDestroyed()) return false;
   const clamped = Math.max(0.2, Math.min(1, Number.isFinite(opacity) ? opacity : 1));

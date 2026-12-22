@@ -6983,17 +6983,6 @@ export async function runServer(): Promise<RunServerHandle> {
 
   // §5.3 #10-3 — 검증 런
 
-  /** GET /api/auto-agent/:sessionId/runs — 그 auto-agent 의 검증 런 목록(최신이 뒤) */
-  app.get('/api/auto-agent/:sessionId/runs', (req, res) => {
-    try {
-      const { sessionId } = req.params;
-      res.json({ ok: true, runs: graphManager.listAutoAgentRuns(sessionId) });
-    } catch (err) {
-      logger.error('GET /api/auto-agent/:sessionId/runs failed', err);
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Internal server error' });
-    }
-  });
-
   /** 검증 증거 1건(실제로 돌린 명령 + 종료 코드). `ok` 는 본문에서 받지 않고 서버가 `exitCode === 0` 으로 계산한다 — 주장과 실제 통과를 가르는 자리. */
   app.post('/api/auto-agent/:sessionId/verification', (req, res) => {
     try {
@@ -12019,26 +12008,6 @@ export async function runServer(): Promise<RunServerHandle> {
     }
   });
 
-  /** PATCH /api/bubble/:nodeId/position — 버블 위치 저장 (드래그 후) */
-  app.patch('/api/bubble/:nodeId/position', (req, res) => {
-    try {
-      const { nodeId } = req.params;
-      const { x, y } = req.body as { x?: number; y?: number };
-      if (typeof x !== 'number' || typeof y !== 'number') {
-        res.status(400).json({ error: 'x and y required' });
-        return;
-      }
-      const changedProjects = graphManager.updateBubblePositionsBatch([{ id: nodeId, x, y }]);
-      const saveProjects = [...new Set([...changedProjects, ...saveScheduler.retryFailedWrites()])];
-      if (saveProjects.length > 0) saveCheckpoint({ projectNames: saveProjects });
-      if (changedProjects.length > 0) broadcastSnapshot();
-      res.json({ ok: true });
-    } catch (err) {
-      logger.error('PATCH /api/bubble/position failed', err);
-      res.status(500).json({ error: 'Internal server error' });
-    }
-  });
-
   /** 물리 엔진 위치 일괄 저장 (PATCH + POST — sendBeacon은 POST만 지원) */
   function handleBatchPositions(req: import('express').Request, res: import('express').Response): void {
     try {
@@ -16200,22 +16169,6 @@ export async function runServer(): Promise<RunServerHandle> {
     res.json({ ok: true });
   });
 
-  /** POST /api/conti/import — 완성된 Conti JSON을 직접 주입 (세션 없이 사용 가능). */
-  app.post('/api/conti/import', (req, res) => {
-    const body = req.body as { conti?: unknown };
-    const c = body?.conti;
-    if (!c || typeof c !== 'object' || !('id' in (c as object)) || !('agentId' in (c as object))) {
-      res.status(400).json({ ok: false, error: 'conti object with id and agentId required' });
-      return;
-    }
-    const conti = c as import('@vibisual/shared').Conti;
-    graphManager.addConti(conti);
-    broadcast({ type: 'conti_generated', timestamp: Date.now(), payload: { contiId: conti.id, agentId: conti.agentId } });
-    broadcastSnapshot();
-    saveCheckpoint();
-    res.json({ ok: true, contiId: conti.id });
-  });
-
   /**
    * §5.13 (Q) POST /api/conti/from-script — 대본 텍스트에서 콘티 1건 생성. "새 콘티 생성"과 같은 저장소·히스토리에 쌓인다.
    * 입력만 다르므로(세션 회고 → 대본) 부모 세션 resume 없이 돌고, 세션이 없는 에이전트에서도 된다.
@@ -20219,7 +20172,7 @@ export async function runServer(): Promise<RunServerHandle> {
       }
 
       // attachments 는 완료 뒤에도 지우지 않는다 — 파일·필드가 archive 에 남아야 클라(StreamRenderer CommandBlock)가 보낸 그림을 썸네일로 보인다
-      // (지우면 무엇을 보냈는지 확인할 수 없다). 누적 파일 정리 정책은 아직 없다.
+      // (지우면 무엇을 보냈는지 확인할 수 없다). 쌓인 파일은 §3.2.3 보존 정책(`pruneAttachments`)이 가리키는 곳 없는 것만 걷는다.
 
       // §5.3 #10-2 — auto-agent 빌더 완료 감지. 빌더는 버블 자기 세션의 sub 라, 그 명령이 done 에 오면 phase 를 building → completed 로
       // 옮기고 마지막 응답을 요약으로 합성한다. 빠뜨리면 진행 표시가 'building' 에 남아 패널 스피너가 영영 돈다.

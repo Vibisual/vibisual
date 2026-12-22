@@ -1666,7 +1666,7 @@ export interface TaskEdge {
   cacheEnabled?: boolean;
   /** 기본 'normal'. */
   priority?: TaskEdgePriority;
-  /** 소스 에이전트의 마지막 결과 (컨텍스트 전달용) */
+  /** 지금 쓰고 읽는 코드는 없다 — 옛 저장본에 남아 있을 수 있어 칸만 둔다. */
   lastSourceResult?: string;
   /** 실행 결과 요약 */
   lastResult?: string;
@@ -3421,9 +3421,8 @@ export type WSMessageType =
   // §5.19 — 로컬 LLM 엔진 설치 / 모델 내려받기 진행(본체는 graph_snapshot.localLlm)
   | 'local_engine_progress'
   | 'local_model_progress'
-  // §5.5 #17-38 ⑫ — 오프라인 받아쓰기: 설치 진행 / 인식 결과(중간·확정)
+  // §5.5 #17-38 ⑫ — 오프라인 받아쓰기: 설치 진행(인식 글자는 받아쓰기 전용 소켓이 돌려준다)
   | 'voice_asr_progress'
-  | 'voice_asr_transcript'
   // §5.3 #12-2 — AskUserQuestion IDE 인라인 카드
   | 'ask_user_question'
   | 'ask_user_question_resolved'
@@ -6324,7 +6323,7 @@ export interface UserDefaults {
   advanced?: UserAdvancedDefaults;
   /** §5.25 (C) — 첫 진입에서 고른 엔진. 없으면 관문이 뜨고 있으면 다시 묻지 않는다. 기본 엔진은 `agentConfig.provider` 가 들고, 이 값은 "물어봤다"와 고른 것의 기록이다. */
   engineChoice?: EngineChoice;
-  /** §5.13 (N) — 설치된 내부 앱 id(무거워 기본 번들에 없는 독립 앱). 앱마다 필드를 두면 `UserDefaults` 가 같이 자라 목록 하나로 받는다(`enabledPlugins` 와 같은 모양). 설치는 기기에 매여 전역 1건. */
+  /** §5.13 (N) — 설치된 내부 앱 id(무거워 기본 번들에 없는 독립 앱). 앱마다 필드를 두면 `UserDefaults` 가 같이 자라 목록 하나로 받는다(`enabledPlugins` 와 같은 모양). 설치는 기기에 매여 전역 1건. 지금 읽는 코드는 없다 — 저장본 호환용으로 칸만 둔다. */
   installedApps?: string[];
   /** Machine-wide controls for internal apps; each app updates only its own entry. */
   internalAppSettings?: Record<string, { aiEnabled?: boolean }>;

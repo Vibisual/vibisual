@@ -8,7 +8,6 @@ const key = agentSessionInputKey(agentId, subId);
 const attachment: AgentSessionInputAttachment = {
   tempId: 'reference', previewUrl: 'blob:reference', serverPath: '/uploads/reference.png', uploading: false,
 };
-const originalVersionCheck = useGraphStore.getState().ensureClaudeVersionChecked;
 const originalRefreshSetup = useGraphStore.getState().refreshCodexSetup;
 const originalRefreshAuth = useGraphStore.getState().refreshCodexAuth;
 
@@ -23,13 +22,11 @@ beforeEach(() => {
     agentSessionInputs: { [key]: { text: 'Review these files', attachments: [attachment] } },
     attachmentPreviews: { 'reference.png': attachment.previewUrl },
     setupGateForced: false, loginGateForced: false, codexSetupGateForced: false, codexLoginGateForced: false,
-    ensureClaudeVersionChecked: vi.fn(async () => {}),
   });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   useGraphStore.setState({
-    ensureClaudeVersionChecked: originalVersionCheck,
     refreshCodexSetup: originalRefreshSetup,
     refreshCodexAuth: originalRefreshAuth,
   });
@@ -51,7 +48,6 @@ describe('자동 편성 준비 때문에 실행되지 않은 요청', () => {
     expect(next.attachmentPreviews['reference.png']).toBeUndefined(); // blob을 revoke하지 않고 draft가 다시 소유한다.
     expect(next.codexSetupGateForced).toBe(false);
     expect(next.loginGateForced).toBe(false);
-    expect(next.ensureClaudeVersionChecked).not.toHaveBeenCalled();
   });
 
   it('응답을 기다리며 쓴 다음 입력·다른 세션 내용을 덮지 않고 로그인 안내 후 재전송할 수 있다', async () => {

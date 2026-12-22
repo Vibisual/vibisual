@@ -388,8 +388,6 @@ const api = {
     setVisible: (visible: boolean): Promise<boolean> => ipcRenderer.invoke('vibisual:overlay:set-visible', visible),
     /** §17-6 (G) — 우클릭 "숨기기(이 버블만)" — 이 창만 숨김(복귀는 Header 전역 토글). */
     hideSelf: (): Promise<boolean> => ipcRenderer.invoke('vibisual:overlay:hide-self'),
-    /** §17-6 (G) — 우클릭 불투명도(1/0.75/0.5) — 접힘 버블에 적용. */
-    setOpacitySelf: (opacity: number): Promise<boolean> => ipcRenderer.invoke('vibisual:overlay:set-opacity-self', opacity),
     /**
      * §17-6 (G) — 우클릭 "본체에서 이 버블로 점프" — 메인 창 포커스 + reveal 신호.
      * `openIde` 면 앱 안에서 IDE 창까지 다시 연다(밖으로 끌어냈던 창을 되돌리는 길).

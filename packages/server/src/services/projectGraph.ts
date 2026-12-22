@@ -2886,11 +2886,6 @@ export class ProjectGraph {
     return null;
   }
 
-  /** 그 auto-agent 의 런 목록 (최신이 뒤) */
-  listAutoAgentRuns(autoAgentId: string): AutoAgentRun[] {
-    return this.autoAgentRuns.get(autoAgentId) ?? [];
-  }
-
   /** 그 auto-agent 의 가장 최근 running 런 (없으면 null) */
   getActiveAutoAgentRun(autoAgentId: string): AutoAgentRun | null {
     const list = this.autoAgentRuns.get(autoAgentId) ?? [];

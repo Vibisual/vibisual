@@ -207,7 +207,7 @@ describe('requestOlderStreamHistory', () => {
     fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => { respond = r; }));
 
     const { settled } = request();
-    useGraphStore.getState().appendStreamEvent(evt(14));
+    useGraphStore.getState().appendStreamEvents([evt(14)]);
     fetchMock.mockResolvedValueOnce(json({ events: range(0, 6), hasMore: false }));
     respond(json({ events: range(6, 8) }));
     await settled;

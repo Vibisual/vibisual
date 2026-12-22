@@ -37,18 +37,16 @@ describe('onboardingGates', () => {
     open('login', true);
     expect(useOnboardingGateStore.getState().openGates).toBe(first);
     // 열린 적 없는 게이트를 닫아도 마찬가지다(언마운트 정리가 매번 부른다).
-    open('version', false);
+    open('projectFolder', false);
     expect(useOnboardingGateStore.getState().openGates).toBe(first);
   });
 
-  it('네 게이트가 각각 따로 등록·해제된다', () => {
+  it('세 게이트가 각각 따로 등록·해제된다', () => {
     open('setup', true);
     open('login', true);
     open('projectFolder', true);
-    open('version', true);
-    expect(useOnboardingGateStore.getState().openGates.length).toBe(4);
+    expect(useOnboardingGateStore.getState().openGates.length).toBe(3);
     open('login', false);
-    open('version', false);
     expect(useOnboardingGateStore.getState().openGates).toEqual(['setup', 'projectFolder']);
   });
 });

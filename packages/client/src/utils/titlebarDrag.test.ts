@@ -1,17 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useTitlebarDrag } from './useTitlebarDrag.js';
+import { beginTitlebarDrag, endTitlebarDrag } from './titlebarPress.js';
 
-const lifecycle = vi.hoisted(() => ({ cleanups: [] as Array<() => void> }));
-
-// 이 훅은 창 리스너만 사용한다. DOM 없이 실제 이벤트 수명과 IPC 순서를 실행한다.
-vi.mock('react', () => ({
-  useRef: <T>(initial: T): { current: T } => ({ current: initial }),
-  useCallback: <T>(fn: T): T => fn,
-  useEffect: (effect: () => (() => void) | void): void => {
-    const cleanup = effect();
-    if (cleanup) lifecycle.cleanups.push(cleanup);
-  },
-}));
+// 손짓 하나의 수명(`titlebarPress.ts`) — 창 리스너만 쓰므로 DOM 없이 실제 이벤트 수명과 IPC 순서를 실행한다.
 
 type Phase = 'start' | 'move' | 'end';
 type Point = { x: number; y: number };
@@ -36,12 +26,10 @@ function setup() {
     },
   };
   vi.stubGlobal('window', host);
-  const down = useTitlebarDrag();
-  const unmount = lifecycle.cleanups[lifecycle.cleanups.length - 1]!;
   return {
     host,
-    down,
-    unmount,
+    down: beginTitlebarDrag,
+    stop: endTitlebarDrag,
     moveSelf,
     bodyClasses,
     phases: () => moveSelf.mock.calls.map(([phase]) => phase),
@@ -57,9 +45,7 @@ function press(button = 0, at?: Point) {
   return {
     button,
     ...(at ? { screenX: at.x, screenY: at.y } : {}),
-    preventDefault: vi.fn(),
-    stopPropagation: vi.fn(),
-  } as unknown as React.MouseEvent<HTMLElement>;
+  };
 }
 
 function pending() {
@@ -70,22 +56,19 @@ function pending() {
 }
 
 afterEach(() => {
-  for (const cleanup of lifecycle.cleanups.splice(0)) cleanup();
+  endTitlebarDrag();
   vi.unstubAllGlobals();
 });
 
 describe('로고 창 이동 — 최대화 복원 중에도 같은 손짓을 이어 간다', () => {
   it('누름 → 창 이동 → 실제 해제를 같은 IPC 순서로 보낸다', () => {
     const rig = setup();
-    const event = press();
-    rig.down(event);
+    expect(rig.down(press())).toBe(true);
     rig.dispatch('mousemove', { buttons: 1 });
     rig.dispatch('mousemove', { buttons: 1 });
     rig.dispatch('mouseup', { button: 0, buttons: 0 });
 
     expect(rig.phases()).toEqual(['start', 'move', 'move', 'end']);
-    expect(event.preventDefault).toHaveBeenCalledOnce();
-    expect(event.stopPropagation).toHaveBeenCalledOnce();
     expect(rig.listening()).toEqual([]);
   });
 
@@ -115,14 +98,14 @@ describe('로고 창 이동 — 최대화 복원 중에도 같은 손짓을 이�
     expect(rig.listening()).toEqual([]);
   });
 
-  it.each(['blur', 'pagehide', 'unmount'])('%s 에서 한 번 끝내고 창 리스너를 거둔다', (type) => {
+  it.each(['blur', 'pagehide', '밖에서 끝내기'])('%s 에서 한 번 끝내고 창 리스너를 거둔다', (type) => {
     const rig = setup();
     rig.down(press());
     expect(rig.listening()).toEqual(['blur', 'mousemove', 'mouseup', 'pagehide']);
-    if (type === 'unmount') rig.unmount();
+    if (type === '밖에서 끝내기') rig.stop();
     // 창 자신의 blur — 창이 포커스를 잃었다(페이지 안 요소의 blur 는 아래 시험).
     else rig.dispatch(type, type === 'blur' ? { target: rig.host } : {});
-    rig.unmount();
+    rig.stop();
     rig.dispatch('mousemove', { buttons: 1 });
     rig.dispatch('mouseup', { button: 0, buttons: 0 });
     expect(rig.phases()).toEqual(['start', 'end']);
@@ -155,10 +138,8 @@ describe('로고 창 이동 — 최대화 복원 중에도 같은 손짓을 이�
 
   it('다른 버튼은 시작하지 않으며 왼쪽을 쥔 채 오른쪽을 떼도 끝나지 않는다', () => {
     const rig = setup();
-    const right = press(2);
-    rig.down(right);
+    expect(rig.down(press(2))).toBe(false);
     expect(rig.phases()).toEqual([]);
-    expect(right.preventDefault).not.toHaveBeenCalled();
     expect(rig.listening()).toEqual([]);
 
     rig.down(press());
@@ -172,10 +153,8 @@ describe('로고 창 이동 — 최대화 복원 중에도 같은 손짓을 이�
   it('이동 API 가 없는 창은 손짓을 가로채지 않는다', () => {
     const rig = setup();
     vi.stubGlobal('window', { ...rig.host, api: undefined });
-    const event = press();
-    rig.down(event);
+    expect(rig.down(press())).toBe(false);
     expect(rig.phases()).toEqual([]);
-    expect(event.preventDefault).not.toHaveBeenCalled();
     expect(rig.listening()).toEqual([]);
     expect(rig.bodyClasses.has('vib-titlebar-drag')).toBe(false);
   });
@@ -281,7 +260,7 @@ describe('누른 자리·놓은 자리는 렌더러가 잰다', () => {
 
   it('좌표가 숫자가 아니면 싣지 않는다 — main 이 OS 커서로 대신한다', () => {
     const rig = setup();
-    rig.down({ ...press(), screenX: Number.NaN, screenY: 5 } as unknown as React.MouseEvent<HTMLElement>);
+    rig.down({ ...press(), screenX: Number.NaN, screenY: 5 });
     rig.dispatch('mouseup', { button: 0, buttons: 0 });
     expect(rig.points()).toEqual([['start', null], ['end', null]]);
   });

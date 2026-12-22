@@ -110,7 +110,7 @@ describe('스트림 복원 깊이 (§5.5 ④)', () => {
     // IDE 를 닫으면 그 에이전트의 세션은 전부 비활성이 된다. 이후 아무 스트림이나 도착하면
     // pruning 이 돌며 이 세션의 창을 300 으로 깎는다.
     useGraphStore.getState().closeIDEOverlay();
-    useGraphStore.getState().appendStreamEvent(evt(SUB_B, 1));
+    useGraphStore.getState().appendStreamEvents([evt(SUB_B, 1)]);
 
     expect(useGraphStore.getState().subAgentStreams[SUB_A]).toHaveLength(STREAM_EVENTS_MAX_PER_INACTIVE_SESSION);
     expect(useGraphStore.getState().deepRestoredSessions[SUB_A]).toBeUndefined();
@@ -125,7 +125,7 @@ describe('스트림 복원 깊이 (§5.5 ④)', () => {
 
     // 자리를 뜬 뒤에도 그 세션은 계속 돈다 — 도착하는 줄은 남이 아니라 **자기 자신**의 것이다.
     useGraphStore.getState().closeIDEOverlay();
-    useGraphStore.getState().appendStreamEvent(evt(SUB_A, 5000));
+    useGraphStore.getState().appendStreamEvents([evt(SUB_A, 5000)]);
 
     expect(useGraphStore.getState().subAgentStreams[SUB_A]).toHaveLength(STREAM_EVENTS_MAX_PER_INACTIVE_SESSION);
     expect(useGraphStore.getState().deepRestoredSessions[SUB_A]).toBeUndefined();
@@ -168,7 +168,7 @@ describe('스트림 복원 깊이 (§5.5 ④)', () => {
     openIDE();
     useGraphStore.getState().loadStreamBuffers({ [SUB_A]: stream(SUB_A, 2000) }, 'deep');
     useGraphStore.getState().closeIDEOverlay();
-    useGraphStore.getState().appendStreamEvent(evt(SUB_B, 1));
+    useGraphStore.getState().appendStreamEvents([evt(SUB_B, 1)]);
     expect(useGraphStore.getState().deepRestoredSessions[SUB_A]).toBeUndefined();
 
     openIDE();
@@ -242,11 +242,11 @@ describe('스트림 복원 깊이 (§5.5 ④)', () => {
       expect(st.streamHistoryExtra[SUB_A]).toBe(1000);
     });
 
-    it('단건 경로도 같은 넓힌 상한을 쓴다', () => {
+    it('한 줄씩 붙어도 같은 넓힌 상한을 쓴다', () => {
       openIDE();
       useGraphStore.getState().loadStreamBuffers({ [SUB_A]: stream(SUB_A, STREAM_EVENTS_MAX_PER_SESSION, 10_000) }, 'deep');
       useGraphStore.getState().prependStreamHistory(SUB_A, stream(SUB_A, 1000, 9000), true);
-      useGraphStore.getState().appendStreamEvent(evt(SUB_A, 20_000));
+      useGraphStore.getState().appendStreamEvents([evt(SUB_A, 20_000)]);
 
       expect(useGraphStore.getState().subAgentStreams[SUB_A]).toHaveLength(STREAM_EVENTS_MAX_PER_SESSION + 1001);
     });
@@ -256,7 +256,7 @@ describe('스트림 복원 깊이 (§5.5 ④)', () => {
       useGraphStore.getState().loadStreamBuffers({ [SUB_A]: stream(SUB_A, 2000, 1000) }, 'deep');
       useGraphStore.getState().prependStreamHistory(SUB_A, stream(SUB_A, 1000, 0), false);
       useGraphStore.getState().closeIDEOverlay();
-      useGraphStore.getState().appendStreamEvent(evt(SUB_B, 1));
+      useGraphStore.getState().appendStreamEvents([evt(SUB_B, 1)]);
 
       const st = useGraphStore.getState();
       expect(st.subAgentStreams[SUB_A]).toHaveLength(STREAM_EVENTS_MAX_PER_INACTIVE_SESSION);
@@ -286,7 +286,7 @@ describe('스트림 복원 깊이 (§5.5 ④)', () => {
     useGraphStore.getState().loadStreamBuffers({ [SUB_B]: stream(SUB_B, 2000) }, 'deep');
     // 다른 프로젝트로 옮긴 뒤의 스냅샷 — 이 에이전트는 목록에 없다.
     useGraphStore.setState({ subAgents: {} });
-    useGraphStore.getState().appendStreamEvent({ ...evt('sub-other', 1), parentAgentId: 'agent-other' });
+    useGraphStore.getState().appendStreamEvents([{ ...evt('sub-other', 1), parentAgentId: 'agent-other' }]);
 
     const st = useGraphStore.getState();
     expect(st.subAgentStreams[SUB_A]).toHaveLength(2000);
@@ -299,7 +299,7 @@ describe('스트림 복원 깊이 (§5.5 ④)', () => {
     useGraphStore.getState().loadStreamBuffers({ [SUB_B]: stream(SUB_B, 2000) }, 'deep');
     useGraphStore.setState({ subAgents: {} });
     useGraphStore.getState().closeIDEOverlay();
-    useGraphStore.getState().appendStreamEvent({ ...evt('sub-other', 1), parentAgentId: 'agent-other' });
+    useGraphStore.getState().appendStreamEvents([{ ...evt('sub-other', 1), parentAgentId: 'agent-other' }]);
 
     expect(useGraphStore.getState().subAgentStreams[SUB_B]).toHaveLength(STREAM_EVENTS_MAX_PER_INACTIVE_SESSION);
   });

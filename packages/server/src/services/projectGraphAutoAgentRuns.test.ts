@@ -84,7 +84,7 @@ describe('검증 런 — 예산은 런 단위', () => {
     graph.closeAutoAgentRun(first.runId, 'verified');
     const second = graph.createAutoAgentRun({ autoAgentId: AUTO_ID, userRequest: 'second' });
 
-    const runs = graph.listAutoAgentRuns(AUTO_ID);
+    const runs = graph.getSnapshot().autoAgentRuns?.[AUTO_ID] ?? [];
     expect(runs).toHaveLength(2);
     expect(runs.map((r) => r.userRequest)).toEqual(['first', 'second']);
     // 활성 런은 아직 안 닫힌 쪽 하나뿐이다.
@@ -119,7 +119,7 @@ describe('검증 런 — 영속 왕복 5지점', () => {
     revived.registerProject(PROJECT_CWD);
     revived.restoreFromCheckpoint(cp);
 
-    const restored = revived.listAutoAgentRuns(AUTO_ID);
+    const restored = revived.getSnapshot().autoAgentRuns?.[AUTO_ID] ?? [];
     expect(restored).toHaveLength(1);
     expect(restored[0]!.status).toBe('verified');
     expect(restored[0]!.attempts[0]!.ok).toBe(true);

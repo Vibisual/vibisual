@@ -53,7 +53,7 @@ beforeEach(() => {
   useGraphStore.setState({
     agents: [{ id: agentId, label: 'Scroll', path: 'custom-scroll', bubbleType: 'agent', status: 'idle', activity: 0, customCreated: true }],
     completedCommands: {}, queuedCommands: {}, subAgentStreams: {},
-    ensureClaudeVersionChecked: async () => {}, acknowledgeUsageLimit: vi.fn(),
+    acknowledgeUsageLimit: vi.fn(),
   });
 });
 

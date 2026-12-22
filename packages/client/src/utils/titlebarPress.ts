@@ -106,7 +106,7 @@ export function beginTitlebarDrag(down: { button: number; screenX?: number; scre
   return true;
 }
 
-/** 지금 손짓이 있으면 끝낸다(손잡이가 사라질 때). */
+/** 지금 손짓이 있으면 끝낸다 — 상태가 모듈에 있어 시험이 사이마다 비울 때 쓴다. */
 export function endTitlebarDrag(): void {
   activeStop?.();
 }

@@ -47,7 +47,7 @@ describe('⑬(a) 목표 뷰에는 쓰기 입구가 없다', () => {
   });
 
   it('진행 갱신 문(`/progress`)을 화면이 부르지 않는다 — 체크·삭제를 걷었으므로', () => {
-    expect(section).not.toContain('setSessionGoalProgress');
+    expect(section).not.toMatch(/SessionGoalProgress|\/progress/);
   });
 
   it('단계는 무대·지도와 같은 조각으로 그린 표식이다 — 누를 수 있어 보이지 않는다(⑪(n)④)', () => {

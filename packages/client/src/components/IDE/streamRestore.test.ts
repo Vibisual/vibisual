@@ -54,7 +54,7 @@ describe('long reconnect seam restoration through existing /older pages', () => 
     let respond!: (response: Response) => void;
     fetchMock.mockImplementationOnce(() => new Promise((resolve) => { respond = resolve; }));
     const pending = restoreStreamWindow(AGENT, SID, range(6000, 7999), { epoch });
-    useGraphStore.getState().appendStreamEvent(event(8000));
+    useGraphStore.getState().appendStreamEvents([event(8000)]);
     expect(ids(buffer())).toEqual(ids([...range(0, 100), event(8000)]));
     expect(useGraphStore.getState().deepRestoredSessions[SID]).toBeUndefined();
 
@@ -76,7 +76,7 @@ describe('long reconnect seam restoration through existing /older pages', () => 
       const page = await olderPage(url).json() as { events: SubAgentStreamEvent[]; hasMore: boolean };
       return json({ ...page, events: sameTime(page.events) });
     });
-    useGraphStore.getState().appendStreamEvent({ ...event(8000), timestamp: 100 });
+    useGraphStore.getState().appendStreamEvents([{ ...event(8000), timestamp: 100 }]);
     expect(await restoreStreamWindow(AGENT, SID, sameTime(range(6000, 7999)), { epoch })).toBe(true);
     expect(ids(buffer())).toEqual(ids(range(0, 8000)));
     expect(new Set(ids(buffer())).size).toBe(8001);
@@ -98,7 +98,7 @@ describe('long reconnect seam restoration through existing /older pages', () => 
     let respond!: (response: Response) => void;
     fetchMock.mockImplementationOnce(() => new Promise((resolve) => { respond = resolve; }));
     const old = restoreStreamWindow(AGENT, SID, range(6000, 7999), { epoch: reconnect() });
-    useGraphStore.getState().appendStreamEvent(event(8000));
+    useGraphStore.getState().appendStreamEvents([event(8000)]);
     const epoch = reconnect();
     expect(useGraphStore.getState().streamReconnectAnchors[SID]?.id).toBe('e-100');
     expect(await restoreStreamWindow(AGENT, SID, range(6500, 8499), { epoch })).toBe(true);
@@ -114,7 +114,7 @@ describe('long reconnect seam restoration through existing /older pages', () => 
       ? olderPage(url)
       : json({ streams: { [SID]: range(7500, 7999) } }));
     resyncOpenStreams();
-    useGraphStore.getState().appendStreamEvent(event(8000));
+    useGraphStore.getState().appendStreamEvents([event(8000)]);
     await vi.waitFor(() => expect(buffer()).toHaveLength(8001));
     expect(ids(buffer())).toEqual(ids(range(0, 8000)));
     expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/subagent-streams/${AGENT}`);

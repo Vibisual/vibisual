@@ -1976,14 +1976,6 @@ export class ProjectGraphManager {
     return null;
   }
 
-  listAutoAgentRuns(autoAgentId: string): import('@vibisual/shared').AutoAgentRun[] {
-    for (const inst of this.instances.values()) {
-      const runs = inst.listAutoAgentRuns(autoAgentId);
-      if (runs.length > 0) return runs;
-    }
-    return [];
-  }
-
   getActiveAutoAgentRun(autoAgentId: string): import('@vibisual/shared').AutoAgentRun | null {
     for (const inst of this.instances.values()) {
       const run = inst.getActiveAutoAgentRun(autoAgentId);

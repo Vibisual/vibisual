@@ -107,12 +107,12 @@ describe('재연결 뒤 스트림 합치기 (§4)', () => {
     expect(bufferIds()).toEqual([...rangeIds(0, 4), ...rangeIds(20, 41)]);
   });
 
-  it('서버 창에 이미 실려 온 줄이 WS 로 또 오면 두 번 그리지 않는다 — 단건', () => {
+  it('서버 창에 이미 실려 온 줄이 WS 로 또 오면 두 번 그리지 않는다 — 한 줄씩', () => {
     openIDE();
     useGraphStore.getState().loadStreamBuffers({ [SUB]: range(0, 9) }, 'shallow');
 
-    useGraphStore.getState().appendStreamEvent(evt(9));
-    useGraphStore.getState().appendStreamEvent(evt(10));
+    useGraphStore.getState().appendStreamEvents([evt(9)]);
+    useGraphStore.getState().appendStreamEvents([evt(10)]);
 
     expect(bufferIds()).toEqual(rangeIds(0, 10));
   });

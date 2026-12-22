@@ -9,7 +9,6 @@ const prompt = 'Review the attached image';
 const image: AgentSessionInputAttachment = {
   tempId: 'image', previewUrl: 'blob:send-failure', serverPath: '/uploads/image.png', uploading: false,
 };
-const originalVersionCheck = useGraphStore.getState().ensureClaudeVersionChecked;
 const fetcher = vi.fn<typeof fetch>();
 
 beforeEach(() => {
@@ -22,13 +21,11 @@ beforeEach(() => {
     agentSessionInputs: { [key]: { text: prompt, attachments: [image] } },
     attachmentPreviews: { 'image.png': image.previewUrl },
     queuedCommands: {}, completedCommands: {}, ideOverlays: {},
-    ensureClaudeVersionChecked: vi.fn(async () => {}),
   });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  useGraphStore.setState({ ensureClaudeVersionChecked: originalVersionCheck });
 });
 function submit(): ReturnType<ReturnType<typeof useGraphStore.getState>['addCommand']> {
   const store = useGraphStore.getState();

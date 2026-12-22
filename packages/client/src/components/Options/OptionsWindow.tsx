@@ -1136,17 +1136,6 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
               </div>
             )}
 
-            {category !== 'agent' && category !== 'project' && category !== 'version' && category !== 'appearance' && category !== 'theme' && category !== 'account' && category !== 'credits' && category !== 'keyboard' && category !== 'storage' && category !== 'advanced' && category !== 'notifications' && (
-              <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-                <svg className="h-10 w-10 text-gray-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-                </svg>
-                <p className="text-sm text-gray-400">{t('panel.options.comingSoon', { defaultValue: 'Coming soon' })}</p>
-                <p className="text-[12px] text-gray-600">
-                  {t('panel.options.comingSoonDesc', { defaultValue: 'This category is reserved for future settings.' })}
-                </p>
-              </div>
-            )}
           </div>
         </div>
 

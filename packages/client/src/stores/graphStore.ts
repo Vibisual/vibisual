@@ -1530,7 +1530,6 @@ interface GraphState extends LayoutBoundsState {
   /** §5.4 #33 (I) — 정리 패널이 열려 있나(정리 버튼은 기준을 고르는 패널을 연다). `heatmapMode` 와 같은 칸(클라 전용 · 다시 켜면 닫힘). */
   tidyPanelOpen: boolean;
   toggleTidyPanel: () => void;
-  closeTidyPanel: () => void;
   /** 빈 캔버스 클릭 — 열린 패널을 닫고 히트맵도 꺼 평소 화면으로 돌린다. 축·곡선·정리 기준은 남는다(§5.24). */
   dismissCanvasControls: () => void;
   /** §5.4 #33 (I) — 마지막 정리 기준(기본 `status`, 클라 전용). 누르면 바로 정리가 돈다 — 적용 버튼 ❌(바로 다른 기준을 눌러 보게). */
@@ -2208,7 +2207,6 @@ interface GraphState extends LayoutBoundsState {
   updatePathLocks: (projectName: string, lock: PathLockTarget[], unlock: string[]) => void;
   /** Task Edge 연결 중인 소스 노드 ID (null이면 연결 안 함) */
   connectingFrom: string | null;
-  setConnectingFrom: (id: string | null) => void;
   /** 커스텀 Task Edge 연결 상태. `drag` = 테두리 pointerdown 뒤 버튼이 눌린 단계 · `follow` = 무효 드롭 뒤 버튼을 뗀 채 따라다니는 단계(다음 좌클릭에서 확정/취소). */
   taskEdgeDrag: { sourceId: string; mouseX: number; mouseY: number; phase: 'drag' | 'follow' } | null;
   startTaskEdgeDrag: (sourceId: string, mouseX: number, mouseY: number) => void;
@@ -2329,7 +2327,6 @@ interface GraphState extends LayoutBoundsState {
   onProjectHydrated: (name: string, success: boolean, reason?: string) => void;
   /** project-unloaded WS 수신 시 호출 */
   onProjectUnloaded: (name: string) => void;
-  setRunningServers: (servers: Record<string, ServerEntry[]>) => void;
   goToMain: () => void;
   enterFolder: (folderId: string) => void;
   /** 깊은 폴더 진입 — 중간 경로 전부 navStack에 쌓음 */
@@ -2340,8 +2337,6 @@ interface GraphState extends LayoutBoundsState {
   clearElementSelection: () => void;
   /** 선택 링 의도만 즉시 갱신(패널 지연과 무관). 클릭 확정 시 호출. */
   setSelectIntent: (id: string | null) => void;
-  setAgentPhase: (phase: AgentPhase) => void;
-  markAllIdle: () => void;
   requestFocus: () => void;
   clearFocus: () => void;
   focusOnNode: (id: string) => void;
@@ -2355,8 +2350,6 @@ interface GraphState extends LayoutBoundsState {
   createLocalAgent: (canvasX: number, canvasY: number) => void;
   /** §5.25 (B) — 코덱스 커스텀 에이전트(All Model 과 같은 엔드포인트, provider 만 다름). 빈 modelId 가 "준비 중"인 정상 상태다. */
   createCodexAgent: (canvasX: number, canvasY: number) => void;
-  /** §5.25 (B) — 이 버블에 코덱스 모델을 매고 IDE 를 연다. `bindLocalModel` 과 같은 규약. */
-  bindCodexModel: (agentId: string, modelId: string, modelName?: string) => void;
   /** §5.19 (B) — 이 버블의 모델을 정한다(설치 창에서 고르거나 받아 둔 것으로 자동). 성공하면 그 버블의 IDE 가 열린다. */
   bindLocalModel: (agentId: string, modelId: string, modelName: string) => Promise<LocalModelBindingResult>;
   /** §5.19 (D) — 대화 창 크기(토큰). 창이 넘칠 때 사용자가 쓸 수 있는 유일한 손잡이다. */
@@ -2402,7 +2395,6 @@ interface GraphState extends LayoutBoundsState {
    * 표식이 서 있으면 창이 다시 받지 않는다(`hooks/reconnectResync.ts`).
    */
   markStreamsStale: () => void;
-  appendStreamEvent: (event: SubAgentStreamEvent) => void;
   /** §9 — sub_agent_stream 16ms 배치 수신. 도착 순서대로 합쳐 set 1회 (구독자 재평가 1회). */
   appendStreamEvents: (events: SubAgentStreamEvent[]) => void;
   /** 서버 버퍼 적재. `'deep'`(보는 세션의 상한 전체)은 표식을 세우고, 기본 `'shallow'` 는 **이미 깊게 받은 세션을 줄이지 않는다**. */
@@ -2519,8 +2511,6 @@ interface GraphState extends LayoutBoundsState {
   closeIDEEditorFile: (relPath: string, paneKey?: string | null) => void;
   /** §5.5 #17-27 — 탭 전환. null 이면 편집창 자체를 접는다(탭 목록은 남는다). */
   setActiveIDEEditorFile: (relPath: string | null, paneKey?: string | null) => void;
-  /** §5.5 #17-27 — 편집창 통째로 닫기(탭 목록도 비운다). */
-  closeIDEEditor: (paneKey?: string | null) => void;
   /** §5.5 #17-27 — 그 탭에 저장하지 않은 편집이 있는지 신고(탭 점 + 밀어내기 예외). */
   setIDEEditorFileDirty: (relPath: string, dirty: boolean, paneKey?: string | null) => void;
   /**
@@ -2660,10 +2650,8 @@ interface GraphState extends LayoutBoundsState {
   removeBookmark: (id: string) => void;
   /** 북마크 출처 세션으로 이동(필요 시 프로젝트 탭 전환 + IDE 오버레이 + 세션 선택) + 본문 스크롤 타깃 설정. */
   jumpToBookmark: (bookmark: IDEBookmark) => void;
-  /** 이동 직후 본문 위치 스크롤용 1회성 타깃. IDEMainArea 가 소비 후 clear. */
+  /** 이동 직후 본문 위치 스크롤용 타깃. 지우지 않는다 — IDEMainArea 가 `nonce` 로 새 점프만 가린다. */
   bookmarkScrollTarget: BookmarkScrollTarget | null;
-  /** bookmarkScrollTarget 소비 완료 처리. */
-  clearBookmarkScrollTarget: () => void;
   // §5.5 #17-7 · #17-9 ③ — 북마크·"실행 중 서브에이전트"는 사이드바 뷰(`IDEViewType`)라 따로 덮개 토글을 두지 않는다 —
   // 여닫는 상태는 `ideOverlays[proj].activeView` + `sidebarCollapsed` 하나다.
   /** §5.5 #17-4 — SkillsView 에서 사용자가 본(클릭한) 스킬 키 집합(`source:name`). 미클릭 신규 스킬 색 구분용. localStorage 영속. */
@@ -2840,17 +2828,6 @@ interface GraphState extends LayoutBoundsState {
     status?: SessionGoalStatus;
   }) => Promise<void>;
   /**
-   * §5.5 #17-17 — 사용자 진행 갱신(POST …/progress, `source:'user'`). 토글·추가·삭제는 **목록 전체**를 `steps` 로 보낸다(서버가 본문 일치로 id 를 잇는다).
-   * `percent` 보정은 단계가 없는 목표에서만 뜻이 있다.
-   */
-  setSessionGoalProgress: (input: {
-    agentId: string;
-    subAgentId: string;
-    percent?: number;
-    steps?: { text: string; status: SessionGoalStepStatus }[];
-    note?: string;
-  }) => Promise<void>;
-  /**
    * §5.5 #17-17 ⑪(d) — **사용자가** 단계 목록을 다시 세운다(끼워 넣기·삭제·순서).
    * 여기로 보낸 단계는 서버가 `authoredBy='user'` 로 박으므로 세션이 지우지 못한다.
    * 진행 신고(`/progress`)와 다른 문이다 — 그쪽은 에이전트도 쓰는 길이다.
@@ -2933,25 +2910,13 @@ interface GraphState extends LayoutBoundsState {
   /** 보내지 못해 되돌아온 질문 카드의 안내와 고른 답(requestId 별). 카드가 풀리면 함께 지운다. */
   askQuestionSendFailures: Record<string, { error: PromptSendError; answers: import('@vibisual/shared').AskUserQuestionAnswer[] }>;
 
-  // §5.7 #23-1 — Claude Code 버전 체크 + 업데이트 게이트
-  /** 현재 캐시된 버전 정보 — 첫 체크 전 null */
-  claudeVersion: import('@vibisual/shared').ClaudeVersionInfo | null;
-  /** 이번 세션에서 한 번이라도 체크 성공한 적 있는지 (lazy 1회 보장) */
-  claudeVersionChecked: boolean;
-  /** 이번 세션에서 사용자가 모달을 닫았으면 true — 같은 세션 동안 재오픈 금지 */
-  claudeVersionDismissed: boolean;
-  /** 모달 표시 여부 (outdated 면 자동 true) */
-  claudeVersionModalOpen: boolean;
+  // §5.7 #23-1 — Claude Code 업데이트(옵션창 Version 탭)
   /** 진행 중 설치 작업 — null 이면 idle */
   claudeInstallProgress: import('@vibisual/shared').ClaudeInstallProgress | null;
-  /** `addCommand` 진입 시 호출 — 첫 체크에서 outdated 면 모달을 띄우고 사용자가 고를 때까지 await, 아니면 즉시 resolve. */
-  ensureClaudeVersionChecked: () => Promise<void>;
-  /** WS `claude_install_progress` 수신 시 — 모달의 라이브 패널이 즉시 갱신됨 */
+  /** WS `claude_install_progress` 수신 시 — Version 탭의 진행 줄이 즉시 갱신된다 */
   setClaudeInstallProgress: (p: import('@vibisual/shared').ClaudeInstallProgress | null) => void;
-  /** [업데이트] 버튼 — 서버에 install 요청, 진행 상황은 WS 로 받음 */
+  /** [지금 업데이트] — 서버에 install 요청, 진행 상황은 WS 로 받는다 */
   installClaudeVersion: () => Promise<void>;
-  /** [이번 세션 건너뛰기] / [이 버전 계속 쓰기] — 모달 닫고 dismissed 플래그 set */
-  dismissClaudeVersion: () => void;
 }
 
 /**
@@ -3296,7 +3261,6 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   // §5.4 #33 (I) 정리 기준 — 히트맵 표시 상태와 같은 칸(클라 전용 · 서버 전송 ❌ · 영속 ❌).
   tidyPanelOpen: false,
   toggleTidyPanel: () => set((state) => ({ tidyPanelOpen: !state.tidyPanelOpen })),
-  closeTidyPanel: () => set((state) => (state.tidyPanelOpen ? { tidyPanelOpen: false } : {})),
   dismissCanvasControls: () => set((state) => (
     state.heatmapMode || state.tidyPanelOpen ? { heatmapMode: false, tidyPanelOpen: false } : {}
   )),
@@ -3377,11 +3341,9 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     // 키는 **사용자가 친 자리**(subAgentId, 메인 탭이면 null) — 서버가 세션을 배정하기 전이다.
     recordCommandHistory(agentId, draftSessionId, draftText);
     notifyCommandSubmission(agentId, subAgentId ?? null);
-    // §5.7 #23-1 — 첫 명령 발사 직전에 Claude Code 버전 체크(outdated 면 모달 결정까지 보류).
     // 호출자는 전송 표시를 응답·실패 초안 복원까지 유지할 수 있다. 실행 상태는 서버 스냅샷이 결정한다.
     return (async (): Promise<CommandReceipt | null> => {
       try {
-        if (!get().agentConfigs[agentId]?.provider) await get().ensureClaudeVersionChecked();
         const r = await fetch(`${API_BASE}/api/commands/${sid}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -5425,7 +5387,6 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       };
     });
   },
-  setRunningServers: (servers: Record<string, ServerEntry[]>) => set({ runningServers: servers }),
   selectNode: (id) => set({ selectedNodeId: id, selectIntentId: id, selectedTaskEdgeId: null, selectedCommentBoxId: null, selectedCaptureBubbleId: null, selectedAppBubbleId: null, selectedPlayBubbleId: null, selectedSpecDocId: null, selectedLabRunId: null, selectedShelfBubbleId: null }),
   setSelectIntent: (id) => set({ selectIntentId: id }),
   // 작업 엣지는 버블이 아니라 선(線)이라 선택 링을 쓰지 않는다 — 고른 순간 버블 쪽 링은 내려간다.
@@ -5449,10 +5410,6 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     selectedLabRunId: null,
     selectedShelfBubbleId: null,
   })),
-  setAgentPhase: (phase) => set({ agentPhase: phase }),
-
-  // 상태는 서버 스냅샷이 관리 — 클라이언트에서 덮어쓰지 않음
-  markAllIdle: () => {},
 
   iframeTabs: [],
   activeIframeId: null,
@@ -5717,7 +5674,6 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     }).catch(() => { /* 서버가 정본 — 다음 스냅샷이 실제 상태로 되돌린다 */ });
   },
   connectingFrom: null,
-  setConnectingFrom: (id) => set({ connectingFrom: id }),
   taskEdgeDrag: null,
   startTaskEdgeDrag: (sourceId, clientX, clientY) => set({
     taskEdgeDrag: { sourceId, mouseX: clientX, mouseY: clientY, phase: 'drag' },
@@ -5921,27 +5877,6 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       provider: { kind: 'codex-cli', modelId: '' },
     }, get);
   },
-  bindCodexModel: (agentId, modelId, modelName) => {
-    const prev = get().agentConfigs[agentId];
-    if (!prev) return;
-    const provider = { ...(prev.provider ?? {}), kind: 'codex-cli' as const, modelId, ...(modelName ? { modelName } : {}) };
-    // ⚠ 이 PUT 은 body 로 config **전량을 재구축**한다 — 한 필드만 보내면 tools 가 [] 로 날아간다.
-    fetch(`${API_BASE}/api/agent-config/${encodeURIComponent(agentId)}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...prev, provider }),
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(String(res.status));
-        // 낙관 반영 — 서버 스냅샷을 기다리면 진입 판정이 아직 옛 설정을 보고 같은 자리를 맴돈다.
-        set((s) => ({
-          agentConfigs: { ...s.agentConfigs, [agentId]: { ...(s.agentConfigs[agentId] ?? prev), provider } },
-        }));
-        get().openIDEOverlay(agentId);
-      })
-      // 매지 못했으면 조용히 두지 않는다 — 버블을 눌렀는데 아무 일도 없으면 죽은 줄 안다.
-      .catch(() => get().setCodexSetupGate({ forced: true, dismissed: false }));
-  },
   createCmdAgent: (canvasX, canvasY) => {
     if (!requireProjectFolder(get)) return;
     const project = selectEffectiveProject(get());
@@ -6045,40 +5980,9 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     }
     return { deepRestoredSessions: {}, streamRestoreEpoch: s.streamRestoreEpoch + 1, streamReconnectAnchors: anchors };
   }),
-  appendStreamEvent: (event) => set((s) => {
-    const sid = event.subAgentId;
-    const prev = s.subAgentStreams[sid];
-    // 서버 창을 다시 받는 사이 WS 로도 온 줄 — 이미 들어 있으면 두 번 그리지 않는다.
-    if (prev && hasRecentEventId(prev, event.id)) return s;
-    // §5.3 #12-1 — 턴 세대 도장으로 **제 턴 자리**에 넣는다. 앞 턴이 띄운 백단 작업이 뒤늦게
-    //   뱉는 줄이 새 명령 블록 아래로 들어가던 것을 여기서 막는다(평소 흐름은 그냥 꼬리 추가).
-    const merged = prev ? insertEventInTurnOrder([...prev], event).buffer : [event];
-    // 성능: 활성 세션만 여기서 큰 상한으로 절단한다(slack 여유로 순수 append 유지). ⚠ **비활성 컷(300)은 여기서 하지 않는다** — 깎으며
-    // 깊은 복원 표식을 지우는 곳은 `pruneInactiveStreams` 하나다. 먼저 깎으면 `300 > 300` 이 거짓이라 표식이 남아 재요청이 영영 안 걸린다.
-    const streams = { ...s.subAgentStreams, [sid]: merged };
-    const active = computeActiveSessionIds(s.ideOverlays, s.subAgents, streams);
-    const history = openStreamHistoryLedger(s.streamHistoryExtra, s.streamHistoryDone);
-    // §5.5 #17-12 — 상한은 사용자가 거슬러 불러온 만큼 넓다(불러온 과거가 다음 줄에 잘리지 않게).
-    const cap = activeStreamCap(history.extra, sid);
-    if (active.has(sid) && merged.length > cap + STREAM_EVENTS_TRIM_SLACK) {
-      streams[sid] = merged.slice(merged.length - cap);
-      // 앞이 잘렸으니 그 앞에 다시 과거가 있다 — "더 없음" 표식은 더는 참이 아니다.
-      clearStreamHistoryDone(history, sid);
-    }
-    const lastActivity = { ...s.streamLastActivity, [sid]: Date.now() };
-    const deepRestored = { ...s.deepRestoredSessions };
-    pruneInactiveStreams(streams, lastActivity, active, deepRestored, history);
-    return {
-      subAgentStreams: streams,
-      streamLastActivity: lastActivity,
-      deepRestoredSessions: deepRestored,
-      ...(history.dirty ? { streamHistoryExtra: history.extra, streamHistoryDone: history.done } : {}),
-    };
-  }),
   appendStreamEvents: (events) => set((s) => {
     if (events.length === 0) return {};
-    // 단건 append 와 동일 머지(prev ? [...prev, ev] : [ev])를 도착 순서대로 누적 —
-    // 페어링(tool_use↔tool_result)이 의존하는 순서 보존. 객체 spread 1회 + set 1회로 묶는다.
+    // 도착 순서대로 누적 — 페어링(tool_use↔tool_result)이 의존하는 순서 보존. 객체 spread 1회 + set 1회로 묶는다.
     const nextStreams: Record<string, SubAgentStreamEvent[]> = { ...s.subAgentStreams };
     const nextLast: Record<string, number> = { ...s.streamLastActivity };
     const touched = new Set<string>();
@@ -6093,7 +5997,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
         nextStreams[sid] = buf;
         touched.add(sid);
       }
-      // 단건 경로와 같은 규칙 — 서버 창에 이미 실려 온 줄은 거르고(재연결 뒤 겹침), 도장이 가리키는 제 턴 자리에 꽂는다.
+      // 서버 창에 이미 실려 온 줄은 거르고(재연결 뒤 겹침), §5.3 #12-1 턴 도장이 가리키는 제 턴 자리에 꽂는다 — 앞 턴이 띄운 백단 작업이 뒤늦게 뱉는 줄이 새 명령 블록 아래로 들어가지 않게.
       if (hasRecentEventId(buf!, event.id)) continue;
       insertEventInTurnOrder(buf!, event);
       nextLast[sid] = now;
@@ -6104,7 +6008,7 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     for (const sid of touched) {
       if (!active.has(sid)) continue;
       const arr = nextStreams[sid]!;
-      // §5.5 #17-12 — 단건 경로와 같은 상한(거슬러 불러온 만큼 넓다).
+      // §5.5 #17-12 — 상한은 사용자가 거슬러 불러온 만큼 넓다(불러온 과거가 다음 줄에 잘리지 않게).
       const cap = activeStreamCap(history.extra, sid);
       if (arr.length > cap + STREAM_EVENTS_TRIM_SLACK) {
         nextStreams[sid] = arr.slice(arr.length - cap);
@@ -6767,15 +6671,6 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       ideOverlays: { ...s.ideOverlays, [key]: { ...cur, activeEditorPath: relPath } },
     };
   }),
-  closeIDEEditor: (paneKey) => set((s) => {
-    const key = resolvePaneKey(s, paneKey);
-    if (!key) return {};
-    const cur = s.ideOverlays[key];
-    if (!cur) return {};
-    return {
-      ideOverlays: { ...s.ideOverlays, [key]: { ...cur, editorFiles: [], activeEditorPath: null } },
-    };
-  }),
   setIDEEditorFileDirty: (relPath, dirty, paneKey) => set((s) => {
     const key = resolvePaneKey(s, paneKey);
     if (!key) return {};
@@ -7103,7 +6998,6 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     });
   },
   bookmarkScrollTarget: null,
-  clearBookmarkScrollTarget: () => set((s) => (s.bookmarkScrollTarget ? { bookmarkScrollTarget: null } : {})),
   setIDEActiveView: (view, paneKey) => set((s) => {
     const key = resolvePaneKey(s, paneKey);
     if (!key) return {};
@@ -7730,18 +7624,6 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
       body: JSON.stringify({ text: input.text, ...(input.status ? { status: input.status } : {}) }),
     }).catch(() => {});
   },
-  setSessionGoalProgress: async (input) => {
-    await fetch(`${API_BASE}/api/session-goal/${encodeURIComponent(input.agentId)}/${encodeURIComponent(input.subAgentId)}/progress`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...(input.percent !== undefined ? { percent: input.percent } : {}),
-        ...(input.steps ? { steps: input.steps } : {}),
-        ...(input.note ? { note: input.note } : {}),
-        source: 'user',
-      }),
-    }).catch(() => {});
-  },
   setUserGoalSteps: async (input) => {
     await fetch(
       `${API_BASE}/api/session-goal/${encodeURIComponent(input.agentId)}/${encodeURIComponent(input.subAgentId)}/steps`,
@@ -8046,51 +7928,8 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     return false;
   },
 
-  // §5.7 #23-1 — Claude Code 버전 체크 게이트
-  claudeVersion: null,
-  claudeVersionChecked: false,
-  claudeVersionDismissed: false,
-  claudeVersionModalOpen: false,
+  // §5.7 #23-1 — Claude Code 업데이트
   claudeInstallProgress: null,
-
-  ensureClaudeVersionChecked: async () => {
-    const s = get();
-    if (s.claudeVersionDismissed) return;
-    if (s.claudeVersionModalOpen) {
-      // 이미 모달이 떠 있다 — 사용자가 고를 때까지 기다린다.
-      await new Promise<void>((resolve) => {
-        const unsub = useGraphStore.subscribe((st) => {
-          if (!st.claudeVersionModalOpen) {
-            unsub();
-            resolve();
-          }
-        });
-      });
-      return;
-    }
-
-    let info = s.claudeVersion;
-    if (!s.claudeVersionChecked) {
-      try {
-        const r = await fetch(`${API_BASE}/api/claude-version`);
-        const data = await r.json() as { ok: boolean; info?: import('@vibisual/shared').ClaudeVersionInfo };
-        if (data.ok && data.info) {
-          info = data.info;
-          set({ claudeVersion: data.info, claudeVersionChecked: true });
-        } else {
-          // 체크 자체 실패 — 게이트 통과 (사용자 작업 막지 말 것)
-          set({ claudeVersionChecked: true });
-          return;
-        }
-      } catch {
-        set({ claudeVersionChecked: true });
-        return;
-      }
-    }
-
-    if (!info || !info.isOutdated) return;
-
-  },
 
   setClaudeInstallProgress: (p) => set({ claudeInstallProgress: p }),
 
@@ -8106,10 +7945,6 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     }
   },
 
-  dismissClaudeVersion: () => {
-    set({ claudeVersionDismissed: true, claudeVersionModalOpen: false });
-    void fetch(`${API_BASE}/api/claude-version/dismiss-session`, { method: 'POST' }).catch(() => {});
-  },
 })));
 
 // IDE 텍스트 줌 다중 창 동기화 — 별창/메인이 각자 렌더러(독립 store)라, 한 창에서 Ctrl+휠로 바꾼 배율을

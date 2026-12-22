@@ -20,7 +20,7 @@ import { buildClaudeLoginCommand, claudeLoginPlatform, isClaudeLoginEmailValid }
 import { Z_LAYER } from '../../theme/zLayers.js';
 import { discardClaudeAccountSlotIfEmpty, refreshClaudeAccountStatus, selectClaudeAccount } from './claudeAccountsApi.js';
 
-const Z = Z_LAYER.GATE_LOGIN; // ClaudeVersionGate 보다 위 — 로그인이 안 되면 버전 갱신도 의미가 없다.
+const Z = Z_LAYER.GATE_LOGIN;
 
 /**
  * §4 — 앱 안 로그인 팝업: 상태는 서버 `claude auth status`(스냅샷 `claudeAuth`), 실행은 임베디드 PTY(§5.5 #17-20 ④ 런처 갈래)로 `claude auth login`.
@@ -36,8 +36,8 @@ export function LoginWindow(): React.JSX.Element | null {
   const setLoginGate = useGraphStore((s) => s.setLoginGate);
   const refreshAuth = useGraphStore((s) => s.refreshClaudeAuth);
   // 앱이 실제로 쓰는 바이너리로 로그인해야 자격증명이 같은 곳에 남는다(VS Code 확장 번들 등 PATH 밖 설치 — §5.7 #23-1 resolveClaudeBin).
-  // 폴백 `claudeSetup.binPath` — 갓 설치하면 `claudeVersion` 이 비어 있고, 이름(`claude`)만 주면 이미 뜬 앱의 PATH 에 새 설치가 없어 PTY 가 못 찾는다.
-  const claudeBinPath = useGraphStore((s) => s.claudeVersion?.binPath ?? s.claudeSetup?.binPath);
+  // 이름(`claude`)만 주면 이미 뜬 앱의 PATH 에 새 설치가 없어 PTY 가 못 찾는다 — 설치 판정이 든 절대 경로를 쓴다.
+  const claudeBinPath = useGraphStore((s) => s.claudeSetup?.binPath);
   const installCommand = useGraphStore((s) => s.claudeSetup?.installCommand);
   const engineChoice = useGraphStore((s) => s.userDefaults?.engineChoice);
   // §4 Claude 계정 여러 개 — 로그인 대상 슬롯. 지정이 없으면 고른 계정(종전 동작). 지정이 있으면 "계정 추가".
@@ -99,7 +99,7 @@ export function LoginWindow(): React.JSX.Element | null {
     now.setProjectGate({ forced: true, dismissed: false, reason: 'onboarding' });
   }, []);
 
-  // 성공 표시 후 잠깐 뒤 자동 닫기(ClaudeVersionGate 의 설치 완료 처리와 같은 결).
+  // 성공 표시 후 잠깐 뒤 자동 닫기.
   useEffect(() => {
     if (!succeeded) return;
     // (H) 계정 추가가 끝났으면 그 계정을 고른다 — 한 번 로그인해 둔 계정을 곧바로 쓰게.

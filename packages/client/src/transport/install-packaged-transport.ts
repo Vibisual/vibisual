@@ -222,8 +222,6 @@ export interface PackagedOverlayApi {
   setVisible(visible: boolean): Promise<boolean>;
   /** §17-6 (G) — 우클릭 "숨기기(이 버블만)". */
   hideSelf(): Promise<boolean>;
-  /** §17-6 (G) — 우클릭 불투명도(1/0.75/0.5). */
-  setOpacitySelf(opacity: number): Promise<boolean>;
   /** §17-6 (G) — 우클릭 "본체에서 이 버블로 점프". `openIde` 면 앱 안에서 **IDE 창까지 다시 연다**. */
   revealInMain(payload: {
     agentId: string;

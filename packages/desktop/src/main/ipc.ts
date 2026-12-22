@@ -64,7 +64,6 @@ import {
   getOverlaysVisible,
   setOverlaysVisible,
   hideOverlaySelfByWindowId,
-  setOverlayOpacitySelfByWindowId,
   revealOverlayInMain,
   openOverlayMenuByWindowId,
   resizeOverlayMenu,
@@ -648,9 +647,6 @@ export function setupIpc(expressApp: Express): IpcHub {
   });
   // §17-6 (G) — 버블 우클릭 메뉴 액션.
   ipcMain.handle('vibisual:overlay:hide-self', (event): boolean => hideOverlaySelfByWindowId(event.sender.id));
-  ipcMain.handle('vibisual:overlay:set-opacity-self', (event, opacity: number): boolean =>
-    setOverlayOpacitySelfByWindowId(event.sender.id, typeof opacity === 'number' ? opacity : 1),
-  );
   ipcMain.handle(
     'vibisual:overlay:reveal-in-main',
     (
@@ -866,7 +862,6 @@ export function setupIpc(expressApp: Express): IpcHub {
       ipcMain.removeHandler('vibisual:overlay:list');
       ipcMain.removeHandler('vibisual:overlay:set-visible');
       ipcMain.removeHandler('vibisual:overlay:hide-self');
-      ipcMain.removeHandler('vibisual:overlay:set-opacity-self');
       ipcMain.removeHandler('vibisual:overlay:reveal-in-main');
       ipcMain.removeHandler('vibisual:overlay:open-menu');
       ipcMain.removeHandler('vibisual:overlay:menu-resize');

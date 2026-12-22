@@ -32,7 +32,6 @@ import { FileWindowHost } from './components/IDE/FileWindow.js';
 import { IDEPaneHost } from './components/IDE/IDEPaneHost.js';
 import { StubProjectPlaceholder } from './components/Layout/StubProjectPlaceholder.js';
 import { PermissionPromptStack } from './components/PermissionPrompt/PermissionPromptStack.js';
-import { ClaudeVersionGate } from './components/Panel/ClaudeVersionGate.js';
 import { LoginWindow } from './components/Auth/LoginWindow.js';
 import { ClaudeSetupGate, ClaudeSetupBanner } from './components/Auth/ClaudeSetupGate.js';
 import { ProjectFolderGate, ProjectFolderBanner } from './components/Auth/ProjectFolderGate.js';
@@ -222,7 +221,6 @@ export function App(): React.JSX.Element {
           열림 여부는 store 가 들고 창은 여기서만 그린다(앱 안 창과 같은 문법). 캔버스가 있는 셸마다 하나. */}
       <FileWindowHost />
       <PermissionPromptStack />
-      <ClaudeVersionGate />
       {/* §4 (첫 실행 설치 온보딩) — 설치 게이트. 로그인보다 **앞** 단계라 z-index 도 위다
           (CLI 가 없으면 로그인 자체가 불가능하다). 로그인과 같은 이유로 메인 창에만 마운트. */}
       {/* §5.25 (C) — 첫 진입 엔진 선택. 설치보다 **앞선 질문**이라 z-index 도 위다(`Z_LAYER.GATE_ENGINE`).

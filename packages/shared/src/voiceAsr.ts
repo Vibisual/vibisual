@@ -315,16 +315,3 @@ export function downsampleTo16k(input: Float32Array, inputRate: number): Float32
 export function float32Bytes(input: Float32Array): Uint8Array {
   return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 인식 결과
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** WS `voice_asr_transcript` payload. 중간과 확정을 `isFinal` 한 칸으로 가른다 — 메시지를 두 벌 만들면 화면이 두 곳에서 판정한다(#17-38 ①). */
-export interface VoiceAsrTranscript {
-  /** 어느 받아쓰기 세션의 것인가 — 창이 여럿이면 남의 말이 내 입력창에 들어갈 수 있다. */
-  sessionId: string;
-  text: string;
-  /** 참이면 이 토막은 끝났다 → 입력창에 넣는다. 거짓이면 아직 듣는 중 → 위 줄에만 보인다. */
-  isFinal: boolean;
-}

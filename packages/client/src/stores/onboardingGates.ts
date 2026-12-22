@@ -4,7 +4,7 @@ import { create } from 'zustand';
 // §4 (첫 실행 온보딩) — "가로막는 게이트가 떠 있는가" 신호. 게이트 백드롭(`fixed inset-0`)이 헤더의 언어 전환기(모국어로 바꿀 첫 입구)를 덮으므로
 // 그동안 전환기를 위로 띄운다. 서로 모르는 게이트·헤더가 작은 스토어로 등록만 주고받는다(서버·영속 ❌).
 
-export type OnboardingGateId = 'setup' | 'login' | 'projectFolder' | 'version';
+export type OnboardingGateId = 'setup' | 'login' | 'projectFolder';
 
 interface OnboardingGateState {
   /** 지금 열려 있는 게이트들. 빈 배열이면 화면을 가로막는 창이 없다. */
