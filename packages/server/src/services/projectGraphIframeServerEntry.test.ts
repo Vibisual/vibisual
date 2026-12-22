@@ -77,7 +77,7 @@ describe('§7.11 신고 iframe ↔ ServerEntry 짝', () => {
     await waitFor(() => entriesOf(graph).length > 0);
 
     // 감지 경로(watcher → ensureServerEntryForShell)가 나중에 같은 포트를 등록하는 상황.
-    const internals = graph as unknown as {
+    const internals = graph.servers as unknown as {
       registerServerPort(
         sessionId: string, command: string, port: number,
         shellId: string | undefined, outputFile: string | undefined, toolUseId: string | undefined,

@@ -51,7 +51,7 @@ type Internals = {
   agents: Map<string, BubbleData>;
   nodes: Map<string, BubbleData>;
   nodeAgentRefs: Map<string, Set<string>>;
-  webFoldPositions: Map<string, { x: number; y: number }>;
+  externalView: { webFoldPositions: Map<string, { x: number; y: number }> };
   mainEdges: { getAll(): ActivityEdge[] };
   bumpMutationVersion(): void;
 };
@@ -294,7 +294,7 @@ describe('§5.23 묶기 — 자리', () => {
     graph.updateBubblePosition(fold, 10, 20);
 
     graph.setWebGroupSettings(WEB_GROUP_OFF);
-    expect(internals(graph).webFoldPositions.size).toBe(0);
+    expect(internals(graph).externalView.webFoldPositions.size).toBe(0);
     expect(graph.updateBubblePosition(fold, 1, 1)).toBe(false);
 
     internals(graph).nodes.get(webNodeKey('code.claude.com'))!.position = { x: 500, y: 600 };
@@ -311,10 +311,10 @@ describe('§5.23 묶기 — 자리', () => {
     graph.updateBubblePosition(fold, 10, 20);
 
     graph.setWebGroupSettings({ ...ONE });
-    expect(internals(graph).webFoldPositions.get(fold)).toEqual({ x: 10, y: 20 });
+    expect(internals(graph).externalView.webFoldPositions.get(fold)).toEqual({ x: 10, y: 20 });
 
     graph.setWebGroupSettings({ ...ONE, maxPerAgent: 2 });
-    expect(internals(graph).webFoldPositions.size).toBe(0);
+    expect(internals(graph).externalView.webFoldPositions.size).toBe(0);
   });
 
   it('주인 에이전트가 사라지면 그 접힌 자리도 다음 스냅샷에서 버린다', () => {
@@ -323,12 +323,12 @@ describe('§5.23 묶기 — 자리', () => {
     const a = agentId(graph, 'sess-a');
     graph.setWebGroupSettings(ONE);
     graph.updateBubblePosition(webFoldId(a), 10, 20);
-    expect(internals(graph).webFoldPositions.has(webFoldId(a))).toBe(true);
+    expect(internals(graph).externalView.webFoldPositions.has(webFoldId(a))).toBe(true);
 
     graph.removeBubble(a);
     vi.setSystemTime(T0 + 1000);
     graph.getSnapshot();
-    expect(internals(graph).webFoldPositions.has(webFoldId(a))).toBe(false);
+    expect(internals(graph).externalView.webFoldPositions.has(webFoldId(a))).toBe(false);
   });
 
   it('묶음이 풀리면(구성원이 하나 남으면) 그 자리를 다음 스냅샷에서 버린다', () => {
@@ -343,7 +343,7 @@ describe('§5.23 묶기 — 자리', () => {
     const snap = graph.getSnapshot();
     expect(foldOf(snap, a)).toBeUndefined();
     expect(topIds(snap)).toContain(domainId(graph, 'platform.claude.com'));
-    expect(internals(graph).webFoldPositions.has(webFoldId(a))).toBe(false);
+    expect(internals(graph).externalView.webFoldPositions.has(webFoldId(a))).toBe(false);
   });
 });
 

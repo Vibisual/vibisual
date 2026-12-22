@@ -49,7 +49,7 @@ function bashDone(sessionId: string, command: string, stdout: string, toolUseId 
 /** TTL probe 문을 연다 — 같은 (세션,포트)를 60초 안에 다시 찌르지 않는 가드라, 그걸 지나
  *  **그 다음 가드**(사용자가 지운 프리뷰)를 실제로 시험하려면 문을 비워야 한다. */
 function clearProbeGate(graph: ProjectGraph): void {
-  (graph as unknown as { loopbackSniffProbedAt: Map<string, number> }).loopbackSniffProbedAt.clear();
+  (graph.servers as unknown as { loopbackSniffProbedAt: Map<string, number> }).loopbackSniffProbedAt.clear();
 }
 
 function iframesOf(sats: BubbleData[] | undefined): BubbleData[] {

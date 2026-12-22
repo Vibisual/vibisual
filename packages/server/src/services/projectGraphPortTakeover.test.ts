@@ -39,7 +39,7 @@ describe('§7.11 포트 인계 — 신고 서버를 우리 것으로 승격', ()
     takeoverPortCommand.mockResolvedValue({ command: 'pnpm dev', cwd: '/proj/web', pid: 4242, via: 'ps' });
     const graph = new ProjectGraph();
     const agent = graph.createCustomAgent('Reporter');
-    (graph as unknown as Internals).ensureReportedServerEntry(agent.path, 'http://127.0.0.1:5199/', 5199);
+    (graph.servers as unknown as Internals).ensureReportedServerEntry(agent.path, 'http://127.0.0.1:5199/', 5199);
 
     await waitFor(() => entriesOf(graph)[0]?.reportedOnly === undefined);
     const entry = entriesOf(graph)[0];
@@ -54,7 +54,7 @@ describe('§7.11 포트 인계 — 신고 서버를 우리 것으로 승격', ()
     takeoverPortCommand.mockResolvedValue(null);
     const graph = new ProjectGraph();
     const agent = graph.createCustomAgent('Reporter');
-    (graph as unknown as Internals).ensureReportedServerEntry(agent.path, 'http://127.0.0.1:5198/', 5198);
+    (graph.servers as unknown as Internals).ensureReportedServerEntry(agent.path, 'http://127.0.0.1:5198/', 5198);
 
     await waitFor(() => entriesOf(graph)[0]?.takeoverFailed === true);
     const entry = entriesOf(graph)[0];
@@ -67,7 +67,7 @@ describe('§7.11 포트 인계 — 신고 서버를 우리 것으로 승격', ()
     takeoverPortCommand.mockResolvedValue(null);
     const graph = new ProjectGraph();
     const agent = graph.createCustomAgent('Reporter');
-    (graph as unknown as Internals).ensureReportedServerEntry(agent.path, 'http://127.0.0.1:5197/', 5197);
+    (graph.servers as unknown as Internals).ensureReportedServerEntry(agent.path, 'http://127.0.0.1:5197/', 5197);
     await waitFor(() => entriesOf(graph)[0]?.takeoverFailed === true);
 
     takeoverPortCommand.mockResolvedValue({ command: 'node server.js', pid: 7, via: '/proc/cmdline' });
@@ -84,7 +84,7 @@ describe('§7.11 포트 인계 — 신고 서버를 우리 것으로 승격', ()
     takeoverPortCommand.mockResolvedValue({ command: 'should not be used', pid: 1, via: 'ps' });
     const graph = new ProjectGraph();
     const agent = graph.createCustomAgent('Reporter');
-    (graph as unknown as Internals).registerServerPort(agent.path, 'pnpm dev', 5196, 'shell-1', undefined, undefined);
+    (graph.servers as unknown as Internals).registerServerPort(agent.path, 'pnpm dev', 5196, 'shell-1', undefined, undefined);
     takeoverPortCommand.mockClear();
 
     const id = entriesOf(graph)[0]?.id ?? '';
@@ -97,10 +97,10 @@ describe('§7.11 포트 인계 — 신고 서버를 우리 것으로 승격', ()
     takeoverPortCommand.mockResolvedValue(null);
     const graph = new ProjectGraph();
     const agent = graph.createCustomAgent('Reporter');
-    (graph as unknown as Internals).ensureReportedServerEntry(agent.path, 'http://127.0.0.1:5195/', 5195);
+    (graph.servers as unknown as Internals).ensureReportedServerEntry(agent.path, 'http://127.0.0.1:5195/', 5195);
     await waitFor(() => entriesOf(graph)[0]?.takeoverFailed === true);
 
-    (graph as unknown as Internals).registerServerPort(agent.path, 'pnpm dev', 5195, 'shell-9', undefined, undefined);
+    (graph.servers as unknown as Internals).registerServerPort(agent.path, 'pnpm dev', 5195, 'shell-9', undefined, undefined);
 
     const entries = entriesOf(graph);
     expect(entries).toHaveLength(1); // 포트당 1행 유지

@@ -45,7 +45,7 @@ function restoredSatellite(sessionId: string, port: number, extra: Partial<Bubbl
 /** 격리 sweep 만 떼어 본다 — `checkIframesAlive` 앞단(JSONL 스캔·TCP probe)이 넘기는 `{t:{port}, portAlive}` 를 직접 만든다. */
 async function sweep(graph: ProjectGraph, ports: number[]): Promise<boolean> {
   const results = ports.map((port) => ({ t: { port }, portAlive: true }));
-  return await (graph as unknown as {
+  return await (graph.iframes as unknown as {
     evictDisownedIframeSatellites: (r: readonly { t: { port: number }; portAlive: boolean }[]) => Promise<boolean>;
   }).evictDisownedIframeSatellites(results);
 }
@@ -138,7 +138,7 @@ describe('§3.5 — 이미 박힌 남의 서버 위성은 생사 sweep 이 걷�
     const { graph, agent } = graphWithNeighbors(async () => ({ command: GAME_VITE_CMD }));
     agent.persistSatellites = [restoredSatellite(agent.path, 8080, { iframeAlive: false })];
 
-    const changed = await (graph as unknown as {
+    const changed = await (graph.iframes as unknown as {
       evictDisownedIframeSatellites: (r: readonly { t: { port: number }; portAlive: boolean }[]) => Promise<boolean>;
     }).evictDisownedIframeSatellites([{ t: { port: 8080 }, portAlive: false }]);
 
@@ -149,7 +149,7 @@ describe('§3.5 — 이미 박힌 남의 서버 위성은 생사 sweep 이 걷�
   it('위성을 걷으면 짝이 되는 ServerEntry 도 함께 걷는다(strict 1:1)', async () => {
     const { graph, agent } = graphWithNeighbors(async () => ({ command: GAME_VITE_CMD }));
     agent.persistSatellites = [restoredSatellite(agent.path, 8080)];
-    const running = (graph as unknown as { runningServers: Map<string, { id: string; command: string; port?: number; startedAt: number; alive: boolean }[]> }).runningServers;
+    const running = (graph.servers as unknown as { runningServers: Map<string, { id: string; command: string; port?: number; startedAt: number; alive: boolean }[]> }).runningServers;
     running.set(agent.path, [
       { id: 'e-8080__p8080', command: 'vite', port: 8080, startedAt: Date.now(), alive: true },
       { id: 'e-5173__p5173', command: 'vite', port: 5173, startedAt: Date.now(), alive: true },
@@ -206,7 +206,7 @@ function graphWithOwnership(
 /** 생사 sweep 의 격리 단계 — 살아 있는 owning shell 집합(`launch` 증거의 출처)을 함께 넘긴다. */
 async function sweepWithShells(graph: ProjectGraph, ports: number[], activeShellIds: string[]): Promise<boolean> {
   const results = ports.map((port) => ({ t: { port }, portAlive: true }));
-  return await (graph as unknown as {
+  return await (graph.iframes as unknown as {
     evictDisownedIframeSatellites: (
       r: readonly { t: { port: number }; portAlive: boolean }[],
       active?: ReadonlySet<string>,
@@ -222,19 +222,19 @@ type CreateIframe = (
 
 /** 위성 입구(private) — 백그라운드 셸·PreToolUse·rehydrate·watcher·감지·신고가 모두 여기를 지난다. */
 function createIframe(graph: ProjectGraph): CreateIframe {
-  return (graph as unknown as { createIframeSatellite: CreateIframe }).createIframeSatellite.bind(graph);
+  return (graph.iframes as unknown as { createIframeSatellite: CreateIframe }).createIframeSatellite.bind(graph.iframes);
 }
 
 /** 판정은 비동기다 — 주입한 조회 → 판정 → 배치까지 마이크로태스크를 흘려보낸다. */
 const settle = (): Promise<void> => new Promise((r) => { setTimeout(r, 0); });
 
 function pendingPortsOf(graph: ProjectGraph): Map<number, number> {
-  return (graph as unknown as { pendingIframePorts: Map<number, number> }).pendingIframePorts;
+  return (graph.iframes as unknown as { pendingIframePorts: Map<number, number> }).pendingIframePorts;
 }
 
 interface RunningEntry { id: string; command: string; port?: number; startedAt: number; alive: boolean; reportedOnly?: boolean }
 function runningOf(graph: ProjectGraph): Map<string, RunningEntry[]> {
-  return (graph as unknown as { runningServers: Map<string, RunningEntry[]> }).runningServers;
+  return (graph.servers as unknown as { runningServers: Map<string, RunningEntry[]> }).runningServers;
 }
 
 describe('§3.5 — 한 포트 두 주인(실측): A 의 프리뷰에 B 의 화면', () => {
@@ -325,7 +325,7 @@ describe('§3.5 — 한 포트 두 주인(실측): A 의 프리뷰에 B 의 화�
     ownership = only(50000, '::', OURS_SERVE_RELATIVE);
     expect(await sweepWithShells(graph, [8080], ['sh-1'])).toBe(false);
     expect(iframesOf(agent.persistSatellites)).toHaveLength(1);
-    const bound = (graph as unknown as { iframeBoundPids: Map<string, number[]> }).iframeBoundPids;
+    const bound = (graph.iframes as unknown as { iframeBoundPids: Map<string, number[]> }).iframeBoundPids;
     expect(bound.get(agent.persistSatellites?.[0]?.path ?? '')).toEqual([50000]);
   });
 

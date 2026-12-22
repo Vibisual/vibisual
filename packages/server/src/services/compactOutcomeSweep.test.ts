@@ -86,7 +86,7 @@ beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vib-compact-sweep-'));
   file = path.join(tmp, `${SESSION}.jsonl`);
   graph = new ProjectGraph();
-  ledger = (graph as unknown as { insuranceService: InsuranceLedgerService }).insuranceService;
+  ledger = (graph.insurance as unknown as { insuranceService: InsuranceLedgerService }).insuranceService;
   reads.length = 0;
 });
 
@@ -115,7 +115,7 @@ function mark(workingSet: Partial<CompactWorkingSet> = {}): CompactMarker {
 
 /** 스윕이 물고 있는 커서. 사적 필드라 시험에서만 들여다본다. */
 function cursorOf(markerId: string): number | undefined {
-  const scans = (graph as unknown as { compactScans: Map<string, { cursor: number }> }).compactScans;
+  const scans = (graph.compaction as unknown as { compactScans: Map<string, { cursor: number }> }).compactScans;
   return scans.get(markerId)?.cursor;
 }
 
@@ -236,7 +236,7 @@ describe('§5.26 (D) 실패 vs 판독 불가', () => {
 
     // 같은 사건, 훅만 없다.
     const graph2 = new ProjectGraph();
-    const ledger2 = (graph2 as unknown as { insuranceService: InsuranceLedgerService }).insuranceService;
+    const ledger2 = (graph2.insurance as unknown as { insuranceService: InsuranceLedgerService }).insuranceService;
     const file2 = path.join(tmp, 'sess-2.jsonl');
     fs.writeFileSync(file2, `${userTurn('압축 전 대화')}\n`, 'utf8');
     const bare = ledger2.recordCompact({

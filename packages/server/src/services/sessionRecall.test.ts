@@ -294,7 +294,7 @@ describe('mirror fallback (ProjectGraph.locateTranscript)', () => {
     const graph = new ProjectGraph();
     const projectName = graph.registerProject(root).name;
     const original = write(`${OLD_SID}.jsonl`, [user('mirrored words')]);
-    const vault = (graph as unknown as { insuranceVault: { mirrorTranscript(p: string, s: string, t: string): number | null } }).insuranceVault;
+    const vault = (graph.insurance as unknown as { insuranceVault: { mirrorTranscript(p: string, s: string, t: string): number | null } }).insuranceVault;
     expect(vault.mirrorTranscript(projectName, OLD_SID, original)).not.toBeNull();
     fs.rmSync(original);
     const at = graph.locateTranscript(projectName, OLD_SID, original);

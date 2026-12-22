@@ -69,7 +69,7 @@ function seed(g: ProjectGraph): void {
 
 /** 내부 소스 맵을 **일부러** 들여다본다 — ④ 가 재현해야 하는 사고가 바로 이 경로다. */
 function innerReports(g: ProjectGraph): Map<string, AgentReport[]> {
-  return (g as unknown as { agentReports: Map<string, AgentReport[]> }).agentReports;
+  return (g.cards as unknown as { agentReports: Map<string, AgentReport[]> }).agentReports;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
