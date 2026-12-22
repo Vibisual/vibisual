@@ -259,6 +259,7 @@ import { diffAgainstSummary, emptyNotCarried, emptyWorkingSet, hasNotCarried, re
 import { judgeAll as judgeCompactWatchAll } from './compactWatch.js';
 import { claudeAutoCompactService } from './claudeAutoCompactService.js';
 import type { CompactWatchInput } from './compactWatch.js';
+import { canSendCompactTo } from './compactRequest.js';
 import { projectDirForInfo } from './statePersistence.js';
 import { sanitizeContiOnLoad } from './contiManager.js';
 import { isShortAlive as isAgentViewShortAlive, isShortWorking as isAgentViewShortWorking, readRoster as readAgentViewRoster } from './claudeAgentViewService.js';
@@ -10410,7 +10411,7 @@ export class ProjectGraph {
   }
 
   /** §5.26 (F) 4단계 — 자동압축이 안 돌고 있는가. 모델 없이 숫자 비교 셋이 다 맞아야 말하고, 자동 조치는 하지 않는다. */
-  getCompactWatch(now: number = Date.now()): CompactWatchState[] {
+  getCompactWatch(now: number = Date.now(), isPending: (subAgentId: string) => boolean = () => false): CompactWatchState[] {
     const inputs: CompactWatchInput[] = [];
     /*
      * §5.26 (F) 판정은 세션 단위다 — 버블만 돌면 커스텀 에이전트의 세션 탭이 감시 밖이고 버블 등급이 탭 전부에 같은 색으로 뜬다.
@@ -10422,26 +10423,28 @@ export class ProjectGraph {
       if (agent.trashed) continue;
       const cwd = this.sessionCwds.get(sessionId);
       if (!cwd) continue;
-      // ① 버블 자신의 세션(훅 버블은 이것 하나뿐이다).
-      if (!seen.has(sessionId)) {
+      const subs = subsByAgent[agent.id] ?? [];
+      const canSendCompact = canSendCompactTo(agent, this.getAgentConfig(agent.id));
+      // ① 버블 자신의 세션(훅 버블은 이것 하나뿐이다). 같은 세션을 탭이 들고 있으면 ② 가 맡는다 — 탭 id 가 있어야 압축을 보낼 수 있다.
+      if (!seen.has(sessionId) && !subs.some((sub) => sub.sessionId === sessionId)) {
         seen.add(sessionId);
         const input = this.buildCompactWatchInput(sessionId, cwd, {
           ...(agent.id ? { agentId: agent.id } : {}),
-          canSendCompact: agent.status === 'idle',
+          canSendCompact: false,
           running: agent.status === 'active' || agent.status === 'idle',
         });
         if (input) inputs.push(input);
       }
       // ② 그 버블의 세션 탭들 — 상태바가 실제로 그리는 주어다.
-      for (const sub of subsByAgent[agent.id] ?? []) {
+      for (const sub of subs) {
         if (!sub.sessionId || seen.has(sub.sessionId)) continue;
         seen.add(sub.sessionId);
         const input = this.buildCompactWatchInput(sub.sessionId, cwd, {
           agentId: agent.id,
           subAgentId: sub.id,
-          // 손잡이·"아직 일하는 중" 판정은 **그 탭의** 상태로 본다 — 부모 버블 상태는 형제 중
-          //   하나만 돌아도 `active` 라, 그것으로 재면 멈춰 선 탭까지 벽으로 가는 중이 된다.
-          canSendCompact: sub.status === 'idle',
+          // 도는 중에도 받는다 — 요청은 예약이고 턴이 끝난 뒤에 접는다.
+          canSendCompact,
+          // "아직 일하는 중"은 **그 탭의** 상태로 본다 — 부모 버블 상태는 형제 중 하나만 돌아도 `active` 라, 그것으로 재면 멈춰 선 탭까지 벽으로 가는 중이 된다.
           running: sub.status === 'active' || sub.status === 'idle',
         });
         if (input) inputs.push(input);
@@ -10450,7 +10453,9 @@ export class ProjectGraph {
     // §3.2.4 G축 — 세션 키는 무제한으로 자라면 안 된다.
     capMapSize(this.transcriptSeenBySession, SESSION_KEYED_MAP_MAX);
     capMapSize(this.compactSentBySession, SESSION_KEYED_MAP_MAX);
-    return judgeCompactWatchAll(inputs, now);
+    return judgeCompactWatchAll(inputs, now).map((state) => (
+      state.subAgentId && isPending(state.subAgentId) ? { ...state, compactPending: true } : state
+    ));
   }
 
   /** §5.26 (F) — 증거만 모은다(판정은 `compactWatch.ts`). `contextMax` 를 모르면 `null` — 고장으로 넘겨짚지 않는다. */
@@ -10626,13 +10631,14 @@ export class ProjectGraph {
     };
   }
 
-  /** §5.26 (F) — 5초 대조 루프가 부른다(새 타이머 ❌). 등급이 바뀌었을 때만 `true`. */
-  refreshCompactWatch(now: number = Date.now()): boolean {
-    const next = this.getCompactWatch(now);
+  /** §5.26 (F) — 5초 대조 루프가 부른다(새 타이머 ❌). 등급이나 손잡이 상태가 바뀌었을 때만 `true`. */
+  refreshCompactWatch(now: number = Date.now(), isPending?: (subAgentId: string) => boolean): boolean {
+    const next = this.getCompactWatch(now, isPending);
     const same = next.length === this.compactWatchCache.length
       && next.every((s, i) => {
         const prev = this.compactWatchCache[i];
-        return prev?.sessionId === s.sessionId && prev.level === s.level;
+        return prev?.sessionId === s.sessionId && prev.level === s.level
+          && prev.canSendCompact === s.canSendCompact && !!prev.compactPending === !!s.compactPending;
       });
     if (same) return false;
     this.compactWatchCache = next;

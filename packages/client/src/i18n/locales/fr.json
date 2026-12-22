@@ -4940,6 +4940,18 @@
           "rollover": "bascule",
           "retired": "{{count}} sessions plus anciennes ne sont plus listées."
         }
+      },
+      "watch": {
+        "overdue": "La conversation a atteint {{percent}} % du seuil de compactage, mais le compactage n’a pas démarré.",
+        "stalled": "La conversation occupe {{percent}} % de ce que le modèle peut contenir. Il risque bientôt de ne plus pouvoir répondre.",
+        "full": "La conversation est presque pleine, mais le compactage n’a pas démarré.",
+        "rejected": "Un compactage a été envoyé, mais il ne s’est pas exécuté.",
+        "send": "Compacter",
+        "resend": "Compacter à nouveau",
+        "sendTip": "Compacte la conversation juste avant votre prochaine commande. Le travail en cours n’est pas interrompu.",
+        "scheduled": "Compactage prévu juste avant votre prochaine commande.",
+        "elsewhere": "Impossible de compacter depuis ici. Saisissez {{command}} dans le terminal de cette session.",
+        "sendFailed": "Le compactage n’a pas été programmé. {{reason}}"
       }
     },
     "remoteAccess": {

@@ -39,6 +39,8 @@ import {
 import { LayerRoot } from '../Layout/LayerRoot.js';
 import { useBoxTier } from '../../hooks/useBoxTier.js';
 import { InsuranceLedgerTab } from './InsuranceLedgerTab.js';
+import { CompactWatchNotice } from './CompactWatchNotice.js';
+import { compactWatchLines } from '../../utils/compactWatchView.js';
 
 // SCENARIO.md §5.26 / §7.23 — 컨텍스트 보험 팝업(압축 이력·요약 누락·파일 사본·부활·장부 한 창). 서버 값을 그대로 그리고 판정은 `utils/insuranceView.ts`·`utils/sessionLedgerView.ts`.
 
@@ -123,6 +125,12 @@ export function ContextInsurancePopup({ onClose, agentId, scope, initialTab, onO
   const revisions = useMemo(() => preimageRevisions(preimages), [preimages]);
   /** §5.26 (I) ⑤ — 지금 눈금의 실패 압축 건수(상태바가 아니라 이 창에). 세는 것은 서버 집계다. */
   const failedCompacts = scopedFailedCompacts(led, scopeLevel, scope);
+
+  // 감시는 스냅샷 몫만 읽는다 — `full` 은 창을 연 순간의 사본이라 예약·해제가 반영되지 않는다.
+  const watchLines = useMemo(
+    () => compactWatchLines(findInsuranceLedger(snapshotLedgers, activeProject), scopeLevel, scope),
+    [snapshotLedgers, activeProject, scopeLevel, scope],
+  );
 
   const restore = useCallback(async (p: FilePreimage): Promise<void> => {
     if (!activeProject) return;
@@ -264,6 +272,8 @@ export function ContextInsurancePopup({ onClose, agentId, scope, initialTab, onO
             );
           })}
         </div>
+
+        <CompactWatchNotice lines={watchLines} showSession={scopeLevel !== 'session'} />
 
         {/* 갈피 — 줄이 넘치면 다음 줄로 내린다(칩이 붙은 갈피는 긴 로케일에서 창 폭을 넘는다). */}
         <div className="flex flex-wrap gap-1 border-b border-gray-700 px-3 py-2">

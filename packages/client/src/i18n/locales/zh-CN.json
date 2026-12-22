@@ -4940,6 +4940,18 @@
           "rollover": "会话切换",
           "retired": "更早的 {{count}} 个会话不再列出。"
         }
+      },
+      "watch": {
+        "overdue": "对话已达到应压缩位置的 {{percent}}%，但压缩尚未开始。",
+        "stalled": "对话已占模型可容纳量的 {{percent}}%，可能很快无法继续回答。",
+        "full": "对话即将占满，但压缩尚未开始。",
+        "rejected": "已发送压缩请求，但没有执行。",
+        "send": "发送压缩",
+        "resend": "重新发送",
+        "sendTip": "在你发送下一条命令之前压缩对话，不会中断正在进行的工作。",
+        "scheduled": "将在你发送下一条命令之前压缩。",
+        "elsewhere": "无法从此处压缩。请在运行该会话的终端中输入 {{command}}。",
+        "sendFailed": "未能安排压缩。{{reason}}"
       }
     },
     "remoteAccess": {
@@ -6734,7 +6746,7 @@
         "error": "失败",
         "budget": "已达预算"
       },
-      "saveFailed": "循环未启动。您输入的设置仍保留在此处。{{reason}}",
+      "saveFailed": "循环未启动。你输入的设置仍保留在此处。{{reason}}",
       "stopFailed": "循环未停止。{{reason}}",
       "deleteFailed": "循环未删除。{{reason}}"
     },
@@ -9599,7 +9611,7 @@
       "tooLarge": "内容过大。",
       "invalid": "服务器未接受该值。请检查输入内容。",
       "failed": "未能完成请求。请重试。",
-      "notSaved": "未保存。您的更改仍保留在此处。{{reason}}"
+      "notSaved": "未保存。你的更改仍保留在此处。{{reason}}"
     }
   },
   "commandCenter": {

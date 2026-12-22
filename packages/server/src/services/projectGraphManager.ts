@@ -5259,11 +5259,11 @@ export class ProjectGraphManager {
     for (const inst of this.instances.values()) inst.markCompactSent(sessionId, at);
   }
 
-  /** §5.26 (F) — 감시 재판정(5초 대조 루프). 등급이 바뀐 인스턴스가 있으면 true. */
-  refreshCompactWatch(now: number = Date.now()): boolean {
+  /** §5.26 (F) — 감시 재판정(5초 대조 루프). 등급이나 손잡이 상태가 바뀐 인스턴스가 있으면 true. */
+  refreshCompactWatch(now: number = Date.now(), isPending?: (subAgentId: string) => boolean): boolean {
     let changed = false;
     for (const inst of this.instances.values()) {
-      if (inst.refreshCompactWatch(now)) changed = true;
+      if (inst.refreshCompactWatch(now, isPending)) changed = true;
     }
     return changed;
   }

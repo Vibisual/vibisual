@@ -4940,6 +4940,18 @@
           "rollover": "cambio di sessione",
           "retired": "{{count}} sessioni più vecchie non sono più elencate."
         }
+      },
+      "watch": {
+        "overdue": "La conversazione ha raggiunto il {{percent}}% del punto in cui dovrebbe essere compattata, ma la compattazione non è iniziata.",
+        "stalled": "La conversazione occupa il {{percent}}% di ciò che il modello può contenere. Presto potrebbe non riuscire più a rispondere.",
+        "full": "La conversazione è quasi piena, ma la compattazione non è iniziata.",
+        "rejected": "È stata inviata una compattazione, ma non è stata eseguita.",
+        "send": "Compatta",
+        "resend": "Compatta di nuovo",
+        "sendTip": "Compatta la conversazione subito prima del prossimo comando. Il lavoro in corso non viene interrotto.",
+        "scheduled": "Verrà compattata subito prima del prossimo comando.",
+        "elsewhere": "Non è possibile compattare da qui. Digita {{command}} nel terminale di quella sessione.",
+        "sendFailed": "La compattazione non è stata programmata. {{reason}}"
       }
     },
     "remoteAccess": {

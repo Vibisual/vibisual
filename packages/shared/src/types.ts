@@ -1391,6 +1391,8 @@ export interface CompactWatchState {
   sinceSentMs?: number;
   /** 우리가 프롬프트를 보낼 수 있는 세션인가(= [압축 보내기] 손잡이를 그릴지). */
   canSendCompact: boolean;
+  /** 압축이 예약돼 있다 — 다음 명령 바로 앞에서 돈다. */
+  compactPending?: boolean;
 }
 
 /** §5.26 (G) — 부활 가능한 죽은 세션 한 줄. */

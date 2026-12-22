@@ -4940,6 +4940,18 @@
           "rollover": "Sitzungswechsel",
           "retired": "{{count}} ältere Sitzungen werden nicht mehr aufgeführt."
         }
+      },
+      "watch": {
+        "overdue": "Das Gespräch hat {{percent}} % des Punkts erreicht, an dem es verdichtet werden sollte, aber die Verdichtung hat noch nicht begonnen.",
+        "stalled": "Das Gespräch belegt {{percent}} % dessen, was das Modell fassen kann. Bald kann es möglicherweise nicht mehr antworten.",
+        "full": "Das Gespräch ist fast voll, aber die Verdichtung hat noch nicht begonnen.",
+        "rejected": "Eine Verdichtung wurde gesendet, aber nicht ausgeführt.",
+        "send": "Verdichten",
+        "resend": "Erneut verdichten",
+        "sendTip": "Verdichtet das Gespräch direkt vor dem nächsten Befehl. Laufende Arbeit wird nicht unterbrochen.",
+        "scheduled": "Wird direkt vor dem nächsten Befehl verdichtet.",
+        "elsewhere": "Von hier aus lässt sich nicht verdichten. {{command}} im Terminal dieser Sitzung eingeben.",
+        "sendFailed": "Die Verdichtung wurde nicht eingeplant. {{reason}}"
       }
     },
     "remoteAccess": {

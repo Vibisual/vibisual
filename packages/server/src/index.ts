@@ -269,6 +269,7 @@ import { extractTeammateNames } from './services/insuranceLedger.js';
 // §5.26 (E) — 복원 브리핑 문구 조립(요약이 안 실은 것만 · 한 턴 한정).
 import { buildFreshResurrectBlock, buildRecoveryBlock, buildRolloverBlock, hasNotCarried } from './services/compactDiff.js';
 import { takeHookRecoveryBriefing } from './services/compactRecoveryHook.js';
+import { canSendCompactTo, isCompactPending, scheduleUserCompact, type CompactTables } from './services/compactRequest.js';
 import { buildSessionLedgerRule, buildSessionRecallLine, SESSION_LEDGER_ENDPOINT, SESSION_RECALL_ENDPOINT } from '@vibisual/shared';
 import { SessionRecallService } from './services/sessionRecall.js';
 import { resolveLedgerLineage } from './services/sessionLedger.js';
@@ -4707,6 +4708,7 @@ export async function runServer(): Promise<RunServerHandle> {
    * 런타임 전용(영속 ❌) — 잃어도 CLI 자동 압축이 창을 지킨다.
    */
   const pendingPreCompact = new Set<string>();
+  const compactTables: CompactTables = { afterTurn: compactRequestedSubs, beforeNext: pendingPreCompact };
 
   /**
    * §4 — 턴이 끝났다. 에이전트가 이번 턴에 압축을 요청(`agentCanCompact`)했으면 `pendingPreCompact` 에 적는다 — 다음 명령 직전 `injectSilentPreCompact` 가 조용한 `/compact` 를 끼운다.
@@ -10575,7 +10577,7 @@ export async function runServer(): Promise<RunServerHandle> {
 
   /**
    * POST /api/insurance/compact — 사용자가 직접 압축을 보낸다(§7.23 `[압축 보내기]`).
-   * `/api/agent-compact` 와 같은 대기표를 쓴다(턴이 끝나는 자리에서 `/compact` 가 큐에 얹혀 일하던 것이 잘리지 않는다). `agentCanCompact` 관문은 없다 — 그건 에이전트가 스스로 부를 수 있는가의 스위치다.
+   * `/api/agent-compact` 와 같은 대기표를 쓴다(다음 명령 바로 앞에서 접어 일하던 것이 잘리지 않는다). `agentCanCompact` 관문은 없다 — 그건 에이전트가 스스로 부를 수 있는가의 스위치다.
    */
   app.post('/api/insurance/compact', (req, res) => {
     try {
@@ -10585,13 +10587,21 @@ export async function runServer(): Promise<RunServerHandle> {
         res.status(400).json({ ok: false, error: 'subAgentId required' });
         return;
       }
-      if (!subAgentManager.getSub(subAgentId)) {
+      const sub = subAgentManager.getSub(subAgentId);
+      if (!sub) {
         res.status(404).json({ ok: false, error: 'unknown subAgentId' });
         return;
       }
-      compactRequestedSubs.add(subAgentId);
-      logger.info(`[turn-compact] requested by user sub=${subAgentId} (§5.26 F)`);
-      res.json({ ok: true, scheduled: 'end-of-turn' });
+      if (!canSendCompactTo(graphManager.findSnapshotAgent(sub.parentAgentId), graphManager.getAgentConfig(sub.parentAgentId))) {
+        res.status(403).json({ ok: false, error: 'session cannot receive /compact' });
+        return;
+      }
+      const scheduled = scheduleUserCompact(subAgentId, subAgentManager.isSubProcessingCommand(subAgentId), compactTables);
+      capSetSize(pendingPreCompact, SESSION_KEYED_MAP_MAX);
+      logger.info(`[turn-compact] requested by user sub=${subAgentId} ${scheduled} (§5.26 F)`);
+      graphManager.refreshCompactWatch(Date.now(), (id) => isCompactPending(id, compactTables));
+      broadcastSnapshot();
+      res.json({ ok: true, scheduled });
     } catch (err) {
       logger.error('POST /api/insurance/compact failed', err);
       res.status(500).json({ ok: false, error: 'internal error' });
@@ -20602,7 +20612,7 @@ export async function runServer(): Promise<RunServerHandle> {
       const outcomeChanged = graphManager.sweepCompactOutcomes();
       // §5.26 (G) — 되살아난 세션이 정말 문맥을 받았는지. 첫 턴이 돌면 그때 판정된다.
       const resumeChanged = graphManager.sweepResumeChecks();
-      const watchChanged = graphManager.refreshCompactWatch();
+      const watchChanged = graphManager.refreshCompactWatch(Date.now(), (id) => isCompactPending(id, compactTables));
       if (outcomeChanged || resumeChanged || watchChanged) {
         broadcastSnapshot();
         // 대조 결과·되살리기 확인은 원장에 남는다(감시는 파생이라 ❌)

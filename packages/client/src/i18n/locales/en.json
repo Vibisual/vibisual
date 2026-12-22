@@ -4940,6 +4940,18 @@
           "rollover": "rollover",
           "retired": "{{count}} older sessions are no longer listed."
         }
+      },
+      "watch": {
+        "overdue": "This conversation has reached {{percent}}% of the point where it should be compacted, but compaction has not started.",
+        "stalled": "This conversation fills {{percent}}% of what the model can hold. It may soon be unable to answer.",
+        "full": "This conversation is nearly full, but compaction has not started.",
+        "rejected": "A compaction was sent, but it did not run.",
+        "send": "Compact",
+        "resend": "Compact again",
+        "sendTip": "Compacts the conversation right before your next command. Work in progress is not interrupted.",
+        "scheduled": "Will compact right before your next command.",
+        "elsewhere": "It cannot be compacted from here. Type {{command}} in the terminal running that session.",
+        "sendFailed": "The compaction was not scheduled. {{reason}}"
       }
     },
     "remoteAccess": {

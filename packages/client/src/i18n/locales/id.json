@@ -4940,6 +4940,18 @@
           "rollover": "pergantian sesi",
           "retired": "{{count}} sesi yang lebih lama tidak lagi ditampilkan."
         }
+      },
+      "watch": {
+        "overdue": "Percakapan sudah mencapai {{percent}}% dari titik yang seharusnya dipadatkan, tetapi pemadatan belum dimulai.",
+        "stalled": "Percakapan mengisi {{percent}}% dari kapasitas model. Sebentar lagi model mungkin tidak bisa menjawab.",
+        "full": "Percakapan hampir penuh, tetapi pemadatan belum dimulai.",
+        "rejected": "Pemadatan sudah dikirim, tetapi tidak berjalan.",
+        "send": "Padatkan",
+        "resend": "Padatkan lagi",
+        "sendTip": "Memadatkan percakapan tepat sebelum perintah Anda berikutnya. Pekerjaan yang berjalan tidak terputus.",
+        "scheduled": "Akan dipadatkan tepat sebelum perintah Anda berikutnya.",
+        "elsewhere": "Tidak bisa dipadatkan dari sini. Ketik {{command}} di terminal sesi tersebut.",
+        "sendFailed": "Pemadatan tidak dijadwalkan. {{reason}}"
       }
     },
     "remoteAccess": {

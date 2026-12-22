@@ -4940,6 +4940,18 @@
           "rollover": "cambio de sesión",
           "retired": "{{count}} sesiones anteriores ya no se muestran."
         }
+      },
+      "watch": {
+        "overdue": "La conversación llegó al {{percent}} % del punto en que debería compactarse, pero la compactación no ha comenzado.",
+        "stalled": "La conversación ocupa el {{percent}} % de lo que admite el modelo. Es posible que pronto no pueda responder.",
+        "full": "La conversación está casi llena, pero la compactación no ha comenzado.",
+        "rejected": "Se envió una compactación, pero no se ejecutó.",
+        "send": "Compactar",
+        "resend": "Compactar otra vez",
+        "sendTip": "Compacta la conversación justo antes de tu próximo comando. El trabajo en curso no se interrumpe.",
+        "scheduled": "Se compactará justo antes de tu próximo comando.",
+        "elsewhere": "No se puede compactar desde aquí. Escribe {{command}} en la terminal de esa sesión.",
+        "sendFailed": "No se programó la compactación. {{reason}}"
       }
     },
     "remoteAccess": {
