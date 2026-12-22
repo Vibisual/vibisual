@@ -16,7 +16,7 @@ where you will hear about it.
 
 ## Supported versions
 
-Only the latest release gets fixes. Vibisual is a `0.1.x` preview with no
+Only the latest release gets fixes. Vibisual is a `0.2.x` preview with no
 maintained branches behind it — please update before reporting.
 
 ## How the app is built to behave
@@ -41,6 +41,16 @@ not guarantees about future versions.
   certificate, pairing is required, `Host` headers are checked against IP
   literals to block DNS rebinding, and UPnP mappings are leased rather than
   permanent. Neither step happens on its own.
+
+- **A paired device can be cut off, and reaches less from outside.** The Remote
+  Access window lists paired devices; disconnecting one ends its session and
+  closes its open connections, and every session expires after 30 days. A device
+  connecting over the internet can work with your agents, but it cannot open a
+  terminal, define or start commands, register project folders, save code files,
+  or change permissions and accounts. Agents you instruct from outside still act
+  under the permission mode you chose for them. Some routers rewrite the address
+  of internet visitors to their own; such a visitor looks like a LAN device and
+  these limits do not apply.
 
 - **macOS signing and notarization vary by build.** The release summary for each
   processor reports the app’s Developer ID signature, stapled notarization ticket

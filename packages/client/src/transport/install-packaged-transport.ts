@@ -309,6 +309,9 @@ export interface PackagedMobileApi {
   revokeQr(): Promise<MobileAccessState>;
   /** 공유기에 손으로 만든 포워딩 규칙을 지웠다는 확인 — 뒷정리 안내를 내린다. */
   ackManualForward(): Promise<MobileAccessState>;
+  /** §4 — 페어링된 기기 끊기(하나 / 모두). 구버전 preload 에선 부재. */
+  revokeDevice?(id: string): Promise<MobileAccessState>;
+  revokeAllDevices?(): Promise<MobileAccessState>;
   onStatus(cb: (state: MobileAccessState) => void): () => void;
 }
 

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { MOBILE_QR_TICKET_TTL_MS, MOBILE_QR_MAX_USES, type MobileAccessState } from '@vibisual/shared';
 import { drawQrToCanvas, downloadCanvasPng } from '../../utils/qrCanvas';
 import { MobileAddressList, mobileAddressKindLabelKey } from './MobileAddressList';
+import { MobileDeviceList } from './MobileDeviceList';
 
 // §4 모바일 웹 접속 — 원격 접속 창의 한 칸. 상태 SSOT 는 main 의 mobileAccess 매니저, 구독은 셸이 한 번(여기는 표시 + 액션).
 
@@ -401,6 +402,7 @@ export function MobileAccessSection({ state, onState }: MobileAccessSectionProps
               </button>
             </div>
             <p className="mb-2 text-[12px] leading-relaxed text-gray-500">{t('panel.mobileAccess.externalSubtitle')}</p>
+            <p className="mb-2 text-[12px] leading-relaxed text-gray-500">{t('panel.mobileAccess.externalLimits')}</p>
 
             {/* 노출 시간이 위험의 대부분이다 — 켜 두면 재시작해도 다시 열린다는 사실을 말한다. */}
             {state.externalEnabled && (
@@ -483,6 +485,8 @@ export function MobileAccessSection({ state, onState }: MobileAccessSectionProps
           </div>
         </>
       )}
+
+      {state && <MobileDeviceList devices={state.devices} onState={onState} />}
 
       {/* 보안 안내 — on/off 무관 상시 표시 */}
       <div className="flex gap-2 rounded-lg border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2.5">

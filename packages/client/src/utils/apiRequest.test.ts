@@ -32,6 +32,11 @@ describe('requestJson', () => {
     await expect(requestJson('/api/x', 'POST', {})).resolves.toEqual({ ok: false, status, reason, detail: 'nope' });
   });
 
+  it('tells a request blocked outside the home network apart from a read-only item', async () => {
+    answer(() => new Response('{"error":"external-blocked"}', { status: 403 }));
+    await expect(requestJson('/api/x', 'POST', {})).resolves.toMatchObject({ ok: false, status: 403, reason: 'external' });
+  });
+
   it('survives an error page that is not JSON', async () => {
     answer(() => new Response('<html>', { status: 502 }));
     await expect(requestJson('/api/x', 'POST')).resolves.toEqual({ ok: false, status: 502, reason: 'failed' });
@@ -43,7 +48,7 @@ describe('requestJson', () => {
   });
 
   it('has a sentence for every reason', () => {
-    const reasons = [0, 403, 404, 409, 413, 400, 500].map(requestFailReason);
+    const reasons = [...[0, 403, 404, 409, 413, 400, 500].map((status) => requestFailReason(status)), requestFailReason(403, 'external-blocked')];
     expect(new Set(reasons).size).toBe(reasons.length);
     // `notSaved` 는 이유가 아니라 이유를 감싸는 문장이다.
     expect(Object.keys(en.common.requestFailed).sort()).toEqual([...reasons, 'notSaved'].sort());

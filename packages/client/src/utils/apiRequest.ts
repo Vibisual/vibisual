@@ -1,5 +1,7 @@
+import { EXTERNAL_BLOCKED_ERROR } from '@vibisual/shared';
+
 /** 서버가 요청을 받지 않은 이유 — `common.requestFailed.<이유>` 문구와 이름이 같다. */
-export type RequestFailReason = 'offline' | 'forbidden' | 'missing' | 'conflict' | 'tooLarge' | 'invalid' | 'failed';
+export type RequestFailReason = 'offline' | 'external' | 'forbidden' | 'missing' | 'conflict' | 'tooLarge' | 'invalid' | 'failed';
 
 export interface RequestFailure {
   ok: false;
@@ -12,9 +14,10 @@ export interface RequestFailure {
 
 export type RequestResult<T = unknown> = { ok: true; data: T } | RequestFailure;
 
-/** 응답 코드 → 이유. */
-export function requestFailReason(status: number): RequestFailReason {
+/** 응답 코드 → 이유. `error` 는 서버가 적은 코드 — 같은 403 이라도 집 밖이라 막힌 것은 읽기 전용과 할 일이 다르다. */
+export function requestFailReason(status: number, error?: unknown): RequestFailReason {
   if (status === 0) return 'offline';
+  if (status === 403 && error === EXTERNAL_BLOCKED_ERROR) return 'external';
   if (status === 401 || status === 403) return 'forbidden';
   if (status === 404 || status === 410) return 'missing';
   if (status === 409) return 'conflict';
@@ -41,7 +44,7 @@ export async function requestJson<T = unknown>(url: string, method: string, body
   return {
     ok: false,
     status: res.status,
-    reason: requestFailReason(res.status),
+    reason: requestFailReason(res.status, detail),
     ...(typeof detail === 'string' ? { detail } : {}),
   };
 }

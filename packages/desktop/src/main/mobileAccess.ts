@@ -3,7 +3,7 @@ import { createServer as createHttpsServer, get as httpsGet, type Server as Http
 import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join, resolve, extname } from 'node:path';
 import { networkInterfaces } from 'node:os';
-import { randomBytes, randomInt, timingSafeEqual, X509Certificate } from 'node:crypto';
+import { randomBytes, randomInt, X509Certificate } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import type { Socket, AddressInfo } from 'node:net';
 import { app, BrowserWindow } from 'electron';
@@ -14,6 +14,12 @@ import { createMobileSocketSender, createMobileWebSocketServer, retainTransportE
 import { createMobileVoiceBridge, MOBILE_VOICE_SOCKET_PATH, type MobileVoiceBridge } from './mobileVoiceBridge';
 import { mobileTerminalEnv } from './mobileTerminalEnv';
 import { boundOpenRange, contentCapabilityRedirect, resolveContentCapability, type ContentCapability } from './mobileRequestRewrite';
+import { isLanClient, isPubliclyRoutable } from './mobileClientOrigin';
+import { canonicalRequestTarget, externalBodyAllowed, externalRouteVerdict } from './mobileExternalPolicy';
+import {
+  addMobileSession, findMobileSession, isSessionLive, liveSessions, mobileDeviceView, readMobileSessions, safeEqual, touchMobileSession,
+  type MobileSession,
+} from './mobileSessions';
 import { inject, type DispatchFunc } from 'light-my-request';
 import { type WebSocketServer, WebSocket } from 'ws';
 import { Client as NatUpnpClient } from '@runonflux/nat-upnp';
@@ -23,8 +29,14 @@ import {
   WS_PATH,
   MOBILE_PAIR_CODE_LENGTH,
   MOBILE_PAIR_MAX_ATTEMPTS,
-  MOBILE_SESSION_MAX,
   MOBILE_SESSION_COOKIE,
+  MOBILE_SESSION_TTL_MS,
+  MOBILE_UNPAIRED_CLOSE_CODE,
+  MOBILE_PAIRING_HEADER,
+  EXTERNAL_BLOCKED_ERROR,
+  EXTERNAL_BLOCKED_HEADER,
+  EXTERNAL_INGRESS_VALUE,
+  LOOPBACK_INGRESS_HEADER,
   MOBILE_CONTENT_PATH,
   MOBILE_CONTENT_BASE_HEADER,
   MOBILE_RANGE_CHUNK_BYTES,
@@ -37,6 +49,7 @@ import {
   MOBILE_QR_PATH,
   MOBILE_QR_PARAM,
   buildMobileAddressEntries,
+  isAppContentPath,
   MOBILE_QR_KIND_ORDER,
   type MobileAccessState,
   type MobileAddressEntry,
@@ -56,12 +69,17 @@ import {
 // 외부 접속: 앱이 공유기에 UPnP IGD 로 포트를 연다 — 자체 서명 HTTPS 포트로만 매핑하고, UPnP 미지원/CGNAT 는 수동 포트포워딩 안내로 폴백.
 // 보안: 기본 OFF(꺼지면 소켓 0) · 페어링 코드 → HttpOnly 세션 쿠키(외부가 켜지면 영숫자 12자) · 실패는 per-IP 차단(MOBILE_PAIR_*)
 // · Host IP-리터럴 가드(DNS rebinding) · 쿠키 Secure + SameSite=Lax(Strict 면 QR 진입이 막힌다 — grantSession).
+// 기기 끊기: 세션은 기기마다 한 칸(`mobileSessions.ts`)이라 하나만 버릴 수 있고, 버리면 그 기기의 열린 소켓도 그 자리에서 닫는다.
+// 집 밖 접속: PC 명령을 정하거나 돌리는 경로는 재디스패치 앞에서 막는다(`mobileExternalPolicy.ts`). 터미널 프레임의 제한과 같은 판정이다.
 // QR 페어링: 3분 메모리 티켓을 딥링크(MOBILE_QR_PATH?t=…)에 싣고 상수시간 비교 뒤 코드 입력과 같은 세션 쿠키를 준다(실패는 같은 per-IP 카운터).
 
 const PERSIST_FILENAME = 'mobile-access.json';
 const TLS_FILENAME = 'mobile-tls.json';
 const PAIR_BODY_LIMIT = 10 * 1024;
-const SESSION_COOKIE_MAX_AGE_S = 30 * 24 * 60 * 60; // 30일
+const SESSION_COOKIE_MAX_AGE_S = MOBILE_SESSION_TTL_MS / 1000;
+const SESSION_EXPIRY_SWEEP_MS = 60 * 60 * 1000;
+/** 끊긴 기기의 소켓이 닫기 응답을 주지 않아도 이만큼만 기다린다. */
+const REVOKED_SOCKET_GRACE_MS = 1000;
 
 interface PersistedMobileAccess {
   enabled: boolean;
@@ -70,8 +88,8 @@ interface PersistedMobileAccess {
   port: number;
   /** 마지막으로 바인드된 HTTPS 포트(LAN·외부 공용). */
   httpsPort: number;
-  /** 발급된 세션 토큰들(최신 우선, MOBILE_SESSION_MAX 캡). */
-  sessions: string[];
+  /** 페어링된 기기들(최신 우선, MOBILE_SESSION_MAX 캡). */
+  sessions: MobileSession[];
   /**
    * 수동 포트포워딩 안내를 한 번이라도 띄웠는가 — 끈 뒤에도 남는 뒷정리 표식.
    * 손으로 만든 공유기 규칙은 우리가 지울 수 없어(UPnP 매핑은 임대가 끝나면 사라진다) 외부를 끈 뒤 뒷정리를 청한다. 지웠다고 확인할 때만 false.
@@ -97,12 +115,15 @@ let wss: WebSocketServer | null = null;
 const wsClients = new Set<WebSocket>();
 const wsSenders = new WeakMap<WebSocket, (data: string) => boolean>();
 const wsLanClients = new WeakMap<WebSocket, boolean>();
+/** 이 소켓을 연 기기의 세션 id — 그 기기만 골라 끊는다. */
+const wsSessionIds = new WeakMap<WebSocket, string>();
 const mobileVoiceBridges = new Map<HttpServer | HttpsServer, MobileVoiceBridge>();
 
 let persisted: PersistedMobileAccess = defaultPersisted();
 let pairingCode: string | null = null;
 const pairAttempts = new Map<string, IpAttempt>();
 let starting = false;
+let sessionExpiryTimer: ReturnType<typeof setInterval> | null = null;
 
 // QR 페어링 티켓 — 영속하지 않는다(앱 종료 = 소멸).
 let qrTicket: QrTicket | null = null;
@@ -138,28 +159,32 @@ function loadPersisted(): PersistedMobileAccess {
     const parsed = JSON.parse(readFileSync(p, 'utf8')) as unknown;
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return defaultPersisted();
     const obj = parsed as Record<string, unknown>;
-    return {
+    const { sessions, changed } = readMobileSessions(obj['sessions'], Date.now());
+    const loaded: PersistedMobileAccess = {
       enabled: obj['enabled'] === true,
       externalEnabled: obj['externalEnabled'] === true,
       port: typeof obj['port'] === 'number' && obj['port'] > 0 ? obj['port'] : 0,
       httpsPort: typeof obj['httpsPort'] === 'number' && obj['httpsPort'] > 0 ? obj['httpsPort'] : 0,
-      sessions: Array.isArray(obj['sessions'])
-        ? (obj['sessions'] as unknown[]).filter((s): s is string => typeof s === 'string').slice(0, MOBILE_SESSION_MAX)
-        : [],
+      sessions,
       // 구버전 파일에는 없는 필드 — 없으면 false(안내한 적 없음)로 읽는다.
       manualForwardAdvised: obj['manualForwardAdvised'] === true,
     };
+    // 옮긴 날이 만료의 기점이라 바로 적는다 — 미루면 켤 때마다 오늘로 다시 세어 영영 만료되지 않는다.
+    if (changed) savePersisted(loaded);
+    return loaded;
   } catch (err) {
     console.warn(`[mobile-access] failed to read ${p}: ${String(err)}`);
     return defaultPersisted();
   }
 }
 
-function savePersisted(): void {
+function savePersisted(value: PersistedMobileAccess = persisted): boolean {
   try {
-    writeFileSync(persistPath(), JSON.stringify(persisted, null, 2) + '\n', 'utf8');
+    writeFileSync(persistPath(), JSON.stringify(value, null, 2) + '\n', 'utf8');
+    return true;
   } catch (err) {
     console.warn(`[mobile-access] failed to persist: ${String(err)}`);
+    return false;
   }
 }
 
@@ -294,12 +319,14 @@ function qrTicketView(): MobileQrTicket | null {
 
 export function getMobileAccessState(): MobileAccessState {
   const port = httpsPortNow();
+  const connectedIds = new Set([...wsClients].map((ws) => wsSessionIds.get(ws)));
   return {
     enabled: httpServer !== null,
     port,
     addresses: lanAddresses(port),
     pairingCode: httpServer !== null ? pairingCode : null,
     clientCount: wsClients.size,
+    devices: liveSessions(persisted.sessions, Date.now()).map((s) => mobileDeviceView(s, connectedIds.has(s.id))),
     pairingLocked: anyBanned(),
     externalEnabled: persisted.externalEnabled,
     externalStatus,
@@ -344,36 +371,19 @@ function sessionTokenOf(req: IncomingMessage): string | undefined {
   return parseCookies(req.headers.cookie)[MOBILE_SESSION_COOKIE];
 }
 
-function isAuthedRequest(req: IncomingMessage): boolean {
-  const token = sessionTokenOf(req);
-  if (!token) return false;
-  const candidate = Buffer.from(token);
-  return persisted.sessions.some((s) => {
-    const known = Buffer.from(s);
-    return known.length === candidate.length && timingSafeEqual(known, candidate);
-  });
+/** 이 요청을 보낸 페어링된 기기. 쓸 때마다 마지막 사용 시각을 남긴다(저장·알림은 1분에 한 번). */
+function sessionOf(req: IncomingMessage): MobileSession | null {
+  const now = Date.now();
+  const session = findMobileSession(persisted.sessions, sessionTokenOf(req), now);
+  if (session && touchMobileSession(session, req.headers['user-agent'], now)) {
+    savePersisted();
+    pushState();
+  }
+  return session;
 }
 
 function clientIp(req: IncomingMessage): string {
   return req.socket.remoteAddress ?? 'unknown';
-}
-
-/** IPv4-mapped IPv6(`::ffff:a.b.c.d`) 접두를 벗겨 순수 주소로. */
-function normalizeIp(ip: string): string {
-  return ip.startsWith('::ffff:') ? ip.slice(7) : ip;
-}
-
-/**
- * §4 — 이 접속이 자기 LAN/로컬에서 온 것인가(= 임베디드 셸 허용 대상).
- * 공인 IP(인터넷·UPnP 경유)면 false → 셸 프레임 거부. loopback·사설 IPv4·IPv6 ULA/link-local 은 LAN.
- */
-function isLanClient(ip: string): boolean {
-  const a = normalizeIp(ip).toLowerCase();
-  if (a === '::1' || a === 'localhost') return true;
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(a)) return !isPubliclyRoutable(a); // 사설/loopback IPv4 = LAN
-  if (a.startsWith('fe80:')) return true; // link-local
-  if (a.startsWith('fc') || a.startsWith('fd')) return true; // ULA (fc00::/7)
-  return false;
 }
 
 /** Host 헤더 가드 — DNS rebinding 차단(정상 접속은 항상 IP-리터럴 또는 localhost). */
@@ -483,14 +493,39 @@ document.getElementById('f').addEventListener('submit', async (e) => {
  * 미인증으로 도착한다(코드 입력은 같은 사이트 안 이동이라 Strict 에서도 된다). Lax 도 교차 출처 POST·서브리소스·스크립트는 막아
  * 방어선(페어링 게이트 · Host 가드 · WS Origin 검사 · `/api` 는 POST/WS)은 그대로다. 세션은 HTTPS에서만 쓴다.
  */
-function grantSession(res: ServerResponse): void {
-  const session = randomBytes(24).toString('hex');
-  persisted.sessions = [session, ...persisted.sessions].slice(0, MOBILE_SESSION_MAX);
+function grantSession(req: IncomingMessage, res: ServerResponse): void {
+  const { sessions, created, dropped } = addMobileSession(persisted.sessions, req.headers['user-agent'], Date.now());
+  persisted.sessions = sessions;
   savePersisted();
+  for (const session of dropped) closeSessionSockets(session.id);
   res.setHeader(
     'set-cookie',
-    `${MOBILE_SESSION_COOKIE}=${session}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${SESSION_COOKIE_MAX_AGE_S}`,
+    `${MOBILE_SESSION_COOKIE}=${created.token}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${SESSION_COOKIE_MAX_AGE_S}`,
   );
+}
+
+/** 끊긴 기기의 소켓을 닫는다. 목록에서 먼저 빼 닫기 응답을 기다리는 동안에도 방송이 가지 않는다. */
+function closeSessionSockets(sessionId: string): void {
+  for (const ws of [...wsClients]) {
+    if (wsSessionIds.get(ws) !== sessionId) continue;
+    wsClients.delete(ws);
+    wsSenders.delete(ws);
+    ws.close(MOBILE_UNPAIRED_CLOSE_CODE);
+    setTimeout(() => ws.terminate(), REVOKED_SOCKET_GRACE_MS).unref();
+  }
+  for (const bridge of mobileVoiceBridges.values()) bridge.closeSession(sessionId);
+}
+
+/** 조건에 맞는 기기를 버린다. 목록을 적지 못했을 때만 false. */
+function dropSessions(shouldDrop: (session: MobileSession) => boolean): boolean {
+  const gone = persisted.sessions.filter(shouldDrop);
+  if (gone.length === 0) return true;
+  persisted.sessions = persisted.sessions.filter((session) => !gone.includes(session));
+  const saved = savePersisted();
+  for (const session of gone) closeSessionSockets(session.id);
+  console.log(`[mobile-access] ${gone.length} paired device(s) disconnected`);
+  pushState();
+  return saved;
 }
 
 /** 실패 1회 기록 — 한도를 넘으면 그 IP 만 일정 시간 차단(코드 입력·QR 공용 카운터). */
@@ -520,7 +555,7 @@ function redirectTo(res: ServerResponse, location: string): void {
 function handleQrRedeem(req: IncomingMessage, res: ServerResponse): void {
   req.resume();
   // 이미 페어링된 기기가 예전 QR 을 다시 열었을 뿐이면 티켓을 건드리지 않고 앱으로 보낸다.
-  if (isAuthedRequest(req)) {
+  if (sessionOf(req)) {
     redirectTo(res, '/');
     return;
   }
@@ -534,11 +569,7 @@ function handleQrRedeem(req: IncomingMessage, res: ServerResponse): void {
   const query = (req.url ?? '').split('?')[1] ?? '';
   const token = new URLSearchParams(query).get(MOBILE_QR_PARAM) ?? '';
   const ticket = liveQrTicket();
-  const ok =
-    ticket !== null &&
-    token.length === ticket.token.length &&
-    timingSafeEqual(Buffer.from(token), Buffer.from(ticket.token));
-  if (!ok || ticket === null) {
+  if (ticket === null || !safeEqual(token, ticket.token)) {
     recordPairFailure(ip, now);
     redirectTo(res, '/?qr=expired');
     pushState();
@@ -552,7 +583,7 @@ function handleQrRedeem(req: IncomingMessage, res: ServerResponse): void {
     clearQrTicket();
     console.log(`[mobile-access] QR ticket spent (${ticket.usedCount}/${MOBILE_QR_MAX_USES}) — revoked`);
   }
-  grantSession(res);
+  grantSession(req, res);
   // §4 — `?paired=1` 표식을 달아 보낸다. 정상이면 쿠키로 인증되고 handleRequest 가 표식을 떼어 `/` 로 보낸다.
   // 그래도 미인증이면 브라우저가 쿠키를 저장하지 않은 것(인앱 브라우저·시크릿 모드)이라 그 사유를 페어링 페이지에 띄운다.
   redirectTo(res, '/?paired=1');
@@ -585,14 +616,9 @@ function handlePairRequest(req: IncomingMessage, res: ServerResponse): void {
       const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { code?: unknown };
       if (typeof parsed.code === 'string') code = parsed.code;
     } catch { /* 잘못된 JSON → 빈 코드로 실패 처리 */ }
-    // 상수시간 비교(길이 일치 시).
-    const ok =
-      pairingCode !== null &&
-      code.length === pairingCode.length &&
-      timingSafeEqual(Buffer.from(code), Buffer.from(pairingCode));
-    if (ok) {
+    if (pairingCode !== null && safeEqual(code, pairingCode)) {
       pairAttempts.delete(ip);
-      grantSession(res);
+      grantSession(req, res);
       res.statusCode = 200;
       res.end(JSON.stringify({ ok: true }));
       console.log(`[mobile-access] device paired from ${ip}`);
@@ -686,21 +712,37 @@ function serveStatic(pathname: string, res: ServerResponse, acceptsGzip: boolean
 function dispatchToExpress(req: IncomingMessage, res: ServerResponse, capability?: ContentCapability): void {
   const expressApp = expressAppRef;
   if (!expressApp) { res.statusCode = 503; res.end('server core not ready'); return; }
+  const target = canonicalRequestTarget(capability?.url ?? req.url);
+  if (!target) { res.statusCode = 400; res.end(); req.resume(); return; }
+  const external = !isLanClient(clientIp(req));
+  const verdict = external ? externalRouteVerdict(req.method ?? 'GET', target.pathname) : 'allow';
+  if (verdict === 'block') { refuseExternal(req, res, target.pathname); req.resume(); return; }
   const chunks: Buffer[] = [];
   req.on('data', (c: Buffer) => chunks.push(c));
   req.on('error', () => { try { res.statusCode = 400; res.end(); } catch { /* socket gone */ } });
   req.on('end', () => {
+    // 본문을 붙들고 있다가 끊긴 뒤에 끝맺은 요청 — 받을 때의 통과가 유효하지 않다.
+    if (!capability && !sessionOf(req)) { refuseUnpaired(res); return; }
+    const body = Buffer.concat(chunks);
+    if (verdict !== 'allow'
+      && !externalBodyAllowed(verdict, { headers: req.headers, query: target.query, body })) {
+      refuseExternal(req, res, target.pathname);
+      return;
+    }
     const headers = { ...req.headers } as Record<string, string | string[]>;
     delete headers['cookie']; // 세션 쿠키는 이 리스너 인증용 — 코어에 흘리지 않는다.
+    // 유입 표식은 리스너가 정한다 — 폰이 지어 보낸 값을 코어가 믿지 않게 한다.
+    delete headers[LOOPBACK_INGRESS_HEADER];
+    if (external) headers[LOOPBACK_INGRESS_HEADER] = EXTERNAL_INGRESS_VALUE;
     delete headers[MOBILE_CONTENT_BASE_HEADER]; // 코어가 이 값을 CSP 와 문서에 적는다 — 바깥에서 지어 보내지 못하게.
     if (capability) headers[MOBILE_CONTENT_BASE_HEADER] = capability.base;
     // inject 는 응답을 통째로 모은다 — 안 묶으면 끝 열린 구간마다 파일 끝까지 메모리에 올린다.
     if (typeof headers['range'] === 'string') headers['range'] = boundOpenRange(headers['range'], MOBILE_RANGE_CHUNK_BYTES);
     void inject(expressApp as unknown as DispatchFunc, {
       method: (req.method ?? 'GET') as 'GET',
-      url: capability?.url ?? req.url ?? '/',
+      url: target.url,
       headers,
-      payload: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
+      payload: body.length > 0 ? body : undefined,
     }).then((injected) => {
       res.statusCode = injected.statusCode;
       for (const [k, v] of Object.entries(injected.headers)) {
@@ -715,6 +757,24 @@ function dispatchToExpress(req: IncomingMessage, res: ServerResponse, capability
       res.end(`mobile dispatch failed: ${err instanceof Error ? err.message : String(err)}`);
     });
   });
+}
+
+/** 페어링되지 않은(또는 끊긴) 기기의 답 — 표식을 본 화면은 스스로 새로 고쳐 페어링 화면으로 돌아간다. */
+function refuseUnpaired(res: ServerResponse): void {
+  res.statusCode = 401;
+  res.setHeader(MOBILE_PAIRING_HEADER, 'required');
+  res.setHeader('cache-control', 'no-store');
+  res.end();
+}
+
+/** §4 「집 밖 접속의 경계」 — 막힌 요청의 답. 표식 헤더로 폰 화면이 어느 단추에서든 같은 이유를 말한다. */
+function refuseExternal(req: IncomingMessage, res: ServerResponse, pathname: string): void {
+  console.warn(`[mobile-access] refused from outside the home network: ${req.method ?? 'GET'} ${pathname}`);
+  res.statusCode = 403;
+  res.setHeader('content-type', 'application/json');
+  res.setHeader('cache-control', 'no-store');
+  res.setHeader(EXTERNAL_BLOCKED_HEADER, EXTERNAL_INGRESS_VALUE);
+  res.end(JSON.stringify({ ok: false, error: EXTERNAL_BLOCKED_ERROR }));
 }
 
 // ─── 공용 요청 핸들러 (HTTP·HTTPS 공유) ──────────────────────────────────────
@@ -760,7 +820,7 @@ function handleRequest(req: IncomingMessage, res: ServerResponse): void {
   // §5.13 (T-3) — 샌드박스 프레임의 하위 요청에는 쿠키가 없다. 권한 경로만 쿠키 검사 앞에서 받는다.
   if (pathname === MOBILE_CONTENT_PATH || pathname.startsWith(`${MOBILE_CONTENT_PATH}/`)) {
     const capability = req.method === 'GET' || req.method === 'HEAD'
-      ? resolveContentCapability(req.url ?? '', persisted.sessions)
+      ? resolveContentCapability(req.url ?? '', liveSessions(persisted.sessions, Date.now()).map((session) => session.token))
       : null;
     if (capability) { dispatchToExpress(req, res, capability); return; }
     res.statusCode = 404;
@@ -769,16 +829,19 @@ function handleRequest(req: IncomingMessage, res: ServerResponse): void {
     req.resume();
     return;
   }
-  if (!isAuthedRequest(req)) {
-    if (req.method === 'GET' || req.method === 'HEAD') {
+  if (!sessionOf(req)) {
+    // API 는 읽기도 401 이다 — 200 과 페어링 페이지를 주면 끊긴 화면이 그것을 자료로 읽으려 든다. 앱 콘텐츠는 프레임에 뜨는 문서라 페이지로 답한다.
+    const isApi = (pathname.startsWith('/api') && !isAppContentPath(pathname)) || pathname === '/health';
+    if (!isApi && (req.method === 'GET' || req.method === 'HEAD')) {
       // §4 — QR 로 세션을 발급받고도 미인증으로 돌아왔다면 쿠키가 저장되지 않은 것이다.
       const qrNote = query.get('paired') === '1' ? 'cookie' : query.get('qr');
       res.statusCode = 200;
       res.setHeader('content-type', 'text/html; charset=utf-8');
       res.setHeader('cache-control', 'no-store');
+      res.setHeader(MOBILE_PAIRING_HEADER, 'required');
       res.end(pairingPageHtml(anyBanned(), pairCodeLength(), qrNote));
     } else {
-      res.statusCode = 401; res.end();
+      refuseUnpaired(res);
     }
     req.resume();
     return;
@@ -830,12 +893,14 @@ function bindUpgrade(server: HttpServer | HttpsServer): void {
     if ((pathname !== WS_PATH && pathname !== MOBILE_VOICE_SOCKET_PATH)
       || !(req.socket as Socket & { encrypted?: boolean }).encrypted
       || (!persisted.externalEnabled && !isLanClient(clientIp(req)))
-      || !isAllowedHost(req.headers.host) || !isSameOriginWs(req) || !isAuthedRequest(req)) {
+      || !isAllowedHost(req.headers.host) || !isSameOriginWs(req)) {
       socket.destroy();
       return;
     }
+    const session = sessionOf(req);
+    if (!session) { socket.destroy(); return; }
     if (pathname === MOBILE_VOICE_SOCKET_PATH) {
-      voiceBridge.upgrade(req, socket, head, getVoiceEnginePort(), !isLanClient(clientIp(req)));
+      voiceBridge.upgrade(req, socket, head, getVoiceEnginePort(), !isLanClient(clientIp(req)), session.id);
       return;
     }
     // §4 — 임베디드 셸(term_*)은 LAN(사설/로컬) 접속에서만 허용한다.
@@ -845,12 +910,15 @@ function bindUpgrade(server: HttpServer | HttpsServer): void {
         (error) => console.warn('[mobile-access] WebSocket connection closed:', error.message));
       wsSenders.set(ws, send);
       wsLanClients.set(ws, terminalAllowed);
+      wsSessionIds.set(ws, session.id);
       wsClients.add(ws);
       const conn: ClientConnection = {
         send: (data: string): void => { send(data); },
       };
       ws.on('message', (raw) => {
         if (!persisted.externalEnabled && !terminalAllowed) { ws.terminate(); return; }
+        // 끊긴 기기가 닫기 응답을 미루며 보내는 프레임 — 터미널 입력도 이 길로 온다.
+        if (!wsClients.has(ws)) return;
         try {
           const msg = JSON.parse(String(raw)) as { type?: string; payload?: unknown };
           if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
@@ -860,7 +928,13 @@ function bindUpgrade(server: HttpServer | HttpsServer): void {
         } catch { /* 비 JSON 프레임 무시 */ }
       });
       // §9 — 모바일 소켓이 끊기면 그 클라이언트의 프로젝트 구독 선언도 지운다(ipc 창과 동일 규약).
-      ws.on('close', () => { wsClients.delete(ws); handleClientDisconnect(conn); pushState(); });
+      ws.on('close', () => {
+        wsClients.delete(ws);
+        handleClientDisconnect(conn);
+        // 화면만 켜 둔 폰은 요청 없이 소켓만 쓴다 — 떠난 때를 마지막 사용으로 남긴다.
+        if (persisted.sessions.includes(session) && touchMobileSession(session, req.headers['user-agent'], Date.now())) savePersisted();
+        pushState();
+      });
       // Error and close handlers are installed before the first write can fail.
       for (const m of buildConnectionMessages()) conn.send(JSON.stringify(m));
       pushState();
@@ -942,7 +1016,7 @@ function handleTerminalFrame(ws: WebSocket, terminalAllowed: boolean, type: stri
       }
       return;
     case 'term_kill':
-      killTerminal(p.termId);
+      if (terminalAllowed) killTerminal(p.termId);
       return;
   }
 }
@@ -973,6 +1047,12 @@ async function startHttpListener(): Promise<void> {
     await listenWithFallback(server, persisted.port, '0.0.0.0');
     httpServer = server;
     persisted.port = httpPortNow() ?? 0;
+    if (sessionExpiryTimer) clearInterval(sessionExpiryTimer);
+    sessionExpiryTimer = setInterval(() => {
+      const now = Date.now();
+      dropSessions((session) => !isSessionLive(session, now));
+    }, SESSION_EXPIRY_SWEEP_MS);
+    sessionExpiryTimer.unref();
     console.log(`[mobile-access] LAN http on 0.0.0.0:${persisted.port} (pairing required)`);
   } catch (error) {
     if (server) {
@@ -1025,6 +1105,7 @@ function destroySockets(server: { closeAllConnections?: () => void }): void {
 async function stopHttpListener(): Promise<void> {
   const s = httpServer;
   httpServer = null;
+  if (sessionExpiryTimer) { clearInterval(sessionExpiryTimer); sessionExpiryTimer = null; }
   for (const ws of wsClients) { try { ws.terminate(); } catch { /* gone */ } }
   wsClients.clear();
   wss?.close();
@@ -1077,21 +1158,6 @@ async function stopHttpsListener(): Promise<void> {
 }
 
 // ─── UPnP 외부 개방 ──────────────────────────────────────────────────────────
-
-/** 공인 IP 가 실제로 인터넷에서 닿을 수 있는지 — 사설/CGNAT 대역이면 외부 개방 불가. */
-function isPubliclyRoutable(ip: string): boolean {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
-  if (!m) return false;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  if (a === 10) return false; // 10/8
-  if (a === 172 && b >= 16 && b <= 31) return false; // 172.16/12
-  if (a === 192 && b === 168) return false; // 192.168/16
-  if (a === 100 && b >= 64 && b <= 127) return false; // 100.64/10 CGNAT
-  if (a === 169 && b === 254) return false; // 링크로컬
-  if (a === 127) return false;
-  return true;
-}
 
 /** 공개 IP 에코 서비스(HTTPS·읽기전용) — UPnP getPublicIp 실패 시 공인 IP 폴백 조회. */
 const PUBLIC_IP_SERVICES = ['https://api.ipify.org', 'https://icanhazip.com', 'https://ifconfig.me/ip'];
@@ -1356,6 +1422,23 @@ export function revokeMobileQrTicket(): MobileAccessState {
     console.log('[mobile-access] QR pairing ticket revoked');
     pushState();
   }
+  return getMobileAccessState();
+}
+
+/**
+ * §4 「기기 끊기」 — 세션을 버리고 그 기기의 소켓을 닫는다. 접속을 꺼 둔 동안에도 된다.
+ * 적지 못했으면 던진다 — 앱을 다시 켤 때 그 기기가 되살아나는데 끊겼다고 말할 수 없다.
+ */
+export function revokeMobileDevice(id: string): MobileAccessState {
+  return revokeSessions((session) => session.id === id);
+}
+
+export function revokeAllMobileDevices(): MobileAccessState {
+  return revokeSessions(() => true);
+}
+
+function revokeSessions(shouldDrop: (session: MobileSession) => boolean): MobileAccessState {
+  if (!dropSessions(shouldDrop)) throw new Error('mobile-access: the paired device list could not be saved');
   return getMobileAccessState();
 }
 

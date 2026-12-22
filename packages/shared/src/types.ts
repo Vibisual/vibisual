@@ -7391,6 +7391,19 @@ export type MobileExternalStatus = 'idle' | 'mapping' | 'active' | 'unavailable'
 /** 외부 개방 실패/불가의 원인 — UI 가 원인별 안내 문구를 고른다. */
 export type MobileExternalReason = 'cgnat' | 'upnp' | 'no-public-ip' | null;
 
+/** §4 — 페어링된 기기 한 대. 토큰은 싣지 않는다 — `id` 는 토큰과 무관한 난수라 끊기 요청에만 쓰인다. */
+export interface MobileDevice {
+  id: string;
+  /** User-Agent 를 정해 둔 낱말로 옮긴 이름(`iPhone · Safari`). 알아보지 못했으면 빈 문자열. */
+  label: string;
+  /** 처음 연결(epoch ms). 시각을 적지 않던 판에서 넘어온 기기는 null. */
+  createdAt: number | null;
+  /** 마지막 사용(epoch ms). 아직 쓴 적이 없으면 null. */
+  lastSeenAt: number | null;
+  /** 지금 실시간 연결이 열려 있는가. */
+  connected: boolean;
+}
+
 /** 모바일 웹 접속 리스너의 현재 상태 (`vibisual:mobile:*` IPC 페이로드). */
 export interface MobileAccessState {
   /** 리스너 on/off (opt-in — 기본 false, userData 에 영속). */
@@ -7403,6 +7416,8 @@ export interface MobileAccessState {
   pairingCode: string | null;
   /** 현재 연결된 모바일 WebSocket 클라이언트 수. */
   clientCount: number;
+  /** 페어링된 기기(최근 연결 순). 접속을 꺼도 남는다 — 다시 켜면 그대로 붙기 때문이다. */
+  devices: MobileDevice[];
   /** 페어링 실패 누적으로 잠긴 IP 가 하나라도 있는지 (코드 재생성으로 전체 해제). */
   pairingLocked: boolean;
 

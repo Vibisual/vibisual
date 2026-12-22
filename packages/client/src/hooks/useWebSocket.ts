@@ -21,6 +21,7 @@ import type { PreviewControlRequest } from '@vibisual/shared';
 import { serverLogEvents } from '../bubble-map/api/serverLogEvents.js';
 import { setDiagnosticsSender } from '../utils/diagnostics.js';
 import { registerTerminalWsSender, dispatchTerminalFrame } from '../transport/mobileTerminalBridge.js';
+import { handleSocketClosed } from '../transport/remoteAccessSignals.js';
 import i18n from '../i18n/index.js';
 import {
   playCompletionChime,
@@ -371,8 +372,10 @@ export function useWebSocket(
     setStatus('connecting');
     const ws = new WebSocket(url);
     wsRef.current = ws;
+    let opened = false;
 
     ws.onopen = () => {
+      opened = true;
       setStatus('connected');
       attemptRef.current = 0;
       requestNotificationPermission();
@@ -688,11 +691,13 @@ export function useWebSocket(
       }
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event: CloseEvent | undefined) => {
       setStatus('disconnected');
       wsRef.current = null;
       setDiagnosticsSender(null); // §4 — 끊긴 동안의 에러는 큐에 두었다가 재연결 때 보낸다.
       registerTerminalWsSender(null); // §4 — 끊기면 터미널 프레임 전송을 멈춘다(재연결 때 다시 등록).
+      // §4 — PC 에서 끊은 기기면 페어링 화면으로 돌아간다. 다시 이어 봐야 거절된다.
+      if (handleSocketClosed(event?.code, opened)) return;
 
       if (attemptRef.current < MAX_RECONNECT_ATTEMPTS) {
         const delay = RECONNECT_BASE_DELAY * Math.pow(2, attemptRef.current);

@@ -144,6 +144,32 @@ describe('mobile voice relay', () => {
     expect(lan.readyState).toBe(WebSocket.OPEN);
   });
 
+  it('disconnects one paired device on both sides and leaves the others recording', async () => {
+    const recognizer = await engine();
+    const upstreams: WebSocket[] = [];
+    recognizer.ws.on('connection', (ws) => upstreams.push(ws));
+    const bridge = createMobileVoiceBridge(vi.fn());
+    bridges.push(bridge);
+    const server = createServer();
+    server.on('upgrade', (req, socket, head) => {
+      bridge.upgrade(req, socket, head, recognizer.port, false, String(req.headers['x-test-device']));
+    });
+    const port = await listen(server);
+    const open = async (device: string): Promise<WebSocket> => {
+      const client = new WebSocket(`ws://127.0.0.1:${port}${MOBILE_VOICE_SOCKET_PATH}`, { headers: { 'x-test-device': device } });
+      sockets.push(client);
+      await once(client, 'open');
+      return client;
+    };
+    const lost = await open('lost');
+    const kept = await open('kept');
+    const ended = Promise.all([once(lost, 'close'), once(upstreams[0]!, 'close')]);
+    bridge.closeSession('lost');
+    await ended;
+    expect(kept.readyState).toBe(WebSocket.OPEN);
+    expect(upstreams[1]!.readyState).toBe(WebSocket.OPEN);
+  });
+
   it('closes both sides when the listener is disabled and rejects subsequent upgrades', async () => {
     const recognizer = await engine();
     const connected = once(recognizer.ws, 'connection');

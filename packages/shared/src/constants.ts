@@ -5840,6 +5840,8 @@ export const AGENT_CARD_ENV_TOKEN = 'VIBISUAL_TOKEN';
  */
 export const LOOPBACK_INGRESS_HEADER = 'x-vibisual-ingress';
 export const LOOPBACK_INGRESS_VALUE = 'loopback';
+/** §4 — 집 밖(인터넷)에서 온 페어링 기기. 모바일 리스너가 같은 헤더에 덮어쓴다 — 서버가 권한·도구 칸 변경을 막는 근거. */
+export const EXTERNAL_INGRESS_VALUE = 'external';
 /** loopback 요청 한 건 본문 상한 — 외부 REST 가 다 이 문을 지나므로 라우트 상한은 이 값에서 끌어 쓴다(§5.13 (R-10)). */
 export const LOOPBACK_REQUEST_MAX_BYTES = 16 * 1024 * 1024;
 /** loopback 리스너가 동시에 붙들 수 있는 본문 합계(여러 요청이 겹칠 때). */
@@ -7447,6 +7449,19 @@ export const MOBILE_SESSION_MAX = 5;
 /** 페어링 성공 시 폰 브라우저에 심는 HttpOnly 세션 쿠키 이름. */
 export const MOBILE_SESSION_COOKIE = 'vibisual_mobile_session';
 
+/** 세션 수명(ms) — 쿠키 Max-Age 와 같은 값. 서버도 이때 버려야 따로 보관해 둔 쿠키가 계속 통하지 않는다. */
+export const MOBILE_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 끊긴 기기의 `/ws` 를 닫는 코드(4000~4999 는 앱 몫). 화면이 재연결 대신 페어링 화면으로 돌아간다. */
+export const MOBILE_UNPAIRED_CLOSE_CODE = 4401;
+
+/** 미인증 응답에 붙는 표식 — 화면이 꺼져 있어 닫는 코드를 못 받은 폰도 다음 요청에서 알아챈다. */
+export const MOBILE_PAIRING_HEADER = 'x-vibisual-pairing';
+
+/** 집 밖 접속이라 막은 응답의 표식과 오류 코드. 앱 라우트가 내는 403 과 구별한다. */
+export const EXTERNAL_BLOCKED_HEADER = 'x-vibisual-blocked';
+export const EXTERNAL_BLOCKED_ERROR = 'external-blocked';
+
 // §4 UPnP 외부 개방 + 보안 강화
 
 /** 외부 개방 때 페어링 코드 길이(영숫자) — 공인망이라 무차별 대입 내성이 필요하다. */
@@ -9000,7 +9015,7 @@ export interface IngressPermissionGuardResult extends AgentPermissionAxes {
  * §5.3 #12-1 — 권한 축은 사용자만 올린다. loopback 토큰은 스폰 에이전트 env·프롬프트에 실려 나가 사용자 의사가 아니다(심긴 한 줄이 입력이 된다).
  * 첫 구성(`prev === undefined`)은 통과, 정해진 값은 달라진 칸만 되돌려 `frozen` 에 남긴다(전체 거절 ❌ — 나머지 칸까지 죽는다).
  * `bypassPermissions` 는 첫 구성에서도 `acceptEdits` 로 낮춘다(팝업과 CLI 확인을 함께 끈다). 모르는 모드는 저장 ❌ — 플래그가 빠지면 CLI 기본이 `auto`(2026-08-14~)다.
- * 사용자 창구(렌더러 IPC·페어링 모바일)는 `fromLoopback=false` 라 제한이 없다.
+ * 사용자 창구(렌더러 IPC·집 안 모바일)는 `fromLoopback=false` 라 제한이 없다. 집 밖 모바일은 서버 `externalIngress.ts` 가 막는다.
  */
 export function applyIngressPermissionGuard(
   requested: AgentPermissionAxes,

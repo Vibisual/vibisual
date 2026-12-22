@@ -141,7 +141,7 @@ import { askUserQuestionBroker } from './services/askUserQuestionBroker.js';
 import { PreviewControlBroker } from './services/previewControlBroker.js';
 import { PREVIEW_CONTROL_PATH, PREVIEW_CONTROL_PRESENCE_PATH, PREVIEW_CONTROL_REPLY_PATH, normalizePreviewControlInput, normalizePreviewPresence, describePreviewTargets, buildPreviewControlRule, buildPreviewPresenceTurnLine, type PreviewControlReply } from '@vibisual/shared';
 import { AutoAgentRuntime } from './services/autoAgentRuntime.js';
-import { BUBBLE_COLORS, READ_TOOLS, shouldAskForTool, applyIngressPermissionGuard, LOOPBACK_INGRESS_HEADER, LOOPBACK_INGRESS_VALUE, redactSecrets, CUSTOM_AGENT_MAX_PER_PROJECT, COMMAND_QUEUE_MAX_PER_SESSION, WS_BATCH_INTERVAL, WS_BATCH_INTERVAL_MAX, WS_BATCH_BACKOFF_FACTOR, CHECKPOINT_BATCH_INTERVAL, CHECKPOINT_BATCH_INTERVAL_MAX, CHECKPOINT_BATCH_BACKOFF_FACTOR, CHECKPOINT_QUIET_SWEEP_MS, PROJECT_IDLE_UNLOAD_MS, PROJECT_IDLE_UNLOAD_SWEEP_MS, PROJECT_IDLE_UNLOAD_PRESSURE_MS, QUIET_PURGE_TICK_MS } from '@vibisual/shared';
+import { BUBBLE_COLORS, READ_TOOLS, shouldAskForTool, applyIngressPermissionGuard, LOOPBACK_INGRESS_HEADER, LOOPBACK_INGRESS_VALUE, EXTERNAL_INGRESS_VALUE, EXTERNAL_BLOCKED_ERROR, EXTERNAL_BLOCKED_HEADER, redactSecrets, CUSTOM_AGENT_MAX_PER_PROJECT, COMMAND_QUEUE_MAX_PER_SESSION, WS_BATCH_INTERVAL, WS_BATCH_INTERVAL_MAX, WS_BATCH_BACKOFF_FACTOR, CHECKPOINT_BATCH_INTERVAL, CHECKPOINT_BATCH_INTERVAL_MAX, CHECKPOINT_BATCH_BACKOFF_FACTOR, CHECKPOINT_QUIET_SWEEP_MS, PROJECT_IDLE_UNLOAD_MS, PROJECT_IDLE_UNLOAD_SWEEP_MS, PROJECT_IDLE_UNLOAD_PRESSURE_MS, QUIET_PURGE_TICK_MS } from '@vibisual/shared';
 import { broadcast } from './broadcastBus.js';
 import { graphManager } from './services/projectGraphManager.js';
 import { parseConversationSearchTerms, searchSessionConversations } from './services/sessionConversationSearch.js';
@@ -288,6 +288,7 @@ import {
 import { mountAppBodyParsers, mountAppRoutes, resolveAppAgentLink } from './services/appHost.js';
 import { AppLinkGate } from './services/appLinkGate.js';
 import { mountHookIngressBodyParser } from './services/hookIngressBody.js';
+import { externalAgentConfigChanges, isExternalIngress } from './services/externalIngress.js';
 import { sessionMemoBodyParser } from './services/sessionMemoBodyParser.js';
 import { mountLargeBodyParsers } from './services/largeBodyParsers.js';
 import { distillFeedbackToRules } from './services/feedbackDistillService.js';
@@ -9567,6 +9568,13 @@ export async function runServer(): Promise<RunServerHandle> {
           res.status(400).json({ error: 'customMode is only allowed on custom-created agents' });
           return;
         }
+      }
+      // §4 「집 밖 접속의 경계」 (C) — 일부만 저장하지 않고 통째로 거절한다. 저장된 줄 알았는데 권한만 그대로인 것보다 낫다.
+      const guardedChanges = isExternalIngress(req) ? externalAgentConfigChanges(base, config) : [];
+      if (guardedChanges.length > 0) {
+        res.set(EXTERNAL_BLOCKED_HEADER, EXTERNAL_INGRESS_VALUE);
+        res.status(403).json({ ok: false, error: EXTERNAL_BLOCKED_ERROR, fields: guardedChanges });
+        return;
       }
       graphManager.setAgentConfig(agentId, config);
       // §5.3 #28 — customMode='conti' 최초 활성화 때 빈 conti 1건 자동 생성(LLM 호출 ❌).

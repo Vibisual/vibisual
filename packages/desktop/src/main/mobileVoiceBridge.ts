@@ -8,13 +8,16 @@ const MAX_BUFFERED_BYTES = 1024 * 1024;
 
 export interface MobileVoiceBridge {
   /** Call only after the mobile listener's Host, Origin, and pairing checks. */
-  upgrade(req: IncomingMessage, socket: Duplex, head: Buffer, enginePort: number | null, external?: boolean): void;
+  upgrade(req: IncomingMessage, socket: Duplex, head: Buffer, enginePort: number | null, external?: boolean, sessionId?: string): void;
   closeExternalConnections(): void;
+  /** 끊긴 기기의 마이크 — 엔진으로 가는 길까지 그 자리에서 닫는다. */
+  closeSession(sessionId: string): void;
   close(): void;
 }
 
 interface Connection {
   external: boolean;
+  sessionId: string | undefined;
   upstream: WebSocket;
   client: WebSocket | null;
   socket: Duplex;
@@ -42,7 +45,7 @@ export function createMobileVoiceBridge(report: (error: Error) => void): MobileV
   server.on('error', diagnostic);
 
   return {
-    upgrade(req, socket, head, enginePort, external = false) {
+    upgrade(req, socket, head, enginePort, external = false, sessionId) {
       if (closed || enginePort === null || !Number.isInteger(enginePort) || enginePort < 1 || enginePort > 65535) {
         rejectUpgrade(socket, 503, 'Voice engine unavailable');
         return;
@@ -56,7 +59,7 @@ export function createMobileVoiceBridge(report: (error: Error) => void): MobileV
       });
       let disposed = false;
       let closeTimer: ReturnType<typeof setTimeout> | null = null;
-      const connection: Connection = { external, upstream, client: null, socket, dispose };
+      const connection: Connection = { external, sessionId, upstream, client: null, socket, dispose };
       connections.add(connection);
 
       function dispose(destroySocket = true): void {
@@ -122,6 +125,9 @@ export function createMobileVoiceBridge(report: (error: Error) => void): MobileV
     },
     closeExternalConnections() {
       for (const connection of connections) if (connection.external) connection.dispose();
+    },
+    closeSession(sessionId) {
+      for (const connection of connections) if (connection.sessionId === sessionId) connection.dispose();
     },
     close() {
       if (closed) return;

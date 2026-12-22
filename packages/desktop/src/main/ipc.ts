@@ -94,6 +94,8 @@ import {
   issueMobileQrTicket,
   revokeMobileQrTicket,
   ackManualForwardCleanup,
+  revokeMobileDevice,
+  revokeAllMobileDevices,
 } from './mobileAccess';
 import {
   getChatBridgeState,
@@ -723,6 +725,9 @@ export function setupIpc(expressApp: Express): IpcHub {
   ipcMain.handle('vibisual:mobile:issue-qr', (): MobileAccessState => issueMobileQrTicket());
   ipcMain.handle('vibisual:mobile:revoke-qr', (): MobileAccessState => revokeMobileQrTicket());
   ipcMain.handle('vibisual:mobile:ack-manual-forward', (): MobileAccessState => ackManualForwardCleanup());
+  // §4 「기기 끊기」 — 끊는 길은 여기뿐이다(붙은 폰은 이 채널에 닿지 못한다).
+  ipcMain.handle('vibisual:mobile:revoke-device', (_e, id: string): MobileAccessState => revokeMobileDevice(id));
+  ipcMain.handle('vibisual:mobile:revoke-all-devices', (): MobileAccessState => revokeAllMobileDevices());
 
   // ─── §4 메신저 원격제어 브리지 채널 (판올림 번호 발급 대기) ───────────────
   // 상태 push 는 chat 브리지가 직접 webContents 로 보낸다(vibisual:chat:status).
@@ -883,6 +888,8 @@ export function setupIpc(expressApp: Express): IpcHub {
       ipcMain.removeHandler('vibisual:mobile:issue-qr');
       ipcMain.removeHandler('vibisual:mobile:revoke-qr');
       ipcMain.removeHandler('vibisual:mobile:ack-manual-forward');
+      ipcMain.removeHandler('vibisual:mobile:revoke-device');
+      ipcMain.removeHandler('vibisual:mobile:revoke-all-devices');
       ipcMain.removeHandler('vibisual:chat:get-state');
       ipcMain.removeHandler('vibisual:chat:verify-token');
       ipcMain.removeHandler('vibisual:chat:set-token');

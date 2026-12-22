@@ -572,6 +572,10 @@ const api = {
      * 우리가 지울 수 없는 규칙이라 사람이 알려 주는 것 말고는 확인할 방법이 없다.
      */
     ackManualForward: (): Promise<MobileAccessState> => ipcRenderer.invoke('vibisual:mobile:ack-manual-forward'),
+    /** §4 — 페어링된 기기 하나를 끊는다(세션 폐기 + 열린 소켓 종료). 저장하지 못하면 reject. */
+    revokeDevice: (id: string): Promise<MobileAccessState> => ipcRenderer.invoke('vibisual:mobile:revoke-device', id),
+    /** §4 — 페어링된 기기를 모두 끊는다. */
+    revokeAllDevices: (): Promise<MobileAccessState> => ipcRenderer.invoke('vibisual:mobile:revoke-all-devices'),
     /** main 이 푸시하는 상태 변경 구독(페어링 성공/클라이언트 접속·해제 등). */
     onStatus: (cb: (state: MobileAccessState) => void): (() => void) => {
       const listener = (_e: unknown, state: MobileAccessState): void => cb(state);

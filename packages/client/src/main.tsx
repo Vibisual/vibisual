@@ -1,4 +1,5 @@
 import './transport/install-packaged-transport.js';
+import { installRemoteAccessSignals } from './transport/remoteAccessSignals.js';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
@@ -13,6 +14,7 @@ import { DetachedAppWindow } from './apps/DetachedAppWindow.js';
 import { InspectorOverlay } from './components/Inspector/InspectorOverlay.js';
 import { GlobalTextFieldContextMenu } from './components/Layout/GlobalTextFieldContextMenu.js';
 import { ExternalOpenNotice } from './components/Layout/ExternalOpenNotice.js';
+import { ExternalBlockedNotice } from './components/Layout/ExternalBlockedNotice.js';
 import { AppDialogHost } from './components/Layout/AppDialogHost.js';
 import { installAppDialogKeyboardGuard } from './utils/appDialog.js';
 import { installRendererDiagnostics } from './utils/diagnostics.js';
@@ -29,6 +31,8 @@ import { restoreUiLocale } from './i18n/index.js';
 
 // §4 — 가능한 한 일찍 설치한다 — 부팅 초기 에러도 잡도록.
 installRendererDiagnostics();
+// §4 — 폰 브라우저가 받는 두 표식(끊긴 기기 · 집 밖이라 막힘). 첫 요청보다 앞이어야 한다.
+installRemoteAccessSignals();
 
 // §4 앱 테마 — **첫 칠 전에** 지난번 테마로 먼저 칠한다. 스냅샷(고른 테마 id)은 창이 뜬 뒤에 오므로,
 // 이 줄이 없으면 라이트 테마를 쓰는 사람도 매번 어두운 화면이 한 번 번쩍인 뒤 바뀐다. 창 종류를
@@ -92,6 +96,7 @@ const renderApp = (): void => root.render(
           (로그인 창·IDE 별창·내부 앱 창 …) 리눅스에서는 shell.openExternal 이 실패해도 resolve 해
           renderer 가 스스로는 알 수 없다 — main 이 알려 준다. 위 둘과 같은 이유로 부팅 지점에 둔다. */}
       <ExternalOpenNotice />
+      <ExternalBlockedNotice />
       {/* §6 — 단축키 판(`Ctrl+/`)과 "이건 키로도 됩니다" 알림. 위 셋과 같은 이유로 부팅 지점에 둔다
           — 어느 창에서든 물어볼 수 있어야 하고, shell 안에 두면 별창에서는 답이 없다. */}
       <ShortcutsHost />
