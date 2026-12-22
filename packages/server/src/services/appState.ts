@@ -17,7 +17,7 @@ import { APP_STATE_BACKUP_GENERATIONS, normalizeRetentionSettings, normalizeBgTa
   type WebGroupSettings,
   type WebOpenTarget,
   type SessionLivenessProbeSettings, normalizeTokenSaverSettings,
-  normalizeApiCreditPersisted, type ApiCreditPersisted } from '@vibisual/shared';
+  normalizeApiCreditPersisted, type ApiCreditPersisted, isClaudeAccountId, CLAUDE_ACCOUNT_DEFAULT_ID } from '@vibisual/shared';
 import { atomicWriteFileSync, rotateBackups, loadFromBackups } from './statePersistence.js';
 // 경로 대소문자 정책 SSOT — win32/darwin 만 접고 linux 는 접지 않는다.
 import { pathKey, HOST_PLATFORM } from './pathKey.js';
@@ -210,6 +210,8 @@ function normalize(raw: Partial<AppState> | null | undefined): AppState {
     openaiCredits: raw.openaiCredits ? normalizeApiCreditPersisted(raw.openaiCredits, Date.now()) : undefined,
     // §3.6 「수명」 · §5.25 (I) — 코덱스 전역 훅 켬 여부. 없으면 첫 부팅이 hooks.json 에서 옮겨 적는다(`syncCodexHooksAtBoot`).
     codexHooks: typeof raw.codexHooks === 'boolean' ? raw.codexHooks : undefined,
+    // §4 Claude 계정 여러 개 (B) — 고른 슬롯 id. 같은 규약: 고른 적이 있을 때만 싣는다(폴더 이름 꼴이 아니면 버린다).
+    claudeAccount: isClaudeAccountId(raw.claudeAccount) ? raw.claudeAccount : undefined,
     // §5.23 웹 버블 묶기 — 같은 규약: 저장돼 있을 때만 실어 기본값 변경을 자동 추종한다.
     webGroup: raw.webGroup ? normalizeWebGroupSettings(raw.webGroup) : undefined,
     // §5.23 「더블클릭」 — 같은 규약: 고른 적이 있을 때만 싣는다. 이 줄이 없으면 저장이 매번 이 칸을 떨군다.
@@ -537,6 +539,24 @@ export function appStateSetCodexHooks(enabled: boolean): void {
   const current = loadAppState();
   if (current.codexHooks === enabled) return;
   saveAppState({ ...current, codexHooks: enabled });
+}
+
+/** `~/.vibisual`(또는 `VIBISUAL_HOME/.vibisual`) — 머신 단위 앱 자료가 사는 곳. 계정 슬롯(§4)도 이 아래에 둔다. */
+export function appStateHomeDir(): string {
+  return APP_HOME_DIR;
+}
+
+/** §4 Claude 계정 여러 개 (B) — 고른 슬롯 id. 저장된 적 없으면 기본. 슬롯 폴더가 남아 있는지는 호출자(`claudeAccounts`)가 본다. */
+export function appStateGetClaudeAccount(): string {
+  return loadAppState().claudeAccount ?? CLAUDE_ACCOUNT_DEFAULT_ID;
+}
+
+/** 고른 슬롯 저장. 기본이면 칸을 비운다(저장 파일에 기본값이 남지 않게). 같은 값이면 쓰지 않는다. */
+export function appStateSetClaudeAccount(id: string): void {
+  const next = id === CLAUDE_ACCOUNT_DEFAULT_ID || !isClaudeAccountId(id) ? undefined : id;
+  const current = loadAppState();
+  if (current.claudeAccount === next) return;
+  saveAppState({ ...current, claudeAccount: next });
 }
 
 let externalTopBudgetMemo: number | null = null;

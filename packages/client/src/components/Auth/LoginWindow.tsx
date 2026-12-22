@@ -6,6 +6,7 @@ import {
   CLAUDE_AUTH_LOGIN_POLL_INTERVAL_MS,
   CLAUDE_AUTH_TERMINAL_REVEAL_MS,
 } from '@vibisual/shared';
+import { CLAUDE_ACCOUNT_DEFAULT_ID } from '@vibisual/shared';
 import type { ClaudeAuthLoginMode } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { getTerminalTransport } from '../../transport/terminalTransport.js';
@@ -17,6 +18,7 @@ import { useOnboardingGate } from '../../stores/onboardingGates.js';
 import { claudeGatesMayAutoOpen } from '../Engine/engineChoiceFlow.js';
 import { buildClaudeLoginCommand, claudeLoginPlatform, isClaudeLoginEmailValid } from './claudeLoginCommand.js';
 import { Z_LAYER } from '../../theme/zLayers.js';
+import { discardClaudeAccountSlotIfEmpty, refreshClaudeAccountStatus, selectClaudeAccount } from './claudeAccountsApi.js';
 
 const Z = Z_LAYER.GATE_LOGIN; // ClaudeVersionGate 보다 위 — 로그인이 안 되면 버전 갱신도 의미가 없다.
 
@@ -38,6 +40,23 @@ export function LoginWindow(): React.JSX.Element | null {
   const claudeBinPath = useGraphStore((s) => s.claudeVersion?.binPath ?? s.claudeSetup?.binPath);
   const installCommand = useGraphStore((s) => s.claudeSetup?.installCommand);
   const engineChoice = useGraphStore((s) => s.userDefaults?.engineChoice);
+  // §4 Claude 계정 여러 개 — 로그인 대상 슬롯. 지정이 없으면 고른 계정(종전 동작). 지정이 있으면 "계정 추가".
+  const claudeAccounts = useGraphStore((s) => s.claudeAccounts);
+  const addAccountId = useGraphStore((s) => s.loginGateAccountId);
+  const activeAccountId = claudeAccounts?.activeId ?? CLAUDE_ACCOUNT_DEFAULT_ID;
+  const targetAccountId = addAccountId ?? activeAccountId;
+  // 고른 계정이면 종전 창구(`claudeAuth` 도 함께 갱신), 다른 슬롯이면 그 슬롯만 잰다.
+  const refreshTarget = useCallback(
+    () => (targetAccountId === activeAccountId ? refreshAuth() : refreshClaudeAccountStatus(targetAccountId)),
+    [targetAccountId, activeAccountId, refreshAuth],
+  );
+  // (I) 고른 계정이 로그아웃돼 창이 뜰 때 먼저 권할 것 — 로그인돼 있는 다른 슬롯.
+  const savedAccounts = useMemo(
+    () => (claudeAccounts?.slots ?? []).filter((slot) => slot.id !== activeAccountId && slot.status?.loggedIn === true),
+    [claudeAccounts, activeAccountId],
+  );
+  const [switchingTo, setSwitchingTo] = useState<string | null>(null);
+  const [switchFailed, setSwitchFailed] = useState(false);
 
   const [mode, setMode] = useState<ClaudeAuthLoginMode>('claudeai');
   const [email, setEmail] = useState('');
@@ -47,7 +66,7 @@ export function LoginWindow(): React.JSX.Element | null {
   const [copied, setCopied] = useState(false);
   const transport = useMemo(() => getTerminalTransport(), []);
   const { running, checking, succeeded, scan, startError, terminal, start, stop, recheck, setSucceeded } =
-    useLoginSession(transport, refreshAuth, CLAUDE_AUTH_LOGIN_TERM_ID, CLAUDE_AUTH_LOGIN_POLL_INTERVAL_MS);
+    useLoginSession(transport, refreshTarget, CLAUDE_AUTH_LOGIN_TERM_ID, CLAUDE_AUTH_LOGIN_POLL_INTERVAL_MS);
   // §5.25 (C) — 코덱스·로컬을 고른 사람에게는 저절로 뜨지 않는다(직접 열면 `forced` 로 온다).
   const shouldOpen = succeeded || forced || (claudeGatesMayAutoOpen(engineChoice) && auth !== null && !auth.loggedIn && !auth.error && !dismissed);
   // §4 (첫 실행 온보딩) — 백드롭이 헤더를 덮는 동안 헤더 언어 전환기를 창 위로 띄우게 알린다.
@@ -83,6 +102,8 @@ export function LoginWindow(): React.JSX.Element | null {
   // 성공 표시 후 잠깐 뒤 자동 닫기(ClaudeVersionGate 의 설치 완료 처리와 같은 결).
   useEffect(() => {
     if (!succeeded) return;
+    // (H) 계정 추가가 끝났으면 그 계정을 고른다 — 한 번 로그인해 둔 계정을 곧바로 쓰게.
+    if (addAccountId !== null && addAccountId !== activeAccountId) void selectClaudeAccount(addAccountId);
     const id = setTimeout(() => {
       setSucceeded(false);
       setLoginGate({ forced: false });
@@ -91,7 +112,27 @@ export function LoginWindow(): React.JSX.Element | null {
       useGraphStore.getState().resumeClaudeEntry();
     }, 1_200);
     return () => clearTimeout(id);
+    // 성공 한 번에 한 번만 — 고른 계정이 바뀌어 activeAccountId 가 달라져도 다시 돌지 않게 succeeded 만 본다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [succeeded, setLoginGate, handOffToProjectFolder]);
+
+  /** (I) 저장된 계정으로 전환 — 로그인 없이 끝나므로 성공 표시·다음 칸 넘기기를 로그인 성공과 같은 길로 탄다. */
+  const handleSwitch = useCallback(async (id: string) => {
+    setSwitchingTo(id);
+    setSwitchFailed(false);
+    const ok = await selectClaudeAccount(id);
+    setSwitchingTo(null);
+    if (ok) setSucceeded(true);
+    else setSwitchFailed(true);
+  }, [setSucceeded]);
+
+  /** 창 닫기 — 계정 추가였으면 로그인 안 된 빈 슬롯을 치운다. */
+  const handleLater = useCallback(() => {
+    stopLogin();
+    if (addAccountId !== null) void discardClaudeAccountSlotIfEmpty(addAccountId);
+    // 계정 추가를 접는 것은 "고른 계정 로그인을 미룬다"가 아니다 — 그 기억(dismissed)은 건드리지 않는다.
+    setLoginGate(addAccountId === null ? { forced: false, dismissed: true } : { forced: false });
+  }, [stopLogin, addAccountId, setLoginGate]);
 
   // URL 을 제때 못 찾으면 터미널을 펼친다 — 우리가 모르는 프롬프트가 떠도 사용자가 직접 응답 가능.
   useEffect(() => {
@@ -113,13 +154,13 @@ export function LoginWindow(): React.JSX.Element | null {
     const bin = claudeBinPath && claudeBinPath.length > 0 ? claudeBinPath : 'claude';
     let launch: ReturnType<typeof buildClaudeLoginCommand>;
     try {
-      launch = buildClaudeLoginCommand(bin, mode, email, claudeLoginPlatform(bin, installCommand));
+      launch = buildClaudeLoginCommand(bin, mode, email, claudeLoginPlatform(bin, installCommand), targetAccountId);
     } catch {
       setInputError('path');
       return;
     }
     await start(launch);
-  }, [start, mode, email, claudeBinPath, installCommand]);
+  }, [start, mode, email, claudeBinPath, installCommand, targetAccountId]);
 
   const handleSendCode = useCallback(() => {
     const value = code.trim();
@@ -163,7 +204,9 @@ export function LoginWindow(): React.JSX.Element | null {
               <path d="M15 12H3" />
             </svg>
             <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-gray-100">
-              {t('panel.login.title', { defaultValue: 'Sign in to Claude' })}
+              {addAccountId !== null
+                ? t('panel.login.addTitle', { defaultValue: 'Add a Claude account' })
+                : t('panel.login.title', { defaultValue: 'Sign in to Claude' })}
             </h3>
             {auth?.error && (
               <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[12px] font-semibold uppercase tracking-wider text-amber-300">
@@ -194,10 +237,55 @@ export function LoginWindow(): React.JSX.Element | null {
             ) : (
               <>
                 <p className="text-[13px] leading-relaxed text-gray-400">
-                  {t('panel.login.intro', {
-                    defaultValue: 'Vibisual runs agents with your Claude Code account. Sign in here — no separate terminal needed.',
-                  })}
+                  {addAccountId !== null
+                    ? t('panel.login.addIntro', {
+                      defaultValue: 'Sign in once and this account is saved. After that, switch accounts from the list without signing out.',
+                    })
+                    : t('panel.login.intro', {
+                      defaultValue: 'Vibisual runs agents with your Claude Code account. Sign in here — no separate terminal needed.',
+                    })}
                 </p>
+
+                {/* (I) 저장된 계정으로 전환 — 로그인 방식보다 먼저. 한 번 로그인해 둔 계정은 다시 로그인하지 않는다. */}
+                {!running && addAccountId === null && savedAccounts.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[12px] font-semibold text-gray-300">
+                      {t('panel.login.savedTitle', { defaultValue: 'Switch to a saved account' })}
+                    </span>
+                    {savedAccounts.map((slot) => (
+                      <button
+                        key={slot.id}
+                        type="button"
+                        onClick={() => { void handleSwitch(slot.id); }}
+                        disabled={switchingTo !== null}
+                        className="flex items-center gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3.5 py-2.5 text-left transition-colors hover:border-emerald-400/60 disabled:opacity-50"
+                      >
+                        <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                        <span className="min-w-0 flex-1 truncate text-[13px] text-gray-200">
+                          {slot.status?.email ?? t('panel.options.account.signedIn', { defaultValue: 'Signed in' })}
+                        </span>
+                        {slot.status?.subscriptionType && (
+                          <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[12px] font-semibold uppercase tracking-wider text-emerald-300">
+                            {slot.status.subscriptionType}
+                          </span>
+                        )}
+                        <span className="shrink-0 text-[12px] text-emerald-300">
+                          {switchingTo === slot.id
+                            ? t('panel.options.account.switching', { defaultValue: 'Switching…' })
+                            : t('panel.options.account.use', { defaultValue: 'Use' })}
+                        </span>
+                      </button>
+                    ))}
+                    {switchFailed && (
+                      <p role="alert" className="text-[12px] text-red-300">
+                        {t('panel.options.account.actionFailed', { defaultValue: 'That did not work. Try again.' })}
+                      </p>
+                    )}
+                    <span className="pt-1 text-[12px] text-gray-500">
+                      {t('panel.login.orSignIn', { defaultValue: 'Or sign in below.' })}
+                    </span>
+                  </div>
+                )}
 
                 {/* 방식 선택 — 시작 전에만 바꿀 수 있다(진행 중 변경은 PTY 인자와 어긋난다). */}
                 {!running && (
@@ -356,10 +444,7 @@ export function LoginWindow(): React.JSX.Element | null {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    stopLogin();
-                    setLoginGate({ forced: false, dismissed: true });
-                  }}
+                  onClick={handleLater}
                   className="rounded-md border border-gray-700 px-3 py-1.5 text-[13px] text-gray-300 transition-colors hover:border-gray-600 hover:text-white"
                 >
                   {t('panel.login.later', { defaultValue: 'Later' })}

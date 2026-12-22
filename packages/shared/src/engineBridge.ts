@@ -50,6 +50,8 @@ export interface EngineBridgeIdentity {
   cliVersion: string;
   interactive: boolean;
   surface: string | null;
+  /** §4 Claude 계정 여러 개 (M) — 띄워진 슬롯 id(`VIBISUAL_CLAUDE_ACCOUNT`). 빈 문자열이면 기본 슬롯. */
+  accountId: string;
 }
 
 /** 사건 한 건. 시각은 **보낸 순간으로부터의 거리**(`ageMs`)라 두 시계가 어긋날 일이 없다. */
@@ -257,6 +259,7 @@ export function parseEngineBridgeReport(body: unknown): EngineBridgeReport | nul
     cliVersion: clipText(id['cliVersion'], REASON_MAX),
     interactive: id['interactive'] === true,
     surface: typeof surface === 'string' ? surface.slice(0, REASON_MAX) : null,
+    accountId: clipText(id['accountId'], REASON_MAX),
   };
   if (!identity.subAgentId) return null;
   const rawEvents = Array.isArray(body['events']) ? body['events'] : [];

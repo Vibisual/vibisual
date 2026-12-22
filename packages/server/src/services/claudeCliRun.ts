@@ -23,6 +23,8 @@ export interface ClaudeCliRunOptions {
   cwd?: string;
   /** 추가 환경변수(부모 env 위에 덮어쓴다). */
   extraEnv?: Record<string, string>;
+  /** §4 Claude 계정 여러 개 — 고른 계정 대신 이 슬롯으로 돈다(슬롯별 로그인 판정·로그아웃). */
+  accountId?: string;
 }
 
 /** spawn 에 넘길 실행 형태 — 셸 경유 여부까지 포함. */
@@ -197,7 +199,7 @@ export function runClaudeCli(
         stdio: ['ignore', 'pipe', 'pipe'],
         ...(options.cwd ? { cwd: options.cwd } : {}),
         // §4 (앱 전용 엔진) ⑤ — 앱 전용 실행본이면 엔진 자체 갱신을 끈다(`claudeSpawnEnv`).
-        env: claudeSpawnEnv(options.extraEnv ? { ...process.env, ...options.extraEnv } : process.env, binPath),
+        env: claudeSpawnEnv(options.extraEnv ? { ...process.env, ...options.extraEnv } : process.env, binPath, options.accountId),
       });
     } catch {
       return finish({ code: null, out: '', failure: 'spawn' });

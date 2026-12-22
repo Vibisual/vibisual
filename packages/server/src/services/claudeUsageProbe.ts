@@ -5,6 +5,7 @@ import { CLAUDE_USAGE_PROBE_TIMEOUT_MS } from '@vibisual/shared';
 import type { ClaudeUsageExtraCredits } from '@vibisual/shared';
 import { runClaudeCli } from './claudeCliRun.js';
 import { logger } from '../logger.js';
+import { activeClaudeConfigDirOverride } from './claudeAccounts.js';
 
 /**
  * §4 — 사용량 값을 **대화형 세션 없이** 받아오는 경로. statusLine 은 대화형 세션이 화면을 그릴 때만 돌아, 헤드리스 에이전트만 쓰면 헤더 사용량 필이 종일 `-` 다.
@@ -357,12 +358,17 @@ export function assembleProbeSnapshot(out: string, cached: UsageProbeSnapshot | 
   return scoped.length > 0 ? { ...cached, scoped } : cached;
 }
 
-/** `.claude.json` 을 읽어 스냅샷으로. 파일이 없거나 형식이 다르면 null. */
+/**
+ * `.claude.json` 을 읽어 스냅샷으로. 파일이 없거나 형식이 다르면 null.
+ * `accountDir`(고른 계정 슬롯 — §4 Claude 계정 여러 개 (M))이 있으면 그 폴더의 파일만 본다 — 홈의 파일은 기본 계정의 값이라 내려가면 두 계정이 섞인다.
+ */
 export function readCachedUsageSnapshot(
   homeDir: string = os.homedir(),
   configDir: string | undefined = process.env['CLAUDE_CONFIG_DIR'],
+  accountDir: string | undefined = activeClaudeConfigDirOverride(),
 ): UsageProbeSnapshot | null {
-  for (const file of claudeConfigJsonPaths(homeDir, configDir)) {
+  const files = accountDir ? [path.join(accountDir, '.claude.json')] : claudeConfigJsonPaths(homeDir, configDir);
+  for (const file of files) {
     let raw: string;
     try {
       raw = fs.readFileSync(file, 'utf-8');

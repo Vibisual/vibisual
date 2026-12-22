@@ -1,10 +1,14 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   assembleProbeSnapshot,
   claudeConfigJsonPaths,
   parseCachedUsageUtilization,
   parseScopedWeeklyRows,
   parseUsageReport,
+  readCachedUsageSnapshot,
   readUsageStream,
 } from './claudeUsageProbe.js';
 
@@ -236,6 +240,32 @@ describe('claudeConfigJsonPaths', () => {
   it('설정 디렉터리가 없으면 홈 하나만', () => {
     expect(claudeConfigJsonPaths('/base')).toHaveLength(1);
     expect(claudeConfigJsonPaths('/base', '   ')).toHaveLength(1);
+  });
+});
+
+describe('readCachedUsageSnapshot — 고른 계정의 캐시만', () => {
+  const cache = (weekly: number): string => JSON.stringify({
+    cachedUsageUtilization: { fetchedAtMs: 1, utilization: { seven_day: { utilization: weekly, resets_at: null } } },
+  });
+
+  it('계정 슬롯이 있으면 홈의 파일로 내려가지 않는다(다른 계정의 값이다)', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vibi-usage-cache-'));
+    try {
+      const home = path.join(tmp, 'home');
+      const slot = path.join(tmp, 'slot');
+      fs.mkdirSync(home);
+      fs.mkdirSync(slot);
+      fs.writeFileSync(path.join(home, '.claude.json'), cache(100));
+
+      // 슬롯에 캐시가 없다 — 홈의 100% 를 들고 오면 안 된다.
+      expect(readCachedUsageSnapshot(home, '', slot)).toBeNull();
+      fs.writeFileSync(path.join(slot, '.claude.json'), cache(12));
+      expect(readCachedUsageSnapshot(home, '', slot)?.weekly?.percent).toBe(12);
+      // 기본 슬롯(계정 폴더 없음)은 종전대로 홈을 읽는다. 빈 문자열을 넘겨 기본값(이 PC 의 환경변수·고른 계정)을 타지 않게 한다.
+      expect(readCachedUsageSnapshot(home, '', '')?.weekly?.percent).toBe(100);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });
 

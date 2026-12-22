@@ -3,6 +3,8 @@ import {
   CLAUDE_AUTH_LOGOUT_TIMEOUT_MS,
 } from '@vibisual/shared';
 import type { ClaudeAuthStatus, ClaudeAuthProbeError } from '@vibisual/shared';
+import { AccountReconnectWatch, authIdentity } from './accountReconnect.js';
+import { noteClaudeAccountRelogin } from './claudeAccounts.js';
 import { runClaudeCli } from './claudeCliRun.js';
 import { logger } from '../logger.js';
 
@@ -109,6 +111,62 @@ class ClaudeAuthService {
         : { ok: true, status };
     }
     return { ok: true, status };
+  }
+
+  /** §4 Claude 계정 여러 개 (C) — 슬롯별 마지막 판정. 고른 슬롯은 `cached` 와 같은 값을 `noteAccountStatus` 로 받는다. */
+  private slotStatus = new Map<string, ClaudeAuthStatus>();
+  private slotInflight = new Map<string, Promise<ClaudeAuthStatus>>();
+  /** §4 (G) ③ — 슬롯 안의 재로그인 감지. 떠 있는 세션이 옛 로그인을 쥐고 있는지 가르는 재료다. */
+  private slotReconnect = new Map<string, AccountReconnectWatch>();
+
+  getAccountStatus(accountId: string): ClaudeAuthStatus | undefined {
+    return this.slotStatus.get(accountId);
+  }
+
+  noteAccountStatus(accountId: string, status: ClaudeAuthStatus): void {
+    this.slotStatus.set(accountId, status);
+    let watch = this.slotReconnect.get(accountId);
+    if (!watch) {
+      watch = new AccountReconnectWatch(() => noteClaudeAccountRelogin(accountId));
+      this.slotReconnect.set(accountId, watch);
+    }
+    watch.observe(status, authIdentity([status.authMethod, status.email, status.orgId]));
+  }
+
+  forgetAccount(accountId: string): void {
+    this.slotStatus.delete(accountId);
+    this.slotReconnect.delete(accountId);
+  }
+
+  /** 슬롯 하나를 `CLAUDE_CONFIG_DIR=<슬롯> claude auth status --json` 으로 잰다. 고른 계정의 캐시(`cached`)는 건드리지 않는다. */
+  async refreshAccount(accountId: string): Promise<ClaudeAuthStatus> {
+    const running = this.slotInflight.get(accountId);
+    if (running) return running;
+    const job = (async (): Promise<ClaudeAuthStatus> => {
+      const prev = this.slotStatus.get(accountId) ?? null;
+      const res = await runClaudeCli(['auth', 'status', '--json'], CLAUDE_AUTH_PROBE_TIMEOUT_MS, { accountId });
+      const status = res.failure === 'spawn'
+        ? unknownStatus('cli-missing', prev)
+        : res.failure === 'timeout'
+          ? unknownStatus('timeout', prev)
+          : parseAuthStatus(res.out, Date.now()) ?? unknownStatus('parse', prev);
+      this.noteAccountStatus(accountId, status);
+      return status;
+    })().finally(() => { this.slotInflight.delete(accountId); });
+    this.slotInflight.set(accountId, job);
+    return job;
+  }
+
+  /** §4 (J) — 슬롯 하나에서 `claude auth logout`(mac 키체인 항목도 CLI 가 지운다). 실패해도 재조회한 상태를 준다. */
+  async logoutAccount(accountId: string): Promise<{ ok: boolean; status: ClaudeAuthStatus }> {
+    const res = await runClaudeCli(['auth', 'logout'], CLAUDE_AUTH_LOGOUT_TIMEOUT_MS, { accountId });
+    await this.slotInflight.get(accountId);
+    const status = await this.refreshAccount(accountId);
+    // 성공 판정은 CLI 종료 코드가 아니라 재조회다 — "모름"은 로그아웃 성공이 아니다(§5.25 로그아웃 판정).
+    if (res.failure || (res.code !== null && res.code !== 0)) {
+      logger.warn(`[claudeAuth] slot logout exit (${res.failure ?? String(res.code)}): ${res.out.slice(0, 200)}`);
+    }
+    return { ok: !status.loggedIn && status.error === undefined, status };
   }
 }
 

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { CLAUDE_MANAGED_SPAWN_ENV, type ClaudeBinSource } from '@vibisual/shared';
 import { logger } from '../logger.js';
 import { findManagedBin, isManagedEngineBin, pickManagedVersions, scanManagedVersions } from './managedEngineLayout.js';
+import { claudeAccountEnv } from './claudeAccounts.js';
 
 export type { ClaudeBinSource };
 
@@ -489,13 +490,16 @@ export function claudeManagedEnvFor(binPath: string): Record<string, string> {
 }
 
 /**
- * claude 스폰 환경 — `base`(기본 `process.env`) 위에 `claudeManagedEnvFor` 를 얹는다. 얹을 것이 없으면 `base` 그대로.
- * 모든 claude 스폰 자리(헤드리스·Agent View·보조 서비스·probe)가 이것 하나를 탄다 — 하나라도 빠지면 그 자리에서만 엔진이 스스로 판을 바꾼다.
+ * claude 스폰 환경 — `base`(기본 `process.env`) 위에 고른 계정(§4 Claude 계정 여러 개)과 `claudeManagedEnvFor` 를 얹는다. 얹을 것이 없으면 `base` 그대로.
+ * 모든 claude 스폰 자리(헤드리스·Agent View·보조 서비스·probe)가 이것 하나를 탄다 — 하나라도 빠지면 그 자리에서만 엔진이 스스로 판을 바꾸거나 다른 계정으로 돈다.
+ * 호출자가 `CLAUDE_CONFIG_DIR` 를 직접 바꿔 넘겼으면(격리 점검 등) 계정은 얹지 않는다. `accountId` 는 특정 슬롯을 재는 자리만 준다.
  */
 export function claudeSpawnEnv(
   base: NodeJS.ProcessEnv = process.env,
   binPath: string = getClaudeBin().binPath,
+  accountId?: string,
 ): NodeJS.ProcessEnv {
-  const extra = claudeManagedEnvFor(binPath);
+  const account = base['CLAUDE_CONFIG_DIR'] === process.env['CLAUDE_CONFIG_DIR'] ? claudeAccountEnv(accountId) : {};
+  const extra = { ...account, ...claudeManagedEnvFor(binPath) };
   return Object.keys(extra).length > 0 ? { ...base, ...extra } : base;
 }

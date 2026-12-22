@@ -81,6 +81,7 @@ function report(over: Omit<Partial<EngineBridgeReport>, 'identity'> & { identity
       cliVersion: '2.1.291',
       interactive: false,
       surface: null,
+      accountId: '',
       ...(over.identity ?? {}),
     },
     events: over.events ?? [],
@@ -146,6 +147,13 @@ describe('전선 모양 — parseEngineBridgeReport', () => {
     expect(r?.identity.interactive).toBe(true);
     expect(r?.events.map((e) => e.kind)).toEqual(['attach', 'turn-start']);
     expect(r?.snapshot?.toolInFlight?.name).toBe('Bash');
+  });
+
+  it('띄워진 계정 슬롯을 신원에 싣는다 — 없으면 빈 문자열(기본 슬롯)', () => {
+    expect(parseEngineBridgeReport(ok)?.identity.accountId).toBe('');
+    const slotted = parseEngineBridgeReport({ ...ok, identity: { ...ok.identity, accountId: 'acct-abc1234' } });
+    expect(slotted?.identity.accountId).toBe('acct-abc1234');
+    expect(parseEngineBridgeReport({ ...ok, identity: { ...ok.identity, accountId: 7 } })?.identity.accountId).toBe('');
   });
 
   it('모양이 어긋나면 버린다', () => {
@@ -469,8 +477,8 @@ describe('모드 본체 — 엔진이 읽을 수 있는 모양', () => {
     const src = read(path.join('hooks', 'register.js'));
     expect(src).toContain('/api/engine-bridge');
     expect(src).toContain('x-vibisual-hook-token');
-    const desktop = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'desktop', 'src', 'main', 'index.ts'), 'utf8');
-    expect(desktop).toContain("path === '/api/engine-bridge'");
+    const routes = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'desktop', 'src', 'main', 'hookIngress', 'ingressRoutes.ts'), 'utf8');
+    expect(routes).toContain("path === '/api/engine-bridge'");
   });
 
   it('빌드가 세 파일을 평평하게 복사한다', () => {

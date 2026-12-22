@@ -1,4 +1,4 @@
-import { CLAUDE_SETUP_INSTALL_COMMAND_WIN } from '@vibisual/shared';
+import { CLAUDE_SETUP_INSTALL_COMMAND_WIN, CLAUDE_ACCOUNT_DEFAULT_ID, CLAUDE_ACCOUNT_LOGIN_ENV, isClaudeAccountId } from '@vibisual/shared';
 import type { ClaudeAuthLoginMode, PlatformName } from '@vibisual/shared';
 
 /** Use the host's probe, including when the renderer is a phone browser. */
@@ -19,8 +19,11 @@ export function buildClaudeLoginCommand(
   mode: ClaudeAuthLoginMode,
   email: string,
   platform: PlatformName,
+  /** §4 Claude 계정 여러 개 (H) — 로그인할 슬롯. 기본 슬롯이면 싣지 않는다(종전 그대로 `~/.claude`). 경로는 main 이 id 로 푼다. */
+  accountId: string = CLAUDE_ACCOUNT_DEFAULT_ID,
 ): { command: string; env: Record<string, string> } {
   if (!isClaudeLoginEmailValid(email)) throw new Error('invalid-email');
+  if (!isClaudeAccountId(accountId)) throw new Error('invalid-account');
   const bin = binPath || 'claude';
   // A Windows filename cannot contain quotes. Reject malformed probe values so an
   // environment expansion cannot break out of its surrounding cmd quotes.
@@ -35,6 +38,7 @@ export function buildClaudeLoginCommand(
     env: {
       VIBISUAL_CLAUDE_LOGIN_BIN: bin,
       ...(value ? { VIBISUAL_CLAUDE_LOGIN_EMAIL: value } : {}),
+      ...(accountId !== CLAUDE_ACCOUNT_DEFAULT_ID ? { [CLAUDE_ACCOUNT_LOGIN_ENV]: accountId } : {}),
     },
   };
 }

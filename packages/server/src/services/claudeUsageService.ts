@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { USAGE_LIMIT_WARN_PCT, USAGE_LIMIT_DANGER_PCT } from '@vibisual/shared';
 import type {
@@ -14,6 +13,7 @@ import type {
   UsageProbeSnapshot,
   UsageWindowSnapshot,
 } from './claudeUsageProbe.js';
+import { activeClaudeConfigDir } from './claudeAccounts.js';
 
 /**
  * §4 — Claude 사용량 표시값 조립. **원천 둘 중 더 최근 것을 고른다.**
@@ -29,8 +29,9 @@ interface PlanHints {
   rateLimitTier?: string;
 }
 
+/** 고른 계정(§4 Claude 계정 여러 개)의 설정 홈 안 — 기본 슬롯이면 종전 `~/.claude`. */
 function credentialsPath(): string {
-  return path.join(os.homedir(), '.claude', '.credentials.json');
+  return path.join(activeClaudeConfigDir(), '.credentials.json');
 }
 
 /**

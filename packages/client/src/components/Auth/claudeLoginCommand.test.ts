@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLAUDE_SETUP_INSTALL_COMMAND_WIN } from '@vibisual/shared';
+import { CLAUDE_SETUP_INSTALL_COMMAND_WIN, CLAUDE_ACCOUNT_LOGIN_ENV } from '@vibisual/shared';
 import { buildClaudeLoginCommand, claudeLoginPlatform, isClaudeLoginEmailValid } from './claudeLoginCommand.js';
 
 describe('Claude sign-in passes user data outside shell syntax', () => {
@@ -42,5 +42,13 @@ describe('Claude sign-in passes user data outside shell syntax', () => {
   it('rejects a malformed Windows probe path instead of breaking cmd quoting', () => {
     expect(() => buildClaudeLoginCommand('C:\\bad"&path\\claude.exe', 'claudeai', '', 'win32')).toThrow('invalid-binary-path');
     expect(() => buildClaudeLoginCommand('/opt/bad\npath/claude', 'claudeai', '', 'linux')).toThrow('invalid-binary-path');
+  });
+
+  it.each(['win32', 'darwin', 'linux'] as const)('%s sends only the slot id for a saved account, never a path', (platform) => {
+    const result = buildClaudeLoginCommand('claude', 'claudeai', '', platform, 'acct-abc123');
+    expect(result.env).toEqual({ VIBISUAL_CLAUDE_LOGIN_BIN: 'claude', [CLAUDE_ACCOUNT_LOGIN_ENV]: 'acct-abc123' });
+    expect(result.command).toBe('claude auth login --claudeai && exit || exit');
+    expect(buildClaudeLoginCommand('claude', 'claudeai', '', platform, 'default').env).toEqual({ VIBISUAL_CLAUDE_LOGIN_BIN: 'claude' });
+    expect(() => buildClaudeLoginCommand('claude', 'claudeai', '', platform, '../etc')).toThrow('invalid-account');
   });
 });

@@ -299,3 +299,21 @@ describe('apiCreditService — 앱은 막지 않고 Anthropic 의 거절만 따�
     expect(svc.settings()).toEqual({ enabled: true, mode: 'subscription-first', autoContinue: true });
   });
 });
+
+describe('구독 한도 기억은 계정마다 — §4 Claude 계정 여러 개 (G) ④', () => {
+  it('계정을 바꾸면 옛 계정의 소진이 새 계정을 막지 않고, 옛 자식의 늦은 통지도 옛 계정에 적힌다', async () => {
+    const { svc } = await load();
+    const accounts = await import('./claudeAccounts.js');
+    const hit = (at: number): { kind: 'session'; at: number; resetsAt: number } => ({ kind: 'session', at, resetsAt: Date.now() + 3_600_000 });
+    const oldKey = accounts.claudeAccountSpawnKey();
+    svc.noteSubscriptionLimit(hit(1));
+    expect(svc.subscriptionState().exhausted).toBe(true);
+
+    accounts.noteClaudeAccountRelogin(oldKey.split('#')[0]!);
+    expect(svc.subscriptionState().exhausted).toBe(false);
+    svc.noteSubscriptionLimit(hit(2), oldKey);
+    expect(svc.subscriptionState().exhausted).toBe(false);
+    svc.noteSubscriptionLimit(hit(3));
+    expect(svc.subscriptionState().exhausted).toBe(true);
+  });
+});

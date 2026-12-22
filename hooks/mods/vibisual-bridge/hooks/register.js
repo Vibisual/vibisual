@@ -152,6 +152,8 @@ export const register = (on) => {
    * (`claude plugin validate` 가 이 모듈이 읽는 이름을 그대로 나열한다).
    */
   const readEnv = async ($) => {
+    // 띄워진 계정 슬롯(없으면 기본 슬롯) — 서버가 고른 계정의 한도 보고만 받는다.
+    const accountId = (await $.env.get('VIBISUAL_CLAUDE_ACCOUNT')) || '';
     const termId = (await $.env.get('VIBISUAL_OWNER_TERM_ID')) || '';
     if (termId) {
       // CMD 터미널 — Vibisual 의 PTY 가 실어 준 이름들(헤드리스 이름이 섞여 있어도 이쪽을 믿는다).
@@ -162,6 +164,7 @@ export const register = (on) => {
         subAgentId: (await $.env.get('VIBISUAL_SUB_AGENT_ID')) || '',
         agentId: (await $.env.get('VIBISUAL_AGENT_ID')) || (await $.env.get('VIBISUAL_OWNER_AGENT_ID')) || '',
         termId,
+        accountId,
       };
     }
     // 헤드리스 — 서버가 스폰 env 로 넣어 준 이름들.
@@ -172,6 +175,7 @@ export const register = (on) => {
       subAgentId: (await $.env.get('VIBISUAL_SUBAGENT_ID')) || '',
       agentId: (await $.env.get('VIBISUAL_OWNER_AGENT_ID')) || '',
       termId: '',
+      accountId,
     };
   };
 
@@ -199,6 +203,7 @@ export const register = (on) => {
       cliVersion,
       interactive: e.isInteractive === true,
       surface: typeof e.surface === 'string' ? e.surface : null,
+      accountId: env.accountId,
     };
     // 다시 불러온 모듈은 턴 한가운데일 수 있다 — 모르는 것을 "안 돈다"로 적지 않는다.
     turnState = 'unknown';

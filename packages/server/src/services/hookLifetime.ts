@@ -16,6 +16,7 @@ import {
   type HookRemovalAllResult,
 } from './hookInstaller.js';
 import { installStatusLine, readUsageCollectorStatus, uninstallStatusLine } from './statusLineInstaller.js';
+import { syncAllClaudeAccountSlots } from './claudeAccounts.js';
 
 /**
  * §3.6 「수명」 · §5.7 #24-3 — **훅은 앱이 켜져 있는 동안만 둔다**(꺼진 뒤 HTTP 훅은 실패마다 `hook error` — 실측 2026-10-21: 3주 668건). 걷기·지키기를 여기서 묶는다.
@@ -85,6 +86,8 @@ export function retireVibisualHooks(port: number | null, handlerPath: string | n
   const out = summarize(retireClaudeHooks(port));
   restoreStatusLine(out);
   removeCodexHooks(handlerPath, out);
+  // §4 Claude 계정 여러 개 (D) — 사본으로 둔 슬롯 settings.json 에도 걷은 결과를 옮긴다(앱 밖에서 그 계정으로 띄워도 죽은 포트를 부르지 않게).
+  syncAllClaudeAccountSlots();
   return out;
 }
 
@@ -173,6 +176,8 @@ export function keepVibisualHooksInPlace(
   options: HookInstallOptions = {},
 ): HookReensureResult {
   const result = reensureHooksWhereChanged(port, handlerPath, token, options);
+  // §4 Claude 계정 여러 개 (D) — 링크 못 건 슬롯의 공유 파일을 호스트와 맞춘다(바뀐 것만 — 지문 비교라 평소엔 stat 몇 번).
+  if (!areClaudeHooksRetired()) syncAllClaudeAccountSlots();
   if (areClaudeHooksRetired() || !result.hostChecked) return result;
   if (appStateGetUsageCollector() === true) {
     const status = installStatusLine(port, handlerPath, token);

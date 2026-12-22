@@ -6,6 +6,7 @@ import { EngineIcon } from '../Engine/engineIcons.js';
 import { ProviderTabs } from '../Engine/ProviderTabs.js';
 import { CodexHooksToggle } from './EnginesSection.js';
 import { accountPortalLinks, type AccountPortalLink } from './accountPortals.js';
+import { ClaudeAccountList } from './ClaudeAccountList.js';
 
 const API_BASE = '';
 
@@ -61,6 +62,8 @@ export function AccountTab(): React.JSX.Element {
       </div>
 
       <ProviderTabs value={accountEngine} onChange={setAccountEngine} />
+      {/* §4 Claude 계정 여러 개 — 주 동작은 저장된 계정 고르기. 아래 칸은 고른 계정의 세부·로그아웃. */}
+      {accountEngine === 'claude' && <ClaudeAccountList />}
       {/* 클로드 계정 */}
       {accountEngine === 'claude' && <AccountCard
         engine="claude"

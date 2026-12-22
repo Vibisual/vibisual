@@ -50,6 +50,7 @@ import {
   type UsageLimitStop,
 } from '@vibisual/shared';
 import { appStateGetApiCredits, appStateGetOpenaiCredits, appStateSetApiCredits, appStateSetOpenaiCredits } from './appState.js';
+import { claudeAccountSpawnKey } from './claudeAccounts.js';
 import { withOnlyEnvKey } from './envKey.js';
 import { logger } from '../logger.js';
 
@@ -124,6 +125,8 @@ export interface CreditVendorSpec {
   closedProvider(source: string | undefined): string | null;
   /** 화면 상태에서 그 이름을 싣는 칸. */
   providerField: 'cloudProvider' | 'customProvider';
+  /** 지금 구독 계정의 지문. 없으면 계정을 가르지 않는다. */
+  accountKey?: () => string;
 }
 
 /** 키 하나로 공식 엔드포인트를 GET 한다. 시간이 지나면 끊는다. */
@@ -154,7 +157,8 @@ export class ApiCreditService {
   private block: ApiCreditConsoleBlock | undefined;
   private live = new Map<string, LiveRun>();
   private runSeq = 0;
-  private lastLimitHit: UsageLimitStop | undefined;
+  /** 한도는 그 계정의 것이다 — 계정 지문별로 둬야 계정을 바꾼 뒤 옛 계정의 소진이 새 계정을 막지 않는다(§4 Claude 계정 여러 개 (G) ④). */
+  private limitHits = new Map<string, UsageLimitStop>();
   private keyUnreadable = false;
   private adminKeyUnreadable = false;
   private verifying: Promise<ApiCreditKeyVerdict> | null = null;
@@ -279,10 +283,11 @@ export class ApiCreditService {
 
   subscriptionState(now = Date.now()): SubscriptionState {
     const src = this.subscriptionSource();
+    const lastLimitHit = this.limitHits.get(this.accountKey());
     return isSubscriptionExhausted({
       ...(src.limits ? { limits: src.limits } : {}),
       ...(typeof src.fetchedAt === 'number' ? { fetchedAt: src.fetchedAt } : {}),
-      ...(this.lastLimitHit ? { lastLimitHit: this.lastLimitHit } : {}),
+      ...(lastLimitHit ? { lastLimitHit } : {}),
     }, now);
   }
 
@@ -608,10 +613,13 @@ export class ApiCreditService {
     if (typeof this.afterRunTimer.unref === 'function') this.afterRunTimer.unref();
   }
 
-  /** §5.5 #17-47 — 구독 경로 실행이 한도 통지를 받았다. 경로 판정이 바뀌므로 화면도 다시 그린다. */
-  noteSubscriptionLimit(stop: UsageLimitStop): void {
-    if (this.lastLimitHit && this.lastLimitHit.at >= stop.at) return;
-    this.lastLimitHit = stop;
+  private accountKey(): string { return this.spec.accountKey?.() ?? ''; }
+
+  /** §5.5 #17-47 — 구독 경로 실행이 한도 통지를 받았다. 경로 판정이 바뀌므로 화면도 다시 그린다. `accountKey` 는 그 실행이 뜬 계정(모르면 지금 계정). */
+  noteSubscriptionLimit(stop: UsageLimitStop, accountKey = this.accountKey()): void {
+    const prev = this.limitHits.get(accountKey);
+    if (prev && prev.at >= stop.at) return;
+    this.limitHits.set(accountKey, stop);
     if (this.isEnabled()) this.notifySoon();
   }
 
@@ -673,7 +681,7 @@ export class ApiCreditService {
     this.adminKey = undefined;
     this.block = undefined;
     this.live.clear();
-    this.lastLimitHit = undefined;
+    this.limitHits.clear();
     this.keyUnreadable = false;
     this.adminKeyUnreadable = false;
     this.verifying = null;
@@ -709,6 +717,7 @@ const ANTHROPIC_SPEC: CreditVendorSpec = {
   detectRefusal: detectConsoleRefusal,
   closedProvider: (apiProvider) => claudeCloudProviderOf(process.env, apiProvider),
   providerField: 'cloudProvider',
+  accountKey: () => claudeAccountSpawnKey(),
 };
 
 /** OpenAI 판 — Platform 조직 크레딧(Costs API · 관리자 키 `sk-admin-…`). 조직 이름은 공개 주소가 없어 읽지 않는다. */
