@@ -36,7 +36,8 @@
         "arch-mismatch": "Build yang diunduh ditujukan untuk prosesor yang berbeda dari Mac ini, sehingga tidak dipasang.",
         "mount-failed": "Disk image yang diunduh tidak dapat dibuka.",
         "not-writable": "Vibisual tidak memiliki izin untuk mengganti dirinya sendiri di lokasi pemasangannya.",
-        "install-failed": "Aplikasi tidak dapat diganti."
+        "install-failed": "Aplikasi tidak dapat diganti.",
+        "checksum-missing": "Rilis ini tidak memiliki checksum yang dipublikasikan untuk memverifikasi unduhan, jadi tidak ada yang dipasang."
       }
     },
     "agentStatus": {

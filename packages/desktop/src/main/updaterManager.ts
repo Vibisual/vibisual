@@ -12,6 +12,7 @@ import {
   toProcessArch,
   reduceUpdateState,
   type UpdateDelivery,
+  type UpdateErrorCode,
   type UpdateEvent,
   type UpdateState,
 } from '@vibisual/shared';
@@ -72,15 +73,27 @@ export function getUpdateDelivery(): UpdateDelivery {
 let staged: StagedUpdate | null = null;
 /** 같은 버전을 두 번 받지 않도록 — 주기 체크가 10분마다 같은 `update-available` 을 준다. */
 let preparing = false;
+/** 받는 중인 것을 끊는 손잡이(앱 종료). */
+let prepareAbort: AbortController | null = null;
+
+function reportSelfInstallFailure(code: UpdateErrorCode, message: string): void {
+  console.warn(`[updater] self-install prepare failed (${code}):`, message);
+  recordDiagnostic('main', 'warn', `self-install ${code}: ${message}`);
+  // ⚠️ 앞서 받아 둔 번들이 있으면 리듀서가 그 자리로 되돌린다 — 0.1.20 받기가 실패했다고
+  //    이미 꺼내 둔 0.1.19 를 못 깔게 되면 그건 실패 두 개다.
+  applyEvent({ kind: 'error', message, errorCode: code, at: Date.now() });
+}
 
 /**
  * 새 버전을 직접 받아 검사·임시 위치에 꺼낸다(`prepareSelfInstall`) — 성공하면 `phase:'downloaded'` 로 같은 버튼 흐름을 탄다.
- * 실패는 `errorCode` 로 화면에, 원문은 진단 로그에. 어느 실패에서도 설치는 시작되지 않는다(지금 버전 그대로).
+ * 실패는 `errorCode` 로 화면에, 원문은 진단 로그에. 어느 실패에서도 설치는 시작되지 않고(지금 버전 그대로) `preparing` 이 풀려 다시 받을 수 있다.
  */
 async function beginSelfInstall(version: string): Promise<void> {
   if (preparing) return;
   if (staged?.version === version) return; // 이미 받아 뒀다
   preparing = true;
+  const abort = new AbortController();
+  prepareAbort = abort;
   try {
     const arch = toProcessArch(process.arch);
     if (!arch) {
@@ -98,17 +111,15 @@ async function beginSelfInstall(version: string): Promise<void> {
       version,
       arch,
       exePath: app.getPath('exe'),
+      signal: abort.signal,
       onProgress: (percent, bytesPerSecond) => {
         applyEvent({ kind: 'progress', percent, bytesPerSecond });
       },
     });
 
     if (!result.ok) {
-      console.warn(`[updater] self-install prepare failed (${result.code}):`, result.message);
-      recordDiagnostic('main', 'warn', `self-install ${result.code}: ${result.message}`);
-      // ⚠️ 앞서 받아 둔 번들이 있으면 리듀서가 그 자리로 되돌린다 — 0.1.20 받기가 실패했다고
-      //    이미 꺼내 둔 0.1.19 를 못 깔게 되면 그건 실패 두 개다.
-      applyEvent({ kind: 'error', message: result.message, errorCode: result.code, at: Date.now() });
+      // 종료하느라 끊은 것은 실패로 알리지 않는다.
+      if (!abort.signal.aborted) reportSelfInstallFailure(result.code, result.message);
       return;
     }
 
@@ -123,8 +134,12 @@ async function beginSelfInstall(version: string): Promise<void> {
     }
     console.log(`[updater] self-install staged ${version} at ${staged.stagedAppPath}`);
     applyEvent({ kind: 'downloaded', version });
+  } catch (err) {
+    // 호출부가 기다리지 않으므로 여기서 안 잡으면 화면이 '받는 중'에 굳은 채 미처리 거부만 남는다.
+    reportSelfInstallFailure('install-failed', err instanceof Error ? err.message : String(err));
   } finally {
     preparing = false;
+    prepareAbort = null;
   }
 }
 
@@ -333,9 +348,11 @@ export function runPendingUpdateInstall(): boolean {
 export function quitAndInstall(): boolean {
   if (!app.isPackaged) return false;
 
-  // self-install 이 막힌 상태에서 누른 것 — 손으로 받을 길이라도 열어 준다.
+  // self-install 이 막힌 상태에서 누른 것 — 손으로 받을 길을 열어 준다. 받다가 끊긴 것이면 처음부터 다시 받기도 함께 건다
+  // (나머지 사유는 다시 받아도 결과가 같다).
   if (delivery === 'self-install' && state.phase === 'error') {
     const url = releasesPageUrl(state.newVersion);
+    if (state.errorCode === 'download-failed' && state.newVersion) void beginSelfInstall(state.newVersion);
     // §3.7 — 열기가 실패하면 화면에도 안내를 띄운다(로그에만 남으면 버튼이 죽은 것처럼 보인다). 누른 창을 특정할 수 없어 sender 없이 전 창 broadcast.
     openExternalWithNotice(url, null, ({ reason }) => {
       recordDiagnostic('main', 'warn', `auto-update: open releases page failed (${reason}): ${url}`);
@@ -356,8 +373,9 @@ export function quitAndInstall(): boolean {
   return true;
 }
 
-/** before-quit 정리 — 타이머 해제. */
+/** before-quit 정리 — 타이머 해제 + 받던 것 끊기(안 끊으면 받다 만 임시 폴더가 종료마다 남는다). 받아 둔 번들은 건드리지 않는다. */
 export function stopAutoUpdater(): void {
+  prepareAbort?.abort();
   if (checkTimer) {
     clearInterval(checkTimer);
     checkTimer = null;

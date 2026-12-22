@@ -36,7 +36,8 @@
         "arch-mismatch": "La compilación descargada es para un procesador distinto al de esta Mac, así que no se instaló.",
         "mount-failed": "No se pudo abrir la imagen de disco descargada.",
         "not-writable": "Vibisual no tiene permiso para reemplazarse a sí mismo donde está instalado.",
-        "install-failed": "No se pudo reemplazar la app."
+        "install-failed": "No se pudo reemplazar la app.",
+        "checksum-missing": "Esta versión no publica una suma de verificación para verificar la descarga, así que no se instaló nada."
       }
     },
     "agentStatus": {

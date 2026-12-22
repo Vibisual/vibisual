@@ -7326,6 +7326,8 @@ export type UpdateDelivery = 'auto-install' | 'self-install';
 export type UpdateErrorCode =
   | 'download-failed'
   | 'checksum-mismatch'
+  /** 대조할 해시가 릴리스에 없다 — 받지 않고 멈춘다. */
+  | 'checksum-missing'
   | 'arch-mismatch'
   | 'mount-failed'
   | 'not-writable'

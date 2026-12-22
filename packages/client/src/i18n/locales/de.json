@@ -36,7 +36,8 @@
         "arch-mismatch": "Der heruntergeladene Build ist für einen anderen Prozessor als diesen Mac und wurde daher nicht installiert.",
         "mount-failed": "Das heruntergeladene Disk-Image konnte nicht geöffnet werden.",
         "not-writable": "Vibisual hat keine Berechtigung, sich an seinem Installationsort selbst zu ersetzen.",
-        "install-failed": "Die App konnte nicht ersetzt werden."
+        "install-failed": "Die App konnte nicht ersetzt werden.",
+        "checksum-missing": "Für diese Version ist keine Prüfsumme veröffentlicht, mit der sich der Download prüfen lässt. Es wurde nichts installiert."
       }
     },
     "agentStatus": {

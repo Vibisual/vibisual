@@ -81,7 +81,7 @@ feed. When configured to use the Vibisual update proxy, the check goes there and
 the proxy answers with the same file — it forwards the installer download itself
 back to GitHub with a redirect, so the bytes you install never pass through us.
 If the initial feed probe fails, the app uses its GitHub default.
-[Feed selection](packages/desktop/src/main/updaterManager.ts#L210)
+[Feed selection](packages/desktop/src/main/updaterManager.ts#L225)
 · [Proxy counters and redirects](infra/update-proxy/src/worker.js)
 
 *What our proxy keeps, if the build uses one.* We want one number: roughly how
@@ -106,11 +106,13 @@ The default feed and Vibisual proxy use GitHub release assets. On Windows and
 Linux a custom feed can direct the download to a different host. The
 downloaded installer runs when you quit. On macOS the app fetches the release
 asset itself, checks it against the SHA-256 digest GitHub publishes for that
-asset, confirms the binary matches your processor architecture, and swaps the
+asset — or, when GitHub lists none, the one in the same release's
+`SHA256SUMS.txt`; with neither, nothing is downloaded — confirms the binary matches your processor architecture, and swaps the
 installed bundle after you press install and the app closes — Apple's updater
 refuses an unsigned build outright, so that path is ours rather than theirs, and
 the digest check is what stands in for the signature we do not have yet. If any
-of it fails, the app opens the release page instead of retrying silently. There
+of it fails, nothing is installed; pressing the button then opens the release
+page and, if the download itself broke, fetches the file again. There
 is no in-app switch for update checking today — block the app at your firewall
 if you need it silent.
 

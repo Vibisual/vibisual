@@ -36,7 +36,8 @@
         "arch-mismatch": "La version téléchargée est destinée à un autre processeur que celui de ce Mac ; elle n'a donc pas été installée.",
         "mount-failed": "L'image disque téléchargée n'a pas pu être ouverte.",
         "not-writable": "Vibisual n'a pas l'autorisation de se remplacer à l'endroit où il est installé.",
-        "install-failed": "L'application n'a pas pu être remplacée."
+        "install-failed": "L'application n'a pas pu être remplacée.",
+        "checksum-missing": "Cette version ne publie aucune somme de contrôle permettant de vérifier le téléchargement ; rien n’a été installé."
       }
     },
     "agentStatus": {

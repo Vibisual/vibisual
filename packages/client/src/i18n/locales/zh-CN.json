@@ -36,7 +36,8 @@
         "arch-mismatch": "下载的版本面向的处理器与此 Mac 不同，因此未安装。",
         "mount-failed": "无法打开下载的磁盘映像。",
         "not-writable": "Vibisual 没有权限在其安装位置替换自身。",
-        "install-failed": "无法替换应用。"
+        "install-failed": "无法替换应用。",
+        "checksum-missing": "此版本没有可用于校验下载文件的校验和，因此未安装。"
       }
     },
     "agentStatus": {

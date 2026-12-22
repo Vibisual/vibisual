@@ -36,7 +36,8 @@
         "arch-mismatch": "받은 빌드가 이 맥의 프로세서와 달라서 설치하지 않았습니다.",
         "mount-failed": "받은 디스크 이미지를 열지 못했습니다.",
         "not-writable": "설치된 자리에 자기 자신을 교체할 권한이 없습니다.",
-        "install-failed": "앱을 교체하지 못했습니다."
+        "install-failed": "앱을 교체하지 못했습니다.",
+        "checksum-missing": "이 릴리스에 받은 파일을 대조할 체크섬이 없어 설치하지 않았습니다."
       }
     },
     "agentStatus": {

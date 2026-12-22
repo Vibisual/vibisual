@@ -36,7 +36,8 @@
         "arch-mismatch": "A versão baixada é para um processador diferente do deste Mac, por isso não foi instalada.",
         "mount-failed": "Não foi possível abrir a imagem de disco baixada.",
         "not-writable": "O Vibisual não tem permissão para substituir a si mesmo onde está instalado.",
-        "install-failed": "Não foi possível substituir o aplicativo."
+        "install-failed": "Não foi possível substituir o aplicativo.",
+        "checksum-missing": "Esta versão não tem uma soma de verificação publicada para conferir o download, então nada foi instalado."
       }
     },
     "agentStatus": {

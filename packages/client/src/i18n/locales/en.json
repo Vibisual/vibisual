@@ -36,7 +36,8 @@
         "arch-mismatch": "The downloaded build is for a different processor than this Mac, so it was not installed.",
         "mount-failed": "The downloaded disk image could not be opened.",
         "not-writable": "Vibisual does not have permission to replace itself where it is installed.",
-        "install-failed": "The app could not be replaced."
+        "install-failed": "The app could not be replaced.",
+        "checksum-missing": "This release has no published checksum to verify the download against, so nothing was installed."
       }
     },
     "agentStatus": {
