@@ -3,8 +3,8 @@ import { beginSelectionScope } from './selectionScope.js';
 
 export interface LiveDragHandlers {
   composing: () => boolean;
-  /** 끝난 선택이 서식 칸 밖에 걸쳐 있다. 서식 화면 선택으로 옮겼으면 true. */
-  span: (rich: HTMLElement) => boolean;
+  /** 끝난 선택이 열린 칸(서식 칸·원문 칸) 밖에 걸쳐 있다. 서식 화면 선택으로 옮겼으면 true. */
+  span: (field: HTMLElement) => boolean;
   /** 끌기가 원문 칸을 벗어났거나(inside) 밖에서 시작해 닿았다 — 칸을 닫고 닻에서 잇는다. */
   leave: (inside: boolean, x: number, y: number) => void;
 }
@@ -36,14 +36,16 @@ export function watchLiveDrag(root: HTMLElement, handlers: () => LiveDragHandler
   const release = (rich: HTMLElement): void => { rich.contentEditable = 'inherit'; released = rich; scope(); };
   const finish = (): void => {
     const rich = released;
+    // 서식 화면에서 시작해 칸을 지나지 않은 끌기도 넘긴다(M13 (J-5)) — 칸이 남으면 도구 줄이 고른 글자 대신 그 칸의 커서에 걸린다.
+    const field = rich ?? (origin === 'view' && !left ? root.querySelector<HTMLElement>(RICH) ?? root.querySelector<HTMLElement>(RAW) : null);
     origin = null; released = null; left = false;
     unscope?.(); unscope = null;
-    if (!rich) return;
+    if (!field) return;
     const selection = doc.getSelection();
     const picked = selection && !selection.isCollapsed && selection.rangeCount ? selection.getRangeAt(0) : null;
-    if (picked && root.contains(rich) && !(rich.contains(picked.startContainer) && rich.contains(picked.endContainer))) handlers().span(rich);
+    if (picked && root.contains(field) && !(field.contains(picked.startContainer) && field.contains(picked.endContainer))) handlers().span(field);
     // 닫히는 칸도 되돌려 둔다 — 같은 요소가 다음에 여는 블록에 다시 쓰이면 글자를 칠 수 없는 칸이 된다.
-    if (rich.contentEditable === 'inherit') rich.contentEditable = 'true';
+    if (rich?.contentEditable === 'inherit') rich.contentEditable = 'true';
   };
   const start = (event: PointerEvent): void => {
     finish();

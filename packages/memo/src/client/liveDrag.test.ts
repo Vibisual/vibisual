@@ -97,6 +97,28 @@ describe('memo drag selection across the open block', () => {
     expect(s.handlers.leave).not.toHaveBeenCalled();
     s.fire('pointermove', { clientY: 110 });
     expect(s.handlers.leave.mock.calls).toEqual([[false, 50, 110]]);
+    s.fire('pointerup');
+    expect(s.handlers.span).not.toHaveBeenCalled();
+  });
+  it('hands over a drag in the formatted view that never reaches the open block (J-5)', () => {
+    const s = stage('rich');
+    s.selection.range = { startContainer: s.outside, endContainer: s.outside };
+    s.fire('pointerdown', { target: s.outside }); s.fire('pointermove', { clientY: 60 }); s.fire('pointermove', { clientY: 80 });
+    expect(s.open.contentEditable).toBe('true');
+    s.fire('pointerup');
+    expect(s.handlers.span).toHaveBeenCalledWith(s.open); expect(s.open.contentEditable).toBe('true');
+    // 원문 칸도 같고, 편집 속성이 없는 textarea 에 편집 속성을 붙이지 않는다.
+    const r = stage('raw');
+    r.open.contentEditable = 'inherit'; r.selection.range = { startContainer: r.outside, endContainer: r.outside };
+    r.fire('pointerdown', { target: r.outside }); r.fire('pointermove', { clientY: 60 }); r.fire('pointerup');
+    expect(r.handlers.span).toHaveBeenCalledWith(r.open); expect(r.handlers.leave).not.toHaveBeenCalled();
+    expect(r.open.contentEditable).toBe('inherit');
+  });
+  it('keeps the open block after a plain press in the formatted view', () => {
+    const s = stage('rich');
+    s.selection.isCollapsed = true;
+    s.fire('pointerdown', { target: s.outside }); s.fire('pointerup');
+    expect(s.handlers.span).not.toHaveBeenCalled();
   });
   it('ignores touch, other buttons and presses on controls', () => {
     for (const event of [{ pointerType: 'touch' }, { button: 2 }]) {

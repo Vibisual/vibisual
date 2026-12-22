@@ -456,7 +456,7 @@ function SessionMemoLayerImpl({
 
   // ─── ⑫ 링크 ───
 
-  /** 방금 건 링크로 캐럿을 돌려보낸다 — 링크 끝에 캐럿이 서면 그 자리에 링크 상자가 뜬다. */
+  /** 방금 건 링크 끝으로 캐럿을 돌려보낸다(이어 쓸 자리). 상자는 링크 글자를 눌러야 뜬다(§5.5 #17-36 ⑫ⓚ). */
   const focusMemoRange = useCallback((memoId: string, range: TextRange) => {
     requestAnimationFrame(() => {
       const ta = containerRef.current?.querySelector<HTMLTextAreaElement>(`[data-session-memo="${CSS.escape(memoId)}"] textarea`);

@@ -132,6 +132,22 @@ describe('memo document selection and deletion', () => {
     expect(view!.root.findAll(node => node.type === 'textarea' && node.props['aria-label'] === 'memo.body')).toHaveLength(0);
     expect(rendered()).toEqual(['**앞 문단**', '**뒤 문단**']);
   });
+  it('pastes over a selection dragged across several formatted blocks', async () => {
+    await mount(pickedRoot(['b0', '앞 '], ['b5', '뒤 문단'])); type('앞 문단\n뒤 문단'); press('Escape');
+    const live = view!.root.find(node => node.type === 'div' && node.props['data-select-scope'] === 'body');
+    const formats: Record<string, string> = { 'text/plain': '새 글' };
+    const event = { target: {}, defaultPrevented: false, clipboardData: { getData: (format: string) => formats[format] ?? '' }, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    act(() => live.props.onPaste(event));
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(field.value).toBe('앞 새 글'); expect(caret).toEqual({ start: 5, end: 5 }); expect(rendered()).toEqual([]);
+  });
+  it('leaves paste alone when nothing is picked in the formatted body', async () => {
+    await mount(); type('앞 문단\n뒤 문단'); press('Escape');
+    const live = view!.root.find(node => node.type === 'div' && node.props['data-select-scope'] === 'body');
+    const event = { target: {}, defaultPrevented: false, clipboardData: { getData: () => '새 글' }, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    act(() => live.props.onPaste(event));
+    expect(event.preventDefault).not.toHaveBeenCalled(); expect(rendered()).toEqual(['앞 문단', '뒤 문단']);
+  });
   it('still appends at the end when nothing is picked in the formatted body', async () => {
     await mount(); type('앞 문단\n뒤 문단'); press('Escape');
     act(() => { tool('todo').props.onClick(); });

@@ -10,7 +10,7 @@ import type { MemoLinkHost } from './useMemoLinkHost.js';
 import { followVisibleViewport, placeBelowAnchor, visibleViewport } from './popupPlacement.js';
 import { Z_LAYER } from '../../theme/zLayers.js';
 
-/** §5.5 #17-36 ⑫ — 링크 상자. 본문 클릭은 캐럿이라 따라가기는 [이동]·Ctrl/Cmd+클릭뿐. 입력칸 초점을 뺏지 않고, 카드의 overflow·transform 에 갇히지 않게 body 로 포털한다. */
+/** §5.5 #17-36 ⑫ — 링크 상자. 링크 글자를 눌렀을 때만 뜨고(ⓚ) 따라가기는 [이동]·Ctrl/Cmd+클릭뿐. 입력칸 초점을 뺏지 않고, 카드의 overflow·transform 에 갇히지 않게 body 로 포털한다. */
 
 /** 링크 상자·링크 창의 층 — 전역 글자 메뉴(`GlobalTextFieldContextMenu`)와 같은 높이. 모달 위에서도 떠야 한다. */
 export const MEMO_LINK_POPUP_Z = Z_LAYER.MENU;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type JSX, type ReactNode, type RefObject } from 'react';
 import { MEMO } from '../config.js';
-import type { MemoClientHost } from '../host.js';
+import type { MemoBodyClipboard, MemoClientHost } from '../host.js';
 import { mediaKind } from '../media.js';
 import type { MemoImage } from '../memoImageSyntax.js';
 import { insertMemoImages, memoImageMarkdown, moveMemoImage, readMemoImage, removeMemoImage, resizeMemoImage } from '../memoImages.js';
@@ -10,6 +10,7 @@ import { focusBodyCaret, type PendingBodyCaret } from './bodyCaretScroll.js';
 import { relativeTime, textStats } from './listView.js';
 import { MemoAttachments, type MemoMediaActions } from './MemoAttachments.js';
 import { blockAt, endRange, headingTextClass, joinSegment, listPrefix, rangeFits, rangeOf, segmentOf, splitBlocks, type LiveBlock, type LiveRange } from './liveBlocks.js';
+import { bodyPasteEdit } from './insertMenu.js';
 import { MemoBody, type BodyCaret } from './MemoBody.js';
 import { memoBodyTarget } from './memoBodyTarget.js';
 import { liveEdges } from './liveEdges.js';
@@ -251,17 +252,31 @@ export function MemoEditor({ tr, editor, disabled, host, now, locale, suggestion
     picker.current = { session: editor.session, at: live ? at ?? insertionAt() : undefined };
     fileRef.current?.click();
   };
-  const applyFromMenu = (target: MemoBodyMenuTarget, next: TextEdit): void => {
-    if (target.field) { edit.apply(next); return; }
+  /** 열린 칸 밖(서식 화면)에서 만든 고침을 적고, 고친 자리의 블록을 연다. 고른 범위를 고른 채로 남긴 고침은 서식 화면 선택으로 되세운다. */
+  const applyLive = (next: TextEdit, picked: boolean): void => {
     if (next.value === body) return;
     if (!rich && host.richEdit) record();
     setBody(next.value);
-    if (next.start < next.end && target.start < target.end) {
+    if (next.start < next.end && picked) {
       pendingPick.current = next; activate(null); return;
     }
     const block = blockAt(splitBlocks(next.value), next.start);
     if (block && block.kind !== 'image') activate(rangeOf(next.value, block), { start: next.start - block.start, end: Math.min(next.end, block.end) - block.start });
     else activate(endRange(next.value), { start: 0, end: 0 });
+  };
+  const applyFromMenu = (target: MemoBodyMenuTarget, next: TextEdit): void => {
+    if (target.field) { edit.apply(next); return; }
+    applyLive(next, target.start < target.end);
+  };
+  const pasteSelection = (start: number, end: number, clip: MemoBodyClipboard): boolean => {
+    // 한 블록 안의 선택만 그 블록 종류를 따른다(표 칸은 줄바꿈을 접는다). 구분선은 메뉴처럼 붙여넣지 않는다.
+    const block = blockAt(splitBlocks(body), start);
+    const kind = block && end <= block.end ? block.kind : undefined;
+    if (locked || editor.composing || kind === 'hr') return false;
+    const next = bodyPasteEdit(body, start, end, clip, kind);
+    if (!next) return false;
+    applyLive(next, true);
+    return true;
   };
   const wrapFromMenu = (target: MemoBodyMenuTarget, marker: string): void => {
     if (target.field) {
@@ -406,7 +421,7 @@ export function MemoEditor({ tr, editor, disabled, host, now, locale, suggestion
       <div data-memo-body-context="" data-text-menu={host.ContextMenu ? 'own' : undefined} {...contextMenu.bind}>
         {Markdown
           ? <MemoLiveBody rootRef={liveRef} body={body} range={range} segment={segment} activeBlock={activeBlock} locked={locked} Markdown={Markdown} activate={activate} toggleTask={checkRead} keepInside={keepInside} selectAll={selectAll} deleteSelection={deleteSelection}
-            flow={rich} undo={undo} tintLast={() => edit.tint(lastTint())} copySelection={copySelection} hint={!body && !locked ? tr('slashHint') : null}
+            flow={rich} undo={undo} tintLast={() => edit.tint(lastTint())} copySelection={copySelection} pasteSelection={pasteSelection} hint={!body && !locked ? tr('slashHint') : null}
             renderImage={renderImage} onFileDrop={(files, at) => { if (!editor.composing) attach(files, at); }}
             onImageDrop={imageDrop} imageDragging={() => dragged.current?.session === editor.session}
             composing={() => editor.composing} selectSpan={selectSpan} leaveField={leaveField}>

@@ -1,7 +1,7 @@
 import { memo as reactMemo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { SESSION_MEMO, SESSION_MEMO_PALETTE, normalizeMemoName, type SessionMemo, type SessionMemoLinkTarget } from '@vibisual/shared';
+import { SESSION_MEMO, SESSION_MEMO_PALETTE, normalizeMemoName, type SessionMemo, type SessionMemoLink, type SessionMemoLinkTarget } from '@vibisual/shared';
 import { CommentBoxColorPopover } from '../Panel/CommentBoxColorPopover.js';
 import { hasMemoName, memoAlpha, memoSurface, memoTitle, moveMemo, resizeMemo, type MemoBounds, type MemoPatch, type MemoRect } from './sessionMemo.js';
 import { CANVAS_MEMO_DRAG, type CanvasMemoDestination, type CanvasMemoExit } from './canvasMemoTransfer.js';
@@ -10,9 +10,9 @@ import { pickReadableTextColor } from '../../utils/commentBoxStyle.js';
 import { readFieldSelection, type FieldSelection } from '../../hooks/textFieldActions.js';
 import { MemoLinkMirror } from './MemoLinkMirror.js';
 import { MemoLinkBubble } from './MemoLinkBubble.js';
-import { linkAtRange, linkHoldingRange, memoLinkInk, memoLinkSegments, newMemoLinkId, pastedTextRange, shiftMemoLinks, withMemoLink, type MemoLinkSegment, type TextEditHint, type TextRange } from './memoLinks.js';
+import { linkHoldingRange, memoLinkInk, memoLinkSegments, newMemoLinkId, pastedTextRange, shiftMemoLinks, withMemoLink, type MemoLinkSegment, type TextEditHint, type TextRange } from './memoLinks.js';
 import type { MemoLinkHost } from './useMemoLinkHost.js';
-import { visibleMemoLinkAnchor, type MemoLinkAnchor } from './memoLinkGeometry.js';
+import { pointOnMemoLink, visibleMemoLinkAnchor, type MemoLinkAnchor } from './memoLinkGeometry.js';
 import { isComposingKeyEvent } from '../../utils/inputComposition.js';
 import { SessionMemoHistory } from './SessionMemoHistory.js';
 import { CopyTextButton } from './CopyTextButton.js';
@@ -120,6 +120,12 @@ const DROP_OUTLINE = '2px solid #38BDF8';
 
 /** 합칠 자리를 다시 찾기까지 필요한 이동(px) — 강제 레이아웃을 프레임마다 돌리지 않기 위한 문턱. */
 const DROP_HIT_STEP = 4;
+
+/** 입력칸의 줄 높이(px) — 못 재면 0(링크 사각형을 위아래로 펴지 않는다). */
+function fieldLineHeight(el: Element): number {
+  const value = typeof getComputedStyle === 'function' ? Number.parseFloat(getComputedStyle(el).lineHeight) : Number.NaN;
+  return Number.isFinite(value) ? value : 0;
+}
 
 function SessionMemoCardImpl({
   memo, tabs, bounds, zIndex, stackedUnder, autoFocus, onCanvasTarget, onCanvasDrop, onCardMenu, interactionDisabled = false,
@@ -238,7 +244,20 @@ function SessionMemoCardImpl({
     return () => ta.removeEventListener('beforeinput', onBeforeInput);
   }, [collapsed, captureTextEdit]);
 
+  /**
+   * ⑫ⓚ 링크 글자를 눌러 연 링크 — 캐럿이 링크에 들어선 것만으로는 상자를 열지 않는다.
+   * ref 도 함께 쓴다: 같은 클릭 안에서 뒤따르는 캐럿 판정이 방금 연 값을 봐야 한다.
+   */
+  const [openLinkId, setOpenLinkId] = useState<string | null>(null);
+  const openLinkIdRef = useRef<string | null>(null);
+  const setOpenLink = useCallback((id: string | null) => {
+    openLinkIdRef.current = id;
+    setOpenLinkId(id);
+  }, []);
+
   const onTextChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    // 글을 고치기 시작하면 상자는 닫는다 — 상자가 고치는 줄 아래를 가린다.
+    setOpenLink(null);
     const m = memoRef.current;
     const text = e.target.value;
     const pending = textEditRef.current;
@@ -263,7 +282,7 @@ function SessionMemoCardImpl({
       }
     }
     onPatch(m.id, { text, ...(links ? { links: [...links] } : {}) }, 'defer', hint);
-  }, [onPatch, resolvePasteLink]);
+  }, [onPatch, resolvePasteLink, setOpenLink]);
 
   // ─── ⑫ 링크: 거울 층 · 캐럿 · 링크 상자 ───
 
@@ -303,14 +322,24 @@ function SessionMemoCardImpl({
     // execCommand가 막혀 직접 값을 바꾸는 글자 메뉴도 마지막 선택으로 추적한다.
     captureTextEdit();
     setCaret((prev) => (prev && prev.start === start && prev.end === end ? prev : { start, end }));
-  }, [captureTextEdit]);
+    // ⓚ 캐럿이 연 링크를 벗어나면 닫는다 — 키로 다시 들어와도 저절로 다시 뜨지 않게.
+    const openId = openLinkIdRef.current;
+    const open = openId ? memoRef.current.links?.find((l) => l.id === openId) : undefined;
+    if (openId && !(open && linkHoldingRange([open], start, end))) setOpenLink(null);
+  }, [captureTextEdit, setOpenLink]);
   // 접으면 본문 칸이 사라진다 — 사라지는 칸은 blur 를 안 보내므로 여기서 내려 둔다(펴는 순간 상자가 튀지 않게).
-  useEffect(() => { if (collapsed) setTextFocused(false); }, [collapsed]);
+  useEffect(() => {
+    if (!collapsed) return;
+    setTextFocused(false);
+    setOpenLink(null);
+  }, [collapsed, setOpenLink]);
   /** 끄는 중 — 카드가 `transform` 으로 움직이는 동안 상자는 옛 자리에 남으므로 접어 둔다. */
   const [gesturing, setGesturing] = useState(false);
 
-  const activeLink = linkHost && textFocused && caret && !gesturing && !renaming && !collapsed
-    ? (linkHoldingRange(links, caret.start, caret.end) ?? null)
+  // ⓚ 상자는 눌러 연 링크가 지금도 캐럿을 품을 때만(양 끝 포함) 선다.
+  const openLink = openLinkId ? links?.find((l) => l.id === openLinkId) : undefined;
+  const activeLink = linkHost && textFocused && caret && openLink && !gesturing && !renaming && !collapsed
+    ? (linkHoldingRange([openLink], caret.start, caret.end) ?? null)
     : null;
   const activeLinkId = activeLink?.id ?? null;
   const activeLinkIdRef = useRef(activeLinkId);
@@ -362,10 +391,19 @@ function SessionMemoCardImpl({
     if (next === textRef.current) return;
     if (next instanceof Element && next.closest('[data-memo-link-bubble]')?.getAttribute('data-memo-link-bubble') === memoRef.current.id) return;
     setTextFocused(false);
-  }, []);
+    // 돌아와 초점만 다시 잡았을 때 상자가 저절로 뜨지 않게(ⓚ).
+    setOpenLink(null);
+  }, [setOpenLink]);
   const returnToText = useCallback(() => textRef.current?.focus({ preventScroll: true }), []);
   const onTextKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (isComposingKeyEvent(e.nativeEvent)) return;
+    // ⓚ 떠 있는 상자는 Esc 로 먼저 닫는다 — 같은 Esc 가 바깥(판·창)까지 닫지 않게 여기서 끊는다.
+    if (e.key === 'Escape' && activeLinkIdRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpenLink(null);
+      return;
+    }
     const auto = autoLinkRef.current;
     if (auto && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
       autoLinkRef.current = null;
@@ -385,22 +423,39 @@ function SessionMemoCardImpl({
     if (!button) return;
     e.preventDefault();
     button.focus();
-  }, [captureTextEdit, onLinkRemove]);
+  }, [captureTextEdit, onLinkRemove, setOpenLink]);
+
+  /** ⓚ 누른 점 아래의 링크 — 캐럿이 그 링크 안(양 끝 포함)이고, 점이 거울 층의 그 링크 글자 위일 때만. */
+  const linkUnderPointer = useCallback((at: number, x: number, y: number): SessionMemoLink | null => {
+    const inner = mirrorRef.current;
+    const ta = textRef.current;
+    const list = memoRef.current.links;
+    if (!list?.length || !inner || !ta) return null;
+    const lineHeight = fieldLineHeight(ta);
+    for (const l of list) {
+      if (at < l.start || at > l.end) continue;
+      const span = inner.querySelector<HTMLElement>(`[data-memo-link="${CSS.escape(l.id)}"]`);
+      if (span && pointOnMemoLink(span.getClientRects(), x, y, lineHeight)) return l;
+    }
+    return null;
+  }, []);
 
   /**
-   * Ctrl/Cmd+클릭 = 따라가기(편집기의 손버릇). 판정은 `ctrlKey || metaKey` — mac 의 Control+클릭은
-   * 우클릭이라 여기 오지 않는다. 끌어서 고른 것은 따라가기가 아니다.
+   * ⓚ 링크 글자 위를 누른 클릭만 링크를 다룬다 — 그냥 클릭은 상자를 열고, Ctrl/Cmd+클릭은 상자 없이 곧장 간다
+   * (판정 `ctrlKey || metaKey` — mac 의 Control+클릭은 우클릭이라 여기 오지 않는다). 캐럿만 링크 끝에 선 클릭
+   * (글 끝 뒤 빈 곳)은 링크가 아니고, 끌어서 고른 것은 열지도 따라가지도 않는다.
    */
   const onTextClick = useCallback((e: React.MouseEvent<HTMLTextAreaElement>) => {
-    if (!(e.ctrlKey || e.metaKey)) return;
     const ta = e.currentTarget;
     if (ta.selectionStart !== ta.selectionEnd) return;
-    const m = memoRef.current;
-    const link = linkAtRange(m.links, ta.selectionStart, ta.selectionEnd);
-    if (!link) return;
+    readCaret();
+    const link = linkUnderPointer(ta.selectionStart, e.clientX, e.clientY);
+    const follow = e.ctrlKey || e.metaKey;
+    setOpenLink(link && !follow ? link.id : null);
+    if (!link || !follow) return;
     e.preventDefault();
-    void onLinkFollow(m.id, link.id);
-  }, [onLinkFollow]);
+    void onLinkFollow(memoRef.current.id, link.id);
+  }, [linkUnderPointer, onLinkFollow, readCaret, setOpenLink]);
 
   /**
    * 본문 칸 우클릭 — 메뉴는 판이 그린다(내 입력·다른 세션·파일 목록을 아는 것이 판이다). 선택은 **지금**
@@ -1025,7 +1080,7 @@ function SessionMemoCardImpl({
         </>
       )}
 
-      {/* ⑫ 링크 상자 — 캐럿이 링크 안에 있을 때만. 스스로 body 로 포털한다(색 선택기와 같은 이유). */}
+      {/* ⑫ 링크 상자 — 링크 글자를 눌러 연 동안만(ⓚ). 스스로 body 로 포털한다(색 선택기와 같은 이유). */}
       {activeLink && anchor && linkHost && (
         <MemoLinkBubble
           key={activeLink.id}
@@ -1035,7 +1090,7 @@ function SessionMemoCardImpl({
           host={linkHost}
           onFollow={() => onLinkFollow(memo.id, activeLink.id)}
           onRepick={(at) => onLinkRepick(memo.id, activeLink.id, at)}
-          onRemove={() => onLinkRemove(memo.id, activeLink.id)}
+          onRemove={() => { setOpenLink(null); onLinkRemove(memo.id, activeLink.id); }}
           onBlur={onLinkAreaBlur}
           onReturnToText={returnToText}
         />

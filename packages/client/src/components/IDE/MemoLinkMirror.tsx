@@ -9,7 +9,7 @@ import type { MemoLinkInk, MemoLinkSegment } from './memoLinks.js';
 interface MemoLinkMirrorProps {
   segments: MemoLinkSegment[];
   ink: MemoLinkInk;
-  /** 캐럿이 들어가 있는 링크 — 바탕을 조금 더 짙게(링크 상자가 가리키는 그 토막). */
+  /** 링크 상자가 열린 링크 — 바탕을 조금 더 짙게(상자가 가리키는 그 토막). */
   activeLinkId: string | null;
 }
 

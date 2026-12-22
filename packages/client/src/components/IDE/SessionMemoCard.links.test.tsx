@@ -156,7 +156,20 @@ describe('SessionMemoCard clipboard', () => {
   });
 });
 
-function mount(overrides: Partial<SessionMemo> = {}): ReturnType<typeof vi.fn> {
+/**
+ * 본문 칸을 누른다 — 브라우저 순서대로 캐럿이 먼저 `at` 에 서고(select) 그다음 click 이 온다.
+ * 기본 링크 사각형은 (30,110)–(180,130): (40,115) 는 링크 글자 위, (40,170) 은 글 끝 뒤 빈 곳이다.
+ */
+function click(x: number, y: number, at: number, mods: { ctrlKey?: boolean; metaKey?: boolean } = {}): ReturnType<typeof vi.fn> {
+  const ta = nodes.get('textarea')!;
+  ta.selectionStart = ta.selectionEnd = at;
+  const preventDefault = vi.fn();
+  act(() => field().props.onSelect());
+  act(() => field().props.onClick({ currentTarget: ta, clientX: x, clientY: y, ctrlKey: false, metaKey: false, ...mods, preventDefault }));
+  return preventDefault;
+}
+
+function mount(overrides: Partial<SessionMemo> = {}, props: Partial<ComponentProps<typeof SessionMemoCard>> = {}): ReturnType<typeof vi.fn> {
   const memo: SessionMemo = {
     id: 'm', text: 'linked text', x: 0, y: 0, w: 220, h: 140, color: '#FDE68A', createdAt: 1, updatedAt: 1,
     links: [{ id: 'link', start: 0, end: 11, target: { kind: 'url', url: 'https://example.com' } }],
@@ -173,6 +186,7 @@ function mount(overrides: Partial<SessionMemo> = {}): ReturnType<typeof vi.fn> {
       onPatch={onPatch} onRaise={vi.fn()} onRaiseUnder={vi.fn()} onDelete={vi.fn()} onActivateTab={vi.fn()}
       onMerge={vi.fn()} onDetach={vi.fn()} linkHost={host} pickRange={null} onTextMenu={vi.fn()}
       onLinkFollow={async () => true} onLinkRepick={vi.fn()} onLinkRemove={vi.fn()}
+      {...props}
     />, {
       createNodeMock: (el) => {
         const props = el.props as Record<string, unknown>;
@@ -353,8 +367,82 @@ describe('SessionMemoCard canvas dragging', () => {
 });
 
 describe('SessionMemoCard link popup', () => {
+  it('opens only when a click lands on the link glyphs, not when the caret merely enters or ends at the link', () => {
+    mount();
+    // 초점만 들어와 캐럿이 링크 안에 서 있다.
+    expect(bubble()).toBeUndefined();
+    // 글 끝 뒤 빈 곳·줄 끝 오른쪽을 누르면 캐럿은 링크 끝에 서지만 링크를 누른 것이 아니다.
+    click(40, 170, 11);
+    expect(bubble()).toBeUndefined();
+    click(200, 115, 11);
+    expect(bubble()).toBeUndefined();
+    click(40, 115, 1);
+    expect(bubble()).toBeDefined();
+    click(40, 170, 11);
+    expect(bubble()).toBeUndefined();
+  });
+
+  it('closes when the caret leaves, on Escape and on typing, and never reopens by itself', () => {
+    const onPatch = mount({ text: 'see linked text', links: [{ id: 'link', start: 4, end: 15, target: { kind: 'url', url: 'https://example.com' } }] });
+    const ta = nodes.get('textarea')!;
+    click(40, 115, 6);
+    expect(bubble()).toBeDefined();
+    ta.selectionStart = ta.selectionEnd = 1;
+    act(() => field().props.onSelect());
+    expect(bubble()).toBeUndefined();
+    ta.selectionStart = ta.selectionEnd = 6;
+    act(() => field().props.onSelect());
+    expect(bubble()).toBeUndefined();
+
+    click(40, 115, 6);
+    const preventDefault = vi.fn();
+    const stopPropagation = vi.fn();
+    act(() => field().props.onKeyDown({ key: 'Escape', nativeEvent: {}, preventDefault, stopPropagation }));
+    expect(bubble()).toBeUndefined();
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(stopPropagation).toHaveBeenCalledOnce();
+    // 상자가 없을 때의 Esc 는 바깥으로 흘려보낸다.
+    const passed = vi.fn();
+    act(() => field().props.onKeyDown({ key: 'Escape', nativeEvent: {}, preventDefault: passed, stopPropagation: passed }));
+    expect(passed).not.toHaveBeenCalled();
+
+    click(40, 115, 6);
+    ta.value = 'see linkedX text';
+    ta.selectionStart = ta.selectionEnd = 11;
+    act(() => field().props.onChange({ target: ta }));
+    expect(onPatch).toHaveBeenCalledWith('m', expect.objectContaining({ text: 'see linkedX text' }), 'defer', expect.anything());
+    expect(bubble()).toBeUndefined();
+  });
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])('follows with %o only over the link glyphs and leaves no popup', (mods) => {
+    const onLinkFollow = vi.fn(async () => true);
+    mount({}, { onLinkFollow });
+    expect(click(40, 170, 11, mods)).not.toHaveBeenCalled();
+    expect(onLinkFollow).not.toHaveBeenCalled();
+    expect(click(40, 115, 1, mods)).toHaveBeenCalledOnce();
+    expect(onLinkFollow).toHaveBeenCalledExactlyOnceWith('m', 'link');
+    expect(bubble()).toBeUndefined();
+  });
+
+  it('opens nothing for a drag selection and closes after unlinking from the popup', () => {
+    const onLinkRemove = vi.fn();
+    mount({}, { onLinkRemove });
+    const ta = nodes.get('textarea')!;
+    ta.selectionStart = 0;
+    ta.selectionEnd = 5;
+    act(() => field().props.onSelect());
+    act(() => field().props.onClick({ currentTarget: ta, clientX: 40, clientY: 115, ctrlKey: false, metaKey: false, preventDefault: vi.fn() }));
+    expect(bubble()).toBeUndefined();
+    click(40, 115, 1);
+    const remove = bubble()!.findAllByType('button').find((button) => button.props['aria-label'] === 'ide.memo.link.remove')!;
+    act(() => remove.props.onClick());
+    expect(onLinkRemove).toHaveBeenCalledExactlyOnceWith('m', 'link');
+    expect(bubble()).toBeUndefined();
+  });
+
   it('keeps a wrapped link available after its first line scrolls out, and remeasures resizing and ancestor scroll', () => {
     mount();
+    click(40, 115, 1);
     expect(bubble()?.props.style.top).toBe(136);
     linkRects = [rect(30, 70, 150, 20), rect(30, 130, 120, 20)];
     act(() => field().props.onScroll());
@@ -372,6 +460,7 @@ describe('SessionMemoCard link popup', () => {
 
   it('Tabs into the popup, keeps it during button focus, and Shift+Tabs back to the text', () => {
     mount();
+    click(40, 115, 1);
     const preventDefault = vi.fn();
     act(() => field().props.onKeyDown({ key: 'Tab', shiftKey: false, nativeEvent: {}, preventDefault }));
     expect(preventDefault).toHaveBeenCalledOnce();

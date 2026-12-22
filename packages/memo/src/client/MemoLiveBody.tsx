@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type ComponentType, type DragEvent, type JSX, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import type { MemoBodyClipboard } from '../host.js';
 import { memoImageInsertionPoint } from '../memoImages.js';
 import { readMemoImage, type MemoImage } from '../memoImageSyntax.js';
 import { blockAt, endRange, itemSource, rangeOf, sourceOffset, splitBlocks, type LiveBlock, type LiveRange } from './liveBlocks.js';
@@ -21,6 +22,8 @@ interface MemoLiveBodyProps {
   tintLast?: () => void;
   /** 서식 화면에서 고른 범위의 원문(서식 기호 포함)을 돌려준다. cut 이면 그 범위를 지운다. */
   copySelection: (start: number, end: number, cut: boolean) => string;
+  /** 서식 화면에서 고른 범위를 붙여넣은 글로 바꾼다. 바꿨으면 true — 브라우저 기본 붙여넣기를 막는다. */
+  pasteSelection: (start: number, end: number, clip: MemoBodyClipboard) => boolean;
   activate: (range: LiveRange | null, caret?: BodyCaret, clickY?: number) => void;
   toggleTask: (offset: number) => void;
   /** 본문 바깥(제목·태그·창 밖)으로 손이 가면 칸을 닫는다. 도구 줄·대화상자·삽입 목록은 예외. */
@@ -36,7 +39,7 @@ interface MemoLiveBodyProps {
   onImageDrop: (at: number) => void;
   imageDragging: () => boolean;
   composing: () => boolean;
-  /** 끌기 선택이 열린 칸 밖으로 이어졌다(M13 (J)) — 칸을 닫고 이 원문 범위를 서식 화면 선택으로 세운다. */
+  /** 끌기 선택이 열린 칸 밖에 걸쳐 끝났다(M13 (J)·(J-5)) — 칸을 닫고 이 원문 범위를 서식 화면 선택으로 세운다. */
   selectSpan: (start: number, end: number, backward: boolean) => void;
   /** 끌기가 원문 칸을 벗어났거나(inside) 밖에서 시작해 닿았다 — 칸을 닫고 선택의 닻에서 잇는다. */
   leaveField: (inside: boolean, x: number, y: number) => void;
@@ -91,14 +94,14 @@ export function liveBodyPoint(body: string, target: Element, x?: number, y?: num
 }
 
 /** §5.13 MEMO M13 — 본문은 늘 서식 모양이고, 열린 블록도 같은 모양으로 고친다(flow). 서식 그대로 고칠 수 없는 블록만 원문 칸이다. */
-export function MemoLiveBody({ body, range, segment, activeBlock, locked, Markdown, children, flow, undo, tintLast, copySelection, activate, toggleTask, keepInside, hint, selectAll, deleteSelection, rootRef, renderImage, onFileDrop, onImageDrop, imageDragging, composing, selectSpan, leaveField }: MemoLiveBodyProps): JSX.Element {
+export function MemoLiveBody({ body, range, segment, activeBlock, locked, Markdown, children, flow, undo, tintLast, copySelection, pasteSelection, activate, toggleTask, keepInside, hint, selectAll, deleteSelection, rootRef, renderImage, onFileDrop, onImageDrop, imageDragging, composing, selectSpan, leaveField }: MemoLiveBodyProps): JSX.Element {
   const latest = useRef({ body, range, segment, activate, toggleTask });
   latest.current = { body, range, segment, activate, toggleTask };
   useLiveDrag(rootRef, {
     composing, leave: leaveField,
-    span: rich => {
+    span: field => {
       const { body: text, range: open, segment: source } = latest.current; const root = rootRef.current;
-      const picked = root && open ? liveSelection(root, text, { root: rich, start: open.start, source }) : null;
+      const picked = root && open ? liveSelection(root, text, { root: field, start: open.start, source }) : null;
       if (!root || !picked) return false;
       selectSpan(picked.start, picked.end, selectionBackward(root));
       return true;
@@ -229,6 +232,15 @@ export function MemoLiveBody({ body, range, segment, activeBlock, locked, Markdo
     event.clipboardData.setData('text/plain', copySelection(selected.start, selected.end, cut && !locked));
     event.preventDefault();
   };
+  // 블록을 넘겨 끌어 고르면 칸이 닫혀 선택이 편집할 수 없는 서식 화면에 남는다 — 브라우저가 붙여넣지 않으므로 원문 범위를 직접 바꾼다.
+  const paste = (event: ClipboardEvent<HTMLDivElement>): void => {
+    if (locked || event.defaultPrevented || composing() || (event.target instanceof Element && event.target.closest('[data-memo-rich], textarea, input'))) return;
+    const data = event.clipboardData;
+    const selected = data && rootRef.current ? liveSelection(rootRef.current, body) : null;
+    if (!data || !selected) return;
+    const clip = { text: data.getData('text/plain'), html: data.getData('text/html'), markdown: data.getData('text/markdown') };
+    if (pasteSelection(selected.start, selected.end, clip)) { event.preventDefault(); event.stopPropagation(); }
+  };
   const views = before.map(block => view(block, `b${block.start}`));
   if (range) views.push(<div key="active" data-memo-active-block="" className="relative">
     {cue(range.start, true)}
@@ -243,7 +255,7 @@ export function MemoLiveBody({ body, range, segment, activeBlock, locked, Markdo
   return <div ref={rootRef} data-select-scope="body" data-memo-body-drop="" onClick={click}
     onDragOver={dragOver} onDrop={drop} onDragEnd={() => setDropCue(null)}
     onDragLeave={event => { if (!event.relatedTarget || !event.currentTarget.contains(event.relatedTarget as Node)) setDropCue(null); }}
-    onCopy={event => clip(event, false)} onCut={event => clip(event, true)} tabIndex={0} onKeyDown={event => {
+    onCopy={event => clip(event, false)} onCut={event => clip(event, true)} onPaste={paste} tabIndex={0} onKeyDown={event => {
     if (locked || event.defaultPrevented || event.nativeEvent?.isComposing) return;
     if (event.target instanceof Element && event.target.closest('textarea, input, [data-memo-rich]')) return;
     if (flow && (event.ctrlKey || event.metaKey) && !event.altKey && (event.code === 'KeyZ' || (event.code === 'KeyY' && !event.shiftKey))) {

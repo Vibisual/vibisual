@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockLead, blockShape, readBlock, remapOffset, sameBlock, shownSource, stableBlock, stripLead } from './richText.js';
+import { blockLead, blockShape, escapesOnly, readBlock, remapOffset, sameBlock, shownSource, stableBlock, stripLead } from './richText.js';
 
 interface Fake { nodeType: number; nodeName: string; childNodes: Fake[]; parentNode: Fake | null; data?: string; checked?: boolean; getAttribute?: (name: string) => string | null }
 function t(data: string): Fake { return { nodeType: 3, nodeName: '#text', childNodes: [], parentNode: null, data }; }
@@ -173,6 +173,19 @@ describe('rich block: text and background colors', () => {
     const out = readBlock(dom(list), '- 가\n- 나다라', [], { from: { node: dom(second), offset: 0 }, to: { node: dom(second), offset: 3 }, tint: { color: 'red' } });
     expect(out.value.endsWith('\n<span data-color="red">나다라</span>')).toBe(true);
     expect(out.value.slice(out.offsetOf({ node: dom(second), offset: 0 })!, out.offsetOf({ node: dom(second), offset: 3 })!)).toBe('<span data-color="red">나다라</span>');
+  });
+  it('treats a rewrite that only adds escapes as the same text (F-4)', () => {
+    const line = '그렇게 하루를 견뎌 왔는데~';
+    const written = read(h('div', h('p', line)), line);
+    expect(written).toBe('그렇게 하루를 견뎌 왔는데\\~');
+    expect(escapesOnly(written, line)).toBe(true);
+    expect(escapesOnly('2\\*3 \\`a', '2*3 `a')).toBe(true);
+    expect(escapesOnly(line, line)).toBe(true);
+    // 글자가 빠지거나(끝 빈칸) 바뀐 것(취소선 기호), 문장 부호가 아닌 글자 앞의 역슬래시는 이스케이프가 아니다.
+    expect(escapesOnly('끝', '끝 ')).toBe(false);
+    expect(escapesOnly('a~~b~~c', 'a~b~c')).toBe(false);
+    expect(escapesOnly('\\가', '가')).toBe(false);
+    expect(escapesOnly('가\\', '가')).toBe(false);
   });
   it('maps the painted range to new source offsets', () => {
     const text = t('가나다');

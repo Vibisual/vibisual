@@ -1,6 +1,6 @@
 import { blockAt, sourceOffset, splitBlocks, type LiveBlock } from './liveBlocks.js';
 import { pointFromXY } from './richDom.js';
-import { readBlock, remapOffset, type RichPoint } from './richText.js';
+import { escapesOnly, readBlock, remapOffset, type RichPoint } from './richText.js';
 import type { TintPaint } from '../tints.js';
 
 /** 열린 서식 칸의 뿌리와 그 원문이 본문에서 시작하는 자리. 칸 안에 걸친 선택 끝점을 원문 자리로 옮길 때 준다. */
@@ -60,6 +60,7 @@ export function liveSelection(root: HTMLElement, body: string, open: OpenBlock |
 /**
  * 서식 화면에서 고른 글자에 색을 칠한다(M12 (F)) — 닿은 블록마다 그 블록 DOM 을 칠해 다시 적는다.
  * 같은 원문으로 되적히지 않는 블록(렌더러가 바꾸는 글이 든 블록)은 건드리지 않는다 — 칠하다 원문 일부를 잃는다.
+ * 이스케이프만 더해 되적히는 블록은 같은 글자라 칠한다(F-4). 링크가 든 블록은 주소 안 이스케이프가 자동 링크를 끊어 엄격히 본다.
  */
 export function paintLive(root: HTMLElement, body: string, tint: TintPaint): { value: string; start: number; end: number } | null {
   const selection = root.ownerDocument.getSelection();
@@ -75,7 +76,8 @@ export function paintLive(root: HTMLElement, body: string, tint: TintPaint): { v
     const block = blockAt(blocks, at);
     if (!block || block.start !== at || block.start < last) continue;
     const source = body.slice(block.start, block.end);
-    if (readBlock(holder, source).value !== source) continue;
+    const written = readBlock(holder, source).value;
+    if (written !== source && (holder.querySelector('[data-href]') || !escapesOnly(written, source))) continue;
     const from = holder.contains(picked.startContainer) ? { node: picked.startContainer, offset: picked.startOffset } : { node: holder, offset: 0 };
     const to = holder.contains(picked.endContainer) ? { node: picked.endContainer, offset: picked.endOffset } : { node: holder, offset: holder.childNodes.length };
     const painted = readBlock(holder, source, [], { from, to, tint });

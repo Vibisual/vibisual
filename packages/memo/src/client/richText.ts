@@ -399,6 +399,16 @@ export function stableBlock(shown: Node, drawn: Node, value: string): boolean {
   return blockShape(shown) === blockShape(drawn) && loose(readBlock(shown, value).value) === loose(value);
 }
 
+/** 다시 적은 원문이 원래 원문에 이스케이프(`\` + 문장 부호)만 더한 꼴인지 — 그러면 같은 글자로 그려진다(`왔는데~` → `왔는데\~`, M12 (F-4)). */
+export function escapesOnly(written: string, source: string): boolean {
+  let j = 0;
+  for (let i = 0; i < written.length; i++) {
+    if (written[i] === source[j]) { j++; continue; }
+    if (written[i] !== '\\' || written[i + 1] !== source[j] || !PUNCT.test(source[j] ?? '')) return false;
+  }
+  return j === source.length;
+}
+
 /** 다시 그린 뒤 커서 자리 옮기기: 두 원문의 같은 앞·뒤를 기준으로, 달라진 가운데에 있던 자리는 그 앞으로 붙인다. */
 export function remapOffset(from: string, to: string, offset: number): number {
   if (from === to) return offset;
