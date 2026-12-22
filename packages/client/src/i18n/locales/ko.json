@@ -8973,7 +8973,9 @@
       "pin": "고정",
       "unpin": "고정 해제",
       "delete": "삭제",
-      "deletePinnedHint": "고정된 버블입니다. 먼저 고정을 해제하세요."
+      "deletePinnedHint": "고정된 버블입니다. 먼저 고정을 해제하세요.",
+      "attached": "이미 떠 있는 서버에 연결했습니다",
+      "detach": "프리뷰만 닫기 — 서버는 계속 켜져 있습니다"
     },
     "lab": {
       "title": "랩",

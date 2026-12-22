@@ -8973,7 +8973,9 @@
       "pin": "固定",
       "unpin": "取消固定",
       "delete": "删除",
-      "deletePinnedHint": "此气泡已固定，请先取消固定。"
+      "deletePinnedHint": "此气泡已固定，请先取消固定。",
+      "attached": "已连接到正在运行的服务器",
+      "detach": "仅关闭预览 — 服务器会继续运行"
     },
     "lab": {
       "title": "实验室",

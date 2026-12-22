@@ -308,7 +308,7 @@ function appBubbleDimension(value: unknown, max: number): number | null {
 }
 
 function sanitizePlayBubbleOnLoad(bubble: PlayBubble): PlayBubble {
-  const { url: _url, port: _port, error: _error, ...rest } = bubble;
+  const { url: _url, port: _port, attached: _attached, error: _error, ...rest } = bubble;
   return { ...rest, status: 'idle', previewOpen: false };
 }
 
@@ -16716,7 +16716,7 @@ export class ProjectGraph {
     const writable = bubble as unknown as Record<string, unknown>;
     for (const key of [
       'x', 'y', 'width', 'height', 'previewX', 'previewY', 'previewWidth', 'previewHeight',
-      'title', 'recipe', 'status', 'url', 'port', 'error', 'lastStartedAt', 'previewOpen', 'preservePinned',
+      'title', 'recipe', 'status', 'url', 'port', 'attached', 'error', 'lastStartedAt', 'previewOpen', 'preservePinned',
       // §5.17 (C) — 이 목록에 없으면 값이 조용히 버려진다. 영속 자체는 레코드가 통째로 저장되므로
       //   여기 한 줄이 곧 "누가 만든 화면인지" 를 재시작 뒤에도 남기는 전부다.
       'ownerAgentId',

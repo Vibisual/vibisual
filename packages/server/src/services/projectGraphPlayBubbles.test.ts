@@ -129,6 +129,7 @@ describe('PlayBubble — 영속 왕복 (껐다 켜도 남는가)', () => {
       status: 'running',
       url: 'http://127.0.0.1:5173/',
       port: 5173,
+      attached: true,
       previewOpen: true,
       error: 'stale',
     });
@@ -140,6 +141,7 @@ describe('PlayBubble — 영속 왕복 (껐다 켜도 남는가)', () => {
     expect(restored?.status).toBe('idle');
     expect(restored?.url).toBeUndefined();
     expect(restored?.port).toBeUndefined();
+    expect(restored?.attached).toBeUndefined();
     expect(restored?.error).toBeUndefined();
     expect(restored?.previewOpen).toBe(false);
   });

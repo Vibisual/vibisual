@@ -20,6 +20,8 @@ export interface PlayNodeData extends Record<string, unknown> {
   title?: string | undefined;
   recipe?: PlayRecipe | undefined;
   status: PlayBubbleStatus;
+  /** 이미 떠 있던 서버에 연결만 했다 — 끄기가 서버를 끄지 않는다는 것을 버튼이 알려야 한다. */
+  attached?: boolean | undefined;
   url?: string | undefined;
   error?: string | undefined;
   previewOpen?: boolean | undefined;
@@ -231,6 +233,7 @@ export const PlayNode = memo(function PlayNode({
   }, [deletePlayBubble, data.playBubbleId]);
 
   const isPinned = data.preservePinned === true;
+  const isAttached = status === 'running' && data.attached === true;
 
   const label = useMemo(() => {
     if (data.title) return data.title;
@@ -240,6 +243,7 @@ export const PlayNode = memo(function PlayNode({
 
   const subLabel = useMemo(() => {
     if (status === 'failed' && data.error) return data.error;
+    if (isAttached) return t('canvas.play.attached', { defaultValue: '이미 떠 있는 서버에 연결했습니다' });
     if (status === 'running' && data.url) return data.url.replace(/^https?:\/\//, '');
     if (status === 'starting') return t('canvas.play.starting', { defaultValue: '켜는 중…' });
     if (!hasRecipe) return t('canvas.play.findHint', { defaultValue: '눌러서 실행법 찾기' });
@@ -248,7 +252,11 @@ export const PlayNode = memo(function PlayNode({
     const command = data.recipe?.command;
     if (command && command !== label) return command;
     return t('canvas.play.idle', { defaultValue: '눌러서 실행' });
-  }, [status, data.error, data.url, data.recipe, hasRecipe, label, t]);
+  }, [status, isAttached, data.error, data.url, data.recipe, hasRecipe, label, t]);
+
+  const toggleLabel = isAttached
+    ? t('canvas.play.detach', { defaultValue: '프리뷰만 닫기 — 서버는 계속 켜져 있습니다' })
+    : t('canvas.play.title', { defaultValue: '플레이' });
 
   const menuItem = (
     onClick: () => void,
@@ -313,13 +321,17 @@ export const PlayNode = memo(function PlayNode({
           onClick={handleToggle}
           onMouseDown={(e) => e.stopPropagation()}
           className="flex h-10 w-10 items-center justify-center rounded-full bg-black/25 text-white transition-colors hover:bg-black/40"
-          aria-label={t('canvas.play.title', { defaultValue: '플레이' })}
+          aria-label={toggleLabel}
+          title={isAttached ? toggleLabel : undefined}
         >
           {status === 'starting' ? <SpinnerGlyph /> : !hasRecipe ? <SearchGlyph /> : status === 'running' ? <StopGlyph /> : <PlayGlyph />}
         </button>
 
         <div className="mt-1.5 max-w-[92%] truncate text-center text-[12px] font-semibold leading-tight">{label}</div>
-        <div className="mt-0.5 max-w-[92%] truncate text-center text-[12px] leading-tight text-white/70">
+        <div
+          className={`mt-0.5 max-w-[92%] text-center text-[12px] leading-tight text-white/70 ${isAttached ? 'line-clamp-2' : 'truncate'}`}
+          title={isAttached && data.url ? `${subLabel} (${data.url})` : undefined}
+        >
           {notice ?? subLabel}
         </div>
 

@@ -8973,7 +8973,9 @@
       "pin": "Pin",
       "unpin": "Unpin",
       "delete": "Delete",
-      "deletePinnedHint": "This bubble is pinned. Unpin it first."
+      "deletePinnedHint": "This bubble is pinned. Unpin it first.",
+      "attached": "Connected to a server that was already running",
+      "detach": "Close the preview only — the server keeps running"
     },
     "lab": {
       "title": "Lab",

@@ -8973,7 +8973,9 @@
       "pin": "Épingler",
       "unpin": "Désépingler",
       "delete": "Supprimer",
-      "deletePinnedHint": "Cette bulle est épinglée. Détachez-la d'abord."
+      "deletePinnedHint": "Cette bulle est épinglée. Détachez-la d'abord.",
+      "attached": "Connecté à un serveur déjà en cours d’exécution",
+      "detach": "Fermer uniquement l’aperçu — le serveur reste actif"
     },
     "lab": {
       "title": "Labo",

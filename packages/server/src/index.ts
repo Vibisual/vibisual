@@ -302,7 +302,7 @@ import { buildLabTaskPrompt, parseLabAcceptanceCriteria } from '@vibisual/shared
 import { captureLabCompletion, labPromotionConfig, mergeLabVariantConfig } from './services/labVariant.js';
 import { PLAY_ALIVE_SWEEP_MS, PLAY_BUBBLE_DEFAULT_HEIGHT, PLAY_BUBBLE_DEFAULT_WIDTH, PLAY_PREVIEW_DEFAULT_HEIGHT, PLAY_PREVIEW_DEFAULT_WIDTH, PLAY_PREVIEW_GAP, buildPlayRecipeAskPrompt } from '@vibisual/shared';
 import { detectPlayRecipes } from './services/playRecipeDetector.js';
-import { isPlayAlive, startPlay, stopAllPlays, stopPlay } from './services/playRunner.js';
+import { checkPlay, startPlay, stopAllPlays, stopPlay } from './services/playRunner.js';
 import { discoverProjectMetas, hasProjectSaveData, migrateLegacy, migrateLegacySaveRootToProjectDirs, pruneOrphanWorktreeDirs, SaveScheduler, writeCheckpoint } from './services/statePersistence.js';
 import {
   invalidateWorktreeLiveness,
@@ -16705,7 +16705,7 @@ export async function runServer(): Promise<RunServerHandle> {
     res.json({ ok: true, data: updated });
   });
 
-  /** DELETE /api/play-bubbles/:id — 켜져 있으면 먼저 끄고 지운다(고아 서버 방지). */
+  /** DELETE /api/play-bubbles/:id — 우리가 띄운 것이 있으면 끄고 지운다(고아 서버 방지). */
   app.delete('/api/play-bubbles/:id', (req, res) => {
     const id = req.params['id']!;
     const bubble = graphManager.getPlayBubble(id);
@@ -16717,7 +16717,8 @@ export async function runServer(): Promise<RunServerHandle> {
       res.status(409).json({ ok: false, error: 'play bubble preserved' });
       return;
     }
-    if (bubble.status === 'running') void stopPlay(bubble);
+    // 상태로 거르지 않는다 — 기동을 기다리는 중에도 띄운 프로세스가 있다.
+    void stopPlay(bubble);
     graphManager.deletePlayBubble(id);
     broadcastSnapshot();
     saveCheckpoint();
@@ -16792,6 +16793,7 @@ export async function runServer(): Promise<RunServerHandle> {
     broadcastSnapshot();
 
     void startPlay(bubble).then((outcome) => {
+      if (outcome.cancelled) return;
       // 기다리는 동안 사용자가 지웠을 수 있다 — 사라진 버블에 상태를 쓰지 않는다.
       if (!graphManager.getPlayBubble(id)) return;
       if (outcome.ok) {
@@ -16800,6 +16802,7 @@ export async function runServer(): Promise<RunServerHandle> {
           status: 'running',
           ...(outcome.url !== undefined ? { url: outcome.url } : {}),
           ...(outcome.port !== undefined ? { port: outcome.port } : {}),
+          attached: outcome.attached === true ? true : undefined,
           error: undefined,
           previewOpen: true,
           // 프리뷰가 처음 뜨는 자리 = 버튼 오른쪽. 이후엔 사용자가 옮긴 자리를 존중한다.
@@ -16818,6 +16821,7 @@ export async function runServer(): Promise<RunServerHandle> {
           error: outcome.error ?? 'failed to start',
           url: undefined,
           port: undefined,
+          attached: undefined,
         });
       }
       broadcastSnapshot();
@@ -16827,7 +16831,7 @@ export async function runServer(): Promise<RunServerHandle> {
     res.json({ ok: true, data: graphManager.getPlayBubble(id) });
   });
 
-  /** POST /api/play-bubbles/:id/stop — 우리가 띄운 것만 끈다. */
+  /** POST /api/play-bubbles/:id/stop — 우리가 띄운 것만 끈다. 연결만 한 서버는 프리뷰만 닫힌다. */
   app.post('/api/play-bubbles/:id/stop', (req, res) => {
     const id = req.params['id']!;
     const bubble = graphManager.getPlayBubble(id);
@@ -16835,11 +16839,11 @@ export async function runServer(): Promise<RunServerHandle> {
       res.status(404).json({ ok: false, error: 'play bubble not found' });
       return;
     }
-    void stopPlay(bubble).then(() => {
-      graphManager.updatePlayBubble(id, { status: 'idle', url: undefined, port: undefined, previewOpen: false });
-      broadcastSnapshot();
-      saveCheckpoint();
-    });
+    void stopPlay(bubble);
+    // 끝나길 기다렸다 쓰지 않는다 — 그 사이 다시 누른 기동의 `starting` 을 덮는다.
+    graphManager.updatePlayBubble(id, { status: 'idle', url: undefined, port: undefined, attached: undefined, previewOpen: false });
+    broadcastSnapshot();
+    saveCheckpoint();
     res.json({ ok: true });
   });
 
@@ -20646,8 +20650,17 @@ export async function runServer(): Promise<RunServerHandle> {
       void Promise.all(
         running.map(async (bubble) => {
           if (bubble.recipe?.kind === 'static') return false;
-          if (await isPlayAlive(bubble)) return false;
-          graphManager.updatePlayBubble(bubble.id, { status: 'idle', url: undefined, port: undefined, previewOpen: false });
+          const { lastStartedAt } = bubble;
+          const liveness = await checkPlay(bubble);
+          // 확인하는 사이 끄거나 다시 눌렀으면 그쪽이 이미 상태를 정했다.
+          if (bubble.status !== 'running' || bubble.lastStartedAt !== lastStartedAt) return false;
+          if (liveness === 'gone') {
+            graphManager.updatePlayBubble(bubble.id, { status: 'idle', url: undefined, port: undefined, attached: undefined, previewOpen: false });
+            return true;
+          }
+          // 우리 서버가 끝난 자리에 남이 같은 포트로 떴다 — 이제 연결만 한 것이다.
+          if (liveness === 'owned' || bubble.attached === true) return false;
+          graphManager.updatePlayBubble(bubble.id, { attached: true });
           return true;
         }),
       ).then((changes) => {

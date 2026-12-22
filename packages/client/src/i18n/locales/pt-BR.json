@@ -8973,7 +8973,9 @@
       "pin": "Fixar",
       "unpin": "Desafixar",
       "delete": "Excluir",
-      "deletePinnedHint": "Esta bolha está fixada. Desafixe-a primeiro."
+      "deletePinnedHint": "Esta bolha está fixada. Desafixe-a primeiro.",
+      "attached": "Conectado a um servidor que já estava em execução",
+      "detach": "Fechar só a pré-visualização — o servidor continua em execução"
     },
     "lab": {
       "title": "Laboratório",

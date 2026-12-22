@@ -1122,7 +1122,7 @@ function finishApprovedQuit(): void {
     console.warn('[main] shutdownAllPersistentChildren failed:', err);
   });
 
-  // §5.14 — 플레이 버블이 띄운 서버 정리. 우리가 띄운 포트만 죽인다(사용자가 켠 서버는 건드리지 않는다).
+  // §5.14 — 플레이 버블이 띄운 서버 정리. 우리가 띄운 프로세스만 끝낸다(먼저 떠 있던 서버는 그대로 둔다).
   // 정적 호스트 소켓도 닫는다 — 안 닫으면 다음 실행에서 포트만 늘어난다.
   const playShutdown = stopAllPlays()
     .catch((err: unknown) => {

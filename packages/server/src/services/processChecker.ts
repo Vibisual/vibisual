@@ -3,7 +3,7 @@ import http from 'node:http';
 import https from 'node:https';
 import fs from 'node:fs';
 import path from 'node:path';
-import { exec, spawn } from 'node:child_process';
+import { exec, spawn, type ChildProcess } from 'node:child_process';
 import { loopbackUrlVariants, previewUrlForServer } from '@vibisual/shared';
 import { logger } from '../logger.js';
 import { killTree } from './processTree.js';
@@ -572,8 +572,9 @@ export function killByPort(port: number, options: KillByPortOptions = {}): Promi
   return killByPortDetailed(port, options).then((r) => r.killed);
 }
 
-/** 명령어를 백그라운드로 재실행(detached). 보안 계약: `command` 는 서버가 구성한 상수/탐지된 dev 명령만 — 자유입력을 넘기면 셸 실행이라 그대로 RCE 싱크다. */
-export function respawn(command: string, cwd?: string): void {
+/** 명령어를 백그라운드로 재실행(detached). 보안 계약: `command` 는 서버가 구성한 상수/탐지된 dev 명령만 — 자유입력을 넘기면 셸 실행이라 그대로 RCE 싱크다.
+ *  돌려주는 자식은 셸이다(§5.14 가 그 나무만 끄는 데 쓴다). 스폰이 던졌으면 null. */
+export function respawn(command: string, cwd?: string): ChildProcess | null {
   const effectiveCwd = cwd ?? process.cwd();
   logger.info(`respawn: cwd="${effectiveCwd}" cmd="${command}"`);
   try {
@@ -598,8 +599,10 @@ export function respawn(command: string, cwd?: string): void {
       }
     });
     child.unref();
+    return child;
   } catch (err) {
     logger.error(`respawn spawn() threw: cwd="${effectiveCwd}" cmd="${command}" — ${String(err)}`);
+    return null;
   }
 }
 

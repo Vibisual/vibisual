@@ -772,6 +772,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
           title: b.title,
           recipe: b.recipe,
           status: b.status,
+          attached: b.attached,
           url: b.url,
           error: b.error,
           previewOpen: b.previewOpen,

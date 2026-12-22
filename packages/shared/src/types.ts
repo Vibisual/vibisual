@@ -655,8 +655,10 @@ export interface PlayBubble {
   status: PlayBubbleStatus;
   /** 살아 있는 동안의 프리뷰 URL(포트+경로). */
   url?: string;
-  /** 실제로 잡은 포트(stop 이 이걸로 kill 한다). */
+  /** 프리뷰가 붙은 포트(생사 확인용). 끄는 근거가 아니다 — 끌 대상은 서버의 `playRunner` 장부만 안다. */
   port?: number;
+  /** 이미 떠 있던 서버에 연결만 했다 — 끄기는 프리뷰만 닫는다. `status='running'` 일 때만 의미 있다. */
+  attached?: boolean;
   /** 실패 사유 한 줄. `status='failed'` 일 때만 의미 있다. */
   error?: string;
   lastStartedAt?: number;

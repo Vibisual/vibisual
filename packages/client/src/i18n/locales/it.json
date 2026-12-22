@@ -8973,7 +8973,9 @@
       "pin": "Blocca",
       "unpin": "Sblocca",
       "delete": "Elimina",
-      "deletePinnedHint": "Questa bolla è bloccata. Sbloccala prima."
+      "deletePinnedHint": "Questa bolla è bloccata. Sbloccala prima.",
+      "attached": "Connesso a un server già in esecuzione",
+      "detach": "Chiudi solo l’anteprima — il server resta in esecuzione"
     },
     "lab": {
       "title": "Laboratorio",

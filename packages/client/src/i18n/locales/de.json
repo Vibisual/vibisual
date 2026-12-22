@@ -8973,7 +8973,9 @@
       "pin": "Anheften",
       "unpin": "Lösen",
       "delete": "Löschen",
-      "deletePinnedHint": "Diese Blase ist angeheftet. Zuerst lösen."
+      "deletePinnedHint": "Diese Blase ist angeheftet. Zuerst lösen.",
+      "attached": "Mit einem bereits laufenden Server verbunden",
+      "detach": "Nur die Vorschau schließen — der Server läuft weiter"
     },
     "lab": {
       "title": "Labor",

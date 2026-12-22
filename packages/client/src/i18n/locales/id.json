@@ -8973,7 +8973,9 @@
       "pin": "Sematkan",
       "unpin": "Lepas Sematan",
       "delete": "Hapus",
-      "deletePinnedHint": "Bubble ini sedang di-pin. Unpin dulu."
+      "deletePinnedHint": "Bubble ini sedang di-pin. Unpin dulu.",
+      "attached": "Terhubung ke server yang sudah berjalan",
+      "detach": "Tutup pratinjau saja — server tetap berjalan"
     },
     "lab": {
       "title": "Lab",

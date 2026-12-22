@@ -8973,7 +8973,9 @@
       "pin": "Fijar",
       "unpin": "Desfijar",
       "delete": "Eliminar",
-      "deletePinnedHint": "Esta burbuja está fijada. Desfíjala primero."
+      "deletePinnedHint": "Esta burbuja está fijada. Desfíjala primero.",
+      "attached": "Conectado a un servidor que ya estaba en marcha",
+      "detach": "Cerrar solo la vista previa — el servidor sigue en marcha"
     },
     "lab": {
       "title": "Laboratorio",
