@@ -1187,5 +1187,6 @@ function finishApprovedQuit(): void {
   }, QUIT_CLEANUP_TIMEOUT_MS);
 
   // The durable flush barrier has already completed; this watchdog only bounds service cleanup.
-  Promise.all([windowsClosed, listenerClose, mobileClose, chatClose, subShutdown, playShutdown]).finally(finishQuit);
+  // allSettled: 하나가 실패했다고 나머지 정리를 기다리지 않고 나가면 안 된다.
+  void Promise.allSettled([windowsClosed, listenerClose, mobileClose, chatClose, subShutdown, playShutdown]).then(finishQuit);
 }

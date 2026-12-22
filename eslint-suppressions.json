@@ -1,0 +1,399 @@
+{
+  "packages/client/src/apps/AppWindow.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/apps/appWindowLifecycle.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 9
+    }
+  },
+  "packages/client/src/apps/registry.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "packages/client/src/components/BubbleMap/BubbleMap.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "packages/client/src/components/BubbleMap/BubbleNode.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 4
+    }
+  },
+  "packages/client/src/components/BubbleMap/canvasControlKit.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 3
+    }
+  },
+  "packages/client/src/components/BubbleMap/useAgentCardSend.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/BubbleMap/useSelectionFocus.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/Codex/CodexLoginWindow.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/CommandCenter/CommandCenterBoard.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/CommandCenter/CommandCenterCard.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/CommandCenter/CommandCenterDetail.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/AgentIDEOverlay.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/AgentQuestionCard.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/IDEActivityBar.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/IDECodexViews.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/IDEDebugView.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/IDEEditorPane.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/IDEGoalMapView.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/IDEMainArea.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 2
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/IDERunOutputPanel.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/IDESkillSharingSection.tsx": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/IDEStatusBar.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/IDEVerifyView.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "packages/client/src/components/IDE/SessionMemoLayer.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 10
+    }
+  },
+  "packages/client/src/components/IDE/VerifyRecorderHost.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/VerifyTargetConnection.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/attachmentThumb.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "packages/client/src/components/IDE/sessionCanvasGraph.test.ts": {
+    "react-hooks/rules-of-hooks": {
+      "count": 2
+    }
+  },
+  "packages/client/src/components/IDE/useEditorDocs.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 3
+    }
+  },
+  "packages/client/src/components/IDE/useIDEDockLayout.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/useSkillSharing.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/IDE/useWorkspaceImage.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/Layout/AppDialogHost.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/LocalModel/LocalModelWindow.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/Panel/CommentBoxColorPopover.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/Panel/DebugPanel.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/Panel/DetailPanel.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 9
+    }
+  },
+  "packages/client/src/components/Panel/GitStatusCard.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/Panel/LabPanel.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/Panel/ShelfPanel.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/Panel/SpecBoardPanel.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/Panel/UsagePopup.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 3
+    }
+  },
+  "packages/client/src/components/Panel/WorktreeDeleteDialog.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/PermissionPrompt/PermissionPromptStack.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/Preview/usePreviewPicker.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/Vibi3D/Vibi3DCandidates.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/Vibi3D/Vibi3DShell.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 6
+    }
+  },
+  "packages/client/src/components/Vibi3D/Vibi3DShotPanel.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/rules-of-hooks": {
+      "count": 4
+    }
+  },
+  "packages/client/src/components/Vibimage/InspectorFields.test.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 7
+    }
+  },
+  "packages/client/src/components/Vibisound/useAudioDelegate.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/VideoStudio/VariantCompare.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/VideoStudio/VideoStudioShell.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 5
+    }
+  },
+  "packages/client/src/components/VideoStudio/studioExtras.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 2
+    }
+  },
+  "packages/client/src/components/VideoStudio/useStudioAgent.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/VideoStudio/useVideoEdits.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/components/VideoStudio/useVideoRenderer.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/hooks/useBubbleLayout.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/hooks/useCanvasClipboard.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/hooks/useCaptureRemoteControl.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client/src/hooks/useFloatingWindow.test.ts": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "packages/client/src/hooks/usePointerDragReorder.test.ts": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "packages/client/src/stores/commandResponseFocus.test.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 5
+    }
+  },
+  "packages/client/src/stores/commandSendFailure.test.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 6
+    }
+  },
+  "packages/client/src/stores/graphStore.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "packages/client/src/stores/orchestraPreparation.test.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 5
+    }
+  },
+  "packages/client/src/utils/terminalFont.test.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "packages/memo/src/client/MemoAttachments.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/memo/src/client/MemoBody.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "packages/memo/src/client/MemoCanvasFace.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/memo/src/client/MemoEditor.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "packages/memo/src/client/MemoHistory.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/memo/src/client/MemoLiveBody.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/memo/src/client/MemoRichBlock.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 3
+    }
+  },
+  "packages/memo/src/client/useInlineImageResize.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/memo/src/client/useMemoBodyContext.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/memo/src/client/useMemos.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  }
+}

@@ -21,10 +21,12 @@ interface PendingRequest {
 
 /** 헤더와 본문을 가르는 빈 줄. */
 const HEADER_SEPARATOR = '\r\n\r\n';
+const EMPTY: Buffer = Buffer.alloc(0);
 
 export class DapClient {
   private seq = 1;
-  private buffer = '';
+  /** 바이트로 들고 있는다 — `Content-Length` 가 바이트 수라, 문자열 길이로 자르면 한글 본문부터 프레임이 밀린다. */
+  private buffer = EMPTY;
   private readonly pending = new Map<number, PendingRequest>();
   private disposed = false;
 
@@ -34,24 +36,25 @@ export class DapClient {
   ) {}
 
   /** 전송로에서 온 바이트를 넣는다. 프레임이 완성될 때마다 꺼내 처리한다. */
-  feed(chunk: string): void {
+  feed(chunk: string | Buffer): void {
     if (this.disposed) return;
-    this.buffer += chunk;
+    const bytes = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+    this.buffer = this.buffer.length === 0 ? bytes : Buffer.concat([this.buffer, bytes]);
     for (;;) {
       const headerEnd = this.buffer.indexOf(HEADER_SEPARATOR);
       if (headerEnd < 0) return;
-      const header = this.buffer.slice(0, headerEnd);
+      const header = this.buffer.toString('latin1', 0, headerEnd);
       const match = /Content-Length:\s*(\d+)/i.exec(header);
       if (!match) {
         // 우리가 모르는 헤더 — 그 프레임만 버리고 다음으로 넘어간다(전체 스트림을 죽이지 않는다).
-        this.buffer = this.buffer.slice(headerEnd + HEADER_SEPARATOR.length);
+        this.buffer = this.buffer.subarray(headerEnd + HEADER_SEPARATOR.length);
         continue;
       }
       const length = Number(match[1]);
       const bodyStart = headerEnd + HEADER_SEPARATOR.length;
       if (this.buffer.length < bodyStart + length) return; // 아직 덜 왔다
-      const body = this.buffer.slice(bodyStart, bodyStart + length);
-      this.buffer = this.buffer.slice(bodyStart + length);
+      const body = this.buffer.toString('utf8', bodyStart, bodyStart + length);
+      this.buffer = this.buffer.subarray(bodyStart + length);
       this.handleMessage(body);
     }
   }
@@ -86,7 +89,7 @@ export class DapClient {
       p.reject(new Error(reason));
     }
     this.pending.clear();
-    this.buffer = '';
+    this.buffer = EMPTY;
   }
 
   private handleMessage(raw: string): void {

@@ -146,6 +146,15 @@ describe('Codex install = app-managed download (§4 앱 전용 엔진)', () => {
     expect(service.get()?.phase).toBe('failed');
   });
 
+  it('a check that throws after the download ends the install as an error instead of leaving it running', async () => {
+    const service = new CodexSetupService('linux', installer);
+    service.startInstall();
+    mocks.resolveBinary.mockImplementation(() => { throw new Error('EACCES: permission denied'); });
+    settle?.({ outcome: 'installed', version: '1.2.3' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(service.getProgress()).toMatchObject({ status: 'error', error: 'EACCES: permission denied' });
+  });
+
   it('a failed check (rejected option) reaches the screen as the install error', async () => {
     const service = new CodexSetupService('darwin', installer);
     service.startInstall();

@@ -219,7 +219,10 @@ export class CodexSetupService {
           return;
         }
         // 받기가 끝난 것을 곧바로 성공으로 단정하지 않는다 — `--version` 이 실제로 도는지가 유일한 근거다.
-        void this.verifyAfterInstall(session);
+        // 확인하다 던지면 끝맺어 준다 — 안 그러면 화면이 "설치 중"에서 멈춘다.
+        this.verifyAfterInstall(session).catch((err: unknown) => {
+          this.finishInstall(session, { status: 'error', error: err instanceof Error ? err.message : String(err) });
+        });
       },
       (err: unknown) => {
         clearTimeout(timer);
@@ -297,7 +300,7 @@ export class CodexSetupService {
       logger.warn(`[codexSetup] install failed: ${patch.error ?? 'unknown'}`);
     }
     this.pushProgress(session);
-    void this.refresh();
+    void this.refresh().catch((err: unknown) => { logger.warn(`[codexSetup] state check after install failed: ${err instanceof Error ? err.message : String(err)}`); });
   }
 
   private emitInstallingState(): void {

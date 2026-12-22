@@ -199,7 +199,10 @@ class ClaudeSetupService {
         return;
       }
       // 받기가 끝나도 곧바로 성공으로 단정하지 않는다 — 실제로 `--version` 이 도는지가 유일한 근거다.
-      void this.verifyAfterInstall(session);
+      // 확인하다 던지면 끝맺어 준다 — 안 그러면 화면이 "설치 중"에서 멈춘다.
+      this.verifyAfterInstall(session).catch((err: unknown) => {
+        this.finishInstall(session, { status: 'error', error: err instanceof Error ? err.message : String(err) });
+      });
     });
 
     return toProgress(session);
@@ -251,7 +254,7 @@ class ClaudeSetupService {
       logger.warn(`[claudeSetup] install failed: ${patch.error ?? 'unknown'}`);
     }
     this.pushProgress(session);
-    void this.refresh();
+    void this.refresh().catch((err: unknown) => { logger.warn(`[claudeSetup] state check after install failed: ${err instanceof Error ? err.message : String(err)}`); });
   }
 
   /** 설치 시작 시점의 상태(=installing)를 화면에 먼저 반영한다. */

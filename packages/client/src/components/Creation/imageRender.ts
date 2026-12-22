@@ -18,7 +18,6 @@ import {
  */
 
 /** XML 1.0 forbids most C0 controls even when escaped; they are dropped rather than producing an unreadable SVG. */
-// eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g;
 export function svgEscape(v: string | number): string {
   return String(v).replace(CONTROL, '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);

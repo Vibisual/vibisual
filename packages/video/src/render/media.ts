@@ -367,7 +367,7 @@ export class MediabunnyMediaProvider implements MediaProvider {
     }
     const fingerprint = this.fingerprints.get(assetId);
 
-    // eslint-disable-next-line prefer-const -- 아래 닫힘 안에서 자기 자신을 가리킨다(같은 약속인지 가르려고).
+    // 아래 닫힘 안에서 자기 자신을 가리킨다(같은 약속인지 가르려고).
     let loading!: Promise<ImageBitmap | null>;
     loading = (async (): Promise<ImageBitmap | null> => {
       let bitmap: ImageBitmap | null = null;
@@ -411,7 +411,7 @@ export class MediabunnyMediaProvider implements MediaProvider {
     }
     const fingerprint = this.fingerprints.get(assetId);
 
-    // eslint-disable-next-line prefer-const -- 아래 닫힘 안에서 자기 자신을 가리킨다(같은 약속인지 가르려고).
+    // 아래 닫힘 안에서 자기 자신을 가리킨다(같은 약속인지 가르려고).
     let loading!: Promise<InputEntry | null>;
     loading = (async (): Promise<InputEntry | null> => {
       let entry: InputEntry | null = null;

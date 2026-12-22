@@ -154,7 +154,7 @@ bad-faith behavior will result in removal.
 1. Open an issue first for non-trivial changes.
 2. Fork the repository and create a feature branch.
 3. Write tests where applicable.
-4. Run `pnpm typecheck` and `pnpm test` before pushing.
+4. Run `pnpm typecheck`, `pnpm lint` and `pnpm test` before pushing.
 5. Open a pull request with a clear description of what and why. The
    pull request template asks you to confirm the sign-off and the
    Additional License Grant above — please tick both boxes.

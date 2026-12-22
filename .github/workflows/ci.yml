@@ -72,6 +72,11 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm typecheck
 
+      # 규칙도 기준선도 OS 와 무관하다 — 한 곳에서만 돈다. 있던 위반은 eslint-suppressions.json 에 얼려 두고 새로 생긴 것만 막는다.
+      - name: Lint
+        if: runner.os == 'Linux'
+        run: node --test tools/lint/lint.test.mjs && pnpm lint
+
       - name: Test
         run: pnpm test
 

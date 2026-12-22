@@ -9,7 +9,6 @@ import type { ImageSourceDoc } from './imageApi.js';
 
 export type ImageExportRatio = 'original' | keyof typeof IMAGE_RATIOS;
 /** Characters no OS accepts in a file name (plus control characters). */
-// eslint-disable-next-line no-control-regex
 const UNSAFE_NAME = /[\\/:*?"<>|\u0000-\u001f]+/g;
 function fileStem(title: string, fallback: string): string {
   const stem = title.replace(UNSAFE_NAME, '-').replace(/\s+/g, '-').replace(/-{2,}/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60);

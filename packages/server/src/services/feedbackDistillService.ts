@@ -76,7 +76,8 @@ export function distillFeedbackToRules(feedbacks: AgentFeedback[]): Promise<stri
       resolve(result);
     };
     const timer = setTimeout(() => finish(null, 'timeout'), DISTILL_TIMEOUT_MS);
-    child.stdout?.on('data', (d: Buffer) => { out += d.toString(); });
+    child.stdout?.setEncoding('utf8'); // 덩이마다 따로 풀면 경계에 걸린 한글이 깨진다.
+    child.stdout?.on('data', (d: string) => { out += d; });
     child.on('error', (err) => {
       logger.warn('[feedback-distill] spawn error', err);
       noteClaudeSpawnFailure(err);

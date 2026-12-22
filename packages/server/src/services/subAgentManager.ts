@@ -6430,7 +6430,10 @@ ${finalText}` : ''}` : finalText;
         } else said = unsupportedSlashMessage(slash.name);
         emit('system', said);
         finish(undefined, said);
-      })();
+      })().catch((err: unknown) => {
+        // 끝맺지 않으면 이 세션이 영영 "도는 중"으로 남고 뒤 명령이 막힌다.
+        finish(err instanceof Error ? err.message : String(err), '');
+      });
       return;
     }
 

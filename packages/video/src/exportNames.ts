@@ -80,7 +80,7 @@ const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
  */
 export function sanitizeFileName(name: string, fallback: string): string {
   const clean = (text: string): string => {
-    // eslint-disable-next-line no-control-regex -- 파일 이름에 못 쓰는 제어 글자를 바꾸는 것이 목적이다.
+    // 파일 이름에 못 쓰는 제어 글자를 바꾸는 것이 목적이다.
     let s = text.replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, '_').replace(/\s+/g, ' ').trim();
     s = clipBytes(s, EXPORT_FILE_NAME_MAX_BYTES).replace(/[. ]+$/g, '').trim();
     if (RESERVED.test(s)) s = `${s}_`;

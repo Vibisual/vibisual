@@ -17,6 +17,9 @@
     "test:team-review": "node --test tools/team-review/server.test.mjs",
     "team-review": "node tools/team-review/server.mjs",
     "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "node tools/lint/lint.mjs",
+    "lint:prune": "node tools/lint/lint.mjs --prune",
+    "lint:baseline": "node tools/lint/lint.mjs --baseline",
     "build": "pnpm --filter=@vibisual/compute --filter=@vibisual/shared --filter=@vibisual/plugins --filter=@vibisual/video --filter=@vibisual/audio --filter=@vibisual/memo --filter=@vibisual/server --filter=@vibisual/client -r build && pnpm --filter @vibisual/desktop build",
     "build:win": "pnpm --filter=@vibisual/compute --filter=@vibisual/shared --filter=@vibisual/plugins --filter=@vibisual/video --filter=@vibisual/audio --filter=@vibisual/memo --filter=@vibisual/server --filter=@vibisual/client -r build && pnpm --filter @vibisual/desktop dist:win",
     "build:mac": "pnpm --filter=@vibisual/compute --filter=@vibisual/shared --filter=@vibisual/plugins --filter=@vibisual/video --filter=@vibisual/audio --filter=@vibisual/memo --filter=@vibisual/server --filter=@vibisual/client -r build && pnpm --filter @vibisual/desktop dist:mac",
@@ -36,5 +39,11 @@
       "electron",
       "node-pty"
     ]
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "typescript": "^5.7.0",
+    "typescript-eslint": "^8.76.0"
   }
 }

@@ -478,7 +478,6 @@ export type AppWindowListWire = readonly AppWindowListItemWire[];
 
 declare global {
   // Augmented locally so the client tsconfig need not include preload's d.ts.
-  // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
   interface Window {
     api?: PackagedApi;
   }

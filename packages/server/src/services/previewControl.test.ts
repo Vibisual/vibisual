@@ -294,7 +294,6 @@ function runControl(body: FakeEl): {
   const consoleFake = { error: () => {}, warn: () => {}, log: () => {}, info: () => {} };
   const win: Record<string, unknown> = {};
   const script = workspaceSiteControlScript().replace(/^<script>/, '').replace(/<\/script>$/, '');
-  // eslint-disable-next-line @typescript-eslint/no-implied-eval
   const run = new Function(
     'window', 'document', 'parent', 'location', 'console', 'addEventListener', 'getComputedStyle',
     'innerWidth', 'innerHeight', 'scrollY', 'scrollBy', 'PointerEvent', 'MouseEvent', 'KeyboardEvent', 'Event', 'InputEvent',

@@ -19,7 +19,7 @@ export function bool(value: unknown, fallback: boolean): boolean {
 /** 짧은 글 — 제어 글자를 빼고 상한까지. 비면 null. */
 export function exportText(value: unknown, max: number = EXPORT_TEXT_MAX): string | null {
   if (typeof value !== 'string') return null;
-  // eslint-disable-next-line no-control-regex -- 제어 글자를 걸러 내는 것이 목적이다.
+  // 제어 글자를 걸러 내는 것이 목적이다.
   const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
   return cleaned === '' ? null : cleaned;
 }

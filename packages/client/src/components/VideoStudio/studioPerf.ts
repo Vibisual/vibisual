@@ -36,7 +36,6 @@ function markAt(name: StudioMark): number | undefined {
 
 /** 한 줄 — 콘솔과(패키지 앱이면) `main-stall.log`. */
 function emit(line: string): void {
-  // eslint-disable-next-line no-console
   console.warn(line);
   try { window.api?.perf?.log(line); } catch { /* 옛 preload — 콘솔만 */ }
 }

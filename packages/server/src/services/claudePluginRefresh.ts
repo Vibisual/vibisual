@@ -125,7 +125,6 @@ async function doRefresh(projectPath: string, opts: RefreshOptions): Promise<Cla
 
     for (const entry of batch) {
       // 순차로 돈다 — git clone 을 병렬로 여럿 태우면 사용자 회선이 먼저 막힌다.
-      // eslint-disable-next-line no-await-in-loop
       const res = await updateClaudePlugin(projectPath, entry.id, entry.scope);
       if (res.ok) {
         result.plugins.updated.push(entry.id);

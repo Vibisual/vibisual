@@ -221,7 +221,6 @@ export function useStudioPlayback(doc: VideoDoc | null, preparation: PlaybackPre
       setPreparing(false);
     };
     // 재생 머리를 의존성에 넣으면 매 프레임 다시 걸린다 — 시작점만 잡는다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, docId, scope, duration, fps, clock]);
 
   // 반복을 바꾸면 도는 소리도 새 규칙으로(재생 중일 때만).

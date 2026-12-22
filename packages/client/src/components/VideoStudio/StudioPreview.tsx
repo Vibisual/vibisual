@@ -202,7 +202,7 @@ export const StudioPreview = memoLatest(function StudioPreview(p: StudioPreviewP
       page?.removeEventListener('visibilitychange', onVisibility);
       stop();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 최신 손짓은 dragRef 로 읽는다
+    // 최신 손짓은 dragRef 로 읽는다
   }, [canDrag]);
   // ─── 37-24 (F) 자유 보기 — 휠 확대 · 화면 끌기 ───
   const canFree = p.onFreeView !== undefined;

@@ -77,7 +77,6 @@ function runPickerScript(): {
   const windowStub = { addEventListener: win.addEventListener, __vibisualPicker: false };
   const parentStub = { postMessage: (m: Record<string, unknown>) => { posted.push(m); } };
   const locationStub = { pathname: '/', search: '', protocol: 'http:' };
-  // eslint-disable-next-line @typescript-eslint/no-implied-eval, no-new-func
   const run = new Function('window', 'document', 'parent', 'location', body) as (
     w: unknown, d: unknown, p: unknown, l: unknown,
   ) => void;

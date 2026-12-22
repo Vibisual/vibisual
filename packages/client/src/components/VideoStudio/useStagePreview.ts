@@ -194,7 +194,6 @@ export function useStagePreview(opts: {
       perfRef.current?.cold?.(false);
     };
     // 문서 내용이 바뀌는 것은 아래 효과가 `setDoc` 으로 받는다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, docId, media, project, fit, host, seek]);
 
   useEffect(() => {

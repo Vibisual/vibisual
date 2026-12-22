@@ -7558,7 +7558,11 @@ export async function runServer(): Promise<RunServerHandle> {
           remaining: stillExists ? listRemainingFiles(target, 30) : [],
           cleanupError: cleanupError || undefined,
         });
-      })();
+      })().catch((err: unknown) => {
+        // 바깥 try 는 이미 지나갔다 — 여기서 답하지 않으면 요청이 끝나지 않는다.
+        logger.error('POST /api/worktree/cleanup-folder failed', err);
+        if (!res.headersSent) res.status(500).json({ error: err instanceof Error ? err.message : 'Internal server error' });
+      });
     } catch (err) {
       logger.error('POST /api/worktree/cleanup-folder failed', err);
       res.status(500).json({ error: err instanceof Error ? err.message : 'Internal server error' });
@@ -14472,7 +14476,10 @@ export async function runServer(): Promise<RunServerHandle> {
       res.status(400).json({ error: 'sessionId required' });
       return;
     }
-    void debugSessionManager.stop(sessionId).then(() => res.json({ ok: true }));
+    debugSessionManager.stop(sessionId).then(() => res.json({ ok: true })).catch((err: unknown) => {
+      logger.error('POST /api/debug/detach failed', err);
+      if (!res.headersSent) res.status(500).json({ error: err instanceof Error ? err.message : 'Internal server error' });
+    });
   });
 
   /** PUT /api/debug/breakpoints — 프로젝트의 중단점을 저장한다(세션 유무와 무관). 다음에 붙을 때 걸리고 재기동 뒤에도 남아야 해서 여기만 broadcast + saveCheckpoint 를 탄다. */

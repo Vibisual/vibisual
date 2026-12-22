@@ -229,7 +229,6 @@ export function usePreviewInteraction(d: {
   const hitAt = useCallback((x: number, y: number) => {
     const { doc, timeline, mode } = dRef.current;
     return doc && timeline ? hitTest(doc, timeline, nowT(), x, y, previewHitOptions(mode)) : undefined;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // §5.13 (V) 37-21 — 끌기는 기본 모드의 멈춘 화면에서만, 글자·메모 칸이 닫혀 있을 때만.

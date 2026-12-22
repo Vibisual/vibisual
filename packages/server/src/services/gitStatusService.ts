@@ -69,6 +69,8 @@ class GitStatusService {
     this.inflight.set(projectName, promise);
     try {
       const status = await promise;
+      // 도는 사이 지워졌거나 무효화됐으면 옛 답이다 — 넣으면 지운 프로젝트의 dirty 표시가 되살아난다.
+      if (this.inflight.get(projectName) !== promise) return status;
       this.cache.set(projectName, {
         status,
         expiresAt: Date.now() + GIT_STATUS_CONFIG.CACHE_TTL_MS,
@@ -82,7 +84,7 @@ class GitStatusService {
       }
       return status;
     } finally {
-      this.inflight.delete(projectName);
+      if (this.inflight.get(projectName) === promise) this.inflight.delete(projectName);
     }
   }
 

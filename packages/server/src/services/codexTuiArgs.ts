@@ -79,7 +79,6 @@ export function buildCodexTuiArgs(input: CodexTuiArgsInput): string[] {
   const instructions = input.instructions?.trim();
   if (instructions) out.push('-c', `developer_instructions=${tomlString(instructions)}`);
   // 제어 글자가 하나라도 남으면 셸이 그 자리에서 줄을 실행한다 — Enter 는 사람의 몫이다(§4).
-  // eslint-disable-next-line no-control-regex
   return out.map((arg) => arg.replace(/[\u0000-\u001f\u007f]+/g, ' '));
 }
 
@@ -91,7 +90,6 @@ function bareTomlWord(raw: string): string {
 
 /** 한 줄짜리 TOML 문자열. 개행은 `\n` 이스케이프로 남는다 — 실제 개행이면 셸이 그 자리에서 실행한다. */
 function tomlString(text: string): string {
-  // eslint-disable-next-line no-control-regex
   if (!/['\u0000-\u001f\u007f]/.test(text)) return `'${text}'`;
   return JSON.stringify(text).replace(/\u007f/g, '\\u007f');
 }

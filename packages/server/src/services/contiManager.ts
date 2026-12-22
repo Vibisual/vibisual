@@ -205,7 +205,8 @@ function callClaude(
       settle(null);
     }, TIMEOUT_MS);
 
-    child.stdout?.on('data', (buf: Buffer) => { stdout += buf.toString('utf8'); });
+    child.stdout?.setEncoding('utf8'); // 덩이마다 따로 풀면 경계에 걸린 한글이 깨진다.
+    child.stdout?.on('data', (chunk: string) => { stdout += chunk; });
     child.stderr?.on('data', (buf: Buffer) => { stderr += buf.toString('utf8'); });
 
     child.on('error', (err) => {
@@ -514,7 +515,8 @@ function runPatchAgent(tmpdir: string, userPrompt: string, model: string): Promi
       killTree(child.pid);
       settle({ ok: false, stdout, stderr });
     }, TIMEOUT_MS);
-    child.stdout?.on('data', (buf: Buffer) => { stdout += buf.toString('utf8'); });
+    child.stdout?.setEncoding('utf8'); // 덩이마다 따로 풀면 경계에 걸린 한글이 깨진다.
+    child.stdout?.on('data', (chunk: string) => { stdout += chunk; });
     child.stderr?.on('data', (buf: Buffer) => { stderr += buf.toString('utf8'); });
     child.on('error', (err) => {
       clearTimeout(timer);

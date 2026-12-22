@@ -3,6 +3,7 @@
  * 키는 `(shellId, port)`(같은 포트의 다른 프로젝트를 가른다, 없으면 `port`). `BackgroundShellWatcher` 와 목적이 달라 tail 을 공유하지 않는다.
  */
 import fs from 'node:fs';
+import { StringDecoder } from 'node:string_decoder';
 import type { WebSocket } from 'ws';
 import {
   IFRAME_LOG_SERVER_BUFFER_MAX,
@@ -52,6 +53,8 @@ interface PortStream {
   batchTimer: NodeJS.Timeout | null;
   /** 미완결 라인(마지막 조각이 \n 으로 안 끝난 경우) carry over */
   tailCarry: string;
+  /** 읽기 경계에서 잘린 다바이트 글자를 다음 읽기까지 들고 있는다 — 구간마다 따로 풀면 한글이 깨진다. */
+  decoder: StringDecoder;
 }
 
 /** 로그 라인에서 level 추론 — 실패 시 undefined */
@@ -122,6 +125,7 @@ export class IframeLogStreamer {
       pollTimer: null,
       batchTimer: null,
       tailCarry: '',
+      decoder: new StringDecoder('utf8'),
     };
 
     if (!outputFile) {
@@ -132,14 +136,16 @@ export class IframeLogStreamer {
     // 초기 전체 tail — 파일의 마지막 IFRAME_LOG_TAIL_BYTES 만 읽어 ring 구성
     try {
       const stat = fs.statSync(outputFile);
-      const readFrom = Math.max(0, stat.size - IFRAME_LOG_TAIL_BYTES);
+      const readFrom = Math.max(0, stat.size - IFRAME_LOG_TAIL_BYTES - 1);
       const length = stat.size - readFrom;
       if (length > 0) {
         const fd = fs.openSync(outputFile, 'r');
         try {
           const buf = Buffer.alloc(length);
           fs.readSync(fd, buf, 0, length, readFrom);
-          const text = buf.toString('utf8');
+          // 중간부터 읽었으면 첫 줄은 잘린 조각이다 — 첫 줄바꿈 뒤부터 쓴다(한 바이트 더 읽어 딱 맞는 경계도 가른다).
+          const start = readFrom > 0 ? buf.indexOf(0x0a) + 1 : 0;
+          const text = s.decoder.write(buf.subarray(start));
           const lines = this.parseLines(s, text, true);
           for (const line of lines) this.appendToBuffer(s, line);
         } finally {
@@ -168,6 +174,7 @@ export class IframeLogStreamer {
       if (stat.size < s.lastSize) {
         s.lastSize = 0;
         s.tailCarry = '';
+        s.decoder = new StringDecoder('utf8');
       }
       if (stat.size <= s.lastSize) return;
 
@@ -177,8 +184,7 @@ export class IframeLogStreamer {
       try {
         const buf = Buffer.alloc(length);
         fs.readSync(fd, buf, 0, length, readFrom);
-        const text = buf.toString('utf8');
-        const lines = this.parseLines(s, text);
+        const lines = this.parseLines(s, s.decoder.write(buf));
         for (const line of lines) {
           this.appendToBuffer(s, line);
           s.pendingDelta.push(line);
