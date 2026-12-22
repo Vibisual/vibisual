@@ -2,6 +2,10 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 
 import { useGraphStore } from './graphStore.js';
 
+// Windows 모양 경로로 본다. Node 는 `navigator.platform` 을 주므로 적어 두지 않으면 Linux 에서 대소문자를 가린다.
+beforeEach(() => { vi.stubGlobal('navigator', { platform: 'Win32' }); });
+afterEach(() => { vi.unstubAllGlobals(); });
+
 /**
  * §5.4 #14-4 — "닫은 탭 다시 열기"의 **클라 쪽 배선**(쌓기·꺼내기 규칙은 `server/src/closedTabs.test.ts`).
  * ① 닫자마자 되열면 탭이 바로 보여야 한다(닫는 중 표시가 남으면 유예 5초 뒤에야) ② iframe 탭은 클라가 되살린다(서버는 그 탭을 모른다).

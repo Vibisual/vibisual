@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 
 import { pruneClosingProjects, CLOSING_TAB_GRACE_MS } from './graphStore.js';
+
+// Windows 모양 경로로 본다. Node 는 `navigator.platform` 을 주므로 적어 두지 않으면 Linux 에서 대소문자를 가린다.
+beforeEach(() => { vi.stubGlobal('navigator', { platform: 'Win32' }); });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 /** §5.4 #14 — × 를 누른 그 자리에서 탭이 닫히는지(`closingProjectPaths`). 표시를 너무 일찍 걷으면 탭이 도로 보이고, 안 걷으면 영영 안 보인다. */
 
@@ -33,6 +37,13 @@ describe('pruneClosingProjects — 닫는 중 표시 정리', () => {
     const now = Date.now();
     const closing = { 'c:/work/alpha': now };
     expect(pruneClosingProjects(closing, ['C:\\work\\Alpha\\'], now + 100)).toBe(closing);
+  });
+
+  it('Linux 에서는 대소문자가 다르면 다른 프로젝트다', () => {
+    vi.stubGlobal('navigator', { platform: 'Linux x86_64' });
+    const now = Date.now();
+    expect(pruneClosingProjects({ '/work/alpha': now }, ['/work/Alpha'], now + 100)).toEqual({});
+    expect(pruneClosingProjects({ '/work/Alpha': now }, ['/work/Alpha'], now + 100)).toEqual({ '/work/Alpha': now });
   });
 
   it('표시가 없으면 아무것도 하지 않는다', () => {

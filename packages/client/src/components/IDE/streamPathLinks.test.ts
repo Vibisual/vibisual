@@ -1,5 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { parseStreamPathCandidate, splitLineSuffix } from './streamPathLinks.js';
+
+// Windows 모양 경로로 본다. Node 는 `navigator.platform` 을 주므로 적어 두지 않으면 Linux 에서 대소문자를 가린다.
+beforeEach(() => { vi.stubGlobal('navigator', { platform: 'Win32' }); });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 /** §5.5 #17-27 ⑬ 경로 1차 체: 진짜 위치를 놓치지 않기 · 명령·코드 조각(`pnpm build` · `foo()`)은 거르기 · 루트 밖이 `inside` 로 읽히지 않기. */
 

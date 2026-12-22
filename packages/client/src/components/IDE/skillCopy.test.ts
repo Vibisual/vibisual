@@ -1,8 +1,12 @@
 /** §5.5 #17-4 — 스킬 복사 대상(자기 자신·worktree ❌)과 결과 요약("이미 있음"을 놓치지 않는다). */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import type { ProjectInfo } from '@vibisual/shared';
 import { buildSkillCopyTargets, summarizeSkillCopy, SKILL_COPY_GLOBAL_TARGET } from './skillCopy.js';
 import type { SkillCopyResult } from '../../hooks/useAvailableSkills.js';
+
+// Windows 모양 경로로 본다. Node 는 `navigator.platform` 을 주므로 적어 두지 않으면 Linux 에서 대소문자를 가린다.
+beforeEach(() => { vi.stubGlobal('navigator', { platform: 'Win32' }); });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 const PROJECTS: Record<string, ProjectInfo> = {
   alpha: { name: 'alpha', path: 'C:/work/alpha' },

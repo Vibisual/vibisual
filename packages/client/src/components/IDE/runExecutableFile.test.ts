@@ -1,5 +1,5 @@
 /** §5.5 #17-27 ⑬ (h) — 실행 파일 → 명령 한 줄의 세 OS 규칙(틀리면 셸만 조용히 실패한다 — `C:\Program Files\…` 따옴표). */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 
 import {
   ADHOC_RUN_PREFIX,
@@ -9,6 +9,10 @@ import {
   executableName,
   executableWorkDir,
 } from './runExecutableFile.js';
+
+// Windows 모양 경로로 본다. Node 는 `navigator.platform` 을 주므로 적어 두지 않으면 Linux 에서 대소문자를 가린다.
+beforeEach(() => { vi.stubGlobal('navigator', { platform: 'Win32' }); });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('buildExecutableRunCommand', () => {
   it('windows — 큰따옴표로 감싸고 구분자를 역슬래시로 맞춘다', () => {

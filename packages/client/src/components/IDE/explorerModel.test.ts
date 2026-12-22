@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import type { WorkspaceEntry } from '@vibisual/shared';
 import {
   flattenExplorerRows,
@@ -8,6 +8,10 @@ import {
   appendPathToInput,
   type ExplorerDirCache,
 } from './explorerModel.js';
+
+// Windows 모양 경로로 본다. Node 는 `navigator.platform` 을 주므로 적어 두지 않으면 Linux 에서 대소문자를 가린다.
+beforeEach(() => { vi.stubGlobal('navigator', { platform: 'Win32' }); });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 /** §5.5 #17-19 — IDE 탐색기 순수 로직 테스트(트리 펴기 순서·경로 대소문자·구분자·상대화). */
 
