@@ -1,8 +1,6 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createServer, type Server as HttpServer } from 'node:http';
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
-import type { AddressInfo } from 'node:net';
 import { app, shell, BrowserWindow, protocol, Notification, session, powerMonitor, ipcMain } from 'electron';
 import { hasAppMessageBox, showAppMessageBox } from './appMessageBox';
 import { createHookRetirement, osEndSignals } from './hookLifecycle';
@@ -10,16 +8,19 @@ import { createQuitConfirmationGate } from './quitConfirmation';
 import { optimizer } from '@electron-toolkit/utils';
 import { inject, type DispatchFunc } from 'light-my-request';
 import type { Express } from 'express';
-import { followOuterDisconnect, isHoldPath, type InjectDispatch } from './injectDisconnect';
-import { isVerificationToolIngress } from './verificationToolIngress';
-import { releaseStartupJobs, unloadAllLocalModels, runServer, resolveAppMediaFile, resolveWorkspaceMediaStreamFile, shutdownDiskWriteQueue, flushPendingStreamWrites, flushPendingCheckpointSave, setBroadcastSink, setHookListenerPort, setHookListenerToken, setHookListenerIdentityFile, setHookHandlerPath, setEngineBridgeSourceDir, setCodexHookContext, setDebugLogDir, ensureHooksInstalledEverywhere, syncUsageCollectorAtBoot, syncCodexHooksAtBoot, retireVibisualHooks, recordDiagnostic, subAgentManager, stopAllPlays, closeStaticHost, setCmdTerminalController, setCmdBlockedNotifier, setWorkspaceTrash, setMicSettingsOpener, getUiLocale } from '@vibisual/server';
-import { IFRAME_PROXY_PATH, WORKSPACE_SITE_PATH, WORKSPACE_MEDIA_PATH, LOOPBACK_INGRESS_HEADER, LOOPBACK_INGRESS_VALUE, appIdOfMediaPath, isAppContentPath, isAppMediaPath, workspaceMediaMime } from '@vibisual/shared';
+import { startHookIngress, type HookIngressHandle } from './hookIngress/ingressHost';
+import { createInjector } from './hookIngress/injector';
+// §3.7 — 훅 입구 워커. electron-vite 가 별도 청크로 묶어 같은 프로세스의 스레드로 띄운다(child spawn 아님).
+import createHookIngressWorker from './hookIngress/ingressWorker?nodeWorker';
+import { releaseStartupJobs, unloadAllLocalModels, runServer, resolveAppMediaFile, resolveWorkspaceMediaStreamFile, shutdownDiskWriteQueue, flushPendingStreamWrites, flushPendingCheckpointSave, setBroadcastSink, setHookListenerPort, setHookListenerToken, setHookListenerIdentityFile, setHookHandlerPath, setEngineBridgeSourceDir, setCodexHookContext, setDebugLogDir, ensureHooksInstalledEverywhere, syncUsageCollectorAtBoot, syncCodexHooksAtBoot, retireVibisualHooks, recordDiagnostic, subAgentManager, stopAllPlays, closeStaticHost, setCmdTerminalController, setCmdBlockedNotifier, setWorkspaceTrash, setMicSettingsOpener, getUiLocale, getHookPolicyState, subscribeHookPolicy, summarizeMainTasks, getMainLoadContext } from '@vibisual/server';
+import { IFRAME_PROXY_PATH, WORKSPACE_SITE_PATH, WORKSPACE_MEDIA_PATH, appIdOfMediaPath, isAppContentPath, isAppMediaPath, workspaceMediaMime } from '@vibisual/shared';
 import { setupIpc, type IpcHub } from './ipc';
 import { startBackendBeforeWindow } from './backendStartup';
 import { ensureDesktopConsent, focusConsentWindow, closeConsentWindow } from './consentWindow';
 // §3.7 · §9 「창이 뜬 직후의 메인 스레드」 ④ — 메인 스레드 멈춤을 늘 기록한다(userData/logs/main-stall.log).
 //   시계는 시작 진입점(`bootstrap.ts`)이 본체를 읽기 **전에** 건다 — 여기서는 기준점과 시작 이정표만 찍는다.
-import { logStartupMilestone, logTransfer, markMainWindowShown } from './mainStallLog';
+import { logStartupMilestone, logTransfer, markMainWindowShown, setStallAttribution } from './mainStallLog';
+import { shutdownStallProfiler } from './stallProfiler';
 import { appMediaResponse } from './appMediaResponse';
 // §3.7 · §9 「시작 화면(스플래시)」 — 스플래시가 앞을 지키는 동안 본체 창은 숨긴 채 그리고, 준비가 끝나면 보인다.
 import { pendingStartupJobCount, setBootProgressSink, subscribeAppThemeChrome, atomicWriteFileSync } from '@vibisual/server';
@@ -42,17 +43,18 @@ import { chatBroadcast, initChatBridge, stopChatBridge } from './chat';
 import { initAutoUpdater, stopAutoUpdater, isUpdateInstallPending, runPendingUpdateInstall } from './updaterManager';
 import { openExternalWithNotice } from './externalOpen';
 import { killAllTerminals, terminalController, setTerminalCardIdentity } from './terminalManager';
-import { appendCrashLine, logCleanExit } from './crashLog';
+import { appendCrashLine, appendLogText, logCleanExit } from './crashLog';
+// §3.2.4 J축 — 조용할 때 회수에 입력 유휴·창 캐시·memory.log 를 대 준다.
+import { createQuietPurgeHooks } from './quietPurgeHooks';
 import { installWindowCrashRecovery } from './windowCrashRecovery';
 import { createMainDiagnostics } from './mainDiagnostics';
-import { LoopbackBodyBudget, readLoopbackBody } from './loopbackBody';
-import { forwardLoopbackResponse } from './loopbackResponse';
+import { LOOPBACK_BODY_LIMITS } from './loopbackBody';
 // §3.2.1 — 종료 직전 렌더러가 아직 안 저장한 손글씨(세션 입력·IDE 폼 초안·명령 히스토리)를 받아 낸다.
 import { flushRendererDrafts, releaseRendererDrafts } from './rendererFlush';
 import { waitForDurableDrafts } from './durableShutdown';
 import { mainStrings, fmt } from './strings';
 import { setVerificationAutomationAdapter, setAppMainInvoker } from '@vibisual/server';
-import { setProcessContainmentBackend } from '@vibisual/server';
+import { setProcessContainmentBackend, setQuietPurgeHooks } from '@vibisual/server';
 import { setApiCreditCipher } from '@vibisual/server';
 import { createApiCreditCipher } from './apiCreditCipher';
 import { createWindowsJobBackend } from './winJobObject.js';
@@ -75,7 +77,8 @@ import { createShellFolderOpener } from './shellFolderOpen';
 // (vibproxy 스킴 등록·Linux 캡처 스위치·크래시 수집·부팅 배너·단일 인스턴스 잠금)을 여기 다시 두지 마라 — 이미 늦다.
 
 let ipcHub: IpcHub | null = null;
-let hookListener: HttpServer | null = null;
+/** §3.7 「훅 입구는 워커 스레드에서」 — loopback 입구(워커, 못 뜨면 메인 리스너). */
+let hookIngress: HookIngressHandle | null = null;
 let primaryMainWindow: BrowserWindow | null = null;
 let backendBootFailed = false;
 let backendStartAttempted = false;
@@ -147,6 +150,29 @@ function isValidHookToken(incoming: string | string[] | undefined): boolean {
   const a = createHash('sha256').update(incoming).digest();
   const b = createHash('sha256').update(hookToken).digest();
   return timingSafeEqual(a, b);
+}
+
+/**
+ * §3.7 — 입구 워커가 죽고 같은 포트를 못 잡아 메인 리스너가 다른 포트로 섰다(드문 경우). 바깥이 이 앱을 찾는 자리를
+ * 새 포트로 다시 맞춘다 — 신원 파일·서버 코어의 dispatch 주소·터미널 카드 신원·이 프로세스가 깐 훅.
+ */
+function adoptHookPort(port: number): void {
+  try {
+    saveHookIdentity({ port, token: hookToken }, atomicWriteFileSync);
+    setHookListenerPort(port);
+    setTerminalCardIdentity({ port, token: hookToken, identityFile: hookIdentityPath().replace(/\\/g, '/') });
+    const installed = installedHooks;
+    if (installed) {
+      setCodexHookContext({ port, handlerPath: installed.handlerPath, token: hookToken });
+      ensureHooksInstalledEverywhere(port, installed.handlerPath, hookToken);
+      syncUsageCollectorAtBoot(port, installed.handlerPath, hookToken);
+      syncCodexHooksAtBoot(port, installed.handlerPath, hookToken);
+      installedHooks = { port, handlerPath: installed.handlerPath };
+    }
+    console.warn(`[main] hook ingress moved to port ${port}`);
+  } catch (err) {
+    console.warn('[main] hook port re-adoption failed:', err);
+  }
 }
 
 // §4 crashLog — 크래시 수집과 부팅 배너는 시작 진입점(`bootstrap.ts`)이 이 모듈보다 먼저 건다.
@@ -371,188 +397,6 @@ function createWindow(opts: { splash?: SplashHandle | null } = {}): void {
 }
 
 /**
- * §3.7 — hook 전용 loopback HTTP 리스너. in-process 모델에 남은 유일한 프로세스 경계다(hook·위임 dispatch 는 claude CLI 가 띄운
- * 외부 프로세스라 IPC 를 못 쓴다). 화이트리스트 밖은 404. 포트는 §3.6 인스톨러가 settings.json 에 적고 server 코어는 `setHookListenerPort()` 로 받는다.
- * 실제 IncomingMessage 를 Express 에 직접 먹이지 마라 — body 만 읽어 light-my-request `inject` 로 재디스패치한다.
- * light-my-request 가 `express.request` 프로토타입을 바꿔치기해 둔 상태라, 실제 req 가 Express 를 거치면 socket close 때
- * `req.destroy` 가 그쪽 것으로 풀려 크래시한다.
- */
-async function startHookListener(expressApp: Express, preferredPort: number): Promise<number> {
-  const bodyBudget = new LoopbackBodyBudget();
-  const server = createServer((req, res) => {
-    const path = (req.url ?? '').split('?')[0] ?? '';
-
-    // /health is public — health checks must not require auth.
-    const isHealth = path === '/health';
-    // §3.7 — 토큰 면제는 `/health` 하나뿐이다. dispatch 를 면제하지 마라 — 호출자는 자식 환경의 `VIBISUAL_TOKEN`(§5.5 #17-28 ⑧(b))을 쓸 수 있고,
-    // 면제하면 인증 없이 임의 지시문으로 새 에이전트를 스폰할 수 있다(`edgeId` 검사는 호출자를 안 보고,
-    // `text/plain` 본문이라 브라우저의 단순 요청(preflight 없음)으로도 닿는다).
-
-    // §5.3 #10-2 — 하네스 빌더 구축 경로. 외부 빌더(spawn 된 claude)가 버블·엣지·설정·kickoff 를 만드는 통로라 토큰 필수.
-    const isBuilderPath =
-      path === '/api/create-custom-agent' ||
-      path === '/api/task-edges' ||
-      path.startsWith('/api/agent-config/') ||
-      path.startsWith('/api/commands/');
-
-    // §5.13 (P) — 내부 앱 REST. 앱 이름을 여기 적지 않는다 — 모든 앱이 `/api/app/<id>/…` 아래라 이 한 줄이면 된다.
-    // 외부 `claude` 프로세스의 유일한 통로라 열어 두되 토큰 필수.
-    const isAppPath = path.startsWith('/api/app/');
-
-    // §5.5 #17-17 — 세션 목표 진행률 신고(외부 `claude` 가 유일한 호출자). `/progress` 로 끝나는 경로만 연다 —
-    // 목표 문장을 고치는 PUT/DELETE 는 열지 않는다(목표는 사용자의 것). 토큰 필수.
-    const isSessionGoalProgressPath =
-      path.startsWith('/api/session-goal/') && path.endsWith('/progress');
-
-    // §5.3 #10-4 — 오케스트라 지휘자의 **계획 신고**. 지휘자는 앱이 띄운 외부 `claude`/`codex` 프로세스라
-    //   이 loopback 이 유일한 통로다. `/plan` 으로 끝나는 경로만 연다 — 켬/끔·세부 설정은 사용자의 스위치라
-    //   열지 않는다(서버도 loopback 유입이면 403). 토큰 인증 필수(아래 분기).
-    // §5.3 #10-6 (F)(G) — 같은 지휘자의 규칙 조각 읽기(GET `/rules`)와 한 번에 등록(POST `/formation`)도 이 통로뿐이다.
-    const isOrchestraPlanPath =
-      path.startsWith('/api/orchestra/runs/') && (path.endsWith('/plan')
-        || (req.method === 'GET' && path.endsWith('/rules'))
-        || (req.method === 'POST' && path.endsWith('/formation')));
-
-    // §5.4 #36 (C) — 위성줄로 이어진 앱 노드에 **결과 파일을 담는** 창구. 부르는 쪽은 앱이 띄운 외부
-    //   `claude`/`codex` 프로세스라 이 loopback 이 유일한 통로다. `/output` 으로 끝나는 POST 만 연다 —
-    //   노드를 만들고·옮기고·지우는 손은 사용자의 것이라 열지 않는다. 토큰 인증 필수(아래 분기).
-    const isAppBubbleOutputPath = req.method === 'POST'
-      && path.startsWith('/api/app-bubbles/') && path.endsWith('/output');
-
-    // §4 엔진 다리 — 우리가 띄운 claude 세션에 실린 모드(`vibisual-bridge`)의 신고(턴·생존·사용량).
-    //   부르는 쪽이 그 claude 프로세스 안이라 이 loopback 이 유일한 통로다. POST 만 연다 — 상태 조회(GET)는
-    //   렌더러 전용이다. 토큰 인증 필수(아래 분기).
-    const isEngineBridgePath = req.method === 'POST' && path === '/api/engine-bridge';
-
-    // Procedure feedback is session-scoped server-side. Settings/deletion remain UI-only.
-    const isAutoGoalAgentPath = req.method === 'POST' && [
-      '/api/auto-goal/context', '/api/auto-goal/review', '/api/auto-goal/assess', '/api/auto-goal/outcome',
-    ].includes(path);
-
-    // All other whitelisted paths require the per-launch token (item #7).
-    if (
-      path !== '/health' &&
-      path !== '/api/hook-event' &&
-      path !== '/api/permission-check' &&
-      path !== '/api/codex-tool-check' &&
-      path !== '/api/codex-progress' &&
-      !isVerificationToolIngress(req.method, path) &&
-      path !== '/api/ask-user-question' &&
-      path !== '/api/task-edges/dispatch' &&
-      // §5.3 #10-2 (위임 결과 복구) — 끊긴 뒤 결과를 다시 받는 조회(`GET …/:cmdId`)와 취소(`POST …/:cmdId/cancel`).
-      //   부르는 쪽이 dispatch 와 같은 외부 프로세스라 같은 통로가 필요하다. 토큰 인증 필수(아래 분기).
-      !path.startsWith('/api/task-edges/dispatch/') &&
-      // §4 — 커스텀/스폰 에이전트의 작업 신고(did/userActions). 토큰 인증 필수.
-      path !== '/api/agent-report' &&
-      // §4 (CLI 사양 추종) — 에이전트 자율 컨텍스트 압축 요청. 큐에 얹는 시점은 그 턴이 끝난 뒤라
-      //   여기서 여는 것은 "대기표에 적기"까지다. 토큰 인증 필수.
-      path !== '/api/agent-compact' &&
-      // §5.5 #17-27 ⑮ (i) — 에이전트의 IDE 웹 페이지 판 조작. 이것만 연다 — 판 신고·응답(`/presence`·`/reply`)은 화면 전용이라
-      //   열지 않는다(에이전트가 결과를 지어내지 못하게). 토큰 인증 필수.
-      path !== '/api/preview-control' &&
-      // §4 — 커스텀/스폰 에이전트의 사용자 질문 카드(question + prompts). 토큰 인증 필수.
-      path !== '/api/agent-questions' &&
-      // §4 — 커스텀/스폰 에이전트의 검수 요청 카드(changes + checkpoints). 토큰 인증 필수.
-      path !== '/api/agent-review' &&
-      // §4 — 커스텀/스폰 에이전트의 번호 목록 정렬 카드(items). 토큰 인증 필수.
-      path !== '/api/agent-list' &&
-      // §7.11 — 커스텀/스폰 에이전트의 서버 iframe 신고(url). 토큰 인증 필수.
-      path !== '/api/agent-iframe' &&
-      // §4 (CMD 터미널 ⑥) — 임베디드 PTY 제어. §10 'HTTP/REST API 외부 노출' 이 아니다 — 127.0.0.1 바인드 + 토큰 인증을 지나는
-      // 카드 경로와 같은 규율의 loopback ingress 다. `/api/cmd/send` 는 prefill 까지만, 개행(Enter)은 절대 보내지 않는다(§4 ToS 합법선).
-      path !== '/api/cmd/send' &&
-      path !== '/api/cmd/read' &&
-      path !== '/api/cmd/wait' &&
-      // §5.14 — 플레이 버블의 실행 레시피 등록. 등록만 열고 기동(`/start`)은 열지 않는다(서버는 사용자가 버튼으로 켠다). 토큰 필수.
-      path !== '/api/play-recipe' &&
-      // §4 — 사용량 수집기(statusLine)가 미는 Claude.ai 한도 사용률. statusLine 은 외부 프로세스라 이 loopback 이 유일한 길. 토큰 필수.
-      path !== '/api/rate-limits' &&
-      // §4 — 서브에이전트 행 수집기(`subagentStatusLine`)가 미는 토큰 사용량·모델·사고 깊이. statusLine 과 같은 이유로 유일한 길. 토큰 필수.
-      path !== '/api/subagent-statusline' &&
-      !isAppPath &&
-      !isAppBubbleOutputPath &&
-      !isSessionGoalProgressPath &&
-      !isOrchestraPlanPath &&
-      !isAutoGoalAgentPath &&
-      !isEngineBridgePath &&
-      !isBuilderPath
-    ) {
-      res.statusCode = 404;
-      res.end('Vibisual hook listener — only hook ingest, edge dispatch, harness-builder construction routes and /health are served here.');
-      req.resume();
-      return;
-    }
-
-    if (!isHealth && !isValidHookToken(req.headers['x-vibisual-hook-token'])) {
-      res.statusCode = 401;
-      res.end('Unauthorized');
-      req.resume();
-      return;
-    }
-
-    // §3.7 — 위임 엣지 dispatch 와 `/api/permission-check`(§5.3 #12-1 권한 팝업의 동기 게이트, PreToolUse 훅 경유)도 외부 claude 가 부르는
-    // 경로라 화이트리스트에 둔다 — 빠지면 404 로 막혀 `permissionBroker` 모달이 안 뜬다.
-    void readLoopbackBody(req, res, bodyBudget).then(async (body): Promise<void> => {
-      if (!body) return;
-      try {
-        if (res.destroyed || res.writableEnded) return;
-        // §5.3 #12-1 — 이 요청이 loopback 에서 왔다고 표시한다. 토큰은 스폰한 프로세스의 env·프롬프트에 실려 나간 값이라
-        // 토큰 보유가 곧 사용자 의사가 아니다 — 서버는 이 표식으로 권한 축을 동결한다. 같은 이름의 헤더가 와도 덮어쓴다(지우지 못하게).
-        const ingressHeaders = { ...(req.headers as Record<string, string | string[]>) };
-        ingressHeaders[LOOPBACK_INGRESS_HEADER] = LOOPBACK_INGRESS_VALUE;
-        // §5.3 #10-2 · #12-1-B — 결과를 붙드는 dispatch·조회와 권한 카드 창구는 바깥 호출자가 끊기면 안쪽 응답도 끊는다. 안 그러면 끊긴 호출자에게
-        //   결과를 건넸다고 적혀, 그 결과를 기다리던 턴이 받지 못한 채 완료로 끝날 수 있다.
-        const target = expressApp as unknown as InjectDispatch;
-        const dispatchFn = (isHoldPath(path) ? followOuterDisconnect(res, target) : target) as unknown as DispatchFunc;
-        await inject(dispatchFn, {
-          method: (req.method ?? 'GET') as 'GET',
-          url: req.url ?? path,
-          headers: ingressHeaders,
-          payload: body.payload,
-        }).then((injected) => {
-          if (res.destroyed || res.writableEnded) return;
-          forwardLoopbackResponse(res, injected);
-        }).catch((err: unknown) => {
-          // 바깥이 먼저 끊겨 안쪽을 끊은 경우 — 받을 쪽이 없다.
-          if (res.writableEnded || res.destroyed) return;
-          res.statusCode = 500;
-          res.end(`hook dispatch failed: ${err instanceof Error ? err.message : String(err)}`);
-        });
-      } finally { body.release(); }
-    }).catch((error: unknown) => {
-      mainDiagnostics.report('hook', error);
-      try {
-        if (!res.destroyed && !res.writableEnded) { res.statusCode = 500; res.end('Hook dispatch failed'); }
-      } catch { /* The response stream also owns asynchronous write errors. */ }
-    });
-  });
-  hookListener = server;
-  // The temporary listen/fallback handler below is removed after startup; runtime errors still need an owner.
-  server.on('error', (error) => { if (server.listening) mainDiagnostics.report('hook-listener', error); });
-  // 저장된 선호 포트를 먼저 시도하고, 점유됐으면(EADDRINUSE 등) 동적 포트(:0)로 폴백한다.
-  // 단일 인스턴스 락이 우리 자신끼리의 경쟁은 막으므로, 폴백은 외부 프로세스가 그 포트를
-  // 가로챈 드문 경우에만 발생한다. 폴백 시에도 bootBackend 가 실제 포트를 다시 저장한다.
-  await new Promise<void>((resolve, reject) => {
-    let triedFallback = false;
-    const onError = (err: NodeJS.ErrnoException): void => {
-      if (!triedFallback && preferredPort > 0) {
-        triedFallback = true;
-        console.warn(`[main] preferred hook port ${preferredPort} unavailable (${err.code ?? err.message}) — falling back to a dynamic port`);
-        server.listen(0, '127.0.0.1');
-        return;
-      }
-      reject(err);
-    };
-    server.on('error', onError);
-    server.listen(preferredPort > 0 ? preferredPort : 0, '127.0.0.1', () => {
-      server.removeListener('error', onError);
-      resolve();
-    });
-  });
-  return (server.address() as AddressInfo).port;
-}
-
-/**
  * §3.7 — `vibproxy://proxy/…` 요청을 in-process Express 로 합성 디스패치한다. <iframe> 엘리먼트 로드는 fetch 몽키패치로
  * 가로챌 수 없어 이 프로토콜 핸들러가 유일한 길이다. 허용 접두사 밖은 404, 응답은 rawPayload(Buffer) 그대로(바이너리 무손실).
  * light-my-request `inject` 로 디스패치하므로 startHookListener 의 req.destroy 크래시 경로와 무관하다.
@@ -695,6 +539,31 @@ async function bootBackend(): Promise<void> {
   //   다른 OS 는 null — 서버가 종전 detached 그룹 + 감시로 간다. 바인딩이 실패해도 null(감시가 받친다).
   setProcessContainmentBackend(createWindowsJobBackend(process.platform));
 
+  // §3.2.4 J축 — 일이 끝나고 사람도 안 만질 때만 메모리 축소 GC 를 돈다. 창은 우리 BrowserWindow 만(외부 웹뷰에 보낼 이유가 없다).
+  setQuietPurgeHooks(createQuietPurgeHooks({
+    getSystemIdleTime: () => powerMonitor.getSystemIdleTime(),
+    getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
+    getAllWebContents: () => BrowserWindow.getAllWindows().map((w) => w.webContents),
+    getAppMetrics: () => app.getAppMetrics(),
+    appendLog: appendLogText,
+  }));
+
+  // §9 멈춤 원인 기록 — 멈춤 줄에 그 사이 돈 일과 지금 부하(열린 프로젝트·일하는 버블·훅 줄)를 붙여 오래 켜 둔 탓과 세션 수를 가른다.
+  //   서버를 띄우기 앞에 건다 — 뒤에 걸면 가장 긴 부팅 멈춤이 원인 없이 적힌다.
+  setStallAttribution({
+    tasksBetween: summarizeMainTasks,
+    context: () => {
+      const load = getMainLoadContext();
+      const hook = hookIngress?.stats();
+      return {
+        projects: load.projects,
+        sessions: load.activeAgents,
+        hookQueue: hook?.queued ?? 0,
+        hookInFlight: hook?.inFlight ?? 0,
+        hookMode: hook?.mode ?? 'none',
+      };
+    },
+  });
   // server 코어를 in-process 구동 — HTTP listen / ws 없이 Express app 만 받는다.
   const handle = await runServer();
   // §9 「시작 화면(스플래시)」 — 서버 코어의 복원은 끝났다. 진척 창구를 걷고, 바깥 에이전트가 닿을 길(훅 리스너·설치)을 연다.
@@ -715,7 +584,19 @@ async function bootBackend(): Promise<void> {
   // 유지되어, 이전 인스턴스가 스폰한 외부 에이전트의 loopback curl 이 끊기지 않는다.
   const identity = loadHookIdentity();
   hookToken = identity.token;
-  const hookPort = await startHookListener(handle.app, identity.preferredPort);
+  hookIngress = await startHookIngress({
+    injector: createInjector(handle.app),
+    preferredPort: identity.preferredPort,
+    token: hookToken,
+    limits: LOOPBACK_BODY_LIMITS,
+    isTokenValid: isValidHookToken,
+    createWorker: createHookIngressWorker,
+    policy: { get: getHookPolicyState, subscribe: subscribeHookPolicy },
+    report: (where, error) => mainDiagnostics.report(where === 'hook-listener' ? 'hook-listener' : 'hook', error),
+    onPortChanged: (port) => adoptHookPort(port),
+  });
+  const hookPort = hookIngress.port;
+  console.log(`[main] hook ingress: ${hookIngress.mode === 'worker' ? 'worker thread' : 'main thread (fallback)'}`);
   // 실제 바인드된 포트·토큰을 확정 저장 → 다음 실행이 같은 값을 선호 포트/토큰으로 재사용.
   saveHookIdentity({ port: hookPort, token: hookToken }, atomicWriteFileSync);
   // §3.7 — server 코어가 커스텀 위임 엣지 dispatch curl URL 을 이 포트로 조립하도록 주입.
@@ -748,9 +629,14 @@ async function bootBackend(): Promise<void> {
       const focused = BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused());
       if (focused) return;
       const s = mainStrings(safeUiLocale());
+      // §4 (CMD 2차 ⑪(D)) — 턴 끝·주의는 "기다린다" 제목을 쓰지 않는다(일이 끝난 것을 막힌 것으로 읽힌다).
+      const fallback = !notice.attention ? s.cmdBlockedBody
+        : notice.attention === 'turnEnd' ? s.cmdTurnEndBody
+        : notice.attention === 'error' ? s.cmdErrorBody
+        : s.cmdAttentionBody;
       new Notification({
-        title: fmt(s.cmdBlockedTitle, { label: notice.label }),
-        body: notice.reason ?? s.cmdBlockedBody,
+        title: notice.attention ? notice.label : fmt(s.cmdBlockedTitle, { label: notice.label }),
+        body: notice.reason ?? fallback,
         silent: false,
       }).show();
     } catch { /* 알림은 표시 전용 — 실패해도 작업에 영향 없음 */ }
@@ -1165,6 +1051,9 @@ function finishApprovedQuit(): void {
   // 없으면 그 사이 팅긴 것으로 판별된다.
   logCleanExit();
 
+  // §9 멈춤 원인 기록 — 재던 CPU 프로파일은 쓰지 않고 끊는다(종료를 늦추지 않게).
+  shutdownStallProfiler();
+
   // §9 「시작 화면(스플래시)」 — 이번 실행에서 바꾼 언어·테마를 다음 스플래시의 첫 칠로 남긴다(표시 캐시 — 바뀐 값만 쓴다).
   if (!backendBootFailed) saveSplashDisplayCache();
 
@@ -1190,15 +1079,11 @@ function finishApprovedQuit(): void {
   ipcHub?.stop();
   ipcHub = null;
 
-  const listenerClose = hookListener
-    ? new Promise<void>((resolve) => {
-        // close() 는 **열려 있는 연결이 다 끝나야** 콜백이 온다. 훅 curl 이 물고 있으면
-        // 그만큼 종료가 밀리므로 소켓을 먼저 끊는다(node 18.2+, 없으면 조용히 건너뜀).
-        try { hookListener!.closeAllConnections?.(); } catch { /* 이미 닫힘/미지원 */ }
-        hookListener!.close(() => resolve());
-      })
+  // 열린 연결을 먼저 끊고 닫는다(훅이 물고 있으면 종료가 밀린다) — 워커·메인 리스너 모두 `close()` 가 맡는다.
+  const listenerClose = hookIngress
+    ? hookIngress.close().catch((err: unknown) => { console.warn('[main] hook ingress close failed:', err); })
     : Promise.resolve();
-  hookListener = null;
+  hookIngress = null;
 
   // §4 메신저 브리지 — 아웃바운드 연결·재시도 타이머 정리(닫을 리스너 소켓은 없다).
   const chatClose = stopChatBridge().catch((err: unknown) => {

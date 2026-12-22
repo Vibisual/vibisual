@@ -2,11 +2,8 @@ import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } fr
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { CMD_CLI_KINDS, type CmdCliKind , TOKEN_SAVER_LIMITS } from '@vibisual/shared';
-
-/** §4 (CMD ⑧) — 고른 CLI 가 "셸만"인가(모델 칸을 감출지 판정). 표를 읽는다 — 문자열 비교 ❌. */
-function cliKindIsShell(kind: CmdCliKind | undefined): boolean {
-  return (CMD_CLI_KINDS.find((k) => k.value === (kind ?? 'claude'))?.bin ?? 'claude') === '';
-}
+// §4 (CMD ⑧·⑭) — 고른 CLI 에 따라 이 창이 갈리는 판정(표를 읽는 순수 함수).
+import { cmdCliView, permissionModeForCliChange } from './cmdCliView.js';
 import type { AgentConfig, AgentDefinition, AgentProvider } from '@vibisual/shared';
 import {
   AVAILABLE_AGENT_TOOLS,
@@ -36,13 +33,6 @@ import {
   resolveCodexPermission,
   canCodexPromptForPermission,
   AVAILABLE_SETTING_SOURCES,
-  AVAILABLE_AUTOCOMPACT_VALUES,
-  AUTOCOMPACT_OFF,
-  isAutoCompactOn,
-  turnCompactTriggerTokens,
-  TURN_COMPACT_TRIGGER_RATIO,
-  resolveAutoCompact,
-  applyAutoCompactFloor,
   normalizeBashTimeoutMs,
   BASH_TIMEOUT_MS_MAX,
   BASH_DEFAULT_TIMEOUT_MS_CLI_DEFAULT,
@@ -83,9 +73,8 @@ import { codexModelOptionsFor, codexEffortOptionsFor } from '../Codex/codexSelec
 import { codexInheritedOptionFor, codexInheritedValueText } from '../Codex/codexInheritedLabel.js';
 import { useCodexEffectiveConfig } from '../Codex/useCodexEffectiveConfig.js';
 import { localContextPlaceholder, localTemperaturePlaceholder, useLocalSampling } from '../LocalModel/localEffective.js';
-import { AutoCompactConfirm, type AutoCompactConfirmKind } from './AutoCompactConfirm.js';
+import { SelfCompactConfirm } from './SelfCompactConfirm.js';
 import { useGraphStore } from '../../stores/graphStore.js';
-import { pickCompactFloorSource } from '../../utils/compactFloor.js';
 import { useBackdropDismiss, useOutsidePressDismiss } from '../../hooks/usePopupDismiss.js';
 // §5.5 #17-33 ⑦ — 고른 스킬이 실제로 실리는지(깔림·켜짐)를 말하고, 그 자리에서 살린다.
 import { installPluginSkill } from '../../hooks/useAvailableSkills.js';
@@ -95,6 +84,7 @@ import { resolveSkillPluginState, skillLoadsNow } from '@vibisual/shared';
 import { RECENT_USE_RING, normalizeRecentUseRingCount } from '@vibisual/shared';
 import { SkillStateTag } from '../SkillStateTag.js';
 import { clientPathPlatform } from '../../utils/platform.js';
+import { AGENT_ROLLOVER_CHOICES, agentRolloverChoiceOf, agentRolloverValueOf, withAgentRolloverPayload, type AgentRolloverChoice } from './agentRolloverChoice.js';
 
 const API_BASE = '';
 
@@ -542,10 +532,14 @@ export function AgentConfigPopup({
   // §4 (설정 3층) — 저장분이 없으면 설정 창 기본을 따른다. 내장값으로 떨어지면 서버와 답이 갈려 저장 때 고른 적 없는 값이 박힌다.
   const userDefaults = useGraphStore((st) => st.userDefaults);
   const base = config ?? { ...resolveAgentDefaults(userDefaults), color: currentColor };
+  // §4 (CMD ⑧) — 이 CMD 버블이 띄울 CLI. CMD(임베디드 터미널) 버블에서만 의미가 있어
+  //   아래 화면에서도 그 경우에만 칸이 뜬다(헤드리스는 이 값을 읽지 않는다).
+  const [cliKind, setCliKind] = useState<CmdCliKind | undefined>(base.cliKind);
   // §5.19 (G) — 이 버블이 **내 PC 에서 도는 모델**인가. 아래 화면의 모든 갈림이 이 한 줄만 본다.
   //   `provider` 는 창을 열어 둔 사이에도 왕복마다 갱신되므로(문맥 게이지·누적 토큰) `base` 사본이
   //   아니라 **지금 값**(`config`)을 읽는다 — 사본을 그리면 열어 둔 창만 과거를 보여 준다.
-  const provider = config?.provider;
+  //   Codex CMD 는 코덱스 칸을 같은 모양으로 그리되 값이 `cmdProvider` 에 산다(§4 CMD ⑭).
+  const { provider, isCodexCmd, isShellOnly, settingsIgnored } = cmdCliView(config, cliKind);
   const isLocal = provider?.kind === 'local-llama';
   /** §5.25 (J) — 코덱스 CLI 버블인가. `!isProviderAgent` 로 접는 칸은 클로드 CLI 스폰 인자·env 라, 코덱스에 그리면 거짓 선택지가 된다. */
   const isCodex = provider?.kind === 'codex-cli';
@@ -566,33 +560,6 @@ export function AgentConfigPopup({
     description: t(`panel.agentConfig.permissionMode.${v}`),
   })), [t]);
   const ISOLATION_OPTIONS: SelectOption[] = useMemo(() => ISOLATION_VALUES.map((v) => ({ value: v, description: t(`panel.agentConfig.isolation.${v}`) })), [t]);
-  // §4 (CLI 사양 추종) (5) — 자동 압축 창(명령 사이 기준, 2026-10-05 부터 스폰 `--autocompact` 에는 안 실린다).
-  // 빈 값 = 설정 창 전역을 따름(꺼짐 ❌). 빈 값 라벨은 지금 적용되는 값이다(§5.25 (G-2)).
-  const globalAutoCompact = userDefaults?.agentConfig?.autoCompact;
-  const AUTOCOMPACT_OPTIONS: SelectOption[] = useMemo(() => {
-    const valueLabel = (v: string): string => (
-      v === AUTOCOMPACT_OFF ? t('panel.agentConfig.autoCompact.offLabel') : v === 'auto' ? 'auto' : `${Number(v) / 1000}k`
-    );
-    const inherited = resolveAutoCompact(undefined, globalAutoCompact);
-    // 설정 창에 목록 안의 값이 있으면 그 값이 이긴다(resolveAutoCompact 가 같은 판정을 한다).
-    const fromOptions = inherited === globalAutoCompact?.trim();
-    return AVAILABLE_AUTOCOMPACT_VALUES.map((v) => ({
-      value: v,
-      label: v === ''
-        ? t('panel.agentConfig.effective.resolved', {
-          value: valueLabel(inherited),
-          source: fromOptions ? t('panel.agentConfig.effective.sourceOptions', { options: t('panel.options.title') }) : t('panel.agentConfig.effective.sourceBuiltin'),
-        })
-        : valueLabel(v),
-      description: v === ''
-        ? t('panel.agentConfig.autoCompact.unsetFollows', { options: t('panel.options.title') })
-        : v === AUTOCOMPACT_OFF
-          ? t('panel.agentConfig.autoCompact.off')
-          : v === 'auto'
-            ? t('panel.agentConfig.autoCompact.auto')
-            : t('panel.agentConfig.autoCompact.tokens', { tokens: `${Number(v) / 1000}k` }),
-    }));
-  }, [t, globalAutoCompact]);
   // §5.3 — 기억 범위. 'default' 는 저장 안 하는 값(레포 공용 기억)이라 맨 앞.
   const MEMORY_OPTIONS: SelectOption[] = useMemo(() => (
     ['default', ...AGENT_MEMORY_SCOPES].map((v) => ({ value: v, description: t(`panel.agentConfig.memory.${v}`) }))
@@ -633,11 +600,6 @@ export function AgentConfigPopup({
   }), [t]);
 
   const [model, setModel] = useState(base.model);
-  // §4 (CMD ⑧) — 이 CMD 버블이 띄울 CLI. CMD(임베디드 터미널) 버블에서만 의미가 있어
-  //   아래 화면에서도 그 경우에만 칸이 뜬다(헤드리스는 이 값을 읽지 않는다).
-  const [cliKind, setCliKind] = useState<CmdCliKind | undefined>(base.cliKind);
-  // 순수 셸이면 모델 칸이 가리키는 대상이 없다 — 빈칸을 남기느니 감춘다.
-  const isShellOnly = isCmdAgent && cliKindIsShell(cliKind);
   // §4 — 특정 풀ID 핀. undefined = alias=latest 모드.
   const [modelVersion, setModelVersion] = useState<string | undefined>(base.modelVersion);
   // §5.5 #17-20 ⑥ — UI 는 없지만 저장 때 함께 실을 값(빠지면 IDE 디버그 뷰에서 켠 MCP 도구가 [저장]으로 꺼진다).
@@ -673,7 +635,6 @@ export function AgentConfigPopup({
     const v = (base.fallbackModel ?? '').trim();
     return v !== '' && !listModelFamilies(modelRegistry).includes(v);
   });
-  const [autoCompact, setAutoCompact] = useState(base.autoCompact ?? '');
   const [excludeDynamicSections, setExcludeDynamicSections] = useState(base.excludeDynamicSystemPromptSections === true);
   const [settingSources, setSettingSources] = useState<string[]>([...(base.settingSources ?? [])]);
   const [safeMode, setSafeMode] = useState(base.safeMode === true);
@@ -702,14 +663,15 @@ export function AgentConfigPopup({
   // §4 (CLI 사양 추종) — Bash 타임아웃(초). 0 = 미설정. 상한 쪽이 "600초에서 걸린다"를 푸는 축.
   const [bashDefaultTimeoutSec, setBashDefaultTimeoutSec] = useState(bashMsToSec(base.bashDefaultTimeoutMs));
   const [bashMaxTimeoutSec, setBashMaxTimeoutSec] = useState(bashMsToSec(base.bashMaxTimeoutMs));
-  // §5.3 #9-1 (J~M) — 이 에이전트만의 토큰 절약. **0 = 전역을 따른다**(위 Bash 타임아웃과 같은 규약).
+  // §5.3 #9-1 (J·K·M) — 이 에이전트만의 토큰 절약. **0 = 전역을 따른다**(위 Bash 타임아웃과 같은 규약).
   //   여기 넣은 값은 전역보다 **더 조일 때만** 뜻이 있다 — 절약 축에서는 안전한 방향이다.
   const [bashMaxOutputChars, setBashMaxOutputChars] = useState(base.bashMaxOutputChars ?? 0);
   const [mcpMaxOutputTokens, setMcpMaxOutputTokens] = useState(base.mcpMaxOutputTokens ?? 0);
   const [maxOutputTokens, setMaxOutputTokens] = useState(base.maxOutputTokens ?? 0);
   const [maxThinkingTokens, setMaxThinkingTokens] = useState(base.maxThinkingTokens ?? 0);
-  const [autoCompactPct, setAutoCompactPct] = useState(base.autoCompactPct ?? 0);
   const [disableNonEssentialModelCalls, setDisableNonEssentialModelCalls] = useState(base.disableNonEssentialModelCalls ?? false);
+  // §5.26 (P) R축 — 이 칸만 전역을 끌 수도 있다(대화 모양을 바꾸는 축이라 "조이기만"의 예외).
+  const [sessionRolloverChoice, setSessionRolloverChoice] = useState<AgentRolloverChoice>(agentRolloverChoiceOf(base.sessionRollover));
   const [disallowedTools, setDisallowedTools] = useState<string[]>([...(base.disallowedTools ?? [])]);
   /** §5.3 #12-1-A — 도구별 확인 목록. Tools·Disallowed 와 직교 — 권한 모드가 통과시켰을 호출도 물어보고 쓴다. */
   const [askTools, setAskTools] = useState<string[]>([...(base.askTools ?? [])]);
@@ -750,6 +712,7 @@ export function AgentConfigPopup({
   const [rulesHistoryOpen, setRulesHistoryOpen] = useState(false);
   const rulesHistory = base.rulesHistory ?? [];
   const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [contextItems, setContextItems] = useState<{ name: string; type: string; summary?: string; lines?: number; path?: string }[]>([]);
   const [contextOpen, setContextOpen] = useState(false);
   /** §5.5 #17-33 ⑦ — 서버와 같은 `AvailableSkill` 모양을 쓴다(따로 들면 새 칸이 조용히 빠진다). */
@@ -824,13 +787,15 @@ export function AgentConfigPopup({
       window.removeEventListener('resize', tick);
     };
   }, [view]);
-  const [codexModelId, setCodexModelId] = useState(provider?.modelId ?? '');
-  const [codexEffort, setCodexEffort] = useState(provider?.reasoningEffort ?? '');
-  const [codexAdvanced, setCodexAdvanced] = useState<CodexAdvancedDraft>(() => ({ reasoningSummary: provider?.reasoningSummary, personality: provider?.personality, serviceTier: provider?.serviceTier, autoCompactTokenLimit: provider?.autoCompactTokenLimit }));
-  const [codexWebSearch, setCodexWebSearch] = useState(provider?.webSearch ?? '');
-  const [codexTools, setCodexTools] = useState<CodexToolPolicy>(() => normalizeCodexToolPolicy(provider?.codexTools) ?? {});
-  const [codexVerbosity, setCodexVerbosity] = useState(provider?.modelVerbosity ?? '');
-  const [codexNetwork, setCodexNetwork] = useState(provider?.networkAccess === undefined ? '' : String(provider.networkAccess));
+  // CMD 는 지금 다른 CLI 로 열려 있어도 저장해 둔 코덱스 칸에서 출발한다 — 창 안에서 코덱스로 바꿨을 때 빈칸이면 저장이 그 값을 지운다.
+  const codexSeed = isCmdAgent ? config?.cmdProvider : provider;
+  const [codexModelId, setCodexModelId] = useState(codexSeed?.modelId ?? '');
+  const [codexEffort, setCodexEffort] = useState(codexSeed?.reasoningEffort ?? '');
+  const [codexAdvanced, setCodexAdvanced] = useState<CodexAdvancedDraft>(() => ({ reasoningSummary: codexSeed?.reasoningSummary, personality: codexSeed?.personality, serviceTier: codexSeed?.serviceTier, autoCompactTokenLimit: codexSeed?.autoCompactTokenLimit }));
+  const [codexWebSearch, setCodexWebSearch] = useState(codexSeed?.webSearch ?? '');
+  const [codexTools, setCodexTools] = useState<CodexToolPolicy>(() => normalizeCodexToolPolicy(codexSeed?.codexTools) ?? {});
+  const [codexVerbosity, setCodexVerbosity] = useState(codexSeed?.modelVerbosity ?? '');
+  const [codexNetwork, setCodexNetwork] = useState(codexSeed?.networkAccess === undefined ? '' : String(codexSeed.networkAccess));
   /** §5.25 (G-2) — 빈 칸에 실제 적용될 값의 근거(코덱스가 작업 폴더에서 읽을 설정 파일). 못 읽으면 `'failed'` — 빈 목록이면 파일 값을 없는 것으로 읽는다. */
   const codexConfig = useCodexEffectiveConfig(isCodex, agentId);
   const codexModelOptions: SelectOption[] = useMemo(
@@ -848,8 +813,10 @@ export function AgentConfigPopup({
   );
   /** 비워 둔 칸의 선택지 한 줄 — 지금 고른 모델·권한 모드(저장 전 값)로 판정한다. */
   const codexParentProvider = resolveAgentDefaults(userDefaults, 'codex', projectPath, clientPathPlatform()).provider;
+  // 앱이 거는 위임 제한은 턴을 앱이 띄울 때만 걸린다 — 터미널의 코덱스에는 없다.
+  const codexDelegation = !isCodexCmd && strictStripSet.size > 0;
   const codexInheritedFor = (field: CodexInheritedField): { label: string; description: string } => (
-    codexParentProvider?.[field] !== undefined && !(field === 'webSearch' && strictStripSet.size > 0)
+    codexParentProvider?.[field] !== undefined && !(field === 'webSearch' && codexDelegation)
       ? { label: t('panel.agentConfig.effective.resolved', { value: codexInheritedValueText(t, field, String(codexParentProvider[field])), source: t('providers.inheritProject') }), description: t('providers.individualSettingsHint', { inherit: t('providers.inheritProject') }) }
       : codexInheritedOptionFor(t, field, {
       config: codexConfig,
@@ -857,9 +824,18 @@ export function AgentConfigPopup({
       // 목록은 스냅샷으로 온다 — 창이 열릴 때 비어 있으면 서버에도 없는 것이라 "확인 중"이 아니라 "읽지 못함"이다.
       modelsLoaded: true,
       sandbox: resolveCodexPermission(permissionMode).sandbox,
-      delegation: strictStripSet.size > 0,
+      delegation: codexDelegation,
     })
   );
+  const handleCliKindChange = (next: CmdCliKind): void => {
+    setPermissionMode(permissionModeForCliChange({
+      from: cliKind,
+      to: next,
+      permissionMode,
+      defaultFor: (engine) => resolveAgentDefaults(userDefaults, engine, projectPath, clientPathPlatform()).permissionMode,
+    }));
+    setCliKind(next);
+  };
   // 조회·새로고침은 저장된 강도도 바꾸지 않는다. 모델을 직접 고른 순간에만 강도를 상속으로 돌린다.
   const handleCodexModelChange = (value: string): void => {
     if (value === codexModelId) return;
@@ -869,7 +845,7 @@ export function AgentConfigPopup({
 
   /** 저장할 코덱스 `provider` — 바닥은 지금 스토어 값이다(연 시점 사본이면 왕복이 갱신한 토큰 값이 뒤로 간다). */
   const buildCodexProvider = useCallback((): AgentProvider | undefined => {
-    const live = useGraphStore.getState().agentConfigs[agentId]?.provider ?? provider;
+    const live = useGraphStore.getState().agentConfigs[agentId]?.[isCodexCmd ? 'cmdProvider' : 'provider'] ?? provider;
     if (!live) return undefined;
     const picked = codexModels?.models.find((m) => m.slug === codexModelId);
     const next: AgentProvider = { ...live, kind: 'codex-cli', modelId: codexModelId };
@@ -887,7 +863,7 @@ export function AgentConfigPopup({
     if (codexNetwork) next.networkAccess = codexNetwork === 'true';
     else delete next.networkAccess;
     return next;
-  }, [agentId, provider, codexModelId, codexEffort, codexModels, codexWebSearch, codexVerbosity, codexNetwork, codexTools, codexAdvanced]);
+  }, [agentId, provider, isCodexCmd, codexModelId, codexEffort, codexModels, codexWebSearch, codexVerbosity, codexNetwork, codexTools, codexAdvanced]);
 
   const handleSwitchLocalModel = useCallback(() => {
     openLocalModelWindow(agentId);
@@ -1139,13 +1115,12 @@ export function AgentConfigPopup({
     presetId,
     // §4 — '' = alias=latest. 위층의 핀을 되돌리려면 빈 문자열이 건너가야 한다.
     modelVersion: modelVersion ?? '',
-    // §4 (CMD ⑧) — 고른 CLI. 'claude'(기본)는 undefined 로 보내 직렬화를 최소화한다.
-    cliKind: cliKind && cliKind !== 'claude' ? cliKind : undefined,
+    // §4 (CMD ⑧) — 고른 CLI. 고른 적 없는 기본('claude')은 보내지 않되, 다른 CLI 에서 되돌릴 때는 명시로 보낸다 — 서버는 빈 칸을 "이전 값 유지"로 읽는다.
+    cliKind: cliKind && (cliKind !== 'claude' || base.cliKind) ? cliKind : undefined,
     // §5.5 #17-20 ⑥ — PUT 은 config 전량을 재구축하므로 이 창이 모르는 `mcpServers` 도 실어야 한다(빠지면 저장 때 조용히 꺼진다).
     mcpServers: mcpServers && mcpServers.length > 0 ? mcpServers : undefined,
     // §4 (CLI 사양 추종) — 미설정은 빈 값으로 보낸다(플래그는 스폰부가 정한다) — "이 버블은 안 쓴다"가 위층에 닿아야 한다.
     fallbackModel: fallbackModel.trim(),
-    autoCompact: autoCompact.trim(),
     excludeDynamicSystemPromptSections: excludeDynamicSections,
     settingSources,
     safeMode,
@@ -1180,68 +1155,46 @@ export function AgentConfigPopup({
     mcpMaxOutputTokens,
     maxOutputTokens,
     maxThinkingTokens,
-    autoCompactPct,
     disableNonEssentialModelCalls,
+    // 따름은 키 없음 — 저장 본문에서는 `withAgentRolloverPayload` 가 `null` 로 바꿔 실어 전역 따름으로 푼다.
+    sessionRollover: agentRolloverValueOf(sessionRolloverChoice),
     // §5.19 (G) — 프로바이더는 저장 순간의 스토어 값 위에 만진 칸만 얹는다. 로컬·코덱스가 아니면 안 보낸다(서버가 유지).
-    provider: isLocal ? buildLocalProvider() : isCodex ? buildCodexProvider() : undefined,
+    provider: isLocal ? buildLocalProvider() : isCodex && !isCodexCmd ? buildCodexProvider() : undefined,
+    // §4 (CMD ⑭) — Codex CMD 의 코덱스 칸. `provider` 에 실으면 버블이 헤드리스 코덱스로 바뀐다.
+    cmdProvider: isCodexCmd ? buildCodexProvider() : undefined,
   }), [
     model, tools, permissionMode, permissionTimeoutPolicy, skills, color, maxTurns, recentUseRings, maxBudgetUsd, isolation, effort,
     memory, subagentDepth,
     isOpus, effortEnabled, disallowedTools, askTools, rules, customMode,
     contextWindow, presetId, modelVersion, mcpServers,
-    fallbackModel, autoCompact, agentCanCompact, excludeDynamicSections, settingSources, safeMode, fastMode, fastModeSupported, thinking, forwardSubagentText, replayUserMessages, promptSuggestions, includeHookEvents, betas, agentDefinitions, pluginDirs,
+    fallbackModel, agentCanCompact, excludeDynamicSections, settingSources, safeMode, fastMode, fastModeSupported, thinking, forwardSubagentText, replayUserMessages, promptSuggestions, includeHookEvents, betas, agentDefinitions, pluginDirs,
     bashDefaultTimeoutSec, bashMaxTimeoutSec,
-    bashMaxOutputChars, mcpMaxOutputTokens, maxOutputTokens, maxThinkingTokens, autoCompactPct, disableNonEssentialModelCalls,
-    isLocal, buildLocalProvider, isCodex, buildCodexProvider,
+    bashMaxOutputChars, mcpMaxOutputTokens, maxOutputTokens, maxThinkingTokens, disableNonEssentialModelCalls,
+    sessionRolloverChoice,
+    isLocal, buildLocalProvider, isCodex, buildCodexProvider, cliKind, base.cliKind, isCodexCmd,
   ]);
 
   // §4 — 이 창 값이 설정 창 전역 기본과 갈라지는 칸(점 — 표시 전용). 폼이 저장하려는 값으로 재 즉시 붙는다.
   //   저장은 점 칸에 더해 이미 못 박은 칸·이번에 바꾼 칸도 남긴다(서버 `sparsifyAgentConfig` 기준선) — 고른 값이 지금 전역과 같으면 점만 없다.
   const agentDefaults = useMemo(() => resolveAgentDefaults(userDefaults, isCodex ? 'codex' : isLocal ? 'local' : 'claude', projectPath, clientPathPlatform()), [userDefaults, isCodex, isLocal, projectPath]);
-  // §4 — 지금 값이면 명령 사이에서 몇 토큰에 접히는가(고른 숫자는 창 크기, 발동선은 더 낮다). 3층: 에이전트 → 설정 창 → 내장, 'auto' 는 null.
-  // 비율은 shared 상수 한 곳에서 온다(12개 로케일).
-  const compactFoldsAtPercent = Math.round(TURN_COMPACT_TRIGGER_RATIO * 100);
-  // §4 (CLI 사양 추종) (5) 창 하한 — 이 에이전트의 대화가 몇 토큰에서 시작하는가(가장 최근 세션). 시작 문맥에
-  //   비해 고른 창이 작으면 서버가 턴 경계 판정에서 창을 올려 잡는다 — 화면도 **같은 함수**로 올린 값을 적어야
-  //   "200k 로 골랐는데 왜 320k 에서 접히나"를 숨기지 않는다. 두 선택자 모두 원시값이다(파생 객체 구독 ❌).
-  const compactFloor = useGraphStore((s) => pickCompactFloorSource(s.subAgents[agentId])?.floor ?? null);
-  const compactFloorMax = useGraphStore((s) => pickCompactFloorSource(s.subAgents[agentId])?.contextMax ?? null);
-  const compactEffective = useMemo(
-    () => applyAutoCompactFloor(resolveAutoCompact(autoCompact, userDefaults?.agentConfig?.autoCompact), compactFloor, compactFloorMax),
-    [autoCompact, userDefaults, compactFloor, compactFloorMax],
-  );
-  const compactFoldsAtTokens = turnCompactTriggerTokens(compactEffective.value);
-  // §4 — 지금 켜져 있는가. 꺼짐도 `turnCompactTriggerTokens` 는 null 이라(선이 없다) 화면에서
-  //   `'auto'`(창을 아직 모름)와 뒤섞이지 않도록 이 술어로 먼저 가른다.
-  const autoCompactOn = isAutoCompactOn(resolveAutoCompact(autoCompact, userDefaults?.agentConfig?.autoCompact));
-  // §4 — 켜는 방향에만 비용 확인. 설정 창과 같은 컴포넌트(두 벌이면 문구가 어긋난다).
-  const [compactConfirm, setCompactConfirm] = useState<{ kind: AutoCompactConfirmKind; value: string } | null>(null);
-
-  const requestAutoCompact = (next: string): void => {
-    // 미설정(`''`)으로 옮기는 것도 전역이 켜져 있으면 "켜는 행위"다 — 3층 해소 뒤로 판정한다.
-    if (!autoCompactOn && isAutoCompactOn(resolveAutoCompact(next, userDefaults?.agentConfig?.autoCompact))) {
-      setCompactConfirm({ kind: 'window', value: next });
-      return;
-    }
-    setAutoCompact(next);
-  };
+  // §4 (CLI 사양 추종) (6) — 자율 압축은 켜는 방향에만 비용 확인. 설정 창과 같은 컴포넌트(두 벌이면 문구가 어긋난다).
+  const [selfCompactConfirmOpen, setSelfCompactConfirmOpen] = useState(false);
 
   const requestAgentCanCompact = (next: boolean): void => {
     if (next && !agentCanCompact) {
-      setCompactConfirm({ kind: 'agentSelf', value: '' });
+      setSelfCompactConfirmOpen(true);
       return;
     }
     setAgentCanCompact(next);
   };
 
-  const confirmCompact = (): void => {
-    if (!compactConfirm) return;
-    if (compactConfirm.kind === 'agentSelf') setAgentCanCompact(true);
-    else setAutoCompact(compactConfirm.value);
-    setCompactConfirm(null);
+  const confirmSelfCompact = (): void => {
+    setAgentCanCompact(true);
+    setSelfCompactConfirmOpen(false);
   };
   // 지금 그리지 않는 축은 세지 않는다(점 수와 머리 숫자가 같아야 한다). 60초 무응답 정책은 승인 카드가 뜰 수 있을 때만 — 토글과 점 개수가 같은 판정.
-  const timeoutPolicyVisible = isCodex
+  // Codex CMD 는 승인을 터미널 안에서 묻는다 — 앱의 승인 카드·60초 정책이 걸릴 자리가 없다.
+  const timeoutPolicyVisible = isCodexCmd ? false : isCodex
     ? canCodexPromptForPermission(permissionMode) || (permissionMode !== 'dontAsk' && Object.values(codexTools).includes('ask'))
     : canPromptForPermission(permissionMode, askTools);
   const hiddenDiffFields = useMemo(() => {
@@ -1250,18 +1203,20 @@ export function AgentConfigPopup({
       hidden.push(
         'model', 'modelVersion', 'contextWindow', 'fastMode', 'customMode', 'tools', 'disallowedTools', 'askTools',
         'maxTurns', 'isolation', 'effort', 'memory', 'subagentDepth', 'maxBudgetUsd', 'thinking', 'fallbackModel',
-        'autoCompact', 'agentCanCompact', 'settingSources',
+        'agentCanCompact', 'settingSources',
         'excludeDynamicSystemPromptSections', 'safeMode', 'forwardSubagentText', 'replayUserMessages',
         'promptSuggestions', 'includeHookEvents', 'betas', 'agentDefinitions', 'pluginDirs',
         'bashDefaultTimeoutMs', 'bashMaxTimeoutMs', 'skills',
         'bashMaxOutputChars', 'mcpMaxOutputTokens', 'maxOutputTokens', 'maxThinkingTokens',
-        'autoCompactPct', 'disableNonEssentialModelCalls',
+        'disableNonEssentialModelCalls', 'sessionRollover',
       );
     }
+    // 교대는 우리가 띄운 헤드리스 클로드에만 선다(§5.26 (P) 조건 2) — CMD 에는 칸이 없다.
+    else if (isCmdAgent) hidden.push('sessionRollover');
     if (isShellOnly) hidden.push('model', 'modelVersion', 'contextWindow', 'fastMode');
     if (!timeoutPolicyVisible) hidden.push('permissionTimeoutPolicy');
     return hidden;
-  }, [isProviderAgent, isShellOnly, timeoutPolicyVisible]);
+  }, [isProviderAgent, isCmdAgent, isShellOnly, timeoutPolicyVisible]);
   const diffFields = useMemo(
     () => diffAgentConfigFromDefaults(buildPayload(), agentDefaults, { skip: hiddenDiffFields }),
     [buildPayload, agentDefaults, hiddenDiffFields],
@@ -1288,7 +1243,6 @@ export function AgentConfigPopup({
     maxBudgetUsd: t('panel.agentConfig.maxBudgetUsd', { defaultValue: 'Budget ($, 0=Inf)' }),
     thinking: t('panel.agentConfig.thinking.label'),
     fallbackModel: t('panel.agentConfig.fallbackModel.label'),
-    autoCompact: t('panel.agentConfig.autoCompact.label'),
     agentCanCompact: t('panel.agentConfig.agentCanCompact.label'),
     settingSources: t('panel.agentConfig.settingSources.label'),
     excludeDynamicSystemPromptSections: t('panel.agentConfig.excludeDynamicSections.label'),
@@ -1306,8 +1260,8 @@ export function AgentConfigPopup({
     mcpMaxOutputTokens: t('panel.agentConfig.tokenSaver.mcpOutput'),
     maxOutputTokens: t('panel.agentConfig.tokenSaver.output'),
     maxThinkingTokens: t('panel.agentConfig.tokenSaver.thinking'),
-    autoCompactPct: t('panel.agentConfig.tokenSaver.compactPct'),
     disableNonEssentialModelCalls: t('panel.agentConfig.tokenSaver.noExtraCalls'),
+    sessionRollover: t('panel.agentConfig.sessionRollover.label'),
     skills: t('panel.agentConfig.defaultSkills'),
     recentUseRings: t('panel.agentConfig.recentUseRings.label'),
   }), [t]);
@@ -1342,10 +1296,6 @@ export function AgentConfigPopup({
       }
       case 'subagentDepth':
         return t('panel.agentConfig.subagentDepth.layers', { count: normalizeSubagentDepth(raw) ?? SUBAGENT_DEPTH_CLI_DEFAULT });
-      case 'autoCompact': {
-        const v = resolveAutoCompact(typeof raw === 'string' ? raw : undefined);
-        return v === AUTOCOMPACT_OFF ? t('panel.agentConfig.autoCompact.offLabel') : v === 'auto' ? 'auto' : `${Number(v) / 1000}k`;
-      }
       case 'rules': {
         const body = typeof raw === 'string' ? raw.trim() : '';
         return body ? t('panel.agentConfig.lines', { count: body.split('\n').length }) : unset;
@@ -1367,16 +1317,19 @@ export function AgentConfigPopup({
 
   const handleSave = useCallback(async () => {
     setSaving(true);
+    setSaveFailed(false);
     try {
-      await fetch(`${API_BASE}/api/agent-config/${agentId}`, {
+      const res = await fetch(`${API_BASE}/api/agent-config/${agentId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildPayload()),
+        body: JSON.stringify(withAgentRolloverPayload(buildPayload(), sessionRolloverChoice)),
       });
-      onClose();
-    } catch { /* ignore */ }
+      // 거부된 저장에 창을 닫으면 성공처럼 보이고 고친 값도 사라진다(§4 상태바 모델 칸 ⑥ (라)).
+      if (res.ok) onClose();
+      else setSaveFailed(true);
+    } catch { setSaveFailed(true); }
     finally { setSaving(false); }
-  }, [agentId, buildPayload, onClose]);
+  }, [agentId, buildPayload, sessionRolloverChoice, onClose]);
 
   const availableToAdd = AVAILABLE_AGENT_TOOLS.filter((t) => !tools.includes(t));
 
@@ -1634,6 +1587,10 @@ export function AgentConfigPopup({
     </label>
   );
 
+  const saveFailedNote = saveFailed
+    ? <span role="alert" className="text-[12px] text-red-400">{t('panel.options.saveFailed')}</span>
+    : null;
+
   // §4 (상태바 모델 칸 ②) — 모델 구역 카드. 조각·상태·저장(`handleSave` 전량 PUT)이 전체 보기와 한 벌이다.
   // 닫기는 백드롭 — 드롭다운이 body 포털이라 바깥 press 방식이면 드롭다운 클릭이 카드를 닫는다.
   if (view === 'model') {
@@ -1651,6 +1608,7 @@ export function AgentConfigPopup({
     );
     const sourceLabel: Record<ModelListSource, string> = {
       seed: t('panel.agentConfig.modelSection.source.seed'),
+      cli: t('panel.agentConfig.modelSection.source.cli'),
       api: t('panel.agentConfig.modelSection.source.api'),
       observed: t('panel.agentConfig.modelSection.source.observed'),
     };
@@ -1770,7 +1728,8 @@ export function AgentConfigPopup({
                 {t('panel.agentConfig.modelSection.fullSettings')}
               </button>
             </HoverTip>
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              {saveFailedNote}
               <button type="button" onClick={onClose} className="rounded px-3 py-1.5 text-xs text-gray-400 hover:bg-gray-800 hover:text-gray-200">{t('panel.agentConfig.cancel')}</button>
               <button type="button" onClick={handleSave} disabled={saving} className="rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50">{saving ? t('panel.agentConfig.saving') : t('panel.agentConfig.save')}</button>
             </div>
@@ -1849,11 +1808,11 @@ export function AgentConfigPopup({
               <div className="flex flex-col gap-1">
                 <label className="flex items-center text-xs font-medium text-gray-400">
                   {t('panel.agentConfig.cliKind.label', { defaultValue: 'CLI' })}
-                  <InfoTip text={t('panel.agentConfig.cliKind.tip', { defaultValue: '이 CMD 터미널이 띄울 에이전트 CLI입니다. Claude Code 외에는 우리 훅의 자식이 아니므로 대화 이어받기·규칙 주입이 붙지 않고, 상태는 터미널 출력으로 읽습니다.' })} />
+                  <InfoTip text={t('panel.agentConfig.cliKind.tip', { defaultValue: '이 CMD 터미널이 띄울 에이전트 CLI 입니다. Claude Code 와 Codex 외에는 우리 훅의 자식이 아니라 대화 이어받기·규칙 주입이 붙지 않고, 상태는 터미널 출력에서 읽습니다.' })} />
                 </label>
                 <select
                   value={cliKind ?? 'claude'}
-                  onChange={(e) => setCliKind(e.target.value as CmdCliKind)}
+                  onChange={(e) => handleCliKindChange(e.target.value as CmdCliKind)}
                   className="w-full cursor-pointer rounded border border-gray-700 bg-gray-800 px-2 py-1.5 text-sm text-gray-200 outline-none focus:border-blue-500"
                 >
                   {CMD_CLI_KINDS.map((k) => (
@@ -1862,7 +1821,12 @@ export function AgentConfigPopup({
                 </select>
                 {/* 고른 CLI 가 claude 가 아니면 **아래 칸들이 전달되지 않는다** — 말해 주지 않으면
                     설정을 채워 놓고 안 먹는다고 읽는다. 반영 시점(새 세션)도 함께 알린다. */}
-                {cliKind && cliKind !== 'claude' && (
+                {isCodexCmd && (
+                  <p className="text-[12px] leading-relaxed text-gray-500">
+                    {t('panel.agentConfig.cliKind.codexNote', { defaultValue: '아래 모델·권한·실행 설정과 규칙은 "+" 로 연 새 세션부터 Codex 에 전달됩니다. 대화 이어받기와 실시간 상태는 Codex 훅이 켜져 있어야 동작합니다.' })}
+                  </p>
+                )}
+                {settingsIgnored && (
                   <p className="text-[12px] leading-relaxed text-amber-300/80">
                     {t('panel.agentConfig.cliKind.nonClaudeNote', { defaultValue: '이 CLI 는 Claude Code 가 아니라 아래 설정(모델·권한·도구·규칙)이 전달되지 않습니다. 상태는 터미널 출력으로 읽습니다. 바꾼 값은 "+" 로 연 새 세션부터 적용됩니다.' })}
                   </p>
@@ -1884,9 +1848,9 @@ export function AgentConfigPopup({
 
             {/* Permission Mode */}
             <div className="flex flex-col gap-1">
-              <label className="flex items-center text-xs font-medium text-gray-400">{t('panel.agentConfig.permissionMode.label')}<InfoTip text={isCodex ? t('panel.agentConfig.codex.permissionTip') : FIELD_TIPS.permissionMode} />{diffDot('permissionMode')}</label>
+              <label className="flex items-center text-xs font-medium text-gray-400">{t('panel.agentConfig.permissionMode.label')}<InfoTip text={isCodex && !isCodexCmd ? t('panel.agentConfig.codex.permissionTip') : FIELD_TIPS.permissionMode} />{diffDot('permissionMode')}</label>
               <CustomSelect value={permissionMode} onChange={setPermissionMode} options={isCodex ? PERMISSION_OPTIONS.map((option) => ({ ...option, label: t(`panel.agentConfig.codex.permission.${option.value}`), description: `${resolveCodexPermission(option.value).sandbox} · ${resolveCodexPermission(option.value).approval}` })) : PERMISSION_OPTIONS} />
-              {isCodex && <p className="text-[12px] text-gray-500">{t('panel.agentConfig.codex.permissionTip')}</p>}
+              {isCodex && !isCodexCmd && <p className="text-[12px] text-gray-500">{t('panel.agentConfig.codex.permissionTip')}</p>}
             </div>
 
             {/* Model */}
@@ -1913,7 +1877,8 @@ export function AgentConfigPopup({
                 ))}
                 <CodexAdvancedSettings value={codexAdvanced} onChange={patch => setCodexAdvanced(d => ({ ...d, ...patch }))}
                   supportsPersonality={codexModels?.models.find(m => m.slug === (codexModelId || codexParentProvider?.modelId))?.supportsPersonality} />
-                <p className="text-[12px] leading-relaxed text-gray-500">{t('panel.agentConfig.codex.applyNoteEffective')}</p>
+                {/* CMD 의 반영 시점은 위 CLI 칸의 안내가 말한다(새 세션부터). */}
+                {!isCodexCmd && <p className="text-[12px] leading-relaxed text-gray-500">{t('panel.agentConfig.codex.applyNoteEffective')}</p>}
               </div>
             )}
             {/* §5.3 #12-1 — 팝업이 안 뜨는 모드(bypass·plan·auto·dontAsk)에선 숨긴다(shared 판정). 도구별 확인 목록이 있으면 bypass·auto 에서도 카드가 떠 다시 보인다. */}
@@ -2171,8 +2136,8 @@ export function AgentConfigPopup({
               </div>
             )}
 
-            {/* Tools */}
-            {isCodex && (
+            {/* Tools — 코덱스의 도구별 허용은 앱이 턴마다 싣는 훅이 집행한다. 터미널의 코덱스에는 그 훅이 없다. */}
+            {isCodex && !isCodexCmd && (
               <div className="flex flex-col gap-2 rounded-lg border border-gray-700/60 p-3">
                 <label className="text-xs font-medium text-gray-400">{t('panel.agentConfig.tools.label')}</label>
                 <CodexToolPermissions value={codexTools} onChange={setCodexTools} />
@@ -2439,33 +2404,9 @@ export function AgentConfigPopup({
                     />
                   )}
                 </div>
-                <div className="flex flex-col gap-1">
-                  <label className="flex items-center text-[12px] font-medium text-gray-500">
-                    {t('panel.agentConfig.autoCompact.label')}{diffDot('autoCompact')}
-                    <InfoTip text={t('panel.agentConfig.autoCompact.tip', { percent: compactFoldsAtPercent })} />
-                  </label>
-                  <CustomSelect value={autoCompact} onChange={requestAutoCompact} options={AUTOCOMPACT_OPTIONS} />
-                  {/* §4 — 이 숫자 하나가 전부다(별도 "턴 끝 압축" 체크박스 ❌ — 같은 일이다). 실제로 접히는 토큰 수와 꺼짐을 여기서 직접 말한다. */}
-                  <span className={`text-[12px] leading-snug ${autoCompactOn ? 'text-gray-400' : 'text-gray-500'}`}>
-                    {!autoCompactOn
-                      ? t('panel.agentConfig.autoCompact.foldsAtOff')
-                      : compactFoldsAtTokens === null
-                        ? t('panel.agentConfig.autoCompact.foldsAtAuto', { percent: compactFoldsAtPercent })
-                        : t('panel.agentConfig.autoCompact.foldsAt', { tokens: `${Math.round(compactFoldsAtTokens / 1000)}k` })}
-                  </span>
-                  {/* §4 (CLI 사양 추종) (5) — 올려 잡을 때만 한 줄. 고른 값은 그대로 두고(저장도 그대로) **실제로
-                      기준 삼는 창과 그 이유**만 말한다. 경고색을 쓰지 않는다 — 고장이 아니라 앱이 대신 고른 값이다. */}
-                  {compactEffective.raisedFrom !== undefined && compactFloor !== null && (
-                    <span className="text-[12px] leading-snug text-gray-400">
-                      {t('panel.agentConfig.autoCompact.raised', {
-                        to: `${Number(compactEffective.value) / 1000}k`,
-                        from: `${Number(compactEffective.raisedFrom) / 1000}k`,
-                        floor: `${Math.round(compactFloor / 1000)}k`,
-                      })}
-                    </span>
-                  )}
-                  {/* §4 (CLI 사양 추종) — 이 축만 직교로 남는다: 숫자로 못 잡는 자리를 에이전트가 부른다. */}
-                  <label className="mt-2 flex items-start gap-2 text-[12px] text-gray-400">
+                {/* §4 (CLI 사양 추종) (5)·(6) — 자동 압축 시점은 CLI 가 정한다(우리 칸 ❌). 여기 있는 것은 에이전트가 스스로 요청하는 축뿐이다. */}
+                <div className="flex flex-col md:pt-5">
+                  <label className="flex items-start gap-2 text-[12px] text-gray-400">
                     <input
                       type="checkbox"
                       checked={agentCanCompact}
@@ -2774,17 +2715,6 @@ export function AgentConfigPopup({
                       className="w-full min-w-0 rounded border border-gray-700 bg-gray-800 px-2 py-1.5 text-center text-sm text-gray-200 outline-none focus:border-blue-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                     />
                   </div>
-                  <div className="flex flex-col gap-1">
-                    <label className="text-[12px] text-gray-500">{t('panel.agentConfig.tokenSaver.compactPct')}{diffDot('autoCompactPct')}</label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={TOKEN_SAVER_LIMITS.autoCompactPct.max}
-                      value={autoCompactPct}
-                      onChange={(e) => setAutoCompactPct(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
-                      className="w-full min-w-0 rounded border border-gray-700 bg-gray-800 px-2 py-1.5 text-center text-sm text-gray-200 outline-none focus:border-blue-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                    />
-                  </div>
                   <label className="flex cursor-pointer items-center gap-2 self-end pb-1.5">
                     <input
                       type="checkbox"
@@ -2796,6 +2726,32 @@ export function AgentConfigPopup({
                   </label>
                 </div>
                 <span className="text-[12px] text-gray-600">{t('panel.agentConfig.tokenSaver.hint')}</span>
+                {/* §5.26 (P) R축 — 세 값. 숫자 칸과 달리 전역을 끌 수도 있어 따로 적는다. */}
+                {!isCmdAgent && (
+                  <div className="flex flex-col gap-1">
+                    <span className="flex items-center text-[12px] text-gray-500">
+                      {t('panel.agentConfig.sessionRollover.label')}{diffDot('sessionRollover')}
+                      <InfoTip text={t('panel.agentConfig.sessionRollover.tip')} />
+                    </span>
+                    <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t('panel.agentConfig.sessionRollover.label')}>
+                      {AGENT_ROLLOVER_CHOICES.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          role="radio"
+                          aria-checked={sessionRolloverChoice === c}
+                          onClick={() => setSessionRolloverChoice(c)}
+                          className={`rounded border px-2 py-1 text-[12px] pointer-coarse:min-h-8 ${
+                            sessionRolloverChoice === c
+                              ? 'border-blue-500 bg-blue-500/15 text-blue-200'
+                              : 'border-gray-700 text-gray-300 hover:bg-white/[0.04]'}`}
+                        >
+                          {t(`panel.agentConfig.sessionRollover.${c}`)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
             )}
@@ -2952,7 +2908,8 @@ export function AgentConfigPopup({
                 : t('overlay.sendToOverlayLabel', { defaultValue: 'Overlay' })}
             </button>
           ) : <span />}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {saveFailedNote}
             <button type="button" onClick={onClose} className="rounded px-3 py-1.5 text-xs text-gray-400 hover:bg-gray-800 hover:text-gray-200">{t('panel.agentConfig.cancel')}</button>
             <button type="button" onClick={handleSave} disabled={saving} className="rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50">{saving ? t('panel.agentConfig.saving') : t('panel.agentConfig.save')}</button>
           </div>
@@ -3082,7 +3039,7 @@ export function AgentConfigPopup({
                 onClick={() => {
                   // §5.3 #28 (K) — 인라인 Save 도 `buildPayload` 전량 페이로드.
                   fetch(`${API_BASE}/api/agent-config/${agentId}`, {
-                    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(buildPayload()),
+                    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(withAgentRolloverPayload(buildPayload(), sessionRolloverChoice)),
                   }).catch(() => {});
                   setShowRulesEditor(false);
                 }}
@@ -3093,16 +3050,9 @@ export function AgentConfigPopup({
         </div>
       )}
 
-      {/* §4 (CLI 사양 추종) — 압축을 켜기 전 비용 확인. 취소하면 값이 앉지 않아 꺼진 채로 남는다. */}
-      {compactConfirm && (
-        <AutoCompactConfirm
-          kind={compactConfirm.kind}
-          pendingLabel={compactConfirm.value === 'auto'
-            ? 'auto'
-            : compactConfirm.value ? `${Number(compactConfirm.value) / 1000}k` : ''}
-          onCancel={() => setCompactConfirm(null)}
-          onConfirm={confirmCompact}
-        />
+      {/* §4 (CLI 사양 추종) (6) — 자율 압축을 켜기 전 비용 확인. 취소하면 꺼진 채로 남는다. */}
+      {selfCompactConfirmOpen && (
+        <SelfCompactConfirm onCancel={() => setSelfCompactConfirmOpen(false)} onConfirm={confirmSelfCompact} />
       )}
     </div>,
     document.body,

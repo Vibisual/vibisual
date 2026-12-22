@@ -79,6 +79,12 @@ export const CHECKPOINT_BATCH_INTERVAL = 500;
 export const CHECKPOINT_BATCH_INTERVAL_MAX = 5000;
 
 /**
+ * §9 — 체크포인트 창의 적응 배수(다음 창 = clamp(기본, 직전 저장 비용 × 이 값, 상한)). 방송 배수(4)를 같이 쓰면 저장만으로
+ * 메인 스레드의 1/5 을 가져갔다(실측: 세션 여럿 · 바뀐 프로젝트 4개에 저장 1회 150~300ms). 10 ⇒ 1/11 이하. 상한·유실 창(5초)은 그대로다.
+ */
+export const CHECKPOINT_BATCH_BACKOFF_FACTOR = 10;
+
+/**
  * §9 — 조용한 프로젝트도 이 주기(ms)마다 한 번은 무조건 재구축한다. 저장은 `mutationVersion` 이 바뀐 프로젝트만 하는데(실측 2026-08-19: 7탭 21.8ms → 1탭 3.8ms)
  * 인스턴스 밖 싱글턴(서브에이전트·카드류) 변경은 버전을 안 올린다. 키우면 그 반영이 늦어진다(종료 flush 는 전량).
  */
@@ -161,7 +167,7 @@ export const BUBBLE_STYLES: Record<BubbleType, BubbleStyleConfig> = {
   worktree: {
     color: '#84CC16',
     glow: '#BEF264',
-    icon: 'folder',
+    icon: 'worktree',
     ringIdle: 'border-lime-300',
     ringActive: 'border-lime-500 shadow-lg shadow-lime-500/30',
   },
@@ -633,10 +639,7 @@ export function isExpiredByDays(timestampMs: number, days: number, now: number =
   return now - timestampMs > days * RETENTION_DAY_MS;
 }
 
-// ─── 토큰 절약 (§5.3 #9-1 · 토큰 축 J~P) ───
-
-/** §5.3 #9-1 (P축) — 켠(0 아닌) 턴 예산의 하한. 압축 자체가 큰 요청이라 너무 자주 부르면 오히려 더 쓴다. */
-export const TOKEN_SAVER_TURN_BUDGET_FLOOR = 40;
+// ─── 토큰 절약 (§5.3 #9-1 · 토큰 축 J·K·M·N·O·R) ───
 
 /**
  * §5.3 #9-1 (K축) — 생성 상한의 **하한**. 0(끔)이 아닌 값은 이 아래로 못 내려간다.
@@ -651,17 +654,16 @@ export const DEFAULT_TOKEN_SAVER_SETTINGS: TokenSaverSettings = {
   mcpMaxOutputTokens: 0,
   maxOutputTokens: 0,
   maxThinkingTokens: 0,
-  autoCompactPct: 0,
   disableNonEssentialModelCalls: false,
-  autoCompactWindow: '',
   maxConcurrentAgents: 0,
   spawnStaggerMs: 0,
-  sessionTurnBudget: 0,
 };
 
 /** `NumericRetentionKey` 와 같은 수법 — 숫자 축만 파생(빠뜨림을 컴파일러가 잡는다). */
+// 선택 칸(`sessionRolloverMB` 등)은 뺀다 — 미설정이면 키가 없어야 하는 축이라 숫자 축 루프(클램프·프리셋 비교)에 들면 안 된다.
 export type NumericTokenSaverKey = {
-  [K in keyof TokenSaverSettings]: TokenSaverSettings[K] extends number ? K : never;
+  [K in keyof TokenSaverSettings]-?: undefined extends TokenSaverSettings[K] ? never
+    : TokenSaverSettings[K] extends number ? K : never;
 }[keyof TokenSaverSettings];
 
 /** 설정 UI 가 쓰는 입력 한계. `min: 0` 은 전부 "그 축 끄기"라 허용한다. */
@@ -671,14 +673,11 @@ export const TOKEN_SAVER_LIMITS: Record<NumericTokenSaverKey, { min: number; max
   mcpMaxOutputTokens: { min: 0, max: 200_000, step: 1_000 },
   maxOutputTokens: { min: 0, max: 64_000, step: 1_000 },
   maxThinkingTokens: { min: 0, max: 64_000, step: 1_000 },
-  // CLI 가 받는 값이 1~100 이고 **기본보다 낮추는 쪽만** 실제로 먹는다.
-  autoCompactPct: { min: 0, max: 100, step: 5 },
   maxConcurrentAgents: { min: 0, max: 64, step: 1 },
   spawnStaggerMs: { min: 0, max: 60_000, step: 500 },
-  sessionTurnBudget: { min: 0, max: 2_000, step: 10 },
 };
 
-/** §5.3 #9-1 프리셋 — 값을 채우는 손일 뿐 판정은 값으로. `off` = 기능 전과 바이트 단위로 같은 env · `balanced` = 문맥 증가만 늦춤 · `saver` = 생성 상한·조기 압축까지(긴 답이 잘릴 수 있다). */
+/** §5.3 #9-1 프리셋 — 값을 채우는 손일 뿐 판정은 값으로. `off` = 기능 전과 바이트 단위로 같은 env · `balanced` = 문맥 증가만 늦춤 · `saver` = 생성 상한까지(긴 답이 잘릴 수 있다). 압축은 어느 벌도 건드리지 않는다(CLI 몫 — §4 CLI 사양 추종 (5)). */
 export const TOKEN_SAVER_PRESET_VALUES: Record<Exclude<TokenSaverPreset, 'custom'>, TokenSaverSettings> = {
   off: { ...DEFAULT_TOKEN_SAVER_SETTINGS, preset: 'off' },
   balanced: {
@@ -687,13 +686,9 @@ export const TOKEN_SAVER_PRESET_VALUES: Record<Exclude<TokenSaverPreset, 'custom
     mcpMaxOutputTokens: 10_000,
     maxOutputTokens: 0,
     maxThinkingTokens: 0,
-    autoCompactPct: 0,
     disableNonEssentialModelCalls: true,
-    // 실측: 400k → 200k 로 내리면 3일치 입력이 2,815M → 2,048M (-27%).
-    autoCompactWindow: '200000',
     maxConcurrentAgents: 4,
     spawnStaggerMs: 1_500,
-    sessionTurnBudget: 200,
   },
   saver: {
     preset: 'saver',
@@ -701,13 +696,9 @@ export const TOKEN_SAVER_PRESET_VALUES: Record<Exclude<TokenSaverPreset, 'custom
     mcpMaxOutputTokens: 4_000,
     maxOutputTokens: 8_000,
     maxThinkingTokens: 4_000,
-    autoCompactPct: 60,
     disableNonEssentialModelCalls: true,
-    // 실측: 100k 면 1,143M (-59%). 대신 압축이 거의 매 턴 걸리므로 그 비용을 감수하는 자리다.
-    autoCompactWindow: '100000',
     maxConcurrentAgents: 2,
     spawnStaggerMs: 3_000,
-    sessionTurnBudget: 80,
   },
 };
 
@@ -716,34 +707,13 @@ export function detectTokenSaverPreset(input: TokenSaverSettings): TokenSaverPre
   for (const name of ['off', 'balanced', 'saver'] as const) {
     const preset = TOKEN_SAVER_PRESET_VALUES[name];
     const same = (Object.keys(TOKEN_SAVER_LIMITS) as NumericTokenSaverKey[]).every((k) => input[k] === preset[k])
-      && input.disableNonEssentialModelCalls === preset.disableNonEssentialModelCalls
-      && input.autoCompactWindow === preset.autoCompactWindow;
+      && input.disableNonEssentialModelCalls === preset.disableNonEssentialModelCalls;
     if (same) return name;
   }
   return 'custom';
 }
 
-/** `normalizeTokenSaverSettings` 설명 — 절약 설정 정규화(서버·클라 공용). 켠 값은 `TOKEN_SAVER_TURN_BUDGET_FLOOR`·`TOKEN_SAVER_OUTPUT_FLOOR` 아래로 못 간다. `preset` 은 값에서 다시 판정한다. */
-/**
- * §5.3 #9-1 (Q축) — 압축 창 최종 값: 3층(에이전트 → 설정 창 → 내장) 결과에 절약을 조이는 쪽으로만 얹는다(작은 창이 이긴다). 절약 `''` = 3층 그대로,
- * 3층이 꺼짐이면 절약이 켜고, `'auto'` 면 숫자가 이긴다. 명령 사이 압축만 본다 — 스폰은 `--autocompact` 를 싣지 않아 작업 도중 CLI 압축선은 모델 창 끝이다.
- */
-export function resolveEffectiveAutoCompact(
-  agentValue: string | undefined,
-  userDefaultValue: string | undefined,
-  saverWindow?: string,
-): string {
-  const base = resolveAutoCompact(agentValue, userDefaultValue);
-  const saver = saverWindow?.trim();
-  if (!saver || saver === 'off' || !AVAILABLE_AUTOCOMPACT_VALUES.includes(saver)) return base;
-  if (!isAutoCompactOn(base)) return saver;      // 꺼져 있던 자리를 절약이 켠다
-  if (base === 'auto') return saver;             // 숫자가 'auto' 보다 조인다
-  if (saver === 'auto') return base;             // 절약이 'auto' 면 조이는 값이 아니다
-  const a = Number(base), b = Number(saver);
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return base;
-  return b < a ? saver : base;                   // 더 작은 창이 이긴다
-}
-
+/** 절약 설정 정규화(서버·클라 공용). 표에 없는 옛 칸은 버리고, 켠 값은 `TOKEN_SAVER_OUTPUT_FLOOR` 아래로 못 간다. `preset` 은 값에서 다시 판정한다. */
 export function normalizeTokenSaverSettings(input?: Partial<TokenSaverSettings> | null): TokenSaverSettings {
   const out: TokenSaverSettings = { ...DEFAULT_TOKEN_SAVER_SETTINGS };
   if (input && typeof input === 'object') {
@@ -756,14 +726,13 @@ export function normalizeTokenSaverSettings(input?: Partial<TokenSaverSettings> 
     if (typeof input.disableNonEssentialModelCalls === 'boolean') {
       out.disableNonEssentialModelCalls = input.disableNonEssentialModelCalls;
     }
-    // (Q) CLI 가 받는 눈금 밖이면 '' 로 되돌린다 — 목록 밖 값은 `--autocompact` 파싱에서
-    //     즉시 종료를 부르고, 그러면 그 에이전트가 영영 못 뜬다(실측 2.1.252).
-    if (typeof input.autoCompactWindow === 'string') {
-      const v = input.autoCompactWindow.trim();
-      out.autoCompactWindow = (v && v !== 'off' && AVAILABLE_AUTOCOMPACT_VALUES.includes(v)) ? v : '';
+    // (R) 교대 — 켰을 때만 키를 둔다(끈 사용자의 저장본·판정이 기능 전과 같게). 임계는 정해 둔 값만 맞춰 남긴다.
+    if (input.sessionRollover === true) out.sessionRollover = true;
+    const mb = input.sessionRolloverMB;
+    if (typeof mb === 'number' && Number.isFinite(mb)) {
+      out.sessionRolloverMB = Math.min(SESSION_ROLLOVER_MAX_MB, Math.max(SESSION_ROLLOVER_MIN_MB, Math.floor(mb)));
     }
   }
-  if (out.sessionTurnBudget > 0) out.sessionTurnBudget = Math.max(TOKEN_SAVER_TURN_BUDGET_FLOOR, out.sessionTurnBudget);
   if (out.maxOutputTokens > 0) out.maxOutputTokens = Math.max(TOKEN_SAVER_OUTPUT_FLOOR, out.maxOutputTokens);
   if (out.maxThinkingTokens > 0) out.maxThinkingTokens = Math.max(TOKEN_SAVER_OUTPUT_FLOOR, out.maxThinkingTokens);
   out.preset = detectTokenSaverPreset(out);
@@ -777,7 +746,8 @@ export function resolveTokenSaverNumber(agentValue: number | undefined, globalVa
 }
 
 /**
- * §5.3 #9-1 (J~M) — 절약 축 → 스폰 env. ⚠ 켜지 않은 축은 키를 넣지 않는다(전부 꺼지면 기능 전과 바이트 단위로 같다).
+ * §5.3 #9-1 (J·K·M) — 절약 축 → 스폰 env. ⚠ 켜지 않은 축은 키를 넣지 않는다(전부 꺼지면 기능 전과 바이트 단위로 같다).
+ * ⚠ `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` 를 다시 넣지 마라 — 네이티브 1M 모델에서 CLI 기본 압축 창을 400K → 1M 으로 되돌려 오히려 늦춘다(공식 env-vars).
  * `DISABLE_NON_ESSENTIAL_MODEL_CALLS` 는 값을 보므로 끌 때 키를 뺀다(빈 문자열은 판본에 따라 참).
  */
 export function buildTokenSaverEnv(
@@ -786,7 +756,6 @@ export function buildTokenSaverEnv(
     mcpMaxOutputTokens?: number;
     maxOutputTokens?: number;
     maxThinkingTokens?: number;
-    autoCompactPct?: number;
     disableNonEssentialModelCalls?: boolean;
   } | undefined,
   global: TokenSaverSettings = DEFAULT_TOKEN_SAVER_SETTINGS,
@@ -800,8 +769,6 @@ export function buildTokenSaverEnv(
   if (out > 0) env['CLAUDE_CODE_MAX_OUTPUT_TOKENS'] = String(Math.max(TOKEN_SAVER_OUTPUT_FLOOR, out));
   const think = resolveTokenSaverNumber(agent?.maxThinkingTokens, global.maxThinkingTokens);
   if (think > 0) env['MAX_THINKING_TOKENS'] = String(Math.max(TOKEN_SAVER_OUTPUT_FLOOR, think));
-  const pct = resolveTokenSaverNumber(agent?.autoCompactPct, global.autoCompactPct);
-  if (pct > 0) env['CLAUDE_AUTOCOMPACT_PCT_OVERRIDE'] = String(Math.min(100, pct));
   // 스위치도 숫자 축과 같은 방향이다 — 에이전트는 **더 끌 수만** 있고 전역이 끈 것을 되살리지 못한다.
   const noExtra = agent?.disableNonEssentialModelCalls === true || global.disableNonEssentialModelCalls;
   if (noExtra) env['DISABLE_NON_ESSENTIAL_MODEL_CALLS'] = '1';
@@ -846,6 +813,27 @@ export const MEMORY_PRESSURE_EVICT_FRACTION = 0.5;
 
 /** 압력 대응 재실행 최소 간격(ms) — 축출 직후엔 GC 전이라 `heapUsed` 가 그대로라, 없으면 매번 캐시를 비워 재파싱이 는다. */
 export const MEMORY_PRESSURE_COOLDOWN_MS = 120_000;
+
+/** §3.2.4 J축 — 조용할 때 회수 판정 주기(ms). 판정 자체는 수 μs 라 H축 표본과 같은 30초. */
+export const QUIET_PURGE_TICK_MS = 30_000;
+
+/** 일(활성 에이전트·처리 중 세션·대기 명령)이 0 인 상태가 이만큼 이어져야 회수한다 — 턴 사이 짧은 틈에 돌지 않게. */
+export const QUIET_PURGE_QUIET_MS = 3 * 60_000;
+
+/** 사람의 입력이 이만큼 없어야 회수한다(메모리 축소 GC 는 메인을 수십~수백 ms 멈춘다 — 만지는 중엔 ❌). */
+export const QUIET_PURGE_USER_IDLE_MS = 2 * 60_000;
+
+/** 같은 조용한 구간 안에서 다시 회수하려면 이만큼 지나야 한다. */
+export const QUIET_PURGE_REPEAT_MS = 30 * 60_000;
+
+/** 같은 구간 재회수는 RSS 가 지난 회수 뒤로 이만큼 다시 자랐을 때만 — 아무 일 없는데 GC 로 CPU 를 쓰지 않게. */
+export const QUIET_PURGE_REGROW_BYTES = 256 * 1024 * 1024;
+
+/** 회수 때 등록 캐시에서 버리는 몫(LRU 뒤쪽). I축 high 와 같은 절반 — 자주 쓰는 절반은 남는다. */
+export const QUIET_PURGE_CACHE_FRACTION = 0.5;
+
+/** `logs/memory.log` 에 표본 한 줄을 남기는 간격(ms). 앱이 강제 종료돼도 추이를 다음에 읽게 한다. */
+export const QUIET_PURGE_TRAIL_INTERVAL_MS = 30 * 60_000;
 
 // ─── IDE 워크스페이스 탐색기 (§5.5 #17-19) ───
 
@@ -1514,11 +1502,13 @@ export const MODEL_CONTEXT_LIMITS: Record<string, number> = {
   'claude-fable-5-2': 1_000_000,
   'claude-fable-5-1': 1_000_000,
   'claude-fable-5': 1_000_000,
+  'claude-opus-5-6': 1_000_000,
   'claude-opus-5-5': 1_000_000,
   'claude-opus-5': 1_000_000,
   'claude-opus-4-8': 1_000_000,
   'claude-opus-4-7': 1_000_000,
   'claude-opus-4-6': 1_000_000,
+  'claude-sonnet-5-6': 1_000_000,
   'claude-sonnet-5-5': 1_000_000,
   'claude-sonnet-5': 1_000_000,
   'claude-sonnet-4-6': 1_000_000,
@@ -1613,6 +1603,33 @@ export const CLAUDE_AUTH_LOGIN_POLL_INTERVAL_MS = 3_000;
 export const CLAUDE_AUTH_LOGIN_TERM_ID = 'term:auth:login';
 /** OAuth URL 을 이 시간 안에 못 찾으면 로그인 팝업이 터미널을 자동으로 펼친다(폴백). */
 export const CLAUDE_AUTH_TERMINAL_REVEAL_MS = 6_000;
+
+/** §4 Claude 계정 여러 개 (B) — 기본 슬롯 id. 환경변수 없이 도는 호스트 `~/.claude` 다. */
+export const CLAUDE_ACCOUNT_DEFAULT_ID = 'default';
+/** (B) 추가 슬롯이 사는 폴더 이름 — `~/.vibisual/<이것>/<id>/` 가 그 슬롯의 `CLAUDE_CONFIG_DIR`. */
+export const CLAUDE_ACCOUNTS_DIR_NAME = 'claude-accounts';
+/** (H) 로그인 PTY 에 대상 슬롯을 알리는 환경변수 이름 — 값은 id 뿐이고 경로는 main 이 서버 함수로 푼다. */
+export const CLAUDE_ACCOUNT_LOGIN_ENV = 'VIBISUAL_CLAUDE_LOGIN_ACCOUNT';
+/** (M) 띄운 세션이 어느 슬롯인지 알리는 환경변수 이름 — 엔진 다리 모드가 한도 보고에 싣는다. 기본 슬롯은 얹지 않는다. 모드(`register.js`)의 이름과 함께 고친다. */
+export const CLAUDE_ACCOUNT_SPAWN_ENV = 'VIBISUAL_CLAUDE_ACCOUNT';
+/**
+ * (D) 슬롯에서 호스트 `~/.claude` 로 잇는 폴더(허용 목록). 대화 기록·세션 생존 파일이 갈라지면 캔버스가 비므로 `projects`·`sessions` 는 필수다.
+ * 계정에 묶인 것(`cache`·`daemon`·`statsig`·`backups` 등)은 일부러 뺐다.
+ */
+export const CLAUDE_ACCOUNT_SHARED_DIRS: readonly string[] = [
+  'projects', 'sessions', 'skills', 'agents', 'commands', 'plugins', 'output-styles',
+  'todos', 'plans', 'file-history', 'shell-snapshots', 'session-env', 'tasks', 'ide',
+];
+/** (E) 연결에 실패하면 슬롯을 만들지 않는 폴더 — 없으면 그 계정의 대화가 캔버스에 안 뜬다. */
+export const CLAUDE_ACCOUNT_REQUIRED_DIRS: readonly string[] = ['projects', 'sessions'];
+/** (D) 슬롯에서 호스트로 잇는 파일. 링크를 못 걸면 호스트 → 슬롯 한 방향 사본(정본은 호스트). `.credentials.json`·`policy-limits*`·`remote-settings*` 는 계정 것이라 없다. */
+export const CLAUDE_ACCOUNT_SHARED_FILES: readonly string[] = [
+  'settings.json', 'settings.local.json', 'CLAUDE.md', 'keybindings.json', 'history.jsonl',
+];
+/** (F) 새 슬롯의 `.claude.json` 에 호스트에서 한 번 옮겨 적는 키 — 첫 실행 안내를 다시 띄우지 않을 만큼만. 로그인 정보(`oauthAccount`)는 넣지 않는다. */
+export const CLAUDE_ACCOUNT_SEED_CONFIG_KEYS: readonly string[] = [
+  'hasCompletedOnboarding', 'lastOnboardingVersion', 'theme', 'mcpServers',
+];
 
 /**
  * `BUILTIN_SLASH_COMMANDS` 설명 — `/` 자동완성용 CLI 내장 명령. 출처는 공개 문서 `code.claude.com/docs/en/commands`(실행본 추출 ❌ — 약관 §3 역설계 금지).
@@ -2328,6 +2345,7 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
   'claude-fable-5-2': makePricing(8, 40, 0.025), // 캐시 읽기만 0.025× — 가격표 각주 1(확인 2026-11-10). 5.1 보다 싸졌다.
   'claude-fable-5-1': makePricing(10, 50, 0.025),
   'claude-fable-5': makePricing(10, 50),
+  'claude-opus-5-6': makePricing(4, 20, 0.05), // 5.5 와 같은 단가 — 가격표 각주 2(확인 2026-12-22)
   'claude-opus-5-5': makePricing(4, 20, 0.05), // 캐시 읽기만 0.05× — 가격표 각주 2(확인 2026-10-01)
   'claude-opus-5': makePricing(5, 25),
   'claude-opus-4-8': makePricing(5, 25),
@@ -2336,6 +2354,7 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
   'claude-opus-4-5': makePricing(5, 25),
   'claude-opus-4-1': makePricing(15, 75),
   'claude-opus-4-0': makePricing(15, 75),
+  'claude-sonnet-5-6': makePricing(2, 10, 0.05), // 5.5 와 같은 단가 — 가격표 각주 2(확인 2026-12-22)
   'claude-sonnet-5-5': makePricing(2, 10, 0.05), // 캐시 읽기만 0.05× — 가격표 각주 2(확인 2026-10-15)
   'claude-sonnet-5': makePricing(2, 10),
   'claude-sonnet-4-6': makePricing(3, 15),
@@ -2554,15 +2573,17 @@ export function listNativeModelAliases(registry?: ModelRegistry | null): readonl
 
 /**
  * 버전 드롭다운 풀ID 시드 — 출처는 공개 문서(모델 개요표·Claude Code 모델 설정 문서). 실행본 스캔 ❌(약관 §3 역설계 금지). 비면 패밀리 목록·드롭다운이 빈다.
- * 키가 있으면 `/v1/models` 가 덮고, 없으면 여기가 전부라 새 모델이 나오면 갱신한다(날짜형 변형 ❌).
+ * 새 모델은 `/v1/models`(키가 있을 때)와 엔진 응답(§4 상태바 모델 칸 ⑦)이 먼저 알려 주지만 단가는 여기만 안다 — 새 모델이 나오면 갱신한다(날짜형 변형 ❌).
  * ⚠ alias 해소에도 쓰인다 — 설치본 도움말이 적지 않은 별칭(`listNativeModelAliases` 밖)은 `subAgentManager` 가 여기 latest 로 바꾼다. 그 경로에선 뒤처지면 최신을 골라도 구모델이 뜬다.
  */
 export const AVAILABLE_AGENT_MODEL_FULL_IDS: readonly string[] = [
   'claude-fable-5-2',
   'claude-fable-5-1',
   'claude-fable-5',
+  'claude-opus-5-6',
   'claude-opus-5-5',
   'claude-opus-5',
+  'claude-sonnet-5-6',
   'claude-sonnet-5-5',
   'claude-sonnet-5',
   'claude-haiku-5-5',
@@ -2597,6 +2618,12 @@ export const MODEL_REGISTRY_RETRY_MS = 15 * 60 * 1000;
  * 창을 연달아 열고 닫아도 API 는 이 간격 안에서 한 번만 부른다(실행본 확인은 싸서 매번 한다).
  */
 export const MODEL_REGISTRY_MANUAL_REFRESH_FLOOR_MS = 5 * 60 * 1000;
+
+/** §4 (상태바 모델 칸 ⑦) — 켜 둔 동안 엔진에 모델 목록을 다시 묻는 간격(ms). 실행본이 바뀌면 이 값과 무관하게 바로 묻는다. */
+export const MODEL_REGISTRY_CLI_TTL_MS = 60 * 60 * 1000;
+
+/** §4 (상태바 모델 칸 ⑦) — 창을 열 때 엔진에 다시 묻는 하한(ms). 로컬 자식 하나라 API 보다 짧다. */
+export const MODEL_REGISTRY_CLI_MANUAL_FLOOR_MS = 30 * 1000;
 
 /**
  * §4 (상태바 모델 칸 ③(다)) — 대화록에서 배운 모델 ID 를 캐시에 남기는 개수 상한.
@@ -2642,14 +2669,16 @@ export function isThinkingEnabled(value: boolean | undefined): boolean {
 }
 
 /**
- * §4 — 사고를 끌 수 없는 모델(공개 문서 근거 있는 ID 만): 개요표 "Adaptive (always on)" 인 Opus 5.5·Fable 5.2·Fable 5.1 과 Fable 5. API 가 `thinking: disabled` 를 400 으로 거부한다(확인 2026-10-15, Fable 5.2 는 2026-11-10).
+ * §4 — 사고를 끌 수 없는 모델(공개 문서 근거 있는 ID 만): 개요표 "Adaptive (always on)" 인 Opus 5.6·5.5·Sonnet 5.6·Fable 5.2·5.1 과 Fable 5. API 가 `thinking: disabled` 를 400 으로 거부한다(확인 2026-10-15, Fable 5.2 는 2026-11-10, 5.6 은 2026-12-22).
  * 끌 수 있는 Sonnet 5.5(`between_tools`)·근거 없는 Haiku 5.5 는 넣지 않는다 — 모르는 것을 잠그지 않는다.
  */
 export const THINKING_ALWAYS_ON_MODEL_IDS: readonly string[] = [
   'claude-fable-5-2',
   'claude-fable-5-1',
   'claude-fable-5',
+  'claude-opus-5-6',
   'claude-opus-5-5',
+  'claude-sonnet-5-6',
 ];
 
 /** §4 — 이 모델은 사고를 끌 수 없는가(설정창 잠금·상태바 「확장 사고 꺼짐」 칸이 같이 쓴다). alias 는 지금 가리키는 최신 풀ID 로 본다(레지스트리 latest, 없으면 시드). */
@@ -3002,10 +3031,32 @@ export const PERMISSION_MODE_CLI_VALUES: Readonly<Record<string, string>> = {
   plan: 'plan',
 };
 
-/** 표에 없으면 `null` — `bypassPermissions`(전용 플래그)이거나 모르는 값이라 플래그를 흘리지 않는다. */
+/**
+ * 표에 없으면 `null` — `bypassPermissions`(전용 플래그)이거나 모르는 값이라 플래그를 흘리지 않는다.
+ * 빈 값은 3층 해소를 거치지 않은 이상 데이터라 내장 기본(`auto`)이 아니라 가장 좁은 manual 로 떨어뜨린다(§4 (2-a) ④).
+ */
 export function toCliPermissionMode(mode: string | undefined | null): string | null {
   if (!mode) return PERMISSION_MODE_CLI_VALUES['default'] ?? null;
   return PERMISSION_MODE_CLI_VALUES[mode] ?? null;
+}
+
+/**
+ * §4 (2-a) — 엔진별 내장 권한 모드(설정 3층의 맨 아래). 클로드는 `auto`(CLI 분류기 — 모든 플랜, 못 쓰는 세션은 CLI 가 Manual 로 시작한다).
+ * 코덱스 `auto` 는 분류기 없이 `approval never` 이고 로컬엔 분류기가 없어, 둘은 클로드 값을 따라 바꾸지 않는다.
+ */
+export const ENGINE_DEFAULT_PERMISSION_MODE: Readonly<Record<AgentEngineKind, string>> = {
+  claude: 'auto',
+  codex: 'default',
+  local: 'default',
+};
+
+/**
+ * §4 (2-a) ⑥ — 승인 게이트가 이 호출을 잴 모드. auto 를 못 쓰는 세션은 CLI 가 오류 없이 Manual 로 시작하고 훅 입력 `permission_mode` 가 그 실제 모드다 —
+ * 그때 auto 통과를 주면 분류기도 사람도 없이 돈다. 그래서 설정이 `auto` 인데 CLI 가 아니라고 하면 Manual 로 잰다. 실제 모드를 모르면(옛 훅) 설정대로.
+ */
+export function gatePermissionMode(configMode: string | undefined | null, cliMode: string | undefined | null): string {
+  const mode = configMode || 'default';
+  return mode === 'auto' && cliMode && cliMode !== 'auto' ? 'default' : mode;
 }
 
 /** §4 — 서브에이전트 이름 규칙(공식 문서): 소문자·숫자·하이픈, 하이픈 시작·`:` ❌. CLI 가 거부하면 그 에이전트가 통째로 못 뜨므로 미리 다듬는다. */
@@ -3095,21 +3146,33 @@ export const AVAILABLE_ISOLATION_MODES: readonly string[] = [
  */
 export const AVAILABLE_SETTING_SOURCES: readonly string[] = ['user', 'project', 'local'];
 
-/** §4 — 자동 압축 드롭다운 값: `''` 미설정(위층), `'off'` 꺼짐, `'auto'` 창 전체, 나머지 토큰 수. 눈금은 CLI 가 받는 100k~1M — 스폰엔 안 싣지만 창 하한이 이 눈금에서 고른다. */
-export const AVAILABLE_AUTOCOMPACT_VALUES: readonly string[] = [
-  '', 'off', 'auto', '100000', '200000', '400000', '500000', '1000000',
-];
-
 /**
- * §4 — "접지 않는다"의 우리 값. ⚠ CLI 에 보내지 마라 — `--autocompact off`·`0` 이면 즉시 종료한다(실측 2.1.252).
- * 스폰은 `--autocompact` 를 안 실어, 꺼짐/켜짐은 명령 사이 압축(턴 경계 발동선) 유무만 가른다. 비교는 이 상수로.
+ * §4 CLI 사양 추종 (5) — 네이티브 1M 모델에서 CLI 기본(`auto`) 자동 압축 창. 2.1.334 부터 1M → 400K 이고 실제로는 약 367K 에서 접는다(공식 model-config).
+ * 관측용이다 — 스폰에 싣지 않는다. 압축 시점은 CLI 가 정한다.
  */
-export const AUTOCOMPACT_OFF = 'off';
+export const CLI_AUTO_COMPACT_WINDOW_1M = 400_000;
 
-/** `resolveAutoCompact` 가 돌려준 값이 "접는다"는 뜻인가. 꺼짐/빈 값이면 false. */
-export function isAutoCompactOn(resolved: string): boolean {
-  const v = resolved.trim();
-  return v !== '' && v !== AUTOCOMPACT_OFF;
+/** §4 (5) — 시작 문맥(시스템 프롬프트·도구·지시 파일)이 이만큼을 넘는 대화는 CLI 가 400K 창을 스스로 올린다(공식 문서의 "약 180K"). */
+export const CLI_AUTO_COMPACT_RAISE_FLOOR = 180_000;
+
+/** §4 상태바 자동 압축 칸 — CLI 가 받는 가장 작은 창(`/autocompact`·`autoCompactWindow` 공통). */
+export const CLI_AUTO_COMPACT_MIN_WINDOW = 100_000;
+
+/** 같은 절 — 창과 실제 시작점의 차이. 공식 문서의 400K → 약 367K · 1M → 약 967K, 실측 2.1.354 도 100K~1M 에서 모두 33K. */
+export const CLI_AUTO_COMPACT_RESERVE = 33_000;
+
+/** 같은 절 — `get_context_usage` 의 `detail` 을 아는 첫 판. 그 아래에서는 토큰 계산 요청이 나가므로 묻지 않는다. */
+export const CLI_CONTEXT_USAGE_SUMMARY_MIN_VERSION = '2.1.257';
+
+/** 같은 절 — `modelSettings.<모델>.autoCompactWindow` 를 읽는 첫 판. */
+export const CLI_MODEL_AUTO_COMPACT_MIN_VERSION = '2.1.288';
+
+/** §4 (5) · §5.26 (F)(a) — CLI 기본(`auto`)으로 도는 세션이 접을 창의 **짐작**. 실측이나 설정이 있으면 그쪽이 먼저다. 모델 창을 모르면 `null`. */
+export function cliAutoCompactWindow(contextMax?: number | null, startupFloor?: number | null): number | null {
+  if (typeof contextMax !== 'number' || !Number.isFinite(contextMax) || contextMax <= 0) return null;
+  if (contextMax < 1_000_000) return contextMax;
+  if (typeof startupFloor === 'number' && startupFloor > CLI_AUTO_COMPACT_RAISE_FLOOR) return contextMax;
+  return CLI_AUTO_COMPACT_WINDOW_1M;
 }
 
 /**
@@ -3127,16 +3190,7 @@ export const AUTOCOMPACT_COST_SAMPLE = {
   avgSeconds: 150,
 } as const;
 
-/**
- * §4 — 비용 확인 팝업에서 켤 때 앉힐 권장 시작 창(내장 기본은 꺼짐). 실측 세션 최고점 213k·231k·255k·349k 바로 위라 평범한 세션은 안 걸린다.
- * 명령 사이 압축의 기준 창이다 — 접히는 자리는 `turnCompactTriggerTokens`.
- */
-export const DEFAULT_AUTOCOMPACT_TOKENS = '400000';
-
-/** §4 — 내장 기본 = 꺼짐. 압축은 대화 전체를 다시 먹이는 모델 호출이라(실측 23회: 회당 입력 평균 364,566 토큰·150초 정지) 비용 확인 팝업의 명시 선택으로만 켠다. */
-export const DEFAULT_AUTOCOMPACT = AUTOCOMPACT_OFF;
-
-/** §4 — 턴 경계·에이전트 요청 압축 명령. `SESSION_LOOP_COMPACT_COMMAND` 와 글자는 같지만 축이 다르다. 입력창에 치는 것과 같은 길(큐의 `QueuedCommand` 한 건). */
+/** §4 — 에이전트 요청·교대 선행 압축 명령. `SESSION_LOOP_COMPACT_COMMAND` 와 글자는 같지만 축이 다르다. 입력창에 치는 것과 같은 길(큐의 `QueuedCommand` 한 건). */
 export const AGENT_COMPACT_COMMAND = '/compact';
 
 /** `displayCommands` 가 읽는 최소 모양 — 서버 `QueuedCommand` 를 통째로 알 필요가 없다. */
@@ -3241,147 +3295,6 @@ ${request}
 - 실패해도 무시하고 하던 일을 계속해라 — 표시·편의용이라 결과에 영향이 없다.`;
 }
 
-/**
- * §4 — 자동 압축 창의 단 하나의 판정(명령 사이 압축의 기준, 스폰엔 안 실린다). 에이전트 설정 → 설정 창 전역 기본 → 내장 기본 3층이라
- * `''` 는 꺼짐이 아니라 "위층을 따름"이다. 목록 밖 값은 내장 기본으로 — 발동선과 창 하한이 같은 눈금을 전제한다.
- */
-export function resolveAutoCompact(agentValue?: string, userDefaultValue?: string): string {
-  for (const raw of [agentValue, userDefaultValue]) {
-    const v = raw?.trim();
-    if (v && AVAILABLE_AUTOCOMPACT_VALUES.includes(v)) return v;
-  }
-  return DEFAULT_AUTOCOMPACT;
-}
-
-/**
- * §4 — 자동 압축 창 값을 토큰 수로(창 크기이지 접는 지점이 아니다 — 발동선은 `turnCompactTriggerTokens`). `'auto'` = 모델 창(`contextMax`).
- * 모르면 `null` = "아직 판정 불가"(모르는 채로 쏘면 매 턴 압축이 된다).
- */
-export function autoCompactThresholdTokens(resolved: string, contextMax?: number): number | null {
-  // 꺼짐이면 선 자체가 없다 — **가장 먼저 걸러야 한다.** `Number('off')` 는 NaN 이라
-  // 아래 `contextMax` 폴백으로 굴러떨어지고, 그러면 꺼 둔 에이전트가 창 크기를 발동선으로
-  // 삼아 접기 시작한다(끈 적이 없는 압축이 도는 자리다).
-  if (!isAutoCompactOn(resolved)) return null;
-  const n = Number(resolved);
-  if (Number.isFinite(n) && n > 0) return n;
-  return typeof contextMax === 'number' && contextMax > 0 ? contextMax : null;
-}
-
-/**
- * §4 — 턴 경계 발동선 = 자동 압축 값 × 비율(400k → 320k). 바꾸지 마라 — 명령 사이 압축 자리와 창 하한 산식(`minAutoCompactWindowTokens`)이 여기에 선다.
- * 한 지시 안에서는 접지 않는다(작업 도중 안전망은 모델 창 끝의 CLI 압축).
- */
-export const TURN_COMPACT_TRIGGER_RATIO = 0.8;
-
-/** §4 — 턴이 끝났을 때 접기 시작하는 토큰 수(화면 숫자도 이것). 자동 압축 값 하나에서 파생된다. 모르면 `null` = "아직 판정 불가". */
-export function turnCompactTriggerTokens(resolved: string, contextMax?: number): number | null {
-  const window = autoCompactThresholdTokens(resolved, contextMax);
-  if (window === null) return null;
-  return Math.round(window * TURN_COMPACT_TRIGGER_RATIO);
-}
-
-/**
- * §4 (5) 창 하한 — 압축 뒤 시작 문맥 위로 다시 얹히는 몫(요약·다시 읽는 파일·스킬 본문 — 공식: 파일 5개·각 5k, 스킬 25k)의 어림.
- * 2026-10-04 실측: 200k 창·시작 문맥 70.6k 세션의 압축 24회 직후 "문맥 − 시작 문맥" 중앙값 약 28k.
- */
-export const COMPACT_RESTART_ALLOWANCE_TOKENS = 30_000;
-
-/** §4 (5) 창 하한 — 새 세션의 창을 미리 적을 때 시작 문맥을 빌려 올 같은 에이전트 최근 세션 수. 턴 경계 판정은 늘 그 세션 자신의 값. */
-export const COMPACT_FLOOR_SIBLING_SCAN = 3;
-
-/**
- * §4 (5) 창 하한 — 압축이 일보다 잦아지지 않을 최소 창. R = 시작 문맥 + 다시 얹히는 몫, 일할 몫 = 창 × 비율 − R ≥ R ⇔ 창 ≥ 2R ÷ 비율.
- * 2026-10-04 실측: 200k 창에서 일할 몫 약 70k·압축이 세션 시간의 47%. 시작 문맥을 모르면 `null`(올리지 않는다).
- */
-export function minAutoCompactWindowTokens(startupFloor: number | null | undefined): number | null {
-  if (typeof startupFloor !== 'number' || !Number.isFinite(startupFloor) || startupFloor <= 0) return null;
-  const restart = startupFloor + COMPACT_RESTART_ALLOWANCE_TOKENS;
-  return Math.ceil((2 * restart) / TURN_COMPACT_TRIGGER_RATIO);
-}
-
-/** 창 하한이 고를 수 있는 눈금 — CLI 가 받는 숫자 값만, 작은 것부터(`AVAILABLE_AUTOCOMPACT_VALUES` 파생). */
-const AUTOCOMPACT_WINDOW_LADDER: readonly number[] = AVAILABLE_AUTOCOMPACT_VALUES
-  .map(Number)
-  .filter((n) => Number.isFinite(n) && n > 0)
-  .sort((a, b) => a - b);
-
-/** `applyAutoCompactFloor` 의 답 — 실제로 실을 값과, 올렸다면 그 사실. */
-export interface AutoCompactFloorResult {
-  /** 발동선을 잡을 창 값(눈금 값·`'auto'`). 꺼짐·미설정이면 받은 값 그대로다. */
-  value: string;
-  /** 하한 때문에 올렸으면 원래 값. 안 올렸으면 키 자체가 없다. */
-  raisedFrom?: string;
-}
-
-/**
- * §4 (5) 창 하한 — 해소된 창에 하한을 건다(턴 경계 판정과 화면이 같은 시작 문맥 출처로 부른다). 숫자 창만, 올리기만, 눈금 중 하한 이상 최소값으로.
- * 모델 창(`contextMax`)을 넘기지 않는다 — 넘기면 발동선(창 × 0.8)이 영영 안 닿는다.
- */
-export function applyAutoCompactFloor(
-  resolved: string,
-  startupFloor?: number | null,
-  contextMax?: number | null,
-): AutoCompactFloorResult {
-  const current = Number(resolved);
-  if (!isAutoCompactOn(resolved) || !Number.isFinite(current) || current <= 0) return { value: resolved };
-  const need = minAutoCompactWindowTokens(startupFloor);
-  if (need === null || current >= need) return { value: resolved };
-  const cap = typeof contextMax === 'number' && Number.isFinite(contextMax) && contextMax > 0 ? contextMax : Infinity;
-  const ladder = AUTOCOMPACT_WINDOW_LADDER.filter((n) => n <= cap);
-  if (ladder.length === 0) return { value: resolved };
-  const target = ladder.find((n) => n >= need) ?? ladder[ladder.length - 1]!;
-  if (target <= current) return { value: resolved };
-  return { value: String(target), raisedFrom: resolved };
-}
-
-/** `shouldCompactAfterTurn` 이 받는 것 — 판정에 필요한 사실만. 서버 객체를 통째로 넘기지 않는다. */
-export interface CompactAfterTurnInput {
-  /** 이번 턴에 에이전트가 스스로 요청했나(`agentCanCompact` 창구). 요청은 발동선을 묻지 않는다. */
-  requested: boolean;
-  /** `AgentConfig.autoCompact` — 이 에이전트가 따로 정한 값. */
-  autoCompact?: string;
-  /** 설정 창(Agent Defaults)의 전역 기본값. */
-  userAutoCompact?: string;
-  /** 턴이 끝난 지금 컨텍스트가 몇 토큰 차 있나. 모르면 undefined. */
-  contextUsed?: number;
-  /** 그 모델의 창 크기. `'auto'` 일 때만 쓰인다. */
-  contextMax?: number;
-  /** §5.3 #9-1 (P축) — 마지막 압축 이후 턴 수(컨텍스트 축과 직교). 1M 창은 수백 턴에도 안 접히는데 비용의 96.5%가 `cache_read` 라(실측) 턴 누적 자체가 N² 비용이다. */
-  turnsSinceCompact?: number;
-  /** §5.3 #9-1 (P축) — 그 턴 수의 상한. 0/undefined = 이 축 끔(종전과 같은 판정). */
-  turnBudget?: number;
-  /** §5.3 #9-1 (Q축) — 토큰 절약이 조인 압축 창(`''`/undefined = 미설정). 명령 사이 압축의 발동선만 조인다. */
-  tokenSaverAutoCompact?: string;
-  /** §4 (5) — 이 세션의 시작 문맥(첫 응답 문맥 크기, 모르면 undefined = 하한 없음). 화면(`SubAgent.contextFloor`)과 같은 출처(`readContextInfo().firstContextUsed`)여야 한다. */
-  startupFloor?: number;
-}
-
-/**
- * §4 — 턴이 끝났다, 지금 접어야 하는가. 참은 예약이다 — 압축은 다음 명령 직전에 조용히 실린다(§5.3 #9-1 (P), 턴 끝은 아무도 안 기다린다).
- * 참: 에이전트 요청(`agentCanCompact`, 발동선 아래여도) 또는 발동선을 넘긴 채 턴 끝. 꺼짐이면 발동선이 없지만 에이전트 요청은 돈다(직교 축).
- * ⚠ 컨텍스트를 못 재면 거짓 — 참이면 매 턴 압축으로 조용히 되돌아간다.
- */
-export function shouldCompactAfterTurn(input: CompactAfterTurnInput): boolean {
-  if (input.requested) return true;
-  // §5.3 #9-1 (P축) — 턴 예산. 컨텍스트를 못 재는 세션에서도 걸리는 **유일한** 조건이라
-  //   아래 "못 재면 거짓" 규칙보다 **먼저** 본다(뒤에 두면 창을 못 재는 세션에서 영영 안 걸린다).
-  const budget = input.turnBudget ?? 0;
-  if (budget > 0 && (input.turnsSinceCompact ?? 0) >= budget) return true;
-  const used = input.contextUsed;
-  if (typeof used !== 'number' || !Number.isFinite(used) || used <= 0) return false;
-  // §4 (CLI 사양 추종) (5) 창 하한 — 절약이 조인 뒤 하한으로 올린 창으로 선을 잡는다.
-  const trigger = turnCompactTriggerTokens(
-    applyAutoCompactFloor(
-      resolveEffectiveAutoCompact(input.autoCompact, input.userAutoCompact, input.tokenSaverAutoCompact),
-      input.startupFloor,
-      input.contextMax,
-    ).value,
-    input.contextMax,
-  );
-  if (trigger === null) return false;
-  return used >= trigger;
-}
-
 /** §4 — effort 폴백 목록. UI 는 `listEffortLevels(registry)`(설치본 `--help`)를 먼저 쓴다. 서버는 문자열을 그대로 넘긴다. */
 export const AVAILABLE_EFFORT_LEVELS: readonly string[] = [
   'default', 'low', 'medium', 'high', 'xhigh', 'max',
@@ -3425,20 +3338,39 @@ export const AVAILABLE_EXECUTION_MODES = [
   { value: 'interactive-terminal', enabled: true },
 ] as const;
 
-/** §4 (CMD ⑧) — CMD 버블이 띄울 CLI 표(새 CLI 는 한 줄, §3.3). `bin` 빈 문자열 = 순수 셸. `managed` 일 때만 rules·`--resume`·소유자 태그·카드 토큰 env 를 붙인다. */
+/** §4 (CMD ⑭) — 앱이 그 CLI 에 붙여 줄 수 있는 것. `resume` 이어하기 · `rules` 규칙 주입 · `cards` 카드 신원 env · `hooks` 훅을 이 버블에 귀속(소유자 태그). */
+export interface CmdCliCapabilities {
+  resume: boolean;
+  rules: boolean;
+  cards: boolean;
+  hooks: boolean;
+}
+const CMD_CAPS_OWNED: CmdCliCapabilities = { resume: true, rules: true, cards: true, hooks: true };
+const CMD_CAPS_NONE: CmdCliCapabilities = { resume: false, rules: false, cards: false, hooks: false };
+
+/**
+ * §4 (CMD ⑧·⑭) — CMD 버블이 띄울 CLI 표(새 CLI 는 한 줄, §3.3). `bin` 빈 문자열 = 순수 셸. `args` = 설정을 인자로 옮길 빌더, `caps` = 붙여 줄 것.
+ * `managed` 는 **클로드 전용** 축이다(클로드 설정 칸·계정·압축 env 와 모델 라벨이 본다) — 코덱스를 켜면 `opus` 라벨과 클로드 env 가 샌다.
+ */
 export const CMD_CLI_KINDS = [
-  { value: 'claude', bin: 'claude', managed: true, label: 'Claude Code' },
-  { value: 'codex', bin: 'codex', managed: false, label: 'Codex CLI' },
-  { value: 'gemini', bin: 'gemini', managed: false, label: 'Gemini CLI' },
-  { value: 'cursor', bin: 'cursor-agent', managed: false, label: 'Cursor Agent' },
-  { value: 'opencode', bin: 'opencode', managed: false, label: 'OpenCode' },
-  { value: 'aider', bin: 'aider', managed: false, label: 'Aider' },
-  { value: 'shell', bin: '', managed: false, label: 'Shell only' },
+  // `shiftEnter` — Shift+Enter 가 보낼 바이트(없으면 xterm 기본 = Enter). Claude Code 는 공식 문서상 Ctrl+J 가 모든 터미널의 줄바꿈이다. 문서로 확인된 CLI 에만 적는다.
+  { value: 'claude', bin: 'claude', managed: true, args: 'claude', caps: CMD_CAPS_OWNED, label: 'Claude Code', shiftEnter: '\n' },
+  { value: 'codex', bin: 'codex', managed: false, args: 'codex', caps: CMD_CAPS_OWNED, label: 'Codex CLI' },
+  { value: 'gemini', bin: 'gemini', managed: false, args: 'none', caps: CMD_CAPS_NONE, label: 'Gemini CLI' },
+  { value: 'cursor', bin: 'cursor-agent', managed: false, args: 'none', caps: CMD_CAPS_NONE, label: 'Cursor Agent' },
+  { value: 'opencode', bin: 'opencode', managed: false, args: 'none', caps: CMD_CAPS_NONE, label: 'OpenCode' },
+  { value: 'aider', bin: 'aider', managed: false, args: 'none', caps: CMD_CAPS_NONE, label: 'Aider' },
+  { value: 'shell', bin: '', managed: false, args: 'none', caps: CMD_CAPS_NONE, label: 'Shell only' },
 ] as const;
 
 /** `CMD_CLI_KINDS` 에서 한 줄을 꺼낸다. 미지 값이면 `claude`(기본) 행. */
 export function resolveCmdCliKind(value: string | undefined): (typeof CMD_CLI_KINDS)[number] {
   return CMD_CLI_KINDS.find((k) => k.value === value) ?? CMD_CLI_KINDS[0];
+}
+
+/** §4 (CMD ⑭) — 이 설정이 코덱스 인자로 도는 CMD 버블인가. `provider` 는 헤드리스 정체라 여기 오지 않는다 — 코덱스 칸의 값은 `cmdProvider` 에 산다. */
+export function isCodexCmdConfig(config: { executionMode?: string; cliKind?: string } | null | undefined): boolean {
+  return config?.executionMode === 'interactive-terminal' && resolveCmdCliKind(config.cliKind).args === 'codex';
 }
 
 /** §4 (CMD ③) — scrollback 줄 수. xterm 과 PTY 링버퍼의 단일 출처(어긋나면 Ctrl+F 로 못 찾는 구간이 생긴다). */
@@ -3515,10 +3447,55 @@ export const CMD_BLOCK_REASON_MAX = 120;
 export const CMD_PROCESS_POLL_MS = 5000;
 
 /**
- * §4 (CMD 2차 0) — 훅이 CMD 탭의 `working`/`idle` 권위를 쥐는 시간(ms) — 그동안 화면 감지는 `blocked` 만. 훅 없는 CLI 는 화면 감지가 단독 권위.
+ * §4 (CMD 2차 ⑩(D)) — CMD 탭이 들은 말(훅의 턴·쉼, 화면의 "도는 중")을 믿는 시간(ms). 지나면 다른 쪽 말이 정하고, 아무도 말하지 않으면 유휴다.
  * 짧으면 조용한 턴 사이 도트가 튀고 길면 CLI 를 바꾼 탭이 상태를 못 받는다 — 세션 유휴 판정(5분)과 같은 눈금.
  */
 export const CMD_HOOK_AUTHORITY_TTL_MS = 300000;
+
+/** §4 (CMD 2차 ⑩(D)) — 도는 터미널이 "도는 중"을 다시 신고하는 주기(ms). 바뀐 것만 신고하면 서버가 긴 작업과 떠난 창을 가르지 못한다. */
+export const CMD_WORKING_REPORT_MS = 60000;
+
+/** §4 (CMD 2차 ⑩(E)) — 사용자 입력 뒤 이 시간(ms) 안의 출력은 친 글자의 에코로 보고 `working` 근거로 세지 않는다. */
+export const CMD_INPUT_ECHO_GRACE_MS = 500;
+/** §4 (CMD 2차 ⑩(C)) — 엔진이 준 제목의 최대 길이(글자). 설명 한 줄은 `CMD_BLOCK_REASON_MAX`. */
+export const CMD_ENGINE_TITLE_MAX = 80;
+/** §4 (CMD 2차 ⑪(D)) — 같은 세션의 주의 알림을 하나로 접는 창(ms). 엔진은 턴 하나의 끝을 OSC 7501·OSC 9·BEL 로 겹쳐 알린다. */
+export const CMD_ATTENTION_DEDUPE_MS = 4000;
+/** §4 (CMD 2차 ⑫(B)) — 터미널 하나가 들고 있는 턴 표지(OSC 133) 상한. 오래된 것부터 버린다. */
+export const CMD_TURN_MARK_MAX = 500;
+/** §4 (CMD 2차 ⑩(A)) — 뷰가 없는 터미널을 훑는 조각 해석기가 붙들 수 있는 미완 제어열 길이(글자). 넘으면 버린다. */
+export const CMD_OSC_CARRY_MAX = 8192;
+/** §4 (CMD 2차 ⑩(B)) — OSC 7501 규약의 상한(바이트 — 본문은 전부 ASCII 다). */
+export const CMD_PROGRAM_STATUS_LIMITS = { report: 4096, titleB64: 256, messageB64: 2732 } as const;
+/**
+ * §4 (CMD 2차 ⑩(B)) — 지원 질의(`OSC 7501 ; ? ST`)에 돌려주는 응답. 개행이 없어 셸에 흘러들어도 실행되지 않는다.
+ * 규약이 정한 문법 그대로다 — 다른 터미널인 척하는 값(`TERM_PROGRAM` 등)은 꾸미지 않는다.
+ */
+export const CMD_PROGRAM_STATUS_REPLY = `${String.fromCharCode(27)}]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth${String.fromCharCode(27)}\\`;
+
+// 글자를 소스에 직접 적지 않고 코드값으로 만든다 — 보이지 않는 글자라 편집기·도구가 조용히 바꿔도 눈에 띄지 않는다.
+const codePointClass = (ranges: ReadonlyArray<readonly [number, number]>): RegExp =>
+  new RegExp(`[${ranges.map(([from, to]) => `${String.fromCodePoint(from)}-${String.fromCodePoint(to)}`).join('')}]+`, 'gu');
+const CMD_TEXT_CONTROL_RE = codePointClass([[0x00, 0x1f], [0x7f, 0x9f], [0x2028, 0x2029]]);
+const CMD_TEXT_INVISIBLE_RE = codePointClass([
+  [0x00ad, 0x00ad], [0x034f, 0x034f], [0x061c, 0x061c], [0x115f, 0x1160], [0x17b4, 0x17b5], [0x180b, 0x180f],
+  [0x200b, 0x200f], [0x202a, 0x202e], [0x2060, 0x206f], [0x3164, 0x3164], [0xfe00, 0xfe0f], [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0], [0xfff0, 0xfffb], [0x1d173, 0x1d17a], [0xe0000, 0xe0fff],
+]);
+
+/**
+ * §4 (CMD 2차 ⑩(C)) — 터미널 프로그램이 준 글자를 라벨·툴팁·OS 알림에 세우기 전에 씻는다. 제어문자(C0·DEL·C1)·줄 구분자는 공백으로,
+ * 글 방향을 뒤집는 글자와 보이지 않는 글자(너비 없음·태그·한글 채움)는 걷는다 — 남기면 화면에 뜬 말과 실제 글자가 달라진다.
+ */
+export function sanitizeCmdEngineText(text: string, max: number): string {
+  const clean = text
+    .replace(CMD_TEXT_CONTROL_RE, ' ')
+    .replace(CMD_TEXT_INVISIBLE_RE, '')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  const glyphs = Array.from(clean);
+  return glyphs.length > max ? glyphs.slice(0, max).join('').trimEnd() : clean;
+}
 
 /** §4 (CMD ⑥) — `/api/cmd/wait` 최대 대기(ms). 무한 대기 금지. */
 export const CMD_WAIT_MAX_MS = 120000;
@@ -3539,6 +3516,17 @@ export const CMD_SEND_CONTROL_CHARS = /[\u0000-\u001F\u007F]+/gu;
 export function sanitizeCmdPrefill(text: string, max = CMD_SEND_MAX_CHARS): string {
   return text.replace(CMD_SEND_CONTROL_CHARS, ' ').slice(0, max);
 }
+
+/** §4 (CMD ⑬) — 입력 작성기가 한 번에 넣는 최대 길이(글자). */
+export const CMD_COMPOSER_MAX_CHARS = 32000;
+/** §4 (CMD ⑫ F) — OSC 52 로 받는 클립보드 쓰기의 최대 크기(디코드 뒤 바이트). 넘으면 통째로 무시한다. */
+export const TERMINAL_OSC52_MAX_BYTES = 1024 * 1024;
+/** §4 (CMD ⑫ F) — 터미널 링크에서 다루는 스킴. `file:` 은 열지 않고 경로만 복사한다(`cmdTerminalInput.ts` 의 `terminalLinkAction`). */
+export const TERMINAL_LINK_SCHEMES: readonly string[] = ['http:', 'https:', 'file:'];
+/** §4 (CMD ⑫ E) — 전경 프로세스가 이 이름이면 경로를 셸 규칙으로, 아니면 CLI 입력창 규칙으로 감싼다. */
+export const CMD_SHELL_PROCESS_NAMES: readonly string[] = [
+  'cmd', 'powershell', 'pwsh', 'bash', 'zsh', 'fish', 'sh', 'dash', 'ksh', 'tcsh', 'csh', 'nu',
+];
 
 /** §4 (CMD ⑤) — pane 분할 비율 하한/상한(드래그 리사이즈 clamp). */
 export const CMD_PANE_RATIO_MIN = 0.15;
@@ -3661,15 +3649,16 @@ export const CMD_BLOCK_PATTERNS: readonly RegExp[] = [
   /\bdo you want to\b/i,
   /\bwould you like to\b/i,
   /\bselect an option\b/i,
-  // 번호 선택지가 화면 꼬리에 떠 있다(= 고르기를 기다리는 중).
-  //   커서 마커가 붙었거나 연속 번호 두 줄일 때만 — 로그 속 "1) passed" 한 줄을 줍지 않기 위해.
-  /^\s*[❯>]\s*[1-9][).]\s+\S/m,
-  /^\s*[1-9][).]\s+\S[^\n]*\n\s*[2-9][).]\s+\S/m,
+  // 번호 선택지가 화면 꼬리에 떠 있다(= 고르기를 기다리는 중). 이어진 두 줄일 때만 — 로그 속 "1) passed" 한 줄도, 입력 칸에 친
+  //   "❯ 1. …" 한 줄도 줍지 않는다(입력 칸과 고르는 커서의 글자가 같은 CLI 가 있다).
+  /^\s*(?:[❯>›●]\s*)?[1-9][).]\s+\S[^\n]*\n\s*(?:[❯>›●]\s*)?[2-9][).]\s+\S/m,
   // 진행 대기.
   /\bpress\s+(?:enter|any key|return)\b/i,
+  // 고르기 창의 안내 줄. 맨 "esc to cancel" 은 넣지 마라 — 도는 동안 그 글자를 띄워 두는 CLI 가 있다.
+  /\benter\s+to\s+(?:confirm|select|submit|accept|approve|continue|proceed|choose|stay)\b/i,
   /\b(?:continue|proceed|overwrite|approve|allow|confirm|retry)\s*\?/i,
   // 도구가 스스로 밝히는 대기 상태.
-  /\bwaiting for\b[^\n]{0,40}\b(?:input|approval|confirmation|response)\b/i,
+  /\bwaiting for\b[^\n]{0,40}\b(?:input|approval|confirmation|response|permission)\b/i,
   // 자격증명·값 입력 대기(줄 끝 콜론).
   /\b(?:password|passphrase|api[ _-]?key|token|username|email)\b[^\n]{0,24}:\s*$/i,
   // CLI 질문형 한 줄. ⚠ 맨 물음표 규칙(`/\?\s*$/`)을 되살리지 마라 — "~할까요?"로 끝나는 답은 `idle` 인데 매 턴 앰버 링·OS 알림이 뜬다(실측 오탐).
@@ -4037,7 +4026,8 @@ export const CONTI_SCRIPT_FRAME_MAX = 16;
 export const DEFAULT_AGENT_CONFIG: AgentConfig = {
   model: 'opus',
   tools: [...AVAILABLE_AGENT_TOOLS],
-  permissionMode: 'default',
+  // 클로드 값이다 — 다른 엔진은 `resolveAgentDefaults` 가 엔진별 표로 갈아 끼운다(§4 (2-a)).
+  permissionMode: ENGINE_DEFAULT_PERMISSION_MODE.claude,
   skills: [],
   maxTurns: 0,
   // 갓 만든 설정은 이미 현행 목록 전체를 갖고 있으므로 백필이 다시 돌 이유가 없다.
@@ -4556,6 +4546,8 @@ export const CONTEXT_SOURCE_IDS = {
   autoGoalSkills: 'vibisual.auto-goal.skills',
   /** §5.26 (E) — 압축 뒤 한 턴만 실리는 복원 브리핑. 평소 0바이트지만 표에 세운다 — 싣는 것이 표에서 빠지면 표가 거짓이다. */
   compactRecovery: 'vibisual.compact-recovery',
+  /** §5.26 (L) ③ — 결정·금지 신고와 되찾기 창구 쓰는 법(시스템 프롬프트, 프로세스당 한 번). 끄면 (K-e) 의 되찾기 안내 한 줄도 빠진다. */
+  sessionLedger: 'vibisual.session-ledger',
   /** 훅으로 붙은 외부 세션에 매 턴 실리는 집행 블록(§5.11). */
   hookEnforcement: 'vibisual.hook-enforcement',
   /** §5.11 집행 플러그인 전체 — 개별 플러그인은 `plugin:<id>` 로 따로 선다. */
@@ -6432,7 +6424,7 @@ export const SESSION_LOOP_CLEAR_COMMAND = '/clear';
 
 /**
  * §5.5 #17-28 ⑩ (c) — 우리가 내부적으로 쏘는 슬래시 명령인가. `--disable-slash-commands` 는 내장 명령까지 막아(실측 2.1.263)
- * 그 줄을 끄면 `/compact` 셋(턴 경계·자율·루프)이 조용히 죽는다. 사용자가 친 슬래시는 해당 없음 — 끈 스위치를 우리가 무력화하면 안 된다.
+ * 그 줄을 끄면 `/compact` 셋(자율·교대·루프)이 조용히 죽는다. 사용자가 친 슬래시는 해당 없음 — 끈 스위치를 우리가 무력화하면 안 된다.
  */
 export function isInternalSlashCommand(text: string): boolean {
   const t = text.trim();
@@ -9702,7 +9694,7 @@ export const INSURANCE_SUMMARY_SCAN_MAX_BYTES = 512 * 1024;
 export const INSURANCE_TITLE_SCAN_MAX_BYTES = 32 * 1024;
 
 /**
- * §5.26 (F) — 넘었는데 압축이 안 오면 `overdue`. ⚠ 분모는 창이 아니라 접기로 한 선이다((F)(a)) — 창으로 재면 1M 창·자동압축 400k 세션이 무보험이 된다.
+ * §5.26 (F) — 넘었는데 압축이 안 오면 `overdue`. ⚠ 분모는 모델 창이 아니라 CLI 가 접는 창(`cliAutoCompactWindow`)이다((F)(a)) — 모델 창으로 재면 1M 모델이 400K 에서 안 접혀도 모른다.
  * `stalled` 분모는 창이 맞다(CLI 는 창에 닿을 때 멈춘다).
  */
 export const INSURANCE_OVERDUE_RATIO = 0.95;
@@ -9748,6 +9740,74 @@ export const INSURANCE_SNAPSHOT_PREIMAGES = 60;
 
 /** §5.26 (I) — 보험 팝업이 한 번에 그리는 줄 수(더 보기로 늘린다). */
 export const INSURANCE_LIST_PAGE_SIZE = 40;
+
+// ─── §5.26 (K) 세션 장부 · (P) 세션 교대 · (L) 되찾기 ───
+
+/** (K-c) 장부 연산 로그 폴더 — `<save>/insurance/ledger/<lineageId>.jsonl`. */
+export const SESSION_LEDGER_DIR = 'ledger';
+
+/** (K-d) 계보당 지시 줄 상한 — 넘친 것은 `retired.directives` 로 수만 남는다. */
+export const SESSION_LEDGER_DIRECTIVES_MAX = 400;
+
+/** (K-d) 계보당 결정+금지 줄 상한. */
+export const SESSION_LEDGER_DECISIONS_MAX = 120;
+
+/** (K-d) 줄 하나의 글자 상한 — 넘으면 앞부분과 `truncated`. */
+export const SESSION_LEDGER_ENTRY_MAX_CHARS = 8000;
+
+/** (K-a) ⓑ 에이전트가 신고하는 결정·금지 한 줄의 글자 상한. */
+export const SESSION_LEDGER_DECISION_MAX_CHARS = 400;
+
+/** (K-d) 프로젝트당 계보 수 — 오래 안 움직인 것부터(살아 있는·닫아 둔 탭의 계보는 밀지 않는다). */
+export const SESSION_LEDGERS_MAX_PER_PROJECT = 100;
+
+/** (K-e) 재주입 장부 조각 상한(글자). */
+export const SESSION_LEDGER_BRIEF_MAX_CHARS = 3000;
+
+/** (K-e) 재주입 블록 안 줄 하나의 상한 — 넘으면 자르고 "원문: 되찾기". */
+export const SESSION_LEDGER_BRIEF_ITEM_MAX_CHARS = 300;
+
+/** (K-c) 접은 장부 캐시의 바이트 예산(§3.2.4 F축). */
+export const SESSION_LEDGER_CACHE_BYTE_BUDGET = 8 * 1024 * 1024;
+
+/** (K-c) 방송 스냅샷에 싣는 장부 색인 수(최근 움직인 것부터). 전량은 체크포인트·REST. */
+export const INSURANCE_SNAPSHOT_LEDGERS = 30;
+
+/** (P) 교대 임계 기본값(MB, 대화록 크기). `--resume` 위험선(`INSURANCE_RESUME_RISK_BYTES`)과 같은 8MB. */
+export const SESSION_ROLLOVER_DEFAULT_MB = 8;
+export const SESSION_ROLLOVER_MIN_MB = 2;
+export const SESSION_ROLLOVER_MAX_MB = 1024;
+
+/** (P) ② 교대 블록에 싣는 압축 요약 원문 상한 — 넘치면 가운데를 접는다. */
+export const SESSION_ROLLOVER_SUMMARY_MAX_CHARS = 60_000;
+
+/** (P) ② 교대 블록 전체 상한. */
+export const SESSION_ROLLOVER_BRIEF_MAX_CHARS = 72_000;
+/**
+ * (P) 조건 4-c 요약 뒤 꼬리를 읽는 상한. 명령 사이 압축의 꼬리는 경계·요약 뒤 첨부 몇 줄이라 이보다 훨씬 작다 —
+ * 넘으면 읽지 않고 "요약에 없는 대화가 있다"로 본다(턴 도중 압축 뒤 작업이 쌓인 꼬리다).
+ */
+export const SESSION_ROLLOVER_TAIL_SCAN_MAX_BYTES = 4 * 1024 * 1024;
+
+/** (P) ③ 탭 계보 칸 상한 — 넘치면 오래된 칸을 `sessionLineageRetired` 로 접는다. */
+export const SESSION_LINEAGE_MAX_HOPS = 64;
+
+/** (L) 되찾기 질의 낱말 수 상한. */
+export const SESSION_RECALL_TERMS_MAX = 6;
+/** (L) 되찾기 질의 글자 상한. */
+export const SESSION_RECALL_QUERY_MAX_CHARS = 200;
+/** (L) 한 답의 최대 건수(최신부터). */
+export const SESSION_RECALL_MAX_HITS = 8;
+/** (L) 건당 발췌 글자. */
+export const SESSION_RECALL_EXCERPT_CHARS = 1200;
+/** (L) 발췌 안 도구 결과 본문을 접는 글자. */
+export const SESSION_RECALL_TOOL_RESULT_CHARS = 300;
+/** (L) 답 전체 글자 상한. */
+export const SESSION_RECALL_REPLY_MAX_CHARS = 12_000;
+/** (L) 한 번 부를 때 훑는 총 바이트 — 넘으면 그 자리 커서를 돌려준다. */
+export const SESSION_RECALL_SCAN_BUDGET_BYTES = 64 * 1024 * 1024;
+/** (L) 한 번 부를 때의 시한. */
+export const SESSION_RECALL_TIMEOUT_MS = 20_000;
 
 /** 파일 경로를 입력으로 받는 쓰기 도구 — 이 도구가 설정 파일을 향하면 `config` 위험. */
 export const AUDIT_WRITE_TOOLS: ReadonlySet<string> = new Set([

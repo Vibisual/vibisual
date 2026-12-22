@@ -16,6 +16,7 @@ import type { BundleFilePage } from '@vibisual/shared';
 // §5.1 #2-1 (F) — 앱 작업물: 어느 앱 노드의 작업인가(명령 → 꼬리표) · 작업 폴더 훑기의 기준 자리.
 import { APP_WORK, commandAppNodeIds, extractBashScanAnchors, sameAppWork, withAppWorkMark, isPendingQueuedCommand } from '@vibisual/shared';
 import { realModelName } from '@vibisual/shared';
+import type { TurnTokenUsage } from '@vibisual/shared';
 import { FileMentionScanner } from './fileMentionScanner.js';
 import { followsActivityBubbleLifecycle } from './activityBubbleLifecycle.js';
 // §5.1 #3-5 — 에이전트별 최근 사용 순서(링 크기). 표시 전용 관찰이라 저장하지 않는다.
@@ -126,7 +127,7 @@ import type {
   ContextScopeLevel,
   SessionMemo,
 } from '@vibisual/shared';
-import { LOCAL_AGENT_COLOR, ALL_MODEL_DEFAULT_LABEL_RE, MAX_BASH_HISTORY, MAX_FILE_EDITS, MAX_WRITE_DIFF_BYTES, DEFAULT_MAX_SATELLITES, SATELLITE_MAX_BOUNDS, FOLDER_FILES_PAGE_SIZE, FOLDER_FILES_PAGE_MAX, MAX_AGENTS, SATELLITE_TYPES, FOLDER_BUBBLE_TYPES, AGENT_FADE_DURATION, BUBBLE_TTL, GHOST_FADE_DURATION, FILE_EXISTENCE_MISS_THRESHOLD, FRONTEND_SERVER_PATTERNS, IFRAME_DEAD_GRACE_MS, parseModelFamily, DEFAULT_AGENT_CONFIG, AVAILABLE_AGENT_TOOLS, BACKFILL_AGENT_TOOLS, AGENT_TOOLS_BACKFILL_GEN, DEFAULT_UI_LOCALE, COMMENT_BOX_DEFAULTS, READ_TOOLS, TASK_EDGE_AUTO_REWORK_COMMAND_LABEL, AGENT_REPORT_MAX_PER_AGENT, AGENT_QUESTIONS_MAX_PER_AGENT, AGENT_REVIEWS_MAX_PER_AGENT, AGENT_LISTS_MAX_PER_AGENT, AGENT_FEEDBACK_MAX_PER_AGENT, DELETED_AGENT_TOMBSTONE_MAX, CMD_AGENT_COLOR, MAX_AGENT_EVENTS, SESSION_GOAL_NOTE_MAX, SESSION_GOAL_HISTORY_MAX, SESSION_GOAL_STEPS_MAX, SESSION_GOAL_STEP_TEXT_MAX, SESSION_GOAL_TEXT_MAX, SESSION_GOAL_PAST_TEXT_MAX, mergeGoalSteps, sanitizeGlyphPath, sanitizeScenePaths, normalizeKindSurface, sanitizeKindBlurb, applySceneTemplate, VISUAL_KIND_SEEDS, VISUAL_KIND_STARTERS, VISUAL_KIND_MAX, VISUAL_KIND_DORMANT_REF, VISUAL_KIND_TRASH_DAYS, AUTO_AGENT_RUN_MAX_PER_AGENT, AUTO_AGENT_RUN_DEFAULT_REWORK_BUDGET, isExpiredByDays, capMapSize, capSetSize, SESSION_KEYED_MAP_MAX, ROOT_NODE_KEY_PREFIX, LEGACY_ROOT_NODE_KEY, SPEC_TITLE_MAX, SPEC_BODY_MAX, SPEC_MAX_ITEMS, SPEC_ITEM_TEXT_MAX, REVIEW_FILES_MAX, REVIEW_DIFF_MAX_BYTES, REVIEW_REQUESTS_MAX_PER_PROJECT, REVIEW_DECISIONS_MAX, REVIEW_REASON_MAX, LAB_TITLE_MAX, LAB_TASK_MAX, LAB_VARIANT_LABEL_MAX, LAB_RULES_APPEND_MAX, LAB_SUMMARY_MAX, LAB_MAX_VARIANTS, LAB_RUNS_MAX_PER_PROJECT, SHELF_TITLE_MAX, SHELF_LABEL_MAX, SHELF_COMMAND_MAX, SHELF_PROMPT_MAX, SHELF_MAX_ITEMS, SHELF_BUBBLES_MAX_PER_PROJECT, SHELF_RUN_OUTPUT_MAX_CHARS, normalizeShelfIcon, normalizeShelfColor, isSessionRunning, isBackgroundShellTask, resolveSessionRunState, agentBadgeShare, VERIFICATION_RUNS_MAX_PER_SESSION, VERIFICATION_ATTEMPTS_MAX, VERIFICATION_REASON_MAX, VERIFICATION_DEMO_MAX_PER_SESSION, VERIFICATION_DEMO_STEPS_MAX, VERIFICATION_DEMO_STEP_TEXT_MAX, VERIFICATION_DEMO_LABEL_MAX, VERIFICATION_DEMO_EXPECTED_MAX, VERIFICATION_DEMO_FRAMES_MAX, DEFAULT_MAX_WEB_ENTRIES, WEB_ENTRY_MAX_BOUNDS, WEB_TOOLS, WEB_KEY_MARK, webNodeKey, extractWebEntry, toolAxis, buildGoalActions, isInteractiveEntrypoint, agentEngineOf } from '@vibisual/shared';
+import { LOCAL_AGENT_COLOR, ALL_MODEL_DEFAULT_LABEL_RE, MAX_BASH_HISTORY, MAX_FILE_EDITS, MAX_WRITE_DIFF_BYTES, DEFAULT_MAX_SATELLITES, SATELLITE_MAX_BOUNDS, FOLDER_FILES_PAGE_SIZE, FOLDER_FILES_PAGE_MAX, MAX_AGENTS, SATELLITE_TYPES, FOLDER_BUBBLE_TYPES, AGENT_FADE_DURATION, BUBBLE_TTL, GHOST_FADE_DURATION, FILE_EXISTENCE_MISS_THRESHOLD, FRONTEND_SERVER_PATTERNS, IFRAME_DEAD_GRACE_MS, parseModelFamily, DEFAULT_AGENT_CONFIG, AVAILABLE_AGENT_TOOLS, BACKFILL_AGENT_TOOLS, AGENT_TOOLS_BACKFILL_GEN, DEFAULT_UI_LOCALE, COMMENT_BOX_DEFAULTS, READ_TOOLS, TASK_EDGE_AUTO_REWORK_COMMAND_LABEL, AGENT_REPORT_MAX_PER_AGENT, AGENT_QUESTIONS_MAX_PER_AGENT, AGENT_REVIEWS_MAX_PER_AGENT, AGENT_LISTS_MAX_PER_AGENT, AGENT_FEEDBACK_MAX_PER_AGENT, DELETED_AGENT_TOMBSTONE_MAX, CMD_AGENT_COLOR, MAX_AGENT_EVENTS, SESSION_GOAL_NOTE_MAX, SESSION_GOAL_HISTORY_MAX, SESSION_GOAL_STEPS_MAX, SESSION_GOAL_STEP_TEXT_MAX, SESSION_GOAL_TEXT_MAX, SESSION_GOAL_PAST_TEXT_MAX, mergeGoalSteps, sanitizeGlyphPath, sanitizeScenePaths, normalizeKindSurface, sanitizeKindBlurb, applySceneTemplate, VISUAL_KIND_SEEDS, VISUAL_KIND_STARTERS, VISUAL_KIND_MAX, VISUAL_KIND_DORMANT_REF, VISUAL_KIND_TRASH_DAYS, AUTO_AGENT_RUN_MAX_PER_AGENT, AUTO_AGENT_RUN_DEFAULT_REWORK_BUDGET, isExpiredByDays, capMapSize, capSetSize, SESSION_KEYED_MAP_MAX, ROOT_NODE_KEY_PREFIX, LEGACY_ROOT_NODE_KEY, SPEC_TITLE_MAX, SPEC_BODY_MAX, SPEC_MAX_ITEMS, SPEC_ITEM_TEXT_MAX, REVIEW_FILES_MAX, REVIEW_DIFF_MAX_BYTES, REVIEW_REQUESTS_MAX_PER_PROJECT, REVIEW_DECISIONS_MAX, REVIEW_REASON_MAX, LAB_TITLE_MAX, LAB_TASK_MAX, LAB_VARIANT_LABEL_MAX, LAB_RULES_APPEND_MAX, LAB_SUMMARY_MAX, LAB_MAX_VARIANTS, LAB_RUNS_MAX_PER_PROJECT, SHELF_TITLE_MAX, SHELF_LABEL_MAX, SHELF_COMMAND_MAX, SHELF_PROMPT_MAX, SHELF_MAX_ITEMS, SHELF_BUBBLES_MAX_PER_PROJECT, SHELF_RUN_OUTPUT_MAX_CHARS, normalizeShelfIcon, normalizeShelfColor, isSessionRunning, isBackgroundShellTask, resolveSessionRunState, agentBadgeShare, VERIFICATION_RUNS_MAX_PER_SESSION, VERIFICATION_ATTEMPTS_MAX, VERIFICATION_REASON_MAX, VERIFICATION_DEMO_MAX_PER_SESSION, VERIFICATION_DEMO_STEPS_MAX, VERIFICATION_DEMO_STEP_TEXT_MAX, VERIFICATION_DEMO_LABEL_MAX, VERIFICATION_DEMO_EXPECTED_MAX, VERIFICATION_DEMO_FRAMES_MAX, DEFAULT_MAX_WEB_ENTRIES, WEB_ENTRY_MAX_BOUNDS, WEB_TOOLS, WEB_KEY_MARK, webNodeKey, extractWebEntry, toolAxis, buildGoalActions, isInteractiveEntrypoint, agentEngineOf, resolveCmdCliKind } from '@vibisual/shared';
 import type { ServerKind, UiLocale, ExecutionMode, AgentProvider, ModelRegistry, CmdCliKind } from '@vibisual/shared';
 import { CODEX_AGENT_COLOR } from '@vibisual/shared';
 // §5.22 — 권한·감사 경계.
@@ -145,10 +146,12 @@ import type {
   CompactWorkingSet,
   FilePreimage,
   ProjectInsuranceLedger,
+  SessionLedgerEntry,
+  SessionLedgerIndex,
+  SessionLineageHop,
   ResurrectableSession,
 } from '@vibisual/shared';
 import {
-  resolveAutoCompact,
   INSURANCE_COMPACT_TIMEOUT_MS,
   INSURANCE_COMPACT_VERDICT_MS,
   INSURANCE_LIST_PAGE_SIZE,
@@ -180,7 +183,7 @@ import {
 import os from 'node:os';
 // §4 (설정 3층) — 에이전트 설정은 **이 버블이 정한 칸만** 저장하고 읽을 때 겹친다. 칸 비교(미설정 표기 접기)는
 //   화면의 "기본값과 다름" 점과 **같은 함수**를 써야 어긋나지 않는다(shared 한 곳).
-import { resolveAgentConfig, sparsifyAgentConfig, hasAgentConfigOverrides, resolveAgentDefaults, backfillAgentTools, migrateCmdAgentColor, engineForProvider } from '@vibisual/shared';
+import { resolveAgentConfig, sparsifyAgentConfig, dropRetiredAgentConfigFields, hasAgentConfigOverrides, resolveAgentDefaults, resolveInheritedDefaults, backfillAgentTools, migrateCmdAgentColor } from '@vibisual/shared';
 import { normalizeOrchestraSettings, normalizeOrchestraRuns, settleStaleOrchestraRuns, orchestraRunsForSnapshot, appendOrchestraRun, orchestraScorecard, orchestraSuggestions } from '@vibisual/shared';
 import type { OrchestraSettings, OrchestraRun, OrchestraSummary } from '@vibisual/shared';
 // §5.1 #3-4 — 세션 간 메시지·같은 파일 겹침(관찰 — 저장 ❌).
@@ -248,16 +251,23 @@ import type { AuditRecordInput } from './auditLog.js';
 import { InsuranceVault, fileMtime, fileSize, readSessionTitle, readTail } from './insuranceVault.js';
 import { InsuranceLedgerService, capWorkingSet } from './insuranceLedger.js';
 import type { CompactRecordInput, PreimageRecordInput } from './insuranceLedger.js';
-import { diffAgainstSummary, emptyNotCarried, emptyWorkingSet, hasNotCarried, scanCompactChunk, type FreshResurrectSource } from './compactDiff.js';
+import { resolveLedgerLineage } from './sessionLedger.js';
+import type { SessionLedgerEditInput, SessionLedgerRecordInput, SessionLedgerRecordResult } from './sessionLedger.js';
+import { buildLedgerBrief } from './sessionLedgerBrief.js';
+import { diffAgainstSummary, emptyNotCarried, emptyWorkingSet, hasNotCarried, readSummaryLine, scanCompactChunk, scanRolloverTail, type FreshResurrectSource, type RolloverSource } from './compactDiff.js';
 import { judgeAll as judgeCompactWatchAll } from './compactWatch.js';
+import { claudeAutoCompactService } from './claudeAutoCompactService.js';
 import type { CompactWatchInput } from './compactWatch.js';
 import { projectDirForInfo } from './statePersistence.js';
 import { sanitizeContiOnLoad } from './contiManager.js';
 import { isShortAlive as isAgentViewShortAlive, isShortWorking as isAgentViewShortWorking, readRoster as readAgentViewRoster } from './claudeAgentViewService.js';
 import { pipelineManager } from './pipelineManager.js';
 import type { LocalSession } from './sessionDiscovery.js';
-import { resolveSessionTitle, readUserMessages, readLastAssistantMessage, readContextInfo, discoverSessions, findPidBySession, isSessionInUse, getSessionJsonlPath, listJsonlSessionIds, findEntrypointBySession, isSessionInterrupted, readSessionTokenData } from './sessionDiscovery.js';
+import { resolveSessionTitle, readLastAssistantMessage, readContextInfo, discoverSessions, findPidBySession, isSessionInUse, getSessionJsonlPath, listJsonlSessionIds, findEntrypointBySession, isSessionInterrupted, hasSessionJsonlAt, carrySessionJsonlTo } from './sessionDiscovery.js';
 import { readCodexContext, readCodexTokenUsage } from './codexContext.js';
+import { FileFacts } from './fileFacts.js';
+import { readGitLocation } from './gitLocation.js';
+import { locateTranscript, peekContextInfo, peekSessionTurns, peekTranscriptBytes, peekUserMessages } from './transcriptWatch.js';
 import { logger } from '../logger.js';
 import { appStateGetRetention } from './appState.js';
 import { isLiveWorktreeDir, isWorktreeUnderConstruction, noteWorktreeRoot } from './worktreeLiveness.js';
@@ -265,6 +275,7 @@ import { dbg } from './debugLog.js';
 import { userDefaultsService } from './userDefaultsService.js';
 // §5.10 — 폐기된 브레인 요약이 앉아 있던 스냅샷 자리를 잇는다(통폐합).
 import { getAutoGoalSummary as computeAutoGoalSummary } from './autoGoalService.js';
+import { autoGoalDiskRevision } from './autoGoalLifecycle.js';
 import { bashProcedureOutcome, shellResultDetails } from './bashProcedureOutcome.js';
 import { applyTaskEdgeStatus, type TaskEdgeStatusOptions } from './taskEdgeStatus.js';
 
@@ -516,7 +527,7 @@ interface GitProjectLocation {
 const gitProjectLocations = new Map<string, GitProjectLocation | null>();
 
 /**
- * `git rev-parse` 로 cwd 가 linked 워크트리인지 판정해 메인 워크트리 경로를 낸다(cwd 단위 캐시). `--isolation worktree` 는 repo 밖에도 만들어
+ * cwd 가 linked 워크트리인지 판정해 메인 워크트리 경로를 낸다(cwd 단위 캐시). `--isolation worktree` 는 repo 밖에도 만들어
  * 경로 패턴만으론 부모를 잘못 잡는다(작업이 `(ext)` 고아로 뜬다). `--show-toplevel` ≠ `--git-common-dir` 의 부모이면 linked.
  */
 function gitProjectLocation(cwd: string): GitProjectLocation | null {
@@ -525,12 +536,15 @@ function gitProjectLocation(cwd: string): GitProjectLocation | null {
   if (cached !== undefined) return cached;
   let result: GitProjectLocation | null = null;
   try {
-    const out = execFileSync(
-      'git',
-      ['-C', cwd, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'],
-      { windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] },
-    ).toString();
-    const [topRaw, commonRaw] = out.split('\n').map((s) => s.trim()).filter(Boolean);
+    // §9 (E) ① — 파일로 먼저 읽는다. git 은 파일만으로 못 정할 때만 띄운다(`undefined`).
+    const read = readGitLocation(cwd);
+    const [topRaw, commonRaw] = read === undefined
+      ? execFileSync(
+        'git',
+        ['-C', cwd, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'],
+        { windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] },
+      ).toString().split('\n').map((s) => s.trim()).filter(Boolean)
+      : read ? [read.toplevel, read.commonDir] : [];
     if (topRaw && commonRaw) {
       const wtRoot = normalize(topRaw);
       result = { repositoryRoot: topRaw.replace(/\\/g, '/'), worktreeParent: null };
@@ -588,18 +602,38 @@ function withRepositoryRoot(info: ProjectInfo): ProjectInfo {
   return updated;
 }
 
+interface DetectedWorktree {
+  parentPath: string;
+  worktreeName: string;
+  parentAbsPath?: string;
+  /** 워크트리 뿌리(`normalize()` 결과). cwd 가 그 안 하위 폴더여도 뿌리다 — 등록 단위는 언제나 뿌리(§5.7 #26). */
+  worktreeRoot: string;
+  /** git 이 돌려준 뿌리(실제 대소문자 표기). 경로 패턴으로 알아본 것엔 없다. */
+  worktreeRootPath?: string;
+}
+
 /**
  * worktree cwd 감지 — ① `.claude/worktrees/<name>` 경로 패턴(git 없는 핫패스) ② 빗나가면 `git rev-parse`. 입력은 `normalize()` 결과.
  * `parentAbsPath` 가 있으면 prefix 로 자르지 말고 그 절대경로로 부모를 등록한다.
  */
-function detectWorktree(
-  normalizedCwd: string,
-): { parentPath: string; worktreeName: string; parentAbsPath?: string } | null {
+function detectWorktree(normalizedCwd: string): DetectedWorktree | null {
   const m = normalizedCwd.match(/^(.+?)\/\.claude\/worktrees\/([^/]+)\/?$/);
-  if (m) return { parentPath: m[1]!, worktreeName: m[2]! };
-  const git = resolveGitWorktreeParent(normalizedCwd);
-  if (git) return { ...git, parentAbsPath: git.parentPath };
+  if (m) return { parentPath: m[1]!, worktreeName: m[2]!, worktreeRoot: normalizedCwd.replace(/\/+$/, '') };
+  const loc = gitProjectLocation(normalizedCwd);
+  const git = loc?.worktreeParent;
+  if (loc && git) {
+    return { ...git, parentAbsPath: git.parentPath, worktreeRoot: normalize(loc.repositoryRoot), worktreeRootPath: loc.repositoryRoot };
+  }
   return null;
+}
+
+/**
+ * 정규화된 조상 경로를 원본 경로의 표기(대소문자)로 되돌린다 — 등록된 경로가 탭·패널에 그대로 보인다.
+ * 원본이 그 조상 아래가 아니면(링크·유니코드 접기로 길이가 어긋남) 정규화 값 그대로.
+ */
+function originalCaseAncestor(originalPath: string, normalizedAncestor: string): string {
+  const head = originalPath.replace(/\\/g, '/').slice(0, normalizedAncestor.length);
+  return normalize(head) === normalizedAncestor ? head : normalizedAncestor;
 }
 
 /** 도구별 파일 경로 추출 — 이 표에 없는 도구는 캔버스에 없다. §2.1 #3 — `AUDIT_WRITE_TOOLS`·`DIFF_INPUT_TOOLS` 와 도구를 맞춘다(빠지면 감사엔 남고 지도엔 안 그려진다). */
@@ -1165,6 +1199,35 @@ export interface ProcessResult {
 }
 
 /** §5.26 (D) — 마커 하나를 어디까지 읽었나. 판정을 30분까지 미뤄 같은 마커를 여러 스윕이 보므로, 매번 처음부터 읽으면 10초 스윕 전량 재파싱이 된다(§9). 영속 ❌. */
+/** §5.26 (K) ① — 지금 세션이 아니라 지나온 계보(교대·`/clear`)에 그 UUID 를 든 탭. 닫아 둔 탭(archive)도 본다. */
+/**
+ * §5.26 (P) ④ — 살아 있는·닫아 둔 탭이 교대로 넘긴 옛 CLI 세션 UUID(지금 세션은 뺀다).
+ * `/clear` 칸은 넣지 않는다 — 사람이 비운 대화라 종전대로 부활 후보·보존 판정을 따른다(스위치를 끈 세션이 종전과 같게).
+ */
+export function tabLineageSessionIds(): Set<string> {
+  const out = new Set<string>();
+  for (const group of [subAgentManager.getSnapshot(), subAgentManager.getArchiveSnapshot()]) {
+    for (const list of Object.values(group)) {
+      for (const s of list) {
+        for (const h of s.sessionLineage ?? []) if (h.reason === 'rollover' && h.sessionId) out.add(h.sessionId);
+      }
+    }
+  }
+  return out;
+}
+
+function findSubInLineage(sessionId: string): SubAgent | undefined {
+  if (!sessionId) return undefined;
+  for (const group of [subAgentManager.getSnapshot(), subAgentManager.getArchiveSnapshot()]) {
+    for (const list of Object.values(group)) {
+      for (const s of list) {
+        if (s.sessionId === sessionId || s.sessionLineage?.some((h) => h.sessionId === sessionId)) return s;
+      }
+    }
+  }
+  return undefined;
+}
+
 interface CompactScanState {
   /** 다음에 읽기 시작할 바이트. 마커의 `transcriptBytes` 에서 출발한다. */
   cursor: number;
@@ -1180,6 +1243,8 @@ interface CompactScanState {
   summaryText?: string;
   /** 요약 **레코드 한 줄**의 크기. 자란 구간 전체가 아니다(첨부가 섞여 있다). */
   summaryBytes: number;
+  /** 요약 줄의 대화록 바이트 위치 — §5.26 (P) 교대가 그 한 줄만 다시 읽는다. */
+  summaryOffset?: number;
   /** 이번 스윕에서 파일 끝까지 봤나. 결론은 **다 보고 나서만** 낸다. */
   atEof: boolean;
 }
@@ -1709,10 +1774,8 @@ export class ProjectGraph {
 
   // ─── 성능 최적화: 내부 캐시 (public API / 타입 변경 없음) ───
 
-  /** (2a) enrichNode statSync TTL 캐시(null = 파일 없음 음성 캐시). §5.1 #2-1 — 수정 시각도 같은 stat 에서 든다(미리보기 판본·언급 캐시 도장 — 새 디스크 호출 ❌). */
-  private static readonly STAT_CACHE_TTL = 3_000; // ms
-  private static readonly STAT_MISS_TTL  = 1_000; // 파일 없음 음성 캐시
-  private statCache = new Map<string, { size: number; mtimeMs: number; cachedAt: number } | null>();
+  /** (2a) 파일 크기·수정 시각 — 방송마다 디스크에 다시 묻지 않는다(§9 (A)). 수정 시각은 미리보기 판본·언급 캐시 도장(§5.1 #2-1)도 쓴다. */
+  private readonly fileFacts = new FileFacts(() => this.handleFileFactsChange());
 
   /**
    * §5.1 #2-1 (C) — 글 파일 내용 언급. 앞부분을 비동기로 읽어 이름 낱말을 기억하고(`FileMentionScanner`), 스냅샷을 지을
@@ -1721,9 +1784,17 @@ export class ProjectGraph {
   private readonly mentionScanner = new FileMentionScanner(() => this.handleMentionScanChange());
   /** 읽기 결과가 바뀔 때마다 오른다 — 언급 색인을 다시 지을 때를 안다. */
   private mentionVersion = 0;
-  /** 언급 색인(노드 키 → 적고 있는 노드 id). 판본 + `SNAPSHOT_CACHE_TTL` 로 묶는다. */
+  /**
+   * §9 — 언급 색인 재구축 주기(ms). 스냅샷 TTL(200ms)을 같이 쓰면 세션이 일하는 동안 스냅샷마다 후보 파일 최대 2,000개를 다시
+   * 해석·stat 했다(실측 분당 6.3초). 표시 전용 파생값이라 늦어도 이 창이고, 읽기 결과가 바뀌면(`mentionVersion`) 곧바로 다시 짓는다.
+   */
+  private static readonly MENTION_INDEX_TTL = 2_000;
+  /** 그래프가 그대로인 프로젝트는 이만큼 둔다 — 남는 것은 밖에서 고친 파일의 재확인뿐이다. */
+  private static readonly MENTION_INDEX_IDLE_TTL = 10_000;
+  /** 언급 색인(노드 키 → 적고 있는 노드 id). 판본 + `MENTION_INDEX_TTL` 로 묶는다. */
   private mentionIndexCache: {
     version: number;
+    graphVersion: number;
     builtAt: number;
     ids: Map<string, string[]>;
   } | null = null;
@@ -1736,6 +1807,8 @@ export class ProjectGraph {
    */
   private static readonly ABS_PATH_CACHE_MAX = 20_000;
   private absPathCache = new Map<string, { root: string; projectName: string | undefined; value: string | null }>();
+  /** 워크트리 경로 → 키 앞머리의 해시. 경로의 순수 함수라 낡지 않는다. */
+  private readonly worktreeHashes = new Map<string, string>();
 
   /** (2b) getSnapshot 결과 캐시 TTL — mutationVersion 이 못 잡은 경로의 자가치유 안전망. */
   private static readonly SNAPSHOT_CACHE_TTL = 200; // ms — 클라 coalescence(16ms) 한참 위
@@ -1876,11 +1949,15 @@ export class ProjectGraph {
     return null;
   }
 
-  registerProject(cwd: string): ProjectInfo {
+  registerProject(cwd: string, foldedToWorktreeRoot = false): ProjectInfo {
     const normalized = normalize(cwd);
 
     // worktree cwd 감지 — 부모 프로젝트 auto-register + worktree 노드 생성 후 worktree ProjectInfo 반환
     const wt = detectWorktree(normalized);
+    // 워크트리 안 하위 폴더는 뿌리로 접는다 — 하위 폴더마다 같은 이름 버블이 섰다가 `.git` 이 없어 곧 ghost 로 지워졌다(§5.7 #26).
+    if (wt && !foldedToWorktreeRoot && wt.worktreeRoot !== normalized) {
+      return this.registerProject(originalCaseAncestor(cwd, wt.worktreeRoot), true);
+    }
     if (wt) {
       // git 해석 워크트리는 부모가 cwd 의 문자열 prefix 가 아니므로 절대경로 직접 사용.
       // `.claude/worktrees/` 패턴은 prefix slice 로 원본 케이스 보존(기존 동작).
@@ -2012,7 +2089,9 @@ export class ProjectGraph {
   scanAllProjects(): boolean {
     // 기존(체크포인트 복원 포함) 프로젝트 중 worktree 패턴을 뒤늦게 감지하여 부모 종속으로 마이그레이션.
     // projectGraph에 `registerProject` 변경 이전에 저장된 데이터를 최신 규칙으로 승격한다.
-    this.migrateWorktreeProjects();
+    // 하위 폴더 접기·커스텀 귀환은 세션 자동 로드와 무관하게 그래프를 바꾼다 — true 로 알려 방송·저장시킨다.
+    let changed = this.migrateWorktreeProjects();
+    if (this.returnMigratedCustomAgentsHome() > 0) changed = true;
 
     // 부모 프로젝트별 `.claude/worktrees` 를 다시 스캔 — 런타임 중 새로 만든 worktree 도 감지한다.
     for (const info of [...this.projects.values()]) {
@@ -2020,7 +2099,7 @@ export class ProjectGraph {
       this.discoverWorktrees(info);
     }
 
-    if (!this.autoLoadSessions) return false;
+    if (!this.autoLoadSessions) return changed;
     let seeded = false;
     for (const info of this.projects.values()) {
       const sessions = discoverSessions(info.path);
@@ -2030,16 +2109,22 @@ export class ProjectGraph {
         seeded = true;
       }
     }
-    return seeded;
+    return seeded || changed;
   }
 
   /** 과거 체크포인트에서 복원된 프로젝트 중 `<parent>/.claude/worktrees/<name>` 패턴을
    *  뒤늦게 감지해 `parentProjectPath`를 부여하고 부모 캔버스에 worktree 노드를 생성한다.
    *  멱등 — 이미 변환된 프로젝트도 top-level 이관 누락 보정 목적으로 재실행. */
-  private migrateWorktreeProjects(): void {
+  private migrateWorktreeProjects(): boolean {
+    let folded = false;
     for (const [normalizedKey, info] of [...this.projects.entries()]) {
       const wt = detectWorktree(normalizedKey);
       if (!wt) continue;
+      if (wt.worktreeRoot !== normalizedKey) {
+        this.foldWorktreeSubfolderProject(normalizedKey, info.path, wt.worktreeRoot);
+        folded = true;
+        continue;
+      }
       const parentOrigCwd = wt.parentAbsPath ?? info.path.slice(0, wt.parentPath.length);
       const parentInfo = this.registerProject(parentOrigCwd);
       const wasFresh = !info.parentProjectPath;
@@ -2059,6 +2144,25 @@ export class ProjectGraph {
       const m = node.label.match(/^wt[0-9a-z]+__(.+)$/);
       if (m) node.label = m[1]!;
     }
+    return folded;
+  }
+
+  /**
+   * 워크트리 하위 폴더로 세워진 프로젝트(§5.7 #26 (B) — 뿌리로 접기 전에 생긴 것)를 걷는다: 그 버블(정상·ghost)과 엔트리를 지우고
+   * 살아 있는 뿌리를 등록한다. 그래프만 고친다 — 디스크는 건드리지 않는다.
+   */
+  private foldWorktreeSubfolderProject(key: string, originalPath: string, worktreeRoot: string): void {
+    const node = this.nodes.get(key);
+    if (node && (node.bubbleType === 'worktree'
+      || (node.bubbleType === 'ghost' && node.ghostInfo?.originalBubbleType === 'worktree'))) {
+      this.removeBubble(node.id, { force: true }); // 내부 정리 — 고정 표시가 막으면 엔트리 없는 버블이 남는다
+    }
+    this.projects.delete(key);
+    this.nodeProjectNames.delete(key);
+    this.bumpMutationVersion(); // 버블 없이 엔트리만 있던 것도 다음 스냅샷에서 빠지게
+    logger.info(`Worktree subfolder project folded into its root: "${key}" -> "${worktreeRoot}"`);
+    const rootPath = originalCaseAncestor(originalPath, worktreeRoot);
+    if (!this.projects.has(worktreeRoot) && isLiveWorktreeDir(rootPath)) this.registerProject(rootPath);
   }
 
   /** 마이그레이션 시 구 root 노드만 정리. 과거에 worktree 버블 자식으로 잘못 이관된
@@ -2205,13 +2309,13 @@ export class ProjectGraph {
     const out = new Map<string, Partial<AgentConfig>>();
     if (cp.agentConfigOverrides) {
       for (const [id, overrides] of Object.entries(cp.agentConfigOverrides)) {
-        out.set(id, migrateCmdAgentColor(backfillAgentTools(overrides)));
+        out.set(id, migrateCmdAgentColor(backfillAgentTools(dropRetiredAgentConfigFields(overrides))));
       }
       return out;
     }
     const defaults = this.currentAgentDefaults();
     for (const [id, config] of Object.entries(cp.agentConfigs ?? {})) {
-      out.set(id, sparsifyAgentConfig(migrateCmdAgentColor(backfillAgentTools(config)), defaults));
+      out.set(id, sparsifyAgentConfig(migrateCmdAgentColor(backfillAgentTools(dropRetiredAgentConfigFields(config))), defaults));
     }
     return out;
   }
@@ -2232,12 +2336,11 @@ export class ProjectGraph {
     // §4 (설정 3층) — 이 버블이 정한 칸만 남긴다(통째 저장하면 그 시점 전역값이 굳어 동기화에서 영구히 빠진다). 저장 직전 값이 기준선이라
     //   이미 못 박은 칸과 이번에 바꾼 칸은 위층과 같아도 남는다 — 위층과만 대조하면 전역·판올림이 바뀔 때 개별 설정이 따라 바뀐다.
     //   엔진이 바뀐 저장은 전 값과 견줄 수 없어 위층 대조만 한다.
-    const engine = engineForProvider(config.provider);
     const prevOverrides = this.agentConfigOverrides.get(agentId);
-    const baseline = prevOverrides && engineForProvider(prevOverrides.provider) === engine
+    const baseline = prevOverrides && agentEngineOf(prevOverrides) === agentEngineOf(config)
       ? { overrides: prevOverrides, resolved: this.getAgentConfig(agentId) }
       : undefined;
-    const overrides = sparsifyAgentConfig(config, resolveAgentDefaults(userDefaultsService.get(), engine, this.root, HOST_PLATFORM), baseline);
+    const overrides = sparsifyAgentConfig(config, resolveInheritedDefaults(config, userDefaultsService.get(), this.root, HOST_PLATFORM), baseline);
     this.agentConfigOverrides.set(agentId, overrides);
     // §5.1 #3-5 — 링 개수도 이 설정이 정한다. 같은 판의 스냅샷 캐시가 옛 순위를 내지 않게 판을 올린다.
     this.recentUseMemo = null;
@@ -3088,17 +3191,61 @@ export class ProjectGraph {
     if (!this.root) return undefined;
     const name = this.getPrimaryProjectName();
     if (!name) return undefined;
+    const settings = this.autoGoalSettings.get(specSettingsKey(this.root));
+    const memo = this.autoGoalSummaryMemo;
+    if (memo && memo.name === name && memo.settings === settings && memo.revision === autoGoalDiskRevision()) {
+      if (Math.abs(Date.now() - memo.at) >= ProjectGraph.AUTO_GOAL_SUMMARY_TTL) this.refreshAutoGoalSummaryLater();
+      return memo.value;
+    }
+    return this.readAutoGoalSummary(name, settings);
+  }
+
+  /** §9 (B) — 절차 문서를 전부 여는 값이라 방송마다 하지 않는다. 밖에서 고친 문서·근거 파일은 이 주기로 따라간다. */
+  private static readonly AUTO_GOAL_SUMMARY_TTL = 10_000;
+  private autoGoalSummaryMemo: {
+    name: string;
+    settings: AutoGoalSettings | undefined;
+    revision: number;
+    at: number;
+    value: Record<string, AutoGoalSummary> | undefined;
+  } | null = null;
+  private autoGoalRefreshPending = false;
+
+  private readAutoGoalSummary(name: string, settings: AutoGoalSettings | undefined): Record<string, AutoGoalSummary> | undefined {
+    if (!this.root) return undefined;
     try {
-      const settings = this.autoGoalSettings.get(specSettingsKey(this.root));
       const summary = computeAutoGoalSummary(this.root, settings, {
         bashHistory: this.buildBashHistoryRecord(),
         sessionGoals: this.getSessionGoalsRecord(),
       });
-      return summary ? { [name]: summary } : undefined;
+      const value = summary ? { [name]: summary } : undefined;
+      // 판본은 센 뒤에 잡는다 — 세는 동안 굳은 절차가 파일로 쓰인 것까지 이 값에 들어 있다.
+      this.autoGoalSummaryMemo = { name, settings, revision: autoGoalDiskRevision(), at: Date.now(), value };
+      return value;
     } catch {
       // 요약 하나 때문에 스냅샷 전체가 멎으면 안 된다 — 다음 브로드캐스트가 다시 시도한다.
       return undefined;
     }
+  }
+
+  /** 스냅샷을 짓는 중이 아닐 때 다시 센다. 달라졌을 때만 화면을 민다. */
+  private refreshAutoGoalSummaryLater(): void {
+    if (this.autoGoalRefreshPending) return;
+    this.autoGoalRefreshPending = true;
+    setImmediate(() => {
+      this.autoGoalRefreshPending = false;
+      const before = this.autoGoalSummaryMemo;
+      if (!before) return;
+      const value = this.readAutoGoalSummary(before.name, before.settings);
+      const after = this.autoGoalSummaryMemo;
+      if (!after || after === before) return;
+      if (JSON.stringify(value) === JSON.stringify(before.value)) {
+        after.value = before.value; // 같은 내용이면 같은 참조 — 전선 비교가 "그대로"로 끝난다.
+        return;
+      }
+      this.dropSnapshotCache();
+      this.asyncChangeCallback?.();
+    });
   }
   /** §9 (2b) — 스냅샷 통째 캐시만 비우는 창구(슬라이스 소스는 안 건드린다). 슬라이스 memo 가 소스 버전으로만 다시 도는지 재는 시험이 이것에 기댄다. */
   invalidateSnapshotCache(): void {
@@ -4520,6 +4667,8 @@ export class ProjectGraph {
           this.childrenMap.delete(nodePath);
         }
         this.satelliteMap.delete(nodePath);
+        this.forgetNodeOwnership(nodePath);
+        for (const cp of children ?? []) this.forgetNodeOwnership(cp);
         // 위성 맵에서도 제거 (FolderFileTree 체크 해제 연동)
         for (const [, set] of this.satelliteMap) {
           set.delete(nodePath);
@@ -4894,8 +5043,12 @@ export class ProjectGraph {
       // git linked 워크트리면 경로 패턴 밖이라도 등록한다(registerProject 멱등).
       if (payload.cwd && this.root) {
         const cwdNorm = normalize(payload.cwd);
-        if (cwdNorm !== normalize(this.root) && !this.projects.has(cwdNorm) && detectWorktree(cwdNorm)) {
-          this.registerProject(payload.cwd);
+        if (cwdNorm !== normalize(this.root) && !this.projects.has(cwdNorm)) {
+          const wt = detectWorktree(cwdNorm);
+          // 하위 폴더 cwd 는 뿌리가 이미 있으면 끝(매 훅 세션 탐색 ❌). 죽은 워크트리는 세우지 않는다 — 세우면 존재 검사가 곧 지워 깜빡인다.
+          if (wt && !this.projects.has(wt.worktreeRoot) && isLiveWorktreeDir(originalCaseAncestor(payload.cwd, wt.worktreeRoot))) {
+            this.registerProject(payload.cwd);
+          }
         }
       }
 
@@ -5039,7 +5192,9 @@ export class ProjectGraph {
       }
     }
     // 워크트리 이주 검사 — 워크트리 안 파일을 건드리면 이주한다(write/edit 1회 즉시, read 누적 N회 · 같은 repo 면 WT A→B 도). 이주 뒤 부모 파일은 external. Bash 읽기는 이주 판정을 안 태운다.
-    if ((opts?.allowWorktreeMigration ?? true)
+    // 커스텀 에이전트는 이주하지 않는다 — cwd 가 spawn 자리·`--resume` 기록 자리·IDE 실행 프로젝트를 함께 정해 옮기면 대화가 갈라진다(§7.10).
+    if (!agent.customCreated
+      && (opts?.allowWorktreeMigration ?? true)
       && this.maybeMigrateAgentToWorktree(payload.session_id, agent.id, filePath, toolName)) {
       sessionCwd = this.sessionCwds.get(payload.session_id);
     }
@@ -5062,6 +5217,10 @@ export class ProjectGraph {
         ) {
           this.registerProject(worktreeRoot);
         }
+      } else if (this.root) {
+        // 패턴 밖 git 워크트리(`<repo>/.worktrees/x`) — 커스텀은 부모 cwd 에 남아 절대 경로로 만지므로 cwd 로는 등록되지 않는다(§7.10).
+        const gitRoot = this.unregisteredGitWorktreeRootFor(filePath, opts?.isDirectory ?? DIRECTORY_PATH_TOOLS.has(toolName));
+        if (gitRoot) this.registerProject(gitRoot);
       }
     } catch (err) {
       logger.debug('worktree file-path registration skipped', err);
@@ -5906,35 +6065,27 @@ export class ProjectGraph {
     return undefined;
   }
 
-  /** 파일 하나의 디스크 크기 — statSync TTL 캐시의 유일한 소유자(2a). `enrichNode`·`getFileSizeExtent` 가 같은 답을 봐야 해 한 벌로 둔다. 없거나 파일이 아니면 `undefined`. */
-  private lookupFileSize(absPath: string): number | undefined {
-    return this.lookupFileStat(absPath)?.size;
+  /** 파일 하나의 디스크 크기 — `enrichNode`·`getFileSizeExtent` 가 같은 답을 봐야 해 사실판 한 벌을 본다. 없거나 파일이 아니면 `undefined`. */
+  private lookupFileSize(absPath: string, touchedAt: number | undefined): number | undefined {
+    return this.fileFacts.get(absPath, ProjectGraph.FILE_SIZE_EXTENT_TTL, touchedAt)?.size;
   }
 
-  /** 파일 하나의 크기·수정 시각 — `lookupFileSize` 와 같은 캐시·같은 stat(새 디스크 호출 ❌). 수정 시각은 미리보기 판본·언급 캐시 도장(§5.1 #2-1). 없으면 `undefined`. */
-  private lookupFileStat(absPath: string): { size: number; mtimeMs: number } | undefined {
-    const now = Date.now();
-    const cached = this.statCache.get(absPath);
-    if (cached !== undefined) {
-      const ttl = cached === null ? ProjectGraph.STAT_MISS_TTL : ProjectGraph.STAT_CACHE_TTL;
-      if (now - (cached?.cachedAt ?? 0) < ttl) {
-        // null(음성 캐시) 이면 크기 미상 — 기존 동작과 동일
-        return cached === null ? undefined : cached;
-      }
-    }
-    try {
-      const stat = fs.statSync(absPath);
-      if (stat.isFile()) {
-        const entry = { size: stat.size, mtimeMs: Math.round(stat.mtimeMs), cachedAt: now };
-        this.statCache.set(absPath, entry);
-        return entry;
-      }
-      this.statCache.delete(absPath);
-      return undefined;
-    } catch {
-      this.statCache.set(absPath, null);  // 파일 없음 — 음성 캐시 기록
-      return undefined;
-    }
+  /** 파일 사실이 뒤늦게 바뀌었다 — 언급과 같은 표시 전용 파생값이라 저장 판정은 올리지 않는다. */
+  private handleFileFactsChange(): void {
+    this.fileSizeExtentMemo = null;
+    this.mentionIndexCache = null;
+    this.dropSnapshotCache();
+    this.asyncChangeCallback?.();
+  }
+
+  /** §9 (D) — 스냅샷이 읽는 바깥 사실(대화 기록 게이지)이 바뀌었다. 저장할 것은 없으니 `mutationVersion` 은 그대로다. */
+  dropSnapshotCache(): void {
+    this.snapshotCache.clear();
+  }
+
+  /** 걸어 둔 파일 확인이 끝날 때까지(시험용). */
+  fileFactsSettled(): Promise<void> {
+    return this.fileFacts.settled();
   }
 
   /**
@@ -5960,7 +6111,8 @@ export class ProjectGraph {
   private mentionIndex(): { ids: ReadonlyMap<string, string[]> } {
     const now = Date.now();
     const hit = this.mentionIndexCache;
-    if (hit && hit.version === this.mentionVersion && now - hit.builtAt < ProjectGraph.SNAPSHOT_CACHE_TTL) return hit;
+    const ttl = hit?.graphVersion === this.mutationVersion ? ProjectGraph.MENTION_INDEX_IDLE_TTL : ProjectGraph.MENTION_INDEX_TTL;
+    if (hit && hit.version === this.mentionVersion && now - hit.builtAt < ttl) return hit;
 
     const candidateKeys = new Set<string>();
     for (const set of this.satelliteMap.values()) for (const k of set) candidateKeys.add(k);
@@ -5988,7 +6140,7 @@ export class ProjectGraph {
     for (const c of scanCandidates) {
       const abs = absByKey.get(c.id);
       if (abs === undefined || !isMentionScannablePath(abs)) continue;
-      const stat = this.lookupFileStat(abs);
+      const stat = this.fileFacts.get(abs);
       if (stat === undefined) continue;
       const tokens = this.mentionScanner.tokensFor(abs, stat.size, stat.mtimeMs);
       if (tokens === undefined || tokens.length === 0) continue;
@@ -6001,7 +6153,7 @@ export class ProjectGraph {
       }
       if (mentionedIds.length > 0) ids.set(c.id, mentionedIds);
     }
-    const built = { version: this.mentionVersion, builtAt: now, ids };
+    const built = { version: this.mentionVersion, graphVersion: this.mutationVersion, builtAt: now, ids };
     this.mentionIndexCache = built;
     return built;
   }
@@ -6015,7 +6167,7 @@ export class ProjectGraph {
     // file 타입: 디스크 크기 부착 (2a: statSync TTL 캐시로 핫패스 디스크 I/O 절감)
     // §5.1 #2-1 — 같은 stat 의 수정 시각(미리보기 판본)과 내용 언급(별자리 근거)도 **이 사본에만** 싣는다(체크포인트 ❌).
     if (node.bubbleType === 'file' && absPath) {
-      const stat = this.lookupFileStat(absPath);
+      const stat = this.fileFacts.get(absPath, undefined, node.lastActivity);
       if (stat !== undefined) {
         enriched.fileSize = stat.size;
         enriched.fileMtime = stat.mtimeMs;
@@ -6154,6 +6306,19 @@ export class ProjectGraph {
     const normalized = normalize(cwd);
     const proj = this.projects.get(normalized);
     return proj !== undefined && this.hiddenProjects.has(proj.name);
+  }
+
+  /**
+   * §9 — `getSnapshot().agents` 에 실릴 그 에이전트(같은 생존·숨김·파이프라인 필터, 같은 순서의 첫 일치)를 스냅샷 없이 찾는다.
+   * 저장된 원본이라 `modelName`·`contextUsed` 같은 스냅샷 부착값은 없다 — `customCreated`·`label`·`path` 만 읽는 자리에서 쓴다.
+   */
+  findSnapshotAgent(agentId: string): BubbleData | null {
+    for (const [sessionId, agent] of this.agents) {
+      if (agent.id !== agentId) continue;
+      if (!this.isAlive(agent) || this.isAgentHidden(sessionId) || agent.pipelineParentId) continue;
+      return agent;
+    }
+    return null;
   }
 
   /**
@@ -6315,7 +6480,7 @@ export class ProjectGraph {
       // cwd 없어도 readContextInfo 는 sessionId 전역 탐색 폴백이 있어 시도한다
       // (워크트리 isolation 세션은 sessionCwds 가 부모/미등록이라 cwd 가 비거나 어긋남).
       const cwd = this.sessionCwds.get(a.path) ?? '';
-      const ctx = readContextInfo(cwd, a.path);
+      const ctx = peekContextInfo(cwd, a.path);
 
       const ownIn = ctx?.cumulativeInputTokens ?? 0;
       const ownOut = ctx?.cumulativeOutputTokens ?? 0;
@@ -6337,7 +6502,7 @@ export class ProjectGraph {
       }
       const isCodex = this.getAgentConfig(a.id)?.provider?.kind === 'codex-cli';
       const subCtx = latestSub
-        ? (isCodex ? readCodexContext(latestSub.sessionId) : readContextInfo(cwd, latestSub.sessionId))
+        ? (isCodex ? readCodexContext(latestSub.sessionId) : peekContextInfo(cwd, latestSub.sessionId))
         : null;
 
       // 커스텀 에이전트는 subCtx 우선(= 마지막 sub 기준). 그 외는 자체 세션 정보 우선.
@@ -6470,26 +6635,32 @@ export class ProjectGraph {
         for (const [agentId, subs] of Object.entries(raw)) {
           const cwd = ownedAgentCwd.get(agentId);
           if (!cwd) continue; // 다른 인스턴스 소유 — 여기선 출력하지 않음
+          const agentConfig = this.getAgentConfig(agentId);
+          const isCodex = agentConfig?.provider?.kind === 'codex-cli';
           out[agentId] = subs.map((s) => {
             if (!s.sessionId) return s;
-            const isCodex = this.getAgentConfig(agentId)?.provider?.kind === 'codex-cli';
             const codexInfo = isCodex ? readCodexContext(s.sessionId) : null;
-            const info = isCodex ? codexInfo : readContextInfo(cwd, s.sessionId);
+            const info = isCodex ? codexInfo : peekContextInfo(cwd, s.sessionId);
             if (!info) return s;
             return {
               ...s,
               contextUsed: info.contextUsed,
               contextMax: info.contextMax,
-              // §4 (CLI 사양 추종) (5) 창 하한 — 화면이 스폰과 같은 함수로 실제 압축 창을 적는 근거(시작 문맥).
-              ...('firstContextUsed' in info && info.firstContextUsed > 0 ? { contextFloor: info.firstContextUsed } : {}),
-              // 저장된 `<synthetic>`(한도로 끊긴 턴)이 대화록의 실제 모델을 가리지 않게 거른다.
-              modelName: codexInfo?.modelName ?? realModelName(s.modelName) ?? info.modelName,
+              // 대화록의 마지막 응답이 먼저다 — 매니저 값은 명령이 끝날 때만 갱신돼, 앞세우면 모델을 바꾼 첫 턴 내내 옛 이름이 뜬다.
+              modelName: info.modelName ?? realModelName(s.modelName),
               ...(isCodex ? { reasoningEffort: codexInfo?.reasoningEffort } : {}),
               // §5.5 — 누적 토큰도 여기서 싣는다(`subAgentManager` 는 명령이 끝날 때만 갱신해 도는 세션은 숫자가 언다). 합산식은 `readSessionTokenData` 와 같다(input + cacheRead + cacheCreate).
               // 스냅샷 사본이라 매니저 누적 상태는 안 건드린다.
               totalInputTokens: info.cumulativeInputTokens,
               totalOutputTokens: info.cumulativeOutputTokens,
             };
+          }).map((s) => {
+            // §4 (상태바 모델 칸 ⑥) — 실측 모델을 채운 뒤에 대조한다. 사본에만 실어 체크포인트로 새지 않는다.
+            const pendingModel = subAgentManager.getPendingModel(s, agentConfig, realModelName(s.modelName));
+            const autoCompact = subAgentManager.getAutoCompact(s.id);
+            return pendingModel || autoCompact
+              ? { ...s, ...(pendingModel ? { pendingModel } : {}), ...(autoCompact ? { autoCompact } : {}) }
+              : s;
           });
         }
         return out;
@@ -6579,6 +6750,22 @@ export class ProjectGraph {
    * 대상은 좁히기 전과 같다(살아 있는 폴더의 위성 파일 + 최상위 파일 노드, 숨긴 프로젝트 제외).
    */
   getFileSizeExtent(): { min: number; max: number } {
+    // §9 — 방송마다 전 프로젝트에서 재는 척도라, 안 바뀐 프로젝트도 stat TTL(3초)마다 파일 전부를 `statSync` 했다.
+    //   판본이 그대로면 `FILE_SIZE_EXTENT_TTL` 동안 앞 값을 쓴다(밖에서 고친 파일 크기는 그만큼 늦게 척도에 든다).
+    const nowMs = Date.now();
+    const memo = this.fileSizeExtentMemo;
+    if (memo !== null && memo.version === this.mutationVersion && nowMs - memo.at < ProjectGraph.FILE_SIZE_EXTENT_TTL) {
+      return memo.value;
+    }
+    const value = this.computeFileSizeExtent();
+    this.fileSizeExtentMemo = { version: this.mutationVersion, at: nowMs, value };
+    return value;
+  }
+
+  private static readonly FILE_SIZE_EXTENT_TTL = 10_000;
+  private fileSizeExtentMemo: { version: number; at: number; value: { min: number; max: number } } | null = null;
+
+  private computeFileSizeExtent(): { min: number; max: number } {
     let min = Infinity;
     let max = 0;
     // ⚠ `node.fileSize` 를 읽으면 안 된다 — 그 값은 `enrichNode` 가 붙이는 것이고, 메모리의
@@ -6587,7 +6774,7 @@ export class ProjectGraph {
       if (!node || node.bubbleType !== 'file') return;
       const absPath = node.absolutePath ?? this.resolveAbsolutePath(nodePath) ?? undefined;
       if (!absPath) return;
-      const size = this.lookupFileSize(absPath);
+      const size = this.lookupFileSize(absPath, node.lastActivity);
       if (size === undefined) return;
       if (size < min) min = size;
       if (size > max) max = size;
@@ -6919,6 +7106,43 @@ export class ProjectGraph {
     return names;
   }
 
+  /** 사라진 버블의 소속 기록을 지운다. 아래에 자식을 거느린 자리는 남긴다 — 자식의 소속·계층이 그 사슬로 저장된다. */
+  private forgetNodeOwnership(key: string): void {
+    if (this.nodes.has(key) || this.childrenMap.has(key) || this.satelliteMap.has(key)) return;
+    this.nodeProjectNames.delete(key);
+  }
+
+  /**
+   * §9 (F) — 버블이 없는 키의 소속·계층 기록을 걷는다(불러올 때 한 번). 옛 판이 버블만 지우고 기록을 남겨 저장분이 계속 자랐다
+   * (실측 2026-12-22: 버블 410개에 소속 23,267줄). 살아 있는 버블의 조상 자리는 남기고, 살아 있는 폴더의 자식 목록도
+   * 그대로 둔다 — `childCount` 는 지워진 파일까지 센 누적 수다.
+   */
+  private pruneDeadNodeRecords(): void {
+    const kept = new Set<string>(this.nodes.keys());
+    // 조상의 조상까지 — 새로 남기기로 한 자리가 없을 때까지 돈다(깊이만큼만 돈다).
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const map of [this.childrenMap, this.satelliteMap]) {
+        for (const [parent, members] of map) {
+          if (kept.has(parent)) continue;
+          for (const member of members) {
+            if (!kept.has(member)) continue;
+            kept.add(parent);
+            grew = true;
+            break;
+          }
+        }
+      }
+    }
+    const before = this.nodeProjectNames.size;
+    for (const map of [this.childrenMap, this.satelliteMap]) {
+      for (const parent of [...map.keys()]) if (!kept.has(parent)) map.delete(parent);
+    }
+    for (const key of [...this.nodeProjectNames.keys()]) if (!kept.has(key)) this.nodeProjectNames.delete(key);
+    const removed = before - this.nodeProjectNames.size;
+    if (removed > 0) logger.info(`Dropped ${removed} ownership record(s) of bubbles that no longer exist`);
+  }
+
   private getProjectNodePaths(projectName: string): Set<string> {
     const result = new Set<string>();
     const tabNames = this.projectNamesForTab(projectName);
@@ -7006,7 +7230,8 @@ export class ProjectGraph {
     const childrenMap: Record<string, string[]> = {};
     for (const [parent, children] of this.childrenMap) {
       if (projectNodePaths.has(parent)) {
-        const filtered = [...children].filter((c) => projectNodePaths.has(c));
+        // 소속 기록이 없는 자식 = 이미 사라진 파일. 폴더의 누적 파일 수(`childCount`)가 이 목록의 길이라 남긴다.
+        const filtered = [...children].filter((c) => projectNodePaths.has(c) || !this.nodeProjectNames.has(c));
         if (filtered.length > 0) childrenMap[parent] = filtered;
       }
     }
@@ -8078,6 +8303,7 @@ export class ProjectGraph {
     // §5.1 #2-1 (F) ② — 이미 떠 있던 캔버스의 앱 작업 꼬리표를 명령 이력으로 되짚는다(판단이 서는 것만).
     this.backfillAppWork();
     this.backfillPreviewSessions();
+    this.pruneDeadNodeRecords();
 
     logger.info(
       `Checkpoint merged: ${cp.project.name} (seq=${cp.seq}, ` +
@@ -8703,6 +8929,7 @@ export class ProjectGraph {
     // §5.1 #2-1 (F) ② — 이미 떠 있던 캔버스의 앱 작업 꼬리표를 명령 이력으로 되짚는다(판단이 서는 것만).
     this.backfillAppWork();
     this.backfillPreviewSessions();
+    this.pruneDeadNodeRecords();
 
     logger.info(`Checkpoint restored: ${cp.project.name} (seq=${cp.seq}, ${this.agents.size} agents, ${this.nodes.size} nodes)`);
   }
@@ -9193,9 +9420,13 @@ export class ProjectGraph {
 
   /** 커스텀 에이전트 상태를 소속 sub 집계로 다시 낸다(하나라도 active → active, active 가 사라지면 → completed). 바뀌면 true(broadcast 판단용). */
   recomputeCustomAgentStatus(parentAgentId: string): boolean {
-    // §4 — CMD 에이전트는 서브가 0개라 집계하지 않는다(자기 훅 스트림이 정한다) — 여기서 매기면 10초 sweep 마다 completed 로 튀어 엣지가 뜯긴다.
-    if (this.agentConfigOverrides.get(parentAgentId)?.executionMode === 'interactive-terminal') {
-      return false;
+    // §4 — CMD 는 자기 훅 스트림이 정한다 — 여기서 아래 집계로 매기면 10초 sweep 마다 completed 로 튀어 엣지가 뜯긴다.
+    //   훅이 실제로 몰고 있지 않은 버블만 세션 상태를 올린다(§4 CMD 2차 ⑪(B)) — 안 올리면 일하는 내내 버블이 유휴로 선다.
+    //   CLI 이름만 보고 가르지 마라 — 코덱스는 훅을 켠 사용자에게만 훅이 온다.
+    const config = this.agentConfigOverrides.get(parentAgentId);
+    if (config?.executionMode === 'interactive-terminal') {
+      const hookDriven = resolveCmdCliKind(config.cliKind).managed || subAgentManager.isCmdHookDriven(parentAgentId);
+      return hookDriven ? this.settleHookDrivenCmdAgent(parentAgentId) : this.rollUpCmdAgentStatus(parentAgentId);
     }
     let found: BubbleData | null = null;
     let foundSessionId: string | null = null;
@@ -9295,6 +9526,43 @@ export class ProjectGraph {
 
     // 이력 기반 idle→completed 승격을 넣지 마라 — dismiss·재기동 뒤의 idle 이 sweep 마다 completed 로 올라 시안 글로우가 끝없이 되살아난다. completed 는 active → completed 전이로만.
     return false;
+  }
+
+  /**
+   * §4 (CMD 2차 ⑪(B)) — 훅이 모는 CMD 버블에서 훅이 말해 주지 않는 끝. Esc 로 끊은 턴과 답한 물음에는 훅이 오지 않아,
+   * 훅만 따르면 멈춘 버블이 계속 돌거나 답한 뒤에도 승인 대기에 굳는다. `completed` 로는 내리지 않는다 — 턴이 끝난 것이 아니라 완료음이 거짓이 된다.
+   */
+  private settleHookDrivenCmdAgent(parentAgentId: string): boolean {
+    const found = [...this.agents.values()].find((a) => a.id === parentAgentId && a.customCreated);
+    if (!found || found.trashed || this.permissionWaitingAgents.has(parentAgentId)) return false;
+    if (found.status !== 'active' && found.status !== 'awaiting_permission') return false;
+    const activity = subAgentManager.cmdBubbleActivity(parentAgentId);
+    if (activity === 'held') return false;
+    const busy = activity === 'working'
+      || subAgentManager.hasPendingSubagentTasks(parentAgentId) || subAgentManager.hasLiveBackgroundTasks(parentAgentId);
+    const next = busy ? 'active' : 'idle';
+    if (found.status === next) return false;
+    this.bumpMutationVersion();
+    found.status = next;
+    found.fadeStartedAt = undefined;
+    return true;
+  }
+
+  /**
+   * §4 (CMD 2차 ⑪(B)) — 훅 없는 CMD 버블: 세션이 하나라도 돌면 활성, 전부 조용하거나 막혔으면 유휴(막힘은 링이 말한다).
+   * `completed` 로 내리지 않는다 — 훅이 없어 턴이 끝났는지 쉬는지 모르고, 완료음이 울린다.
+   */
+  private rollUpCmdAgentStatus(parentAgentId: string): boolean {
+    const found = [...this.agents.values()].find((a) => a.id === parentAgentId && a.customCreated);
+    if (!found || found.trashed || this.permissionWaitingAgents.has(parentAgentId)) return false;
+    const working = subAgentManager.getAllSubs(parentAgentId).some((s) => s.status === 'active' && !s.blocked);
+    if (working) found.lastActivity = Date.now();
+    if (working === (found.status === 'active')) return false;
+    this.bumpMutationVersion();
+    found.status = working ? 'active' : 'idle';
+    found.fadeStartedAt = undefined;
+    if (working) found.activity += 1;
+    return true;
   }
 
   /**
@@ -9657,6 +9925,7 @@ export class ProjectGraph {
           changed = this.insuranceService.attachOutcome(marker.projectName, marker.id, {
             at: now,
             summaryBytes: state.summaryBytes,
+            ...(state.summaryOffset !== undefined ? { summaryOffset: state.summaryOffset } : {}),
             notCarried,
             carriedCount,
           }) || changed;
@@ -9746,6 +10015,8 @@ export class ProjectGraph {
       if (scan.summaryText !== undefined) {
         state.summaryText = scan.summaryText;
         state.summaryBytes = scan.summaryBytes;
+        // 커서를 밀기 전 — 조각은 지금 커서에서 시작했다.
+        if (scan.summaryLineOffset !== undefined) state.summaryOffset = state.cursor + scan.summaryLineOffset;
       }
       if (scan.consumedBytes > 0) {
         state.cursor += scan.consumedBytes;
@@ -9786,6 +10057,7 @@ export class ProjectGraph {
           if (this.insuranceService.replaceOutcome(marker.projectName, marker.id, {
             at: now,
             summaryBytes: state.summaryBytes,
+            ...(state.summaryOffset !== undefined ? { summaryOffset: state.summaryOffset } : {}),
             notCarried,
             carriedCount,
           })) changed = true;
@@ -9838,6 +10110,216 @@ export class ProjectGraph {
     return done;
   }
 
+  // ─── §5.26 (K) 세션 장부 ───
+
+  /** (E) ① — 장부 조각을 실을 마커(못 박지 않는다). */
+  peekLedgerBriefing(sessionId: string): CompactMarker | undefined {
+    return this.insuranceService.peekLedgerBriefing(sessionId);
+  }
+
+  /** (E) ① 훅 경로 — 집으며 못 박는다. */
+  takeLedgerBriefing(sessionId: string, now: number = Date.now()): CompactMarker | undefined {
+    const m = this.insuranceService.takeLedgerBriefing(sessionId, now);
+    if (m) this.bumpMutationVersion();
+    return m;
+  }
+
+  markLedgerBriefed(projectName: string, markerId: string, now: number = Date.now()): boolean {
+    const done = this.insuranceService.markLedgerBriefed(projectName, markerId, now);
+    if (done) this.bumpMutationVersion();
+    return done;
+  }
+
+  // ─── §5.26 (P) 세션 교대 ───
+
+  /** 그 CLI 세션의 최근 마커(손 사본 제외). 고르기만 한다. */
+  latestCompactMarker(sessionId: string): CompactMarker | undefined {
+    return this.insuranceService.findLatestMarker(sessionId);
+  }
+
+  /**
+   * (P) 조건 4 — 최근 마커에 결과가 아직 없으면 그 마커 하나만 그 자리에서 한 번 대조한다(창 `INSURANCE_SUMMARY_SCAN_MAX_BYTES`).
+   * 스윕 10초를 기다리면 한 턴이 옛 파일로 나간다. 요약을 봤을 때만 결과를 적는다 — 실패·판독 불가 판정은 유예가 필요해 스윕 몫이다.
+   */
+  settleCompactOutcomeNow(sessionId: string, now: number = Date.now()): CompactMarker | undefined {
+    const marker = this.insuranceService.findLatestMarker(sessionId);
+    if (!marker || marker.outcome) return marker;
+    try {
+      const size = fileSize(marker.transcriptPath);
+      if (size === null) return marker;
+      const { state } = this.advanceCompactScan(marker, size, INSURANCE_SUMMARY_SCAN_MAX_BYTES, now);
+      if (state.summaryText !== undefined) {
+        const { notCarried, carriedCount } = diffAgainstSummary(marker.workingSet, state.summaryText);
+        if (this.insuranceService.attachOutcome(marker.projectName, marker.id, {
+          at: now,
+          summaryBytes: state.summaryBytes,
+          ...(state.summaryOffset !== undefined ? { summaryOffset: state.summaryOffset } : {}),
+          notCarried,
+          carriedCount,
+        })) this.bumpMutationVersion();
+        this.compactScans.delete(marker.id);
+      }
+    } catch (err) {
+      logger.debug('[insurance] rollover settle skipped', err);
+    }
+    return marker;
+  }
+
+  /** (P) ③ — 교대 블록이 장부·안 실린 것을 함께 실었다. 새 세션 UUID 가 정해질 때 그 마커의 두 표식을 찍는다. */
+  markRolloverBriefed(markerId: string, now: number = Date.now()): boolean {
+    const m = this.insuranceService.markerById(markerId);
+    if (!m) return false;
+    const a = this.insuranceService.markLedgerBriefed(m.projectName, m.id, now);
+    const b = this.insuranceService.markBriefed(m.projectName, m.id, now);
+    if (a || b) this.bumpMutationVersion();
+    return true;
+  }
+
+  /**
+   * (P) 조건 4-b · ② — 그 마커의 요약 줄을 원본 대화록에서 그 자리 한 줄만 읽는다. 마커를 모르거나 위치가 없거나 그 자리가 요약 줄이 아니면 `undefined`.
+   * 금고 미러는 보지 않는다 — 미러는 압축 직전(`transcriptBytes`)까지의 사본이라 그 압축의 요약 줄은 거기 없다.
+   */
+  readRolloverSummary(from: { markerId: string; transcriptPath?: string }): { text: string; endOffset: number } | undefined {
+    const marker = this.insuranceService.markerById(from.markerId);
+    const offset = marker?.outcome?.summaryOffset;
+    if (!marker || typeof offset !== 'number') return undefined;
+    const want = marker.outcome?.summaryBytes && marker.outcome.summaryBytes > 0
+      ? marker.outcome.summaryBytes + 1
+      : INSURANCE_SUMMARY_SCAN_MAX_BYTES;
+    return readSummaryLine(from.transcriptPath || marker.transcriptPath, offset, want);
+  }
+
+  /** (P) 조건 4-c — 그 마커의 요약 줄 뒤에 요약에 없는 대화가 있나. 요약을 못 읽으면 `dirty`(판정할 수 없으면 넘기지 않는다). */
+  rolloverTailAfterSummary(from: { markerId: string; transcriptPath?: string }): 'clean' | 'dirty' {
+    const marker = this.insuranceService.markerById(from.markerId);
+    const read = this.readRolloverSummary(from);
+    if (!marker || !read) return 'dirty';
+    return scanRolloverTail(from.transcriptPath || marker.transcriptPath, read.endOffset);
+  }
+
+  /**
+   * (P) ② 교대 블록의 재료. 그 마커를 모르는 인스턴스면 `null`.
+   * 요약은 원본 대화록에서 그 줄 하나만 다시 읽는다(`readRolloverSummary`). 기록 위치는 계보 전부(최신부터) — 원본, 없으면 미러.
+   */
+  rolloverSource(input: {
+    from: { sessionId: string; markerId: string; transcriptPath: string };
+    lineage: readonly SessionLineageHop[];
+    lineageId: string;
+    agentId?: string;
+    subAgentId?: string;
+    /** 지금 나가는 명령 — 요약 뒤 지시 목록에서 뺀다(그 턴 본문에 이미 있다). */
+    commandText?: string;
+    /** (L) ③ 되찾기 안내 한 줄 — 창구를 받는 세션에만. */
+    recallLine?: string;
+  }): RolloverSource | null {
+    const marker = this.insuranceService.markerById(input.from.markerId);
+    if (!marker) return null;
+    const projectName = marker.projectName;
+    const read = this.readRolloverSummary(input.from);
+    const summaryText = read?.text;
+    const offset = marker.outcome?.summaryOffset;
+    const summaryPath = input.from.transcriptPath || marker.transcriptPath;
+    const summaryAt = typeof offset === 'number' && summaryPath ? { path: summaryPath, offset } : undefined;
+    const ledgerBlock = this.buildSessionLedgerBlock(projectName, input.lineageId, {
+      ...(input.agentId ? { agentId: input.agentId } : {}),
+      ...(input.subAgentId ? { subAgentId: input.subAgentId } : {}),
+      ...(input.recallLine ? { recallLine: input.recallLine } : {}),
+      mode: 'carry',
+    });
+    const now = input.commandText?.trim();
+    const directivesAfter = this.insuranceService.sessionLedger.list(projectName, input.lineageId)
+      .filter((e) => e.kind === 'directive' && !e.deletedAt && e.at > marker.at && e.text.trim() !== now)
+      .map((e) => e.text);
+    const locate = (sid: string, given?: string): RolloverSource['transcripts'][number] => this.locateTranscript(projectName, sid, given);
+    const transcripts = [
+      locate(input.from.sessionId, input.from.transcriptPath || marker.transcriptPath),
+      ...[...input.lineage].reverse().map((h) => locate(h.sessionId, h.transcriptPath)),
+    ];
+    return {
+      ...(summaryText ? { summaryText } : {}),
+      ...(summaryAt ? { summaryAt } : {}),
+      ...(ledgerBlock ? { ledgerBlock } : {}),
+      ...(directivesAfter.length > 0 ? { directivesAfter } : {}),
+      transcripts,
+      ...(input.recallLine ? { recallLine: input.recallLine } : {}),
+    };
+  }
+
+  /**
+   * §5.26 (L) ② · (P) ② — 계보 한 칸의 대화록: 원본 → 금고 미러. 둘 다 없으면 경로 없이 돌려준다("이 구간 기록 없음").
+   * 경로는 서버가 아는 값(탭 계보 칸·프로젝트 폴더)으로만 짓는다 — 요청이 준 경로를 받지 않는다.
+   */
+  locateTranscript(projectName: string, sid: string, given?: string): { sessionId: string; path?: string; bytes?: number; mirrored?: boolean } {
+    const projectPath = this.getProjectByName(projectName)?.path;
+    const hint = given || (projectPath ? getSessionJsonlPath(projectPath, sid) : undefined);
+    const own = hint ? fileSize(hint) : null;
+    if (hint && own !== null) return { sessionId: sid, path: hint, bytes: own };
+    const m = this.insuranceVault.mirrorFile(projectName, sid);
+    const mb = m ? fileSize(m) : null;
+    if (m && mb !== null) return { sessionId: sid, path: m, bytes: mb, mirrored: true };
+    return { sessionId: sid };
+  }
+
+  /** 이 인스턴스가 그 프로젝트를 들고 있나(장부 위임이 프로젝트 이름으로 임자를 고른다). */
+  ownsProjectName(projectName: string): boolean {
+    return Boolean(this.getProjectByName(projectName));
+  }
+
+  /**
+   * (K) ① 그 CLI 세션의 계보 키 — 살아 있는·닫아 둔 탭이 그 세션(또는 지나온 계보)을 들면 그 탭의 키, 탭이 사라졌으면 색인에서, 그래도 없으면 세션 UUID.
+   * 탭 id 와 CLI UUID 는 namespace 가 달라 서로 견주지 않는다(§5.26 (I)(c)).
+   */
+  ledgerLineageForSession(projectName: string, claudeSessionId: string, subAgentIdHint?: string): string {
+    const sub = (subAgentIdHint ? subAgentManager.getSub(subAgentIdHint) : undefined)
+      ?? subAgentManager.findSubBySessionId(claudeSessionId)
+      ?? findSubInLineage(claudeSessionId);
+    if (sub) return resolveLedgerLineage(sub, claudeSessionId);
+    return this.insuranceService.sessionLedger.findLineage(projectName, claudeSessionId, subAgentIdHint) ?? claudeSessionId;
+  }
+
+  recordLedgerEntry(input: SessionLedgerRecordInput, now?: number): SessionLedgerRecordResult {
+    const out = this.insuranceService.recordSessionLedger(input, now);
+    if (out.ok && !out.duplicate) this.bumpMutationVersion();
+    return out;
+  }
+
+  editSessionLedger(input: SessionLedgerEditInput): SessionLedgerRecordResult {
+    const out = this.insuranceService.editSessionLedger(input);
+    if (out.ok) this.bumpMutationVersion();
+    return out;
+  }
+
+  /** 화면용 — 그 계보의 색인과 접은 줄 전부. 모르는 계보면 `null`. */
+  getSessionLedger(projectName: string, lineageId: string): { index: SessionLedgerIndex; entries: SessionLedgerEntry[] } | null {
+    const index = this.insuranceService.sessionLedger.index(projectName, lineageId);
+    if (!index) return null;
+    return { index, entries: this.insuranceService.sessionLedger.list(projectName, lineageId) };
+  }
+
+  /**
+   * (K-e) 장부 조각 — 목표 줄은 그 순간 읽는다(ⓒ 복사 ❌). 파일이 없는 계보·빈 장부는 빈 문자열.
+   * `recallLine` 은 되찾기 창구를 받는 세션에만, `transcriptPath` 는 받지 못하는 세션(훅·CMD)에만 준다.
+   */
+  buildSessionLedgerBlock(projectName: string, lineageId: string, opts: {
+    agentId?: string; subAgentId?: string; recallLine?: string; transcriptPath?: string; mode?: 'compact' | 'carry';
+  } = {}): string {
+    const index = this.insuranceService.sessionLedger.index(projectName, lineageId);
+    if (!index || index.missing) return '';
+    const goal = opts.subAgentId || opts.agentId ? this.pickSessionGoal(opts.agentId, opts.subAgentId) : undefined;
+    const left = goal?.steps?.filter((s) => s.status !== 'done').length ?? 0;
+    const goalLine = goal?.status === 'active' && goal.text?.trim()
+      ? `${goal.text.trim()}${left > 0 ? ` (남은 단계 ${left})` : ''}`
+      : undefined;
+    return buildLedgerBrief({
+      entries: this.insuranceService.sessionLedger.list(projectName, lineageId),
+      retired: index.retired,
+      ...(goalLine ? { goalLine } : {}),
+      ...(opts.recallLine ? { recallLine: opts.recallLine } : {}),
+      ...(opts.transcriptPath ? { transcriptPath: opts.transcriptPath } : {}),
+      ...(opts.mode ? { mode: opts.mode } : {}),
+    });
+  }
+
   /** §5.26 (C) ② — 덮기 직전 사본. `PreToolUse` 에서만 — 사후면 되돌릴 것이 없다. */
   recordFilePreimage(input: PreimageRecordInput): FilePreimage | null {
     try {
@@ -9883,8 +10365,8 @@ export class ProjectGraph {
   }
 
   /** §3.2.3 — 부팅 정리와 보존 설정 변경 두 자리에서 부른다(주기 스윕은 없다 — 부팅 호출이 빠지면 만료·고아 회수가 안 돈다). 도는 중 회수는 `trimMarkers`/`trimPreimages` 몫. */
-  applyInsuranceRetention(now: number = Date.now()): boolean {
-    const changed = this.insuranceService.applyRetention(now);
+  async applyInsuranceRetention(now: number = Date.now()): Promise<boolean> {
+    const changed = await this.insuranceService.applyRetention(now);
     if (changed) this.bumpMutationVersion();
     return changed;
   }
@@ -9903,13 +10385,27 @@ export class ProjectGraph {
       for (const sub of subsByAgent[agent.id] ?? []) if (sub.sessionId) live.add(sub.sessionId);
       for (const sub of archived[agent.id] ?? []) if (sub.sessionId) live.add(sub.sessionId);
     }
+    // §5.26 (P) ④ — 탭이 교대로 지나온 옛 세션도 산 것이다(그 미러·마커가 되찾기의 재료다).
+    for (const sid of tabLineageSessionIds()) live.add(sid);
     return live;
   }
 
   /** 원장이 태어나는 자리에서 규칙 2 를 물려 준다 — 배선을 만드는 자리 옆에 둔다(잊히지 않게). */
   private wireInsuranceLedger(svc: InsuranceLedgerService): InsuranceLedgerService {
     svc.liveSessions = () => this.liveInsuranceSessions();
+    svc.sessionLedger.liveLineages = () => this.liveLedgerLineages();
     return svc;
+  }
+
+  /** §5.26 (K-d) — 나이·계보 수 캡이 밀지 않는 계보: 살아 있는·닫아 둔 탭의 키 + 화면에 뜬 훅 세션 UUID. */
+  private liveLedgerLineages(): ReadonlySet<string> {
+    const live = new Set<string>(this.liveInsuranceSessions());
+    for (const group of [subAgentManager.getSnapshot(), subAgentManager.getArchiveSnapshot()]) {
+      for (const list of Object.values(group)) {
+        for (const sub of list) live.add(resolveLedgerLineage(sub, sub.sessionId ?? ''));
+      }
+    }
+    return live;
   }
 
   /** §5.26 (F) 4단계 — 자동압축이 안 돌고 있는가. 모델 없이 숫자 비교 셋이 다 맞아야 말하고, 자동 조치는 하지 않는다. */
@@ -9925,18 +10421,12 @@ export class ProjectGraph {
       if (agent.trashed) continue;
       const cwd = this.sessionCwds.get(sessionId);
       if (!cwd) continue;
-      // §5.26 (F)(a) — 끔이면 `overdue` 를 띄우지 않는다(분모는 모델 창이라 정한 값은 필요 없다).
-      const autoCompactOff = resolveAutoCompact(
-        this.getAgentConfig(agent.id)?.autoCompact,
-        userDefaultsService.get().agentConfig?.autoCompact,
-      ) === 'off';
       // ① 버블 자신의 세션(훅 버블은 이것 하나뿐이다).
       if (!seen.has(sessionId)) {
         seen.add(sessionId);
         const input = this.buildCompactWatchInput(sessionId, cwd, {
           ...(agent.id ? { agentId: agent.id } : {}),
           canSendCompact: agent.status === 'idle',
-          autoCompactOff,
           running: agent.status === 'active' || agent.status === 'idle',
         });
         if (input) inputs.push(input);
@@ -9951,7 +10441,6 @@ export class ProjectGraph {
           // 손잡이·"아직 일하는 중" 판정은 **그 탭의** 상태로 본다 — 부모 버블 상태는 형제 중
           //   하나만 돌아도 `active` 라, 그것으로 재면 멈춰 선 탭까지 벽으로 가는 중이 된다.
           canSendCompact: sub.status === 'idle',
-          autoCompactOff,
           running: sub.status === 'active' || sub.status === 'idle',
         });
         if (input) inputs.push(input);
@@ -9967,18 +10456,19 @@ export class ProjectGraph {
   private buildCompactWatchInput(
     sessionId: string,
     cwd: string,
-    owner: Pick<CompactWatchInput, 'canSendCompact' | 'autoCompactOff' | 'running'>
+    owner: Pick<CompactWatchInput, 'canSendCompact' | 'running'>
       & { agentId?: string; subAgentId?: string },
   ): CompactWatchInput | null {
-    let ctx: ReturnType<typeof readContextInfo> = null;
-    try { ctx = readContextInfo(cwd, sessionId); } catch { ctx = null; }
+    // §9 (D) — 5초마다 세션 전부를 도는 자리라 지난 답을 본다(읽기는 워커).
+    const ctx = peekContextInfo(cwd, sessionId);
     if (!ctx?.contextMax) return null; // 눈금을 모르면 넘겨짚지 않는다
     // §5.26 (F)(b) — 우리가 보낸 시각(있으면).
     const sentAt = this.compactSentBySession.get(sessionId);
     const marker = this.insuranceService.findLatestMarker(sessionId);
     // 성장 폭의 기준선: 마커가 있으면 그 마커, 없으면 **직전 회차에 본 크기**.
-    const transcriptPath = marker?.transcriptPath ?? getSessionJsonlPath(cwd, sessionId);
-    const nowBytes = fileSize(transcriptPath);
+    const nowBytes = marker
+      ? this.fileFacts.get(marker.transcriptPath)?.size ?? null
+      : peekTranscriptBytes(cwd, sessionId);
     let grown: number | undefined;
     if (nowBytes !== null) {
       const baseline = marker ? marker.transcriptBytes : this.transcriptSeenBySession.get(sessionId);
@@ -9987,17 +10477,24 @@ export class ProjectGraph {
       if (baseline !== undefined) grown = Math.max(0, nowBytes - baseline);
       if (!marker) this.transcriptSeenBySession.set(sessionId, nowBytes);
     }
+    // §5.26 (F)(a) — CLI 가 답한 창이 먼저, 없으면 CLI 설정 파일. `auto` 면 비워 두어 판정이 기본 창을 짐작한다.
+    const measured = owner.subAgentId ? subAgentManager.getAutoCompact(owner.subAgentId) : undefined;
+    const configured = !measured && ctx.modelName ? claudeAutoCompactService.resolve(ctx.modelName, cwd) : undefined;
+    const compactWindow = measured?.window
+      ?? (configured && configured.window !== 'auto' ? Math.min(configured.window, ctx.contextMax) : undefined);
     return {
       sessionId,
+      ...(compactWindow !== undefined ? { autoCompactWindow: compactWindow } : {}),
+      ...((measured ?? configured)?.enabled === false ? { autoCompactOff: true } : {}),
       ...(owner.agentId ? { agentId: owner.agentId } : {}),
       ...(owner.subAgentId ? { subAgentId: owner.subAgentId } : {}),
       contextUsed: ctx.contextUsed,
       contextMax: ctx.contextMax,
+      ...(ctx.firstContextUsed > 0 ? { startupFloor: ctx.firstContextUsed } : {}),
       ...(marker ? { lastCompactAt: marker.at } : {}),
       ...(grown !== undefined ? { grownBytes: grown } : {}),
       ...(sentAt !== undefined ? { compactSentAt: sentAt } : {}),
       canSendCompact: owner.canSendCompact,
-      autoCompactOff: owner.autoCompactOff,
       running: owner.running,
     };
   }
@@ -10017,6 +10514,8 @@ export class ProjectGraph {
     const targets = projectName
       ? [this.getProjectByName(projectName)].filter((i): i is ProjectInfo => !!i)
       : [...this.projects.values()];
+    // §5.26 (P) ④ — 살아 있거나 닫아 둔 탭이 교대로 넘긴 세션은 죽은 것이 아니다(되살리면 한 대화를 두 탭이 민다).
+    const handedOver = tabLineageSessionIds();
 
     for (const info of targets) {
       if (!info.path) continue;
@@ -10028,6 +10527,7 @@ export class ProjectGraph {
       }
       for (const e of entries) {
         if (this.agents.has(e.sessionId)) continue; // 살아 있는 버블 = 되살릴 것이 아니다
+        if (handedOver.has(e.sessionId)) continue;
         const size = fileSize(e.jsonlPath);
         const mtime = fileMtime(e.jsonlPath);
         if (size === null || size === 0) continue; // 빈 기록은 되살려도 아무것도 없다
@@ -10057,6 +10557,7 @@ export class ProjectGraph {
       for (const m of led.markers) {
         if (!m.mirrored) continue;
         if (this.agents.has(m.sessionId)) continue;
+        if (handedOver.has(m.sessionId)) continue;
         if (out.some((r) => r.sessionId === m.sessionId)) continue;
         if (fileSize(m.transcriptPath) !== null) continue; // 원본이 아직 있다 — 위에서 이미 잡혔다
         // 원본이 사라진 줄 — 제목은 **미러**에서 읽는다(원본 자리를 봐야 소용이 없다).
@@ -10101,13 +10602,26 @@ export class ProjectGraph {
       }
     }
     if (!transcriptPath && marker) transcriptPath = this.insuranceVault.mirrorFile(marker.projectName, sessionId) ?? undefined;
-    if (!marker && !transcriptPath) return null;
+    // §5.26 (K-e) — 끊긴 세션의 장부도 새 세션 첫 턴에 그대로 넘긴다(압축 요약과 달리 원문).
+    let ledgerBlock = '';
+    const ledgerProject = marker?.projectName
+      ?? [...this.projects.values()].map((p) => p.name)
+        .find((n) => this.insuranceService.sessionLedger.findLineage(n, sessionId) !== undefined);
+    if (ledgerProject) {
+      const lineage = this.ledgerLineageForSession(ledgerProject, sessionId, marker?.subAgentId);
+      ledgerBlock = this.buildSessionLedgerBlock(ledgerProject, lineage, {
+        ...(marker?.subAgentId ? { subAgentId: marker.subAgentId } : {}),
+        mode: 'carry',
+      });
+    }
+    if (!marker && !transcriptPath && !ledgerBlock) return null;
     const title = (transcriptPath ? readSessionTitle(transcriptPath) : undefined)
       ?? (marker?.workingSet.goal?.trim() || undefined);
     return {
       ...(title ? { title } : {}),
       ...(transcriptPath ? { transcriptPath } : {}),
       ...(marker ? { workingSet: marker.workingSet } : {}),
+      ...(ledgerBlock ? { ledgerBlock } : {}),
     };
   }
 
@@ -10945,10 +11459,12 @@ export class ProjectGraph {
       // hash 매칭하는 worktree 찾기
       for (const info of this.projects.values()) {
         if (!info.parentProjectPath) continue;
-        const wtHash = hashString(normalize(info.path)).toString(36);
-        if (wtHash === hashPart) {
-          return validatePathWithinRoot(rest, info.path);
+        let wtHash = this.worktreeHashes.get(info.path);
+        if (wtHash === undefined) {
+          wtHash = hashString(normalize(info.path)).toString(36);
+          this.worktreeHashes.set(info.path, wtHash);
         }
+        if (wtHash === hashPart) return this.resolveWithin(key, rest, info.path, undefined);
       }
       return null;
     }
@@ -10966,14 +11482,20 @@ export class ProjectGraph {
     const projectName = this.nodeProjectNames.get(key);
     const root = projectName ? (this.getProjectByName(projectName)?.path ?? this.root) : this.root;
     if (!root) return null;
-    // §9 — `getSnapshot()` 의 가장 뜨거운 자리(실측 2,467 노드에 스냅샷당 3.5ms)라 기억한다.
-    // ⚠ 무효화 장부를 두지 마라(갱신 지점이 20곳 넘어 하나만 빠져도 옛 경로가 남는다) — 그때의 `root`·프로젝트 이름을 함께 넣고 쓸 때마다 대조한다.
+    return this.resolveWithin(key, key, root, projectName);
+  }
+
+  /**
+   * §9 — `getSnapshot()` 의 가장 뜨거운 자리(실측 2,467 노드에 스냅샷당 3.5ms)라 기억한다.
+   * ⚠ 무효화 장부를 두지 마라(갱신 지점이 20곳 넘어 하나만 빠져도 옛 경로가 남는다) — 그때의 `root`·프로젝트 이름을 함께 넣고 쓸 때마다 대조한다.
+   */
+  private resolveWithin(key: string, relative: string, root: string, projectName: string | undefined): string | null {
     const cached = this.absPathCache.get(key);
     if (cached !== undefined && cached.root === root && cached.projectName === projectName) {
       return cached.value;
     }
     // path traversal 방지: root 내부 경로만 허용
-    const value = validatePathWithinRoot(key, root);
+    const value = validatePathWithinRoot(relative, root);
     if (this.absPathCache.size >= ProjectGraph.ABS_PATH_CACHE_MAX) this.absPathCache.clear();
     this.absPathCache.set(key, { root, projectName, value });
     return value;
@@ -11239,7 +11761,13 @@ export class ProjectGraph {
 
   // ─── 내부 메서드 ───
 
-  /** JSONL에서 에이전트별 유저 메시지 읽기 (캐시 TTL 5초) */
+  /** §9 (D) — 뒤에서 읽던 대화 줄이 도착했다. 다음 스냅샷이 새로 짓는다. */
+  dropAgentEventsCache(): void {
+    this.agentEventsCache.updatedAt = 0;
+    this.dropSnapshotCache();
+  }
+
+  /** JSONL에서 에이전트별 유저 메시지 읽기 (캐시 TTL 5초). 디스크를 기다리지 않는다 — 지난 답을 쓰고 달라지면 다시 온다. */
   private buildAgentEvents(): Record<string, AgentEvent[]> {
     const now = Date.now();
     if (now - this.agentEventsCache.updatedAt < ProjectGraph.EVENT_CACHE_TTL) {
@@ -11255,14 +11783,14 @@ export class ProjectGraph {
       if (isCmd) {
         const merged: AgentEvent[] = [];
         for (const uuid of getCmdSessionIds(agent.id)) {
-          for (const e of readUserMessages(cwd, uuid)) {
+          for (const e of peekUserMessages(cwd, uuid)) {
             merged.push({ ...e, id: `${uuid}:${e.id}` });
           }
         }
         merged.sort((a, b) => b.timestamp - a.timestamp);
         events = merged.slice(0, MAX_AGENT_EVENTS);
       } else {
-        events = readUserMessages(cwd, sessionId);
+        events = peekUserMessages(cwd, sessionId);
       }
       if (events.length === 0) continue;
 
@@ -11311,6 +11839,90 @@ export class ProjectGraph {
     if (moved === 0) return null;
     logger.warn(`Working folder missing, moved ${moved} session(s): "${cwd}" -> "${next}"`);
     return next;
+  }
+
+  /**
+   * 이주로 워크트리에 들어간 커스텀 에이전트를 원래 프로젝트로 돌린다(§7.10 — 커스텀은 메인 캔버스에 남는다). 돌려보낸 수.
+   * 탭이 도는 동안은 미룬다 — 쓰는 중인 기록을 복사하면 마지막 턴이 빠진 사본으로 `--resume` 한다. 복사가 하나라도 실패하면 그 에이전트는 두고 다음에 다시 본다.
+   */
+  returnMigratedCustomAgentsHome(onlySessionId?: string): number {
+    let moved = 0;
+    const only = onlySessionId === undefined ? undefined : this.sessionCwds.get(onlySessionId);
+    const entries: [string, string][] = onlySessionId === undefined ? [...this.sessionCwds] : only ? [[onlySessionId, only]] : [];
+    for (const [sessionId, cwd] of entries) {
+      const agent = this.agents.get(sessionId);
+      if (!agent?.customCreated || !cwd) continue;
+      const subs = subAgentManager.getAllSubs(agent.id);
+      if (subs.some((s) => s.status === 'active' || subAgentManager.isSubRunning(s.id))) continue;
+      const transcriptIds = [...new Set(subs.flatMap((s) => [s.sessionId, s.agentViewSessionId]).filter((id): id is string => Boolean(id)))];
+      const home = this.customAgentHomeFor(cwd, transcriptIds);
+      if (!home) continue;
+      try {
+        for (const id of transcriptIds) carrySessionJsonlTo(home, id);
+      } catch (err) {
+        logger.warn(`Custom agent return deferred (transcript copy failed): agentId=${agent.id} ${err instanceof Error ? err.message : String(err)}`);
+        continue;
+      }
+      this.sessionCwds.set(sessionId, home);
+      this.agentWorktreeReadCounts.delete(sessionId);
+      moved += 1;
+      logger.info(`Custom agent returned from worktree: agentId=${agent.id} from="${cwd}" to="${home}"`);
+    }
+    if (moved > 0) this.bumpMutationVersion();
+    return moved;
+  }
+
+  /**
+   * 커스텀 에이전트가 돌아갈 프로젝트 뿌리. 그대로 둘 것이면 null.
+   * 커스텀은 언제나 프로젝트 뿌리에서 만들어지므로 하위 폴더 cwd 는 이주의 흔적이다. 워크트리 뿌리는 그 안에서 만든 에이전트(Agent Lab 등)와 겉모습이 같아,
+   * 탭 기록이 부모 프로젝트 자리에 있을 때만(= 거기서 돌다 옮겨 왔다) 돌아간다.
+   */
+  private customAgentHomeFor(cwd: string, transcriptIds: readonly string[]): string | null {
+    const proj = this.getProjectForCwd(cwd);
+    if (!proj) return null;
+    const host = proj.parentProjectPath ? this.projects.get(normalize(proj.parentProjectPath)) : proj;
+    if (!host) return null;
+    const cwdKey = normalize(cwd);
+    if (!proj.parentProjectPath) return cwdKey === normalize(proj.path) ? null : host.path;
+    // 진짜 워크트리 뿌리가 아니면(하위 폴더·첫 스윕 전에 남은 옛 하위 폴더 프로젝트·죽은 워크트리) 이주의 흔적이다.
+    if (detectWorktree(cwdKey)?.worktreeRoot !== cwdKey) return host.path;
+    return transcriptIds.some((id) => hasSessionJsonlAt(host.path, id)) ? host.path : null;
+  }
+
+  /** 폴더 → `.git` 파일(linked 워크트리·서브모듈 표식)이 있는가. 훅마다 같은 폴더를 stat 하지 않게 잠깐 둔다(뒤늦게 만든 워크트리도 TTL 뒤 보인다). */
+  private gitFileMarkers = new Map<string, { marked: boolean; at: number }>();
+  private static readonly GIT_FILE_MARKER_TTL_MS = 10_000;
+  private static readonly GIT_FILE_MARKERS_MAX = 4_096;
+
+  /**
+   * 파일 경로가 아직 등록 안 된 살아 있는 git 워크트리 안이면 그 뿌리(git 이 준 실제 표기). 경로 패턴 밖이라 문자열로는 못 알아봐,
+   * 등록된 일반 프로젝트 안에서만 `.git` 파일을 찾아 올라간 뒤 git 으로 확인한다(서브모듈도 `.git` 파일이라 git 판정이 거른다).
+   */
+  private unregisteredGitWorktreeRootFor(filePath: string, isDirectory: boolean): string | null {
+    const owner = this.getProjectForCwd(filePath);
+    if (!owner || owner.parentProjectPath) return null;
+    const ownerKey = normalize(owner.path);
+    const now = Date.now();
+    let dir = normalize(isDirectory ? filePath : path.posix.dirname(filePath.replace(/\\/g, '/')));
+    while (dir.startsWith(`${ownerKey}/`)) {
+      let hit = this.gitFileMarkers.get(dir);
+      if (!hit || now - hit.at > ProjectGraph.GIT_FILE_MARKER_TTL_MS) {
+        let marked = false;
+        try { marked = fs.statSync(path.join(dir, '.git'), { throwIfNoEntry: false })?.isFile() ?? false; } catch { /* 파일 경로·권한 — 표식 없음 */ }
+        hit = { marked, at: now };
+        this.gitFileMarkers.set(dir, hit);
+        capMapSize(this.gitFileMarkers, ProjectGraph.GIT_FILE_MARKERS_MAX);
+      }
+      if (hit.marked) {
+        const wt = detectWorktree(dir);
+        if (wt && wt.worktreeRoot === dir) {
+          const rootPath = wt.worktreeRootPath ?? dir;
+          return isLiveWorktreeDir(rootPath) ? rootPath : null;
+        }
+      }
+      dir = path.posix.dirname(dir);
+    }
+    return null;
   }
 
   /** cwd → 가장 깊이 매치하는 ProjectInfo (worktree와 부모가 모두 매치되면 worktree 우선). 없으면 null. */
@@ -12903,8 +13515,8 @@ export class ProjectGraph {
     const activeShellIds = new Set<string>();
     for (const [sid, cwd] of scanTargets) {
       try {
-        const jsonlPath = getSessionJsonlPath(cwd, sid);
-        if (!fs.existsSync(jsonlPath)) continue;
+        const jsonlPath = locateTranscript(cwd, sid);
+        if (!jsonlPath) continue;
         for (const sh of scanActiveBackgroundShells(jsonlPath)) {
           activeShellIds.add(sh.shellId);
         }
@@ -17165,7 +17777,6 @@ export class ProjectGraph {
   sweepCostMap(registry: ModelRegistry | null, now: number = Date.now()): boolean {
     const sessions: CostSweepSession[] = [];
     for (const sub of subAgentManager.getAllSubsFlat()) {
-      if (!sub.sessionId) continue;
       const projectName = this.getAgentProjectName(sub.parentAgentId);
       const cwd = this.getAgentCwdByAgentId(sub.parentAgentId);
       if (!projectName || !cwd) continue;
@@ -17173,28 +17784,45 @@ export class ProjectGraph {
       // 어느 원장을 읽을지는 그 세션이 실제로 돈 엔진이다(`agentEngineOf`) — 헤드리스로 되돌린 버블에 남은
       //   옛 `cliKind` 를 읽으면 클로드 세션을 코덱스 기록에서 찾아 비용이 통째로 빠진다.
       const provider = agentEngineOf(config) === 'codex' ? 'codex' : 'claude';
-      const quiet = now - (sub.lastActivityAt || 0) > COST_MAP_ACTIVE_WINDOW_MS;
-      const alreadyRead = provider === 'codex'
-        ? this.costMapService.hasMeasuredSession(projectName, sub.sessionId)
-        : this.costMapService.hasSession(projectName, sub.sessionId);
-      if (quiet && alreadyRead) continue;
-      sessions.push({
-        sessionId: sub.sessionId,
-        provider,
-        agentId: sub.parentAgentId,
-        subAgentId: sub.id,
-        label: sub.label,
-        cwd,
-        projectName,
-      });
+      // §5.26 (P) ④ — 교대로 넘긴 옛 세션도 그 탭의 것이다. 넘기기 직전 턴(압축)이 아직 안 읽혔을 수 있어, 넘긴 시각을 활동 시각으로 한 번 더 본다.
+      const owned: { sessionId: string; lastAt: number }[] = [];
+      if (sub.sessionId) owned.push({ sessionId: sub.sessionId, lastAt: sub.lastActivityAt || 0 });
+      for (const h of sub.sessionLineage ?? []) {
+        if (h.reason === 'rollover' && h.sessionId) owned.push({ sessionId: h.sessionId, lastAt: h.endedAt });
+      }
+      for (const { sessionId, lastAt } of owned) {
+        const quiet = now - lastAt > COST_MAP_ACTIVE_WINDOW_MS;
+        const alreadyRead = provider === 'codex'
+          ? this.costMapService.hasMeasuredSession(projectName, sessionId)
+          : this.costMapService.hasSession(projectName, sessionId);
+        if (quiet && alreadyRead) continue;
+        sessions.push({
+          sessionId,
+          provider,
+          agentId: sub.parentAgentId,
+          subAgentId: sub.id,
+          label: sub.label,
+          cwd,
+          projectName,
+        });
+      }
     }
     if (sessions.length === 0) return false;
 
+    // §9 (D) — 턴은 워커가 읽는다. 아직 읽는 중인 세션은 이번에 넘기지 않는다(넘기면 "측정 없음"으로 굳어 다시 안 읽는다).
+    const claudeTurns = new Map<string, TurnTokenUsage[] | null>();
+    const ready = sessions.filter((s) => {
+      if (s.provider === 'codex') return true;
+      const turns = peekSessionTurns(s.cwd, s.sessionId);
+      if (turns === undefined) return false;
+      claudeTurns.set(s.sessionId, turns);
+      return true;
+    });
     const changed = this.costMapService.sweep(
-      sessions,
-      (cwd, sessionId, provider) => provider === 'codex'
+      ready,
+      (_cwd, sessionId, provider) => provider === 'codex'
         ? readCodexTokenUsage(sessionId)
-        : readSessionTokenData(cwd, sessionId)?.turns ?? null,
+        : claudeTurns.get(sessionId) ?? null,
       registry,
       now,
     );

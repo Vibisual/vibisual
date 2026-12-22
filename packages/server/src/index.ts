@@ -12,19 +12,19 @@ import { computeDelegationStrip, applyDelegationStrip, resolveEdgeCommandMode, r
 import { randomUUID } from 'node:crypto';
 import { exec, execFile, spawn, type ChildProcess } from 'node:child_process';
 import multer from 'multer';
-import { DEFAULT_PORT, SESSION_SCAN_INTERVAL, FILE_EXISTENCE_CHECK_INTERVAL, SATELLITE_TYPES, IFRAME_PROXY_PATH, AGENT_IDLE_THRESHOLD_MS, AGENT_IDLE_SWEEP_INTERVAL_MS, INTERRUPT_RECONCILE_INTERVAL_MS, ZOMBIE_EXECUTING_GRACE_MS, SUBAGENT_DORMANT_IDLE_MS, SESSION_PROBE_INTERVAL_MS, TASK_EDGE_DISPATCH_DEFAULT_TIMEOUT_MS, TASK_EDGE_CRITIQUE_MAX_REWORK_LIMIT, TASK_EDGE_DEFAULTS, TASK_EDGE_AUTO_REWORK_COMMAND_LABEL, SUPPORTED_UI_LOCALES, CONTI_AGENT_RULES, RULES_HISTORY_MAX, CANVAS_CLIPBOARD_SCHEMA_VERSION, AGENT_CARD_ENV_BASE, AGENT_CARD_ENV_TOKEN, buildAgentFeedbackBlock, AGENT_FEEDBACK_SUMMARY_ITEM_MAX, CLAUDE_USAGE_POLL_INTERVAL_MS, CLAUDE_AUTH_POLL_INTERVAL_MS, CLAUDE_AUTO_UPDATE_BOOT_DELAY_MS, HOOK_TRANSPORT_REFRESH_DELAY_MS, SESSION_GOAL_TEXT_MAX, SESSION_GOAL_STEP_SKILLS_MAX, buildSessionGoalRules, buildSessionGoalState, buildSessionGoalProtocol, CONTEXT_SOURCE_IDS, CONTEXT_PLUGIN_ID_PREFIX, CONTEXT_PREVIEW_MAX_CHARS, CONTEXT_SCOPE_LEVELS, estimateTokens, VERIFICATION_VERDICT_SCHEMA_GUIDE, COST_MAP_SWEEP_INTERVAL_MS, normalizeTodoStatus, BUILTIN_SLASH_COMMANDS,
+import { DEFAULT_PORT, SESSION_SCAN_INTERVAL, FILE_EXISTENCE_CHECK_INTERVAL, SATELLITE_TYPES, IFRAME_PROXY_PATH, AGENT_IDLE_THRESHOLD_MS, AGENT_IDLE_SWEEP_INTERVAL_MS, INTERRUPT_RECONCILE_INTERVAL_MS, ZOMBIE_EXECUTING_GRACE_MS, SUBAGENT_DORMANT_IDLE_MS, SESSION_PROBE_INTERVAL_MS, TASK_EDGE_DISPATCH_DEFAULT_TIMEOUT_MS, TASK_EDGE_CRITIQUE_MAX_REWORK_LIMIT, TASK_EDGE_DEFAULTS, TASK_EDGE_AUTO_REWORK_COMMAND_LABEL, SUPPORTED_UI_LOCALES, CONTI_AGENT_RULES, RULES_HISTORY_MAX, CANVAS_CLIPBOARD_SCHEMA_VERSION, AGENT_CARD_ENV_BASE, AGENT_CARD_ENV_TOKEN, buildAgentFeedbackBlock, AGENT_FEEDBACK_SUMMARY_ITEM_MAX, CLAUDE_USAGE_POLL_INTERVAL_MS, CLAUDE_AUTH_POLL_INTERVAL_MS, CLAUDE_ACCOUNT_DEFAULT_ID, isClaudeAccountId, isClaudeAccountSlotDirName, CLAUDE_AUTO_UPDATE_BOOT_DELAY_MS, HOOK_TRANSPORT_REFRESH_DELAY_MS, SESSION_GOAL_TEXT_MAX, SESSION_GOAL_STEP_SKILLS_MAX, buildSessionGoalRules, buildSessionGoalState, buildSessionGoalProtocol, CONTEXT_SOURCE_IDS, CONTEXT_PLUGIN_ID_PREFIX, CONTEXT_PREVIEW_MAX_CHARS, CONTEXT_SCOPE_LEVELS, estimateTokens, VERIFICATION_VERDICT_SCHEMA_GUIDE, COST_MAP_SWEEP_INTERVAL_MS, normalizeTodoStatus, BUILTIN_SLASH_COMMANDS,
 } from '@vibisual/shared';
-import type { HookEventPayload, WSMessage, SubAgentStreamEvent, QueuedCommand, SessionTokenData, PipelineType, AgentConfig, TaskEdge, TaskEdgeForwardMode, TaskEdgeKind, TaskEdgeMessageFormat, TaskEdgeReturnFormat, TaskEdgePriority, TaskEdgeCritiqueTiming, TaskEdgeCritiqueAuthority, TaskEdgeCommandMode, SubAgentHistoryItem, UiLocale, PermissionDecision, RulesHistoryEntry, Conti, CanvasClipboardPayload, CanvasPasteResponse, AskUserQuestionDecision, AskUserQuestionAnswer, AskUserQuestionOption, AskUserQuestionItem, AskUserQuestionToolInput, AgentReport, AgentQuestions, AgentQuestionItem, AgentReview, AgentList, AgentFeedback, AgentFeedbackTargetType, AgentFeedbackVerdict, ClaudeUsageInfo, ClaudeAuthStatus, VerificationVerdict, VerificationKind, VerificationAttempt, EscalationReason, AutoAgentRun, ShelfItemKind, ChatCommandTarget, ChatCommandSession } from '@vibisual/shared';
+import type { HookEventPayload, WSMessage, SubAgentStreamEvent, QueuedCommand, SessionTokenData, PipelineType, AgentConfig, TaskEdge, TaskEdgeForwardMode, TaskEdgeKind, TaskEdgeMessageFormat, TaskEdgeReturnFormat, TaskEdgePriority, TaskEdgeCritiqueTiming, TaskEdgeCritiqueAuthority, TaskEdgeCommandMode, SubAgentHistoryItem, UiLocale, PermissionDecision, RulesHistoryEntry, Conti, CanvasClipboardPayload, CanvasPasteResponse, AskUserQuestionDecision, AskUserQuestionAnswer, AskUserQuestionOption, AskUserQuestionItem, AskUserQuestionToolInput, AgentReport, AgentQuestions, AgentQuestionItem, AgentReview, AgentList, AgentFeedback, AgentFeedbackTargetType, AgentFeedbackVerdict, ClaudeUsageInfo, ClaudeAuthStatus, ClaudeAccountsState, VerificationVerdict, VerificationKind, VerificationAttempt, EscalationReason, AutoAgentRun, ShelfItemKind, ChatCommandTarget, ChatCommandSession } from '@vibisual/shared';
 import { LOCAL_MODEL_CATALOG_SORTS } from '@vibisual/shared';
 // §4 (설정 3층) — 빠진 칸을 상수로 메우지 않기 위한 기준선(내장 + 설정 창).
 import { resolveAgentDefaults } from '@vibisual/shared';
-import { engineForProvider, isLockedLiveFollowUpRecord, isPendingQueuedCommand, isUnfinishedQueuedCommand } from '@vibisual/shared';
+import { engineForProvider, isLockedLiveFollowUpRecord, isPendingQueuedCommand, isUnfinishedQueuedCommand, planSessionRollover, resolveSessionRollover, shouldAbortRollover } from '@vibisual/shared';
 // §4 (첫 실행 온보딩) ③ — 폴더를 고르기 전 생성 요청을 서버도 같은 코드로 거절한다.
 import { NO_PROJECT_FOLDER_ERROR } from '@vibisual/shared';
 // §4 (CMD 터미널 업그레이드) — pane 트리 정합 + 임베디드 PTY 제어(⑤⑥).
 import { registerCanvasMemoRoutes } from './services/canvasMemoRoutes.js';
 import { sanitizeCmdPaneTree, CMD_CLI_KINDS, sanitizeSessionMemos, repairMemoGroups, sanitizeSessionSketches, sanitizeSessionTints } from '@vibisual/shared';
-import type { CmdTerminalSignal, CmdCliKind, AgentDefinition } from '@vibisual/shared';
+import type { CmdAttentionKind, CmdCliKind, AgentDefinition, RolloverTail, SessionRolloverInput, SessionRolloverStatus } from '@vibisual/shared';
 import { readCmdTerminal, sendCmdTerminal, waitCmdTerminal, getCmdTerminalController } from './services/cmdTerminalController.js';
 // §7.10 — 워크트리 삭제 직전 회수(그 안에서 돌던 프로세스·에이전트).
 import { reapWorktree, selectWorktreeAgents, EMPTY_REAP, type WorktreeReapResult } from './services/worktreeReaper.js';
@@ -56,7 +56,7 @@ import type { ContiRenderLink, ContiRenderStatus } from '@vibisual/shared';
 import type { StorageCleanupResult, ProjectInfo } from '@vibisual/shared';
 import { scanStorageUsage, runStorageCleanup, listTrash, restoreFromTrash } from './services/storageRetention.js';
 // §5.5 #17-20 ⑥ — MCP 프리셋 검증(모르는 id 는 설정에 남기지 않는다).
-import { findMcpPreset, normalizeAgentProvider, normalizeAgentMemoryScope, normalizeSubagentDepth, normalizeBashTimeoutMs, normalizePluginDirs, AVAILABLE_SETTING_SOURCES, AVAILABLE_AUTOCOMPACT_VALUES } from '@vibisual/shared';
+import { findMcpPreset, normalizeAgentProvider, normalizeAgentMemoryScope, normalizeSubagentDepth, normalizeBashTimeoutMs, normalizePluginDirs, AVAILABLE_SETTING_SOURCES } from '@vibisual/shared';
 // §5.5 #17-20 ⑫ — 디버그 포트 기본값(비어 있는 자리 찾기의 출발점)
 import { DEBUG_PORT_BASE } from '@vibisual/shared';
 import { REVIEW_FILES_MAX, REVIEW_DIFF_MAX_BYTES, isTeamReviewLocation } from '@vibisual/shared';
@@ -66,7 +66,7 @@ import { reviewAppChecks } from './services/reviewAppChecks.js';
 // §5.5 #17-11 — 세션 반복 실행(루프).
 import type { SessionLoop, SessionLoopMode, SessionLoopContextMode, SessionGoalStatus, SessionGoalProgressSource, SessionGoalStepStatus } from '@vibisual/shared';
 import { approvePlan, checklistFileDone, onRelayEnded, resetPlan, type LocalPlanHooks, type RelayLoopRequest } from './services/localPlanService.js';
-import { TOKEN_SAVER_LIMITS, DEFAULT_TOKEN_SAVER_SETTINGS, normalizeTokenSaverSettings, TOKEN_SAVER_PRESET_VALUES, capMapSize, capSetSize, SESSION_KEYED_MAP_MAX, SESSION_LOOP_MAX_ITERATIONS, SESSION_LOOP_DEFAULT_TOTAL, SESSION_LOOP_DEFAULT_INTERVAL_MS, SESSION_LOOP_MAX_INTERVAL_MS, SESSION_LOOP_COMMAND_MAX, SESSION_LOOP_COMPACT_COMMAND, SESSION_LOOP_CLEAR_COMMAND, SESSION_LOOP_PATH_MAX, SESSION_LOOP_MAX_COST_USD_LIMIT, SESSION_LOOP_MAX_DURATION_LIMIT_MS, AGENT_COMPACT_COMMAND, buildAgentSelfCompactRule, shouldCompactAfterTurn, planSilentPreCompact, silentPreCompactHeirs, heirCutByImmediate, isInternalSlashCommand, withoutSlashCommandFlag } from '@vibisual/shared';
+import { TOKEN_SAVER_LIMITS, DEFAULT_TOKEN_SAVER_SETTINGS, normalizeTokenSaverSettings, TOKEN_SAVER_PRESET_VALUES, capMapSize, capSetSize, SESSION_KEYED_MAP_MAX, SESSION_LOOP_MAX_ITERATIONS, SESSION_LOOP_DEFAULT_TOTAL, SESSION_LOOP_DEFAULT_INTERVAL_MS, SESSION_LOOP_MAX_INTERVAL_MS, SESSION_LOOP_COMMAND_MAX, SESSION_LOOP_COMPACT_COMMAND, SESSION_LOOP_CLEAR_COMMAND, SESSION_LOOP_PATH_MAX, SESSION_LOOP_MAX_COST_USD_LIMIT, SESSION_LOOP_MAX_DURATION_LIMIT_MS, AGENT_COMPACT_COMMAND, buildAgentSelfCompactRule, planSilentPreCompact, silentPreCompactHeirs, heirCutByImmediate, isInternalSlashCommand, withoutSlashCommandFlag } from '@vibisual/shared';
 // §5.5 #17-11 ⑫(a)(g) — 루프 회차 프롬프트 합성(순수 모듈) + 누적 비용 추정(모델 레지스트리 가격).
 import { composeLoopRoundText } from './services/sessionLoopPrompt.js';
 import { sessionsNeedingKick } from './services/queueWatchdog.js';
@@ -121,7 +121,7 @@ import { isCodexAppServerTurnRunning, steerCodexAppServerTurn } from './services
 import { permissionBroker } from './services/permissionBroker.js';
 // §5.3 #12-1-B — 카드의 답 넷("항상"이 적히는 칸)과 세션 기억.
 import { permissionSessionGrants } from './services/permissionSessionGrants.js';
-import { isToolDisallowed, PERMISSION_CHOICES, foldPermissionChoice, applyToolListAlways, permissionDecisionSource, codexToolGroup } from '@vibisual/shared';
+import { isToolDisallowed, gatePermissionMode, PERMISSION_CHOICES, foldPermissionChoice, applyToolListAlways, permissionDecisionSource, codexToolGroup } from '@vibisual/shared';
 import type { PermissionChoice, PermissionRequest } from '@vibisual/shared';
 // §5.22 — 권한·감사 경계. 위험 판정은 shared 순수 함수 한 곳(서버·클라 같은 답).
 import { shouldEscalateRisk, normalizeAuditBoundary } from '@vibisual/shared';
@@ -130,6 +130,8 @@ import { classifyToolRiskOnHost } from './services/auditLog.js';
 import { CodexApprovalMemory, codexApprovalKey, codexPermissionHooksRequired, planCodexPermission, type CodexPermissionHookEvent } from './services/codexPermissionPolicy.js';
 // §5.3 #12-3 — 자물쇠. 판정은 shared 한 벌, 호스트 값·엔진에 돌려줄 사유는 이 모듈 한 곳.
 import { findToolLockHitsOnHost, lockDenyReason, lockHitsForCard, unmanagedLockAnswer } from './services/pathLockGate.js';
+import { bumpHookPolicyEpoch, setHookPolicyLocksPresent } from './services/hookPolicy.js';
+import { bootStageMarker, mainTaskMiddleware, runMainTask } from './services/mainTaskLog.js';
 import { normalizePathLockTarget, PATH_LOCK_MAX_PER_PROJECT } from '@vibisual/shared';
 import type { PathLockHit, PathLockTarget } from '@vibisual/shared';
 import type { AuditDecisionSource, AuditBoundaryConfig } from '@vibisual/shared';
@@ -137,7 +139,7 @@ import { askUserQuestionBroker } from './services/askUserQuestionBroker.js';
 import { PreviewControlBroker } from './services/previewControlBroker.js';
 import { PREVIEW_CONTROL_PATH, PREVIEW_CONTROL_PRESENCE_PATH, PREVIEW_CONTROL_REPLY_PATH, normalizePreviewControlInput, normalizePreviewPresence, describePreviewTargets, buildPreviewControlRule, buildPreviewPresenceTurnLine, type PreviewControlReply } from '@vibisual/shared';
 import { AutoAgentRuntime } from './services/autoAgentRuntime.js';
-import { BUBBLE_COLORS, READ_TOOLS, shouldAskForTool, applyIngressPermissionGuard, LOOPBACK_INGRESS_HEADER, LOOPBACK_INGRESS_VALUE, redactSecrets, CUSTOM_AGENT_MAX_PER_PROJECT, COMMAND_QUEUE_MAX_PER_SESSION, WS_BATCH_INTERVAL, WS_BATCH_INTERVAL_MAX, WS_BATCH_BACKOFF_FACTOR, CHECKPOINT_BATCH_INTERVAL, CHECKPOINT_BATCH_INTERVAL_MAX, CHECKPOINT_QUIET_SWEEP_MS, PROJECT_IDLE_UNLOAD_MS, PROJECT_IDLE_UNLOAD_SWEEP_MS, PROJECT_IDLE_UNLOAD_PRESSURE_MS } from '@vibisual/shared';
+import { BUBBLE_COLORS, READ_TOOLS, shouldAskForTool, applyIngressPermissionGuard, LOOPBACK_INGRESS_HEADER, LOOPBACK_INGRESS_VALUE, redactSecrets, CUSTOM_AGENT_MAX_PER_PROJECT, COMMAND_QUEUE_MAX_PER_SESSION, WS_BATCH_INTERVAL, WS_BATCH_INTERVAL_MAX, WS_BATCH_BACKOFF_FACTOR, CHECKPOINT_BATCH_INTERVAL, CHECKPOINT_BATCH_INTERVAL_MAX, CHECKPOINT_BATCH_BACKOFF_FACTOR, CHECKPOINT_QUIET_SWEEP_MS, PROJECT_IDLE_UNLOAD_MS, PROJECT_IDLE_UNLOAD_SWEEP_MS, PROJECT_IDLE_UNLOAD_PRESSURE_MS, QUIET_PURGE_TICK_MS } from '@vibisual/shared';
 import { broadcast } from './broadcastBus.js';
 import { graphManager } from './services/projectGraphManager.js';
 import { parseConversationSearchTerms, searchSessionConversations } from './services/sessionConversationSearch.js';
@@ -264,8 +266,16 @@ import {
 // §5.26 (B) — 팀원 이름 추출(판본마다 자리가 달라 넓게 받는다).
 import { extractTeammateNames } from './services/insuranceLedger.js';
 // §5.26 (E) — 복원 브리핑 문구 조립(요약이 안 실은 것만 · 한 턴 한정).
-import { buildFreshResurrectBlock, buildRecoveryBlock, hasNotCarried } from './services/compactDiff.js';
+import { buildFreshResurrectBlock, buildRecoveryBlock, buildRolloverBlock, hasNotCarried } from './services/compactDiff.js';
 import { takeHookRecoveryBriefing } from './services/compactRecoveryHook.js';
+import { buildSessionLedgerRule, buildSessionRecallLine, SESSION_LEDGER_ENDPOINT, SESSION_RECALL_ENDPOINT } from '@vibisual/shared';
+import { SessionRecallService } from './services/sessionRecall.js';
+import { resolveLedgerLineage } from './services/sessionLedger.js';
+import { fileSize as ledgerFileSize } from './services/insuranceVault.js';
+import {
+  hookDirectiveId, isHookTurnAssembledByUs, isLedgerDirectiveCommand, isSessionLoopRoundCommand, ledgerDirectivePieces, recordLedgerDirective,
+} from './services/sessionLedgerIntake.js';
+import { describeSessionRollover } from './services/sessionRolloverStatus.js';
 import { resolveSnapshotTarget } from './services/insuranceSnapshotTarget.js';
 import {
   recordSubagentStatusLine,
@@ -374,8 +384,21 @@ import { probeClaudeUsage, readCachedUsageSnapshot } from './services/claudeUsag
 import { apiCreditService, openaiCreditService, type ApiCreditService } from './services/apiCreditService.js';
 import { API_CREDIT_CONTINUE_PROMPT, API_CREDIT_CONSOLE_MIN_INTERVAL_MS, API_CREDIT_CONSOLE_REFRESH_MS, codexCustomModelProvider, codexWindowsAsLimits } from '@vibisual/shared';
 import type { UsageProbeFailure, UsageProbeSnapshot } from './services/claudeUsageProbe.js';
-import { getMemoryDiagnostics, startMemoryMonitor, pressureLevelOf, sampleMemory } from './services/memoryMonitor.js';
+import { getMemoryDiagnostics, startMemoryMonitor, pressureLevelOf, sampleMemory, setQuietPurgeStatSource } from './services/memoryMonitor.js';
+import { getQuietPurgeStat, tickQuietPurge } from './services/quietPurge.js';
 import { claudeAuthService } from './services/claudeAuthService.js';
+import {
+  buildClaudeAccountsState,
+  createClaudeAccountSlot,
+  deleteClaudeAccountSlot,
+  getActiveClaudeAccountId,
+  isUsageReportFromActiveClaudeAccount,
+  listClaudeAccountSlotIds,
+  selectClaudeAccount,
+  syncAllClaudeAccountSlots,
+} from './services/claudeAccounts.js';
+import { AUTO_COMPACT_RECHECK_MS, claudeAutoCompactService } from './services/claudeAutoCompactService.js';
+import { isAutoCompactModelName, readAutoCompactWindowValue } from '@vibisual/shared';
 import { AccountReconnectWatch, authIdentity } from './services/accountReconnect.js';
 import { claudeSetupService } from './services/claudeSetupService.js';
 import { codexAuthService } from './services/codexAuthService.js';
@@ -417,9 +440,12 @@ import { listLoadedModels, verifyModelOutput } from './services/localRunner.js';
 import { getLocalSampling } from './services/localSamplingService.js';
 import { getClaudeVersionInfo, getClaudeInstallsInfo, installLatestClaude, getInflightInstall, invalidateLatestCache, autoUpdateClaudeIfEnabled, onClaudeInstallSettled } from './services/claudeVersionService.js';
 import { agentTracker, setSnapshotScheduler as setAgentTrackerSnapshotScheduler } from './services/agentTracker.js';
-import { carrySessionJsonl, discoverSessions, findPidBySession, isProcessAlive, readContextInfo, readSessionTokenData, setLivenessProbeListener } from './services/sessionDiscovery.js';
+import { carrySessionJsonl, discoverSessions, findPidBySession, getSessionJsonlPath, isProcessAlive, readContextInfo, readSessionTokenData, setLivenessProbeListener } from './services/sessionDiscovery.js';
 import { SessionLifecycleManager } from './services/sessionLifecycle.js';
 import { subAgentManager, recordCmdTermSession } from './services/subAgentManager.js';
+import { normalizeCmdProvider, resolveCmdHookKind } from './services/cmdLaunchEnv.js';
+import { parseCmdTerminalSignal, type CmdSignalOutcome } from './services/cmdTerminalArbitration.js';
+import { cmdHookSignalOf, type CmdHookSignal } from './services/cmdHookSignal.js';
 // §4 엔진 다리 — 우리가 띄운 세션에 실린 Claude Code 모드의 신고(턴·생존·사용량).
 import { engineBridge } from './services/engineBridge.js';
 import { parseEngineBridgeReport, rateLimitsFromEngine, ENGINE_BRIDGE_HEARTBEAT_MS } from '@vibisual/shared';
@@ -465,6 +491,7 @@ import { generateContiFrames, generateContiFramesFromScript, patchContiElement, 
 import { logger } from './logger.js';
 import { hasForeignSubAgent, subAgentOwnerGuard, subAgentBodyOwnerGuard } from './services/subAgentOwnerGuard.js';
 import { discardSessionQueuedCommands } from './services/sessionCommandDiscard.js';
+import { onTranscriptChange } from './services/transcriptWatch.js';
 import { enableAsyncDiskWrites, flushPendingDiskWritesSync } from './services/diskWriteQueue.js';
 import { CheckpointCoalescer, setActiveCheckpointCoalescer } from './services/checkpointCoalescer.js';
 import { diagnosticService, recordDiagnostic } from './services/diagnosticService.js';
@@ -499,6 +526,10 @@ export {
 } from './websocket.js';
 // desktop in-process 모드는 hook 전용 loopback 리스너 포트로 직접 훅을 설치한다.
 export { ensureClaudeHooksInstalled, ensureHooksInstalledEverywhere } from './services/hookInstaller.js';
+// §3.7 — 훅 입구 워커의 빠른 길이 보는 정책 판본·자물쇠 유무.
+export { getHookPolicyState, subscribeHookPolicy, type HookPolicyState } from './services/hookPolicy.js';
+// §9 멈춤 원인 기록 — 데스크톱 멈춤 감시가 멈춘 구간에 돈 일을 묻는다. 기록 버퍼가 한 벌이도록 패키지 뿌리로만 내보낸다.
+export { mainTaskMiddleware, recordMainTask, runMainTask, summarizeMainTasks } from './services/mainTaskLog.js';
 export type { HookInstallAllResult } from './services/hookInstaller.js';
 // §4 — 사용량 수집기(statusLine). desktop main 이 부팅 시 이미 설치된 경우에만 포트·토큰을 갱신한다.
 export { refreshStatusLineIfInstalled } from './services/statusLineInstaller.js';
@@ -513,6 +544,8 @@ export { recordDiagnostic, diagnosticService } from './services/diagnosticServic
 // §4 API 크레딧 — 데스크톱 main 이 키를 OS 보안 저장소(safeStorage)로 감싸는 손을 꽂는다.
 export { setApiCreditCipher, type ApiCreditCipher } from './services/apiCreditService.js';
 export { subAgentManager, buildInteractiveClaudeArgs, buildInteractiveCliPrefill, parseCmdTermId, buildBashTimeoutEnv, buildAgentTokenSaverEnv, prepareInteractiveRulesDir, recordCmdTermSession, getCmdResumeSession } from './services/subAgentManager.js';
+// §4 (CMD ⑭) — PTY 를 여는 desktop 이 쓰는 CLI 별 신원·코덱스 준비물.
+export { buildCmdIdentityEnv, noteCmdTermKind, prepareCodexCmdLaunch } from './services/cmdLaunchEnv.js';
 // §5.11 — CMD 세션에도 집행 플러그인의 지시를 싣는다(desktop 터미널 매니저가 rules 파일에 함께 기록).
 export { buildInteractivePluginBlockForAgent } from './services/pluginHost.js';
 // § 프로세스 트리 누수 — desktop 의 PTY(cmd.exe→claude) 종료 시 Windows 트리 전체를 회수하는 데 재사용.
@@ -527,6 +560,8 @@ export {
   type ContainmentEvent,
   type ProcessGuardOwner,
 } from './services/processGuard.js';
+// §3.2.4 J축 — desktop 이 입력 유휴·창 캐시 비우기·memory.log 기록을 주입한다(`runServer()` 앞).
+export { setQuietPurgeHooks, type QuietPurgeHooks } from './services/quietPurge.js';
 /** §5.5 #17-27 ⑮ (i) — 웹 페이지 판 조작 중계(판 신고 + 요청/응답). 메모리만 — 영속화 ❌. */
 const previewControlBroker = new PreviewControlBroker(broadcast);
 /** desktop main 이 직접 띄우는 네이티브 대화상자·OS 알림의 언어. main 에서는 i18next 를 못 쓰므로 언어만 읽어 `main/strings.ts` 표에서 문구를 고른다. */
@@ -555,6 +590,19 @@ export { currentAppThemeChrome as getAppThemeChrome, subscribeAppThemeChrome } f
  * 팬아웃 스냅샷을 쓰지 마라 — §9 스코프드라 창이 선언하지 않은 프로젝트의 `agents`·`subAgents` 가 빠져, 열린 탭에 따라 폰 목록에서 에이전트가 사라진다(§9 ④ 전역 집계는 항상 전량).
  * 그래서 이 조회만 `getSnapshot()`(범위 미적용·서버 내부용)에서 만든다. desktop main 은 `graphManager` 를 직접 알지 못한다.
  */
+/** §9 멈춤 원인 기록 — 멈춤 줄에 붙이는 부하 문맥(열린 프로젝트 수 · 일하는 버블 수). 스냅샷을 짓지 않는 싼 셈만. */
+export function getMainLoadContext(): { projects: number; activeAgents: number } {
+  return { projects: graphManager.getProjectNames().length, activeAgents: graphManager.getActiveAgentCountAll() };
+}
+
+/** 부팅 줄에서 저장소 정리의 차례(ms) — 줄은 이 값의 순서로만 돈다. 디스크를 오래 쓰는 일이라 다른 확인보다 뒤에 둔다. */
+const STORAGE_CLEANUP_ORDER_MS = 60_000;
+
+/** §9 멈춤 원인 기록 — 주기 작업을 이름 붙여 잰다(멈춤 줄의 `tasks=[…]`). */
+function timedMainTask(label: string, fn: () => void): () => void {
+  return () => { runMainTask(label, fn); };
+}
+
 export function listChatCommandTargets(): ChatCommandTarget[] {
   const snap = graphManager.getSnapshot();
   const out: ChatCommandTarget[] = [];
@@ -615,6 +663,7 @@ export { unloadAllLocalModels } from './services/localRunner.js';
 export { closeStaticHost } from './services/playStaticHost.js';
 // §4 — desktop 임베디드 터미널이 인터랙티브 claude 를 띄울 때 버전 체크·헤드리스 스폰과 같은 바이너리를 쓰도록 resolver 를 노출.
 export { resolveClaudeBin, getClaudeBin, invalidateClaudeBinCache, claudeManagedEnvFor, claudeSpawnEnv } from './services/claudeBin.js';
+export { claudeAccountEnv } from './services/claudeAccounts.js';
 // §4 (앱 전용 엔진) — CMD 터미널이 앱 전용 코덱스 경로를 셸에 넣고, 앱 전용 claude 에 갱신 끄기를 얹을 때 쓴다.
 export { findManagedBin, isManagedEngineBin } from './services/managedEngineLayout.js';
 // §4 (앱 전용 엔진) ④ — CMD 코덱스가 사용자가 Version 탭에서 보조로 고른 실행본을 먼저 띄울 때 쓴다.
@@ -654,8 +703,10 @@ export interface CmdBlockedNotice {
   subAgentId: string;
   /** 세션 탭 라벨(예: `Sub #3`). */
   label: string;
-  /** 막혔다고 본 근거 한 줄(마지막 화면 꼬리 발췌). */
+  /** 막혔다고 본 근거(마지막 화면 꼬리 발췌) 또는 엔진이 알림에 실은 한 줄. */
   reason?: string;
+  /** §4 (CMD 2차 ⑪(D)) — 있으면 막힘이 아니라 턴 끝·주의 알림이다. */
+  attention?: CmdAttentionKind;
 }
 
 let cmdBlockedNotifier: ((notice: CmdBlockedNotice) => void) | null = null;
@@ -699,6 +750,8 @@ export function setCodexHookContext(ctx: { port: number; handlerPath: string; to
 export interface RunServerHandle { app: import('express').Express; }
 
 export async function runServer(): Promise<RunServerHandle> {
+  const bootStage = bootStageMarker(); // §9 (E) — 부팅이 멈추면 어느 단계인지 멈춤 줄에 남는다
+  bootStage('routes');
   // 크래시(before-quit 미발동)로 지난 런의 claude 트리가 고아로 남았으면 부팅 시 회수(§ 프로세스 트리 누수).
   void reapOrphanedPidsFromPreviousRun();
 
@@ -741,7 +794,7 @@ export async function runServer(): Promise<RunServerHandle> {
   }
 
   /**
-   * §4 — Notification 서브타입 분류. `type` 필드(permission_prompt | idle_prompt | auth_success | elicitation_dialog, 2026-04~ 실림)를 우선하고, 구버전 페이로드는 `message` heuristic 으로 폴백한다.
+   * §4 — Notification 서브타입 분류. `notification_type`(permission_prompt | idle_prompt | auth_success | elicitation_dialog, 공개 훅 문서·실측)을 우선하고, 없는 페이로드는 `message` heuristic 으로 폴백한다.
    * awaiting_permission = 도구 권한 요청 · other = 그 밖(시각 상태 변경 없음).
    * idle_prompt·입력 대기는 별도 상태로 올리지 않는다 — `--resume` 으로 늘 이어지는 세션에 모래시계가 끊김으로 보인다.
    */
@@ -797,6 +850,11 @@ export async function runServer(): Promise<RunServerHandle> {
   // §5.11 정독 게이트 — 세션별 정독 상태도 같은 provider 방식으로 한 곳에서 얹는다(방송 지점 누락 방지).
   graphManager.setSpecReadingProvider(() => getSpecReadingStates());
   graphManager.setOnMutated(() => broadcastSnapshot());
+  // §9 (D) — 대화 기록은 워커가 읽는다. 게이지가 바뀌면 화면만, 턴이 바뀌면 비용 지도를 그 자리에서 한 번 더 센다.
+  onTranscriptChange(({ context, turns, messages }) => {
+    if (context || messages) graphManager.noteTranscriptsChanged(messages);
+    if (turns) sweepCostMap();
+  });
   gitStatusService.setChangeListener(() => broadcastSnapshot());
   // §9 — agentTracker 의 Stop/dismiss 스냅샷 송신도 디바운스 경로로 보낸다.
   setAgentTrackerSnapshotScheduler(() => broadcastSnapshot());
@@ -852,6 +910,8 @@ export async function runServer(): Promise<RunServerHandle> {
   // express.json() 은 application/json 만, express.text() 는 text/* 만 처리 → 상호 간섭 없음.
   // (JSON 본문은 후방호환 유지, 신규 호출은 raw text + ?edgeId= 사용 — heredoc escape 실패 원천 차단)
   app.use(express.text({ type: ['text/*'], limit: '8mb' }));
+  // §9 멈춤 원인 기록 — 처리기의 동기 시간을 경로 틀 이름으로 적는다. 본문 파서 뒤에 건다(앞이면 본문 읽기 시작만 잰다).
+  app.use(mainTaskMiddleware());
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', timestamp: Date.now() });
@@ -1007,6 +1067,23 @@ export async function runServer(): Promise<RunServerHandle> {
       res.status(500).json({ error: 'Internal server error' });
     }
   });
+
+  /**
+   * §4 (④ · 2차 ⑪(D)) — CMD 탭의 막힘·주의를 OS 로 알린다. **가장자리에서만**(스팸 방지), 막힘과 주의는 끄는 칸이 따로다.
+   * 실제 알림은 Electron 을 아는 desktop main 이 주입한 notifier 가 띄운다(§3.4 의존성 방향).
+   */
+  function notifyCmdSignal(termId: string, { becameBlocked, announce }: CmdSignalOutcome): void {
+    const sub = becameBlocked || announce ? subAgentManager.findSubByTermId(termId) : undefined;
+    if (!sub) return;
+    const prefs = userDefaultsService.get().notifications;
+    const notice = { termId, agentId: sub.parentAgentId, subAgentId: sub.id, label: sub.label };
+    if (becameBlocked && prefs?.cmdBlocked !== false) {
+      cmdBlockedNotifier?.({ ...notice, ...(sub.blockedReason ? { reason: sub.blockedReason } : {}) });
+    } else if (announce && sub.attention && prefs?.cmdAttention !== false) {
+      const { kind, text } = sub.attention;
+      cmdBlockedNotifier?.({ ...notice, attention: kind, ...(text ? { reason: text } : {}) });
+    }
+  }
 
   /** §5.11 — 훅 세션에 실을 집행 블록. 판정은 `services/hookEnforcement.ts` 에 둔다(테스트가 닿게) — 여기서는 그래프·호스트를 연결만 한다. */
   function buildHookEnforcementBlock(body: HookEventPayload): string {
@@ -1187,19 +1264,20 @@ export async function runServer(): Promise<RunServerHandle> {
         }
       }
 
-      // §4 — CMD 터미널 연속성: 인터랙티브 claude 대화의 원본 sessionId(rewrite 전)를 termId 별로 기록한다.
-      // 재시작 후 같은 termId 로 터미널을 열면 terminalManager 가 이 값으로 `claude --resume <id>` 를 prefill 한다.
-      if (body._vibisualOwnerTermId && claudeSessionId) {
-        recordCmdTermSession(body._vibisualOwnerTermId, claudeSessionId);
-        // §4 — CMD 세션 탭(sub) 도트 연속 동기화: tool 이벤트→active, Stop→idle(녹색), StopFailure→error.
-        //   termId 끝 토큰이 곧 sub.id 라 그 탭만 정확히 구동한다(부모 버블은 아래 markActive/markStop 담당).
-        //   서브에이전트 Stop 은 이 터미널의 자기 턴 종료가 아니므로 idle 로 매기지 않는다.
-        const subChanged = subAgentManager.markCmdSubActivity(
-          body._vibisualOwnerTermId,
-          isOwnStop,
-          isOwnStopFailure,
-        );
-        if (subChanged) broadcastSnapshot();
+      // §4 — CMD 터미널 연속성: 인터랙티브 대화의 원본 sessionId(rewrite 전)를 termId·CLI 별로 기록한다.
+      // 재시작 후 같은 termId 로 터미널을 열면 terminalManager 가 이 값으로 그 대화를 이어 여는 명령을 prefill 한다.
+      const cmdHookKind = resolveCmdHookKind(body._vibisualOwnerTermId, body.transcript_path);
+      // 코덱스의 SessionStart 는 빈 대화창이 열렸다는 뜻일 뿐이다 — 짝이 되는 Stop 이 없어 활동으로 읽으면 탭이 계속 돌고, 말이 없는 대화는 이어 열 수도 없다.
+      const isCodexCmdOpen = Boolean(body._vibisualOwnerTermId) && cmdHookKind === 'codex' && body.hook_event_name === 'SessionStart';
+      const cmdTermId = body._vibisualOwnerTermId;
+      if (cmdTermId && claudeSessionId && !isCodexCmdOpen) recordCmdTermSession(cmdTermId, claudeSessionId, cmdHookKind);
+      // §4 (CMD 2차 ⑩(D)·⑪) — 세션 탭의 상태·막힘. 부모 버블은 아래 markActive/markStop 담당이다.
+      //   주의(턴 끝 알림)는 여기서 올리지 않는다 — 아래 정독 게이트가 되돌린 턴은 끝난 것이 아니다.
+      const { attention: cmdAttention, ...cmdSignal }: CmdHookSignal = cmdTermId ? cmdHookSignalOf(body, isSubagentStop) : {};
+      if (cmdTermId) {
+        const outcome = subAgentManager.applyCmdHookSignal(cmdTermId, cmdSignal);
+        if (outcome.changed) broadcastSnapshot();
+        notifyCmdSignal(cmdTermId, outcome);
       }
 
       // Stop → 즉시 completed(StopFailure 는 error), 그 외 → active. 단 서브에이전트 종료는 부모 라이프사이클을 건드리지 않는다 —
@@ -1207,7 +1285,7 @@ export async function runServer(): Promise<RunServerHandle> {
       // 자기 Stop 이 이어서 상태를 올바로 매긴다. 도구 없는 재개(새 프롬프트·대기 해제)는 markActive 가 버블도 올린다.
       if (isOwnStop) {
         agentTracker.markStop(body.session_id, isOwnStopFailure);
-      } else if (marksActivity(body.hook_event_name)) {
+      } else if (marksActivity(body.hook_event_name) && !isCodexCmdOpen) {
         agentTracker.markActive(body.session_id, bubbleResumeFrom(body.hook_event_name));
       }
       // sessionLifecycle에 활동 신호 전파 (PID는 여기서 알 수 없으므로 null)
@@ -1217,7 +1295,7 @@ export async function runServer(): Promise<RunServerHandle> {
 
       // §4 — Notification 서브타입 → 버블 시각 신호(`type` 필드 우선, 없으면 message heuristic). 시각화 전용 — permission 차단은 PreToolUse 경로가 한다.
       if (body.hook_event_name === 'Notification') {
-        const subtype = classifyNotification(body.type, body.message);
+        const subtype = classifyNotification(body.notification_type ?? body.type, body.message);
         if (subtype === 'awaiting_permission') {
           graphManager.setAgentNotificationStatus(body.session_id, subtype);
           broadcastSnapshot();
@@ -1405,10 +1483,16 @@ export async function runServer(): Promise<RunServerHandle> {
       if (isTurnEndEvent && !isSubagentStop && !isSessionEnd && specSubId && specProject) {
         const gate = specStopGate(specSubId, specProject);
         if (gate.block && gate.reason) {
+          if (cmdTermId) subAgentManager.applyCmdHookSignal(cmdTermId, { phase: 'turn' });
           broadcastSnapshot();
           res.json({ decision: 'block', reason: gate.reason });
           return;
         }
+      }
+      if (cmdTermId && cmdAttention) {
+        const outcome = subAgentManager.applyCmdHookSignal(cmdTermId, { attention: cmdAttention });
+        if (outcome.changed) broadcastSnapshot();
+        notifyCmdSignal(cmdTermId, outcome);
       }
 
       /*
@@ -1431,11 +1515,48 @@ export async function runServer(): Promise<RunServerHandle> {
          * 집행 블록과 스위치를 나눈다 — 묶으면 플러그인 집행을 끌 때 복원까지 꺼진다.
          * 우리가 조립하는 세션은 건너뛰고, 꺼내는 키는 재작성 전 CLI id 다(`compactRecoveryHook.ts` 헤더).
          */
+        // §5.26 (K-a) — 우리가 띄운 탭의 첫 훅(새 탭·fresh 부활·교대)은 UUID 가 탭에 붙기 전에 올 수 있다: 보낸 탭(env)이 UUID 를 기다리면 우리 조립 턴이다.
+        const declaredSub = body._vibisualSubAgentId ? subAgentManager.getSub(body._vibisualSubAgentId) : undefined;
+        const declaredConfig = declaredSub ? graphManager.getAgentConfig(declaredSub.parentAgentId) : undefined;
+        const assembledByUs = (sid: string) => isHookTurnAssembledByUs({
+          ...(body._vibisualOwnerTermId ? { ownerTermId: body._vibisualOwnerTermId } : {}),
+          boundToTab: Boolean(subAgentManager.findSubBySessionId(sid)),
+          ...(declaredSub && sid === claudeSessionId ? {
+            declaredSub: {
+              ...(declaredSub.sessionId ? { sessionId: declaredSub.sessionId } : {}),
+              headless: declaredConfig?.executionMode !== 'interactive-terminal',
+            },
+          } : {}),
+        });
+        // §5.26 (K-a) ⓐ — 프롬프트를 우리가 조립하지 않는 세션(CMD·바깥)의 지시는 이 훅이 유일한 입구다. 계보는 CMD 탭이면 그 탭, 아니면 CLI UUID.
+        const hookTermSub = body._vibisualOwnerTermId ? subAgentManager.findSubByTermId(body._vibisualOwnerTermId) : undefined;
+        const hookLedgerLineage = resolveLedgerLineage(hookTermSub, claudeSessionId ?? '');
         const recovery = takeHookRecoveryBriefing(claudeSessionId, {
-          isAssembledByUs: (sid) => !body._vibisualOwnerTermId && Boolean(subAgentManager.findSubBySessionId(sid)),
+          isAssembledByUs: assembledByUs,
           enabled: () => isContextSourceOn(overrides, ctxScope, CONTEXT_SOURCE_IDS.compactRecovery),
           take: (sid) => graphManager.takeCompactBriefing(sid),
+          takeLedger: (sid) => graphManager.takeLedgerBriefing(sid),
+          // 되찾기 창구가 없는 세션이라 원문 위치(대화록 경로)를 함께 준다(§5.26 (K-e)).
+          buildLedger: (marker) => graphManager.buildSessionLedgerBlock(marker.projectName, hookLedgerLineage, {
+            ...(hookAgent ? { agentId: hookAgent.id } : {}),
+            ...(hookTermSub ? { subAgentId: hookTermSub.id } : {}),
+            ...(body.transcript_path ? { transcriptPath: body.transcript_path } : {}),
+          }),
         });
+        // 조각을 만든 **뒤** 적는다 — 지금 친 말은 이 턴 본문에 이미 있어 조각에 또 실을 까닭이 없다.
+        if (claudeSessionId && !assembledByUs(claudeSessionId) && typeof body.prompt === 'string') {
+          const transcriptBytes = body.transcript_path ? ledgerFileSize(body.transcript_path) : null;
+          recordLedgerDirective((input) => graphManager.recordLedgerEntry(input), {
+            projectName: hookProjectKey,
+            lineageId: hookLedgerLineage,
+            id: hookDirectiveId(claudeSessionId, body.prompt, transcriptBytes),
+            text: body.prompt,
+            origin: { sessionId: claudeSessionId, ...(transcriptBytes !== null ? { offset: transcriptBytes } : {}), at: Date.now(), via: 'hook' },
+            ...(hookAgent ? { agentId: hookAgent.id } : {}),
+            ...(hookTermSub ? { subAgentId: hookTermSub.id } : {}),
+            rootSessionId: claudeSessionId,
+          }, (m, e) => logger.warn(m, e as Error));
+        }
         const procedures = buildAutoGoalHookContext(body, {
           agentBySession: (sessionId) => graphManager.getAgentBySession(sessionId),
           isManagedSession: (sessionId) => Boolean(subAgentManager.findSubBySessionId(sessionId)),
@@ -1518,8 +1639,9 @@ export async function runServer(): Promise<RunServerHandle> {
 
   /**
    * §4 — Claude.ai 한도 사용률 푸시. 외부 statusline 스크립트가 5h/7d 윈도우 사용률을 보고한다. 한도는 사용자 단위라 글로벌 1건만 둔다.
-   * Body: { used5h?, resetAt5h?, used7d?, resetAt7d? } — used*: 퍼센트(0~100), resetAt*: 리셋 epoch ms.
+   * Body: { used5h?, resetAt5h?, used7d?, resetAt7d?, configDir? } — used*: 퍼센트(0~100), resetAt*: 리셋 epoch ms.
    * 0~1 을 비율로 추측하지 마라 — 값 1 은 1% 와 100% 둘 다 되어 부풀려 보인다.
+   * `configDir` = 보고한 세션의 설정 홈. 고른 계정의 것이 아니면 받지 않는다(§4 Claude 계정 여러 개 (M)) — 다른 계정으로 도는 세션이 헤더 값을 덮는다.
    */
   app.post('/api/rate-limits', (req, res) => {
     try {
@@ -1535,6 +1657,12 @@ export async function runServer(): Promise<RunServerHandle> {
       }
       if (Object.keys(payload).length === 0) {
         res.status(400).json({ error: 'No valid fields' });
+        return;
+      }
+      const configDir = typeof body['configDir'] === 'string' ? body['configDir'] : undefined;
+      if (!isUsageReportFromActiveClaudeAccount({ configDir })) {
+        // 2xx 로 답한다 — 실패로 읽히면 핸들러가 스로틀을 못 적어 렌더마다 다시 보낸다.
+        res.json({ ok: true, changed: false, ignored: true });
         return;
       }
       const changed = applyRateLimitPayload(payload);
@@ -1598,8 +1726,9 @@ export async function runServer(): Promise<RunServerHandle> {
         }
       }
       // 한도 — `/api/rate-limits` 와 같은 저장 자리(statusLine 수집기를 안 켠 사용자의 한도 칸도 채운다).
+      //   고르기 전에 띄운 세션은 옛 계정으로 돈다 — 그 한도는 받지 않는다(§4 Claude 계정 여러 개 (M)).
       const limits = rateLimitsFromEngine(report.usage?.rateLimits);
-      if (limits) applyRateLimitPayload(limits);
+      if (limits && isUsageReportFromActiveClaudeAccount({ accountId: report.identity.accountId })) applyRateLimitPayload(limits);
       res.json(reply);
     } catch (err) {
       logger.error('POST /api/engine-bridge failed', err);
@@ -1648,6 +1777,8 @@ export async function runServer(): Promise<RunServerHandle> {
   let usageProbeFailure: UsageProbeFailure | undefined;
   /** 동시 호출 합류 — 주기·리셋 타이머·팝업 새로고침이 겹쳐도 CLI 는 한 번만 돈다. */
   let usageProbeInflight: Promise<ClaudeUsageInfo> | null = null;
+  /** 고른 계정이 바뀔 때마다 오른다 — 돌던 probe 가 옛 계정의 결과를 남기지 못하게 가른다. */
+  let usageAccountEpoch = 0;
 
   /**
    * `claude -p "/usage"` 를 돌려 값을 새로 받고 표시값을 다시 조립한다.
@@ -1657,20 +1788,26 @@ export async function runServer(): Promise<RunServerHandle> {
    */
   function probeAndRefreshClaudeUsage(): Promise<ClaudeUsageInfo> {
     if (usageProbeInflight) return usageProbeInflight;
-    usageProbeInflight = probeClaudeUsage()
-      .then((result) => {
-        if (result.snapshot) usageProbeSnapshot = result.snapshot;
-        usageProbeFailure = result.failure;
+    const run = (async (): Promise<ClaudeUsageInfo> => {
+      for (;;) {
+        // 재는 사이 계정이 바뀌면 그 결과는 옛 계정 것이다 — 버리고 새 계정으로 다시 잰다(§4 Claude 계정 여러 개 (M)).
+        const epoch = usageAccountEpoch;
+        try {
+          const result = await probeClaudeUsage();
+          if (epoch !== usageAccountEpoch) continue;
+          if (result.snapshot) usageProbeSnapshot = result.snapshot;
+          usageProbeFailure = result.failure;
+        } catch (err: unknown) {
+          if (epoch !== usageAccountEpoch) continue;
+          logger.warn(`[claudeUsage] probe 실패: ${err instanceof Error ? err.message : String(err)}`);
+        }
         return refreshClaudeUsage();
-      })
-      .catch((err: unknown) => {
-        logger.warn(`[claudeUsage] probe 실패: ${err instanceof Error ? err.message : String(err)}`);
-        return refreshClaudeUsage();
-      })
-      .finally(() => {
-        usageProbeInflight = null;
-      });
-    return usageProbeInflight;
+      }
+    })().finally(() => {
+      usageProbeInflight = null;
+    });
+    usageProbeInflight = run;
+    return run;
   }
 
   function refreshClaudeUsage(): ClaudeUsageInfo {
@@ -1885,11 +2022,25 @@ export async function runServer(): Promise<RunServerHandle> {
     claudeReconnect.observe(status, authIdentity([status.authMethod, status.email, status.orgId]));
   };
 
-  async function refreshClaudeAuth(): Promise<ClaudeAuthStatus> {
+  /** §4 Claude 계정 여러 개 — 스냅샷 `claudeAccounts` 를 다시 짓는다(슬롯 판정은 `claudeAuthService` 가 가진 값). */
+  function rebuildClaudeAccounts(): ClaudeAccountsState {
+    const state = buildClaudeAccountsState((id) => claudeAuthService.getAccountStatus(id));
+    graphManager.setClaudeAccounts(state);
+    return state;
+  }
+
+  /** `fresh` — 계정을 막 바꾼 뒤처럼, 바꾸기 전에 시작한 탐침의 답을 재사용하면 안 될 때. */
+  async function refreshClaudeAuth(options: { fresh?: boolean } = {}): Promise<ClaudeAuthStatus> {
     const before = graphManager.getClaudeAuth();
+    const accountsBefore = JSON.stringify(graphManager.getClaudeAccounts() ?? null);
+    const activeId = getActiveClaudeAccountId();
+    if (options.fresh) await claudeAuthService.refresh().catch(() => undefined);
     const status = await claudeAuthService.refresh();
     observeClaudeAuth(status);
     graphManager.setClaudeAuth(status);
+    // 재는 사이에 계정이 바뀌었으면 이 답은 옛 계정 것이다 — 슬롯 칸에 적지 않는다.
+    if (getActiveClaudeAccountId() === activeId) claudeAuthService.noteAccountStatus(activeId, status);
+    const accountsChanged = JSON.stringify(rebuildClaudeAccounts()) !== accountsBefore;
     // 값이 그대로면 브로드캐스트하지 않는다(폴링이 스냅샷을 흔들지 않게 — 사용량과 같은 규약).
     const changed =
       before === undefined ||
@@ -1899,7 +2050,7 @@ export async function runServer(): Promise<RunServerHandle> {
       before.authMethod !== status.authMethod ||
       before.subscriptionType !== status.subscriptionType ||
       before.orgName !== status.orgName;
-    if (changed) broadcastSnapshot();
+    if (changed || accountsChanged) broadcastSnapshot();
     return status;
   }
 
@@ -1919,9 +2070,11 @@ export async function runServer(): Promise<RunServerHandle> {
 
   /** 옵션창 Account 의 [로그아웃]. 실행 후 재조회한 현재 상태를 함께 준다. */
   app.post('/api/auth/logout', (_req, res) => {
+    const accountId = getActiveClaudeAccountId();
     void claudeAuthService.logout()
       .then((result) => {
         observeClaudeAuth(result.status);
+        if (getActiveClaudeAccountId() === accountId) claudeAuthService.noteAccountStatus(accountId, result.status);
         graphManager.setClaudeAuth(result.status);
         broadcastSnapshot();
         res.json(result);
@@ -1929,9 +2082,105 @@ export async function runServer(): Promise<RunServerHandle> {
       .catch(() => res.status(500).json({ error: 'Internal server error' }));
   });
 
+  /**
+   * §4 Claude 계정 여러 개 — 슬롯 목록·추가·고르기·제거. 로그인 자체는 로그인 창(PTY)이 하고 여기는 성패 확인·고르기 창구다.
+   * 렌더러 전용 — 에이전트가 쥔 loopback 토큰으로 계정을 바꾸면 사용자 몰래 다른 계정으로 돈다(허용 목록에 올리지 마라).
+   */
+  async function refreshAllClaudeAccounts(): Promise<ClaudeAccountsState> {
+    const activeId = getActiveClaudeAccountId();
+    const ids = [CLAUDE_ACCOUNT_DEFAULT_ID, ...listClaudeAccountSlotIds()].filter((id) => id !== activeId);
+    await Promise.all([
+      refreshClaudeAuth().catch(() => undefined),
+      ...ids.map((id) => claudeAuthService.refreshAccount(id).catch(() => undefined)),
+    ]);
+    const state = rebuildClaudeAccounts();
+    broadcastSnapshot();
+    return state;
+  }
+
+  /** 계정이 바뀐 뒤 — 로그인 상태·사용량을 새 계정 것으로 다시 잰다. */
+  async function afterClaudeAccountChange(): Promise<ClaudeAuthStatus> {
+    usageAccountEpoch += 1;
+    graphManager.clearRateLimits();
+    usageProbeSnapshot = readCachedUsageSnapshot();
+    usageProbeFailure = undefined;
+    // 옛 계정의 표를 곧바로 걷는다 — 로그인 판정(CLI 왕복)을 기다리는 동안 헤더가 옛 값에 머물지 않게.
+    refreshClaudeUsage();
+    const status = await refreshClaudeAuth({ fresh: true });
+    rebuildClaudeAccounts();
+    broadcastSnapshot();
+    void probeAndRefreshClaudeUsage();
+    return status;
+  }
+
+  app.get('/api/claude-accounts', (_req, res) => {
+    res.json(graphManager.getClaudeAccounts() ?? rebuildClaudeAccounts());
+  });
+
+  app.post('/api/claude-accounts/refresh', (_req, res) => {
+    void refreshAllClaudeAccounts()
+      .then((state) => res.json(state))
+      .catch(() => res.status(500).json({ error: 'Internal server error' }));
+  });
+
+  app.post('/api/claude-accounts', (_req, res) => {
+    const created = createClaudeAccountSlot();
+    if (!created.ok) {
+      logger.warn(`[claudeAccounts] create failed: ${created.error}`);
+      res.status(500).json({ ok: false, error: created.error });
+      return;
+    }
+    const state = rebuildClaudeAccounts();
+    broadcastSnapshot();
+    res.json({ ok: true, id: created.id, state });
+  });
+
+  app.post('/api/claude-accounts/:id/refresh', (req, res) => {
+    const id = req.params['id'];
+    if (!isClaudeAccountId(id)) { res.status(400).json({ error: 'invalid id' }); return; }
+    const run = id === getActiveClaudeAccountId() ? refreshClaudeAuth() : claudeAuthService.refreshAccount(id);
+    void run
+      .then((status) => {
+        rebuildClaudeAccounts();
+        broadcastSnapshot();
+        res.json(status);
+      })
+      .catch(() => res.status(500).json({ error: 'Internal server error' }));
+  });
+
+  app.post('/api/claude-accounts/:id/select', (req, res) => {
+    const id = req.params['id'];
+    if (!isClaudeAccountId(id) || !selectClaudeAccount(id)) { res.status(404).json({ ok: false, error: 'not-found' }); return; }
+    void afterClaudeAccountChange()
+      .then((status) => res.json({ ok: true, status, state: graphManager.getClaudeAccounts() }))
+      .catch(() => res.status(500).json({ error: 'Internal server error' }));
+  });
+
+  app.delete('/api/claude-accounts/:id', (req, res) => {
+    const id = req.params['id'];
+    if (!isClaudeAccountSlotDirName(id)) { res.status(400).json({ ok: false, error: 'invalid id' }); return; }
+    const wasActive = getActiveClaudeAccountId() === id;
+    void (async () => {
+      // 먼저 그 슬롯에서 CLI 로그아웃 — mac 은 자격증명이 키체인에 있어 폴더만 지우면 항목이 남는다.
+      await claudeAuthService.logoutAccount(id).catch(() => undefined);
+      const removed = deleteClaudeAccountSlot(id);
+      claudeAuthService.forgetAccount(id);
+      if (wasActive) await afterClaudeAccountChange();
+      const state = rebuildClaudeAccounts();
+      broadcastSnapshot();
+      res.status(removed.ok ? 200 : 500).json({ ...removed, state });
+    })().catch(() => res.status(500).json({ error: 'Internal server error' }));
+  });
+
   // 부팅 직후 1회 + 느슨한 폴링(밖에서 로그아웃한 것을 앱만 모르는 구간 제거). 실패해도 기동엔 무관.
   // §9 「창이 뜬 직후의 메인 스레드」 ② — 부팅 1회분은 창이 보인 뒤 한 칸씩 도는 줄에 세운다.
   deferStartupJob('claude-auth', 1_500, () => { void refreshClaudeAuth().catch(() => {}); });
+  // §4 Claude 계정 여러 개 — 슬롯 링크를 맞추고 저장된 계정마다 한 번 잰다(슬롯이 없으면 CLI 를 더 띄우지 않는다).
+  deferStartupJob('claude-accounts', 3_000, () => {
+    syncAllClaudeAccountSlots();
+    if (listClaudeAccountSlotIds().length > 0) void refreshAllClaudeAccounts().catch(() => {});
+    else { rebuildClaudeAccounts(); broadcastSnapshot(); }
+  });
   setInterval(
     () => { void refreshClaudeAuth().catch(() => {}); },
     CLAUDE_AUTH_POLL_INTERVAL_MS,
@@ -2237,6 +2486,51 @@ export async function runServer(): Promise<RunServerHandle> {
       res.json({ ok: true, registry });
     } catch {
       res.status(500).json({ ok: false, error: 'Internal server error' });
+    }
+  });
+
+  /** §4 상태바 자동 압축 칸 — 그 모델에 걸리는 CLI 자동 압축 설정. `agentId` 가 있으면 그 버블의 프로젝트 설정까지 겹쳐 본다. */
+  const autoCompactCwd = (agentId: unknown): string | null =>
+    typeof agentId === 'string' && agentId ? graphManager.getProjectPathForAgent(agentId) ?? null : null;
+
+  app.get('/api/claude-auto-compact', async (req, res) => {
+    try {
+      const model = req.query['model'];
+      if (!isAutoCompactModelName(model)) { res.status(400).json({ error: 'model required' }); return; }
+      res.json(await claudeAutoCompactService.state(model, autoCompactCwd(req.query['agentId'])));
+    } catch (err) {
+      logger.error('GET /api/claude-auto-compact failed', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  /**
+   * §4 상태바 자동 압축 칸 (C) — 사용자의 CLI 설정 파일을 고친다. 창은 모델별, 켬/끔은 전체다.
+   * 창은 도는 세션에 다음 턴부터 실리고(갈아 끼움), 켬/끔은 CLI 가 파일을 보고 바로 따르므로 잠시 뒤 다시 묻는다.
+   */
+  app.put('/api/claude-auto-compact', async (req, res) => {
+    try {
+      const body = (req.body ?? {}) as { model?: unknown; agentId?: unknown; window?: unknown; enabled?: unknown };
+      const window = body.window === undefined ? undefined : readAutoCompactWindowValue(body.window);
+      const enabled = typeof body.enabled === 'boolean' ? body.enabled : undefined;
+      if (!isAutoCompactModelName(body.model)
+        || (body.window !== undefined && window === undefined)
+        || (window === undefined && enabled === undefined)) {
+        res.status(400).json({ error: 'invalid-request' });
+        return;
+      }
+      const written = claudeAutoCompactService.write(body.model, {
+        ...(window !== undefined ? { window } : {}),
+        ...(enabled !== undefined ? { enabled } : {}),
+      });
+      if (!written.ok) { res.status(409).json({ error: written.error }); return; }
+      if (enabled !== undefined) setTimeout(() => subAgentManager.refreshAutoCompact(), AUTO_COMPACT_RECHECK_MS).unref();
+      broadcast({ type: 'claude_auto_compact_updated', timestamp: Date.now(), payload: null });
+      broadcastSnapshot();
+      res.json(await claudeAutoCompactService.state(body.model, autoCompactCwd(body.agentId)));
+    } catch (err) {
+      logger.error('PUT /api/claude-auto-compact failed', err);
+      res.status(500).json({ error: 'Internal server error' });
     }
   });
 
@@ -2975,6 +3269,30 @@ export async function runServer(): Promise<RunServerHandle> {
    * 되풀이한 절차를 굳히는 일은 `autoGoalService` 가 한다(LLM 을 부르지 않는다).
    */
 
+  /** §5.26 (K-a) ⓐ — 엔진이 받은 덧말을 지시 원문으로 적는다. 위치는 받은 순간 대화록 크기. */
+  function recordFollowUpToLedger(sessionId: string, subAgentId: string | null, message: { id: string; text: string; deliveredAt: number }): void {
+    if (!subAgentId) return;
+    const agent = graphManager.getAgentBySession(sessionId);
+    const sub = subAgentManager.getSub(subAgentId);
+    if (!agent || !sub) return;
+    const cwd = graphManager.getAgentCwd(sessionId);
+    const offset = cwd && sub.sessionId ? ledgerFileSize(getSessionJsonlPath(cwd, sub.sessionId)) : null;
+    recordLedgerDirective((input) => graphManager.recordLedgerEntry(input), {
+      projectName: graphManager.getAgentProjectName(agent.id),
+      lineageId: resolveLedgerLineage(sub, sub.sessionId ?? ''),
+      id: `fu:${message.id}`,
+      text: message.text,
+      origin: {
+        ...(sub.sessionId ? { sessionId: sub.sessionId } : {}),
+        ...(offset !== null ? { offset } : {}),
+        at: message.deliveredAt,
+        via: 'queue',
+      },
+      agentId: agent.id,
+      subAgentId,
+    }, (m, e) => logger.warn(m, e as Error));
+  }
+
   /** Explicit live input uses the active engine's acknowledgement protocol. */
   function deliverLiveFollowUp(cmd: QueuedCommand, sessionId: string): boolean {
     // Drain only untouched live inputs. Rejected or uncertain deliveries require a user choice.
@@ -3003,6 +3321,7 @@ export async function runServer(): Promise<RunServerHandle> {
         drainNext();
         processNextCommand(sessionId);
       },
+      onDelivered: (message) => { if (!cmd.agentIngress) recordFollowUpToLedger(sessionId, cmd.subAgentId, message); },
     });
   }
 
@@ -3037,6 +3356,7 @@ export async function runServer(): Promise<RunServerHandle> {
     const base = findLiveFollowUpBase(cmd, [...queue, ...(completedCommandArchive.get(sessionId) ?? [])]);
     if (!base || !settleLockedLiveFollowUp(queue, cmd, base, deliveredAt)) return;
     lockedFollowUpWatch.forget(cmd.id);
+    if (!cmd.agentIngress) recordFollowUpToLedger(sessionId, cmd.subAgentId, { id: cmd.id, text: cmd.text, deliveredAt });
     logger.info(`[follow-up] ${cmd.id} confirmed delivered by the engine transcript (turn ${base.id})`);
     graphManager.invalidateCommandSnapshot(sessionId);
     scheduleCheckpoint();
@@ -3137,6 +3457,8 @@ export async function runServer(): Promise<RunServerHandle> {
      * 브리핑이 소모되면 안 된다. 실제로 보낸 호출부가 `markCompactBriefed()` 로 못 박는다.
      */
     recoveryMarker?: { projectName: string; id: string };
+    /** §5.26 (E) ① — 장부 조각을 실을 압축. 같은 이유로 보낸 뒤 `markLedgerBriefed()`(슬래시 턴은 머리말이 없어 제외). */
+    ledgerMarker?: { projectName: string; id: string };
     /** §5.26 (G) `fresh` — 이 탭에 부활 브리핑 표식이 있다. 같은 이유로 여기서 지우지 않고 보낸 뒤 `clearFreshBrief()`. */
     freshBriefSubAgentId?: string;
     /** §5.5 #17-27 ⑮ (i) — 웹 페이지 판 조작의 두 절반(규칙 = 대화에 한 번 · 켠 판 한 줄 = 매 턴). 둘 다 턴 메시지, 표는 합쳐 한 줄로 잰다. */
@@ -3146,6 +3468,13 @@ export async function runServer(): Promise<RunServerHandle> {
     const parts: MeasuredPart[] = [];
     const projectRoot = graphManager.getProjectPathForAgent(agent.id) ?? cwd;
     const rulesInSystem = Boolean(agent.customCreated) && !agentConfig?.provider;
+    // §5.26 (L) ③ — 되찾기 창구는 토큰 env 를 받는 우리 헤드리스 Claude 세션만(CMD·훅·코덱스·로컬 ❌). 안내 한 줄은 장부 주입원을 끄면 함께 빠진다.
+    const recallAvailable = rulesInSystem && Boolean(subAgentId) && agentConfig?.executionMode !== 'interactive-terminal';
+    const recallLine = recallAvailable && isContextSourceOn(
+      graphManager.getContextOverrides(),
+      { projectKey: graphManager.getAgentProjectName(agent.id), agentId: agent.id, subAgentId: subAgentId ?? null },
+      CONTEXT_SOURCE_IDS.sessionLedger,
+    ) ? buildSessionRecallLine() : undefined;
 
     parts.push({
       id: CONTEXT_SOURCE_IDS.skillsPrefix,
@@ -3183,6 +3512,7 @@ export async function runServer(): Promise<RunServerHandle> {
     //   마커는 Claude 세션 id 로 서 있으므로 우리 탭 id 가 아니라 그 세션 id 로 되짚는다.
     let recoveryBlock = '';
     let recoveryMarker: { projectName: string; id: string } | undefined;
+    let ledgerMarker: { projectName: string; id: string } | undefined;
     let freshBriefSubAgentId: string | undefined;
     {
       const sub = subAgentId ? subAgentManager.getSub(subAgentId) : undefined;
@@ -3192,6 +3522,16 @@ export async function runServer(): Promise<RunServerHandle> {
         recoveryBlock = buildRecoveryBlock(marker.outcome.notCarried);
         if (recoveryBlock) recoveryMarker = { projectName: marker.projectName, id: marker.id };
       }
+      // §5.26 (E) ① 장부 조각 — 결과(요약 대조)를 기다리지 않는다. 같은 줄로 나가 끄면 함께 빠진다.
+      //   빈 장부여도 마커는 돌려준다 — 첫 턴 뒤 못 박지 않으면 나중에 기록된 줄이 낡은 압축에 실린다.
+      const ledgerAt = claudeSid && sub ? graphManager.peekLedgerBriefing(claudeSid) : undefined;
+      if (ledgerAt && sub && claudeSid) {
+        ledgerMarker = { projectName: ledgerAt.projectName, id: ledgerAt.id };
+        const ledger = graphManager.buildSessionLedgerBlock(ledgerAt.projectName, resolveLedgerLineage(sub, claudeSid), {
+          agentId: agent.id, subAgentId: sub.id, ...(recallLine ? { recallLine } : {}),
+        });
+        recoveryBlock = ledger + recoveryBlock;
+      }
       // §5.26 (G) `fresh` 부활 — 새 대화의 첫 턴에 끊긴 세션의 금고 브리핑 전량. 같은 주입원 줄(`compact-recovery`)로 나가 끄면 함께 빠진다.
       if (sub?.freshBriefFrom) {
         freshBriefSubAgentId = sub.id;
@@ -3200,8 +3540,29 @@ export async function runServer(): Promise<RunServerHandle> {
           if (src) recoveryBlock = buildFreshResurrectBlock(src);
         }
       }
+      // §5.26 (P) ② 교대한 새 세션의 첫 턴 — 마지막 압축 요약 원문·장부·요약 뒤 지시·옛 대화록 위치. 같은 주입원 줄이라 끄면 함께 빠진다.
+      //   UUID 가 정해지면(`noteSessionAssigned`) `rolloverFrom` 이 걷혀 다음 턴부터 실리지 않는다.
+      if (sub?.rolloverFrom && !claudeSid) {
+        const src = graphManager.rolloverSource({
+          from: sub.rolloverFrom,
+          lineage: sub.sessionLineage ?? [],
+          lineageId: resolveLedgerLineage(sub, sub.rolloverFrom.sessionId),
+          agentId: agent.id,
+          subAgentId: sub.id,
+          commandText: input.commandText,
+          ...(recallLine ? { recallLine } : {}),
+        });
+        if (src) recoveryBlock = buildRolloverBlock(src);
+      }
     }
     parts.push({ id: CONTEXT_SOURCE_IDS.compactRecovery, text: recoveryBlock });
+    // §5.26 (K-b) — 결정·금지를 장부에 남기는 규칙. 세션 내내 같은 글이라 시스템 프롬프트로만 간다(호출부가 `rulesInSystem` 일 때 싣는다).
+    if (agentConfig?.provider?.kind !== 'codex-cli') parts.push({
+      id: CONTEXT_SOURCE_IDS.sessionLedger,
+      text: rulesInSystem && subAgentId
+        ? buildSessionLedgerRule(agent.id, subAgentId, agentRuleShell('claude', HOST_PLATFORM), { recall: recallAvailable })
+        : '',
+    });
     parts.push({ id: CONTEXT_SOURCE_IDS.edges, text: buildOutboundEdgesRulesSection(agent.id) });
     parts.push({
       id: CONTEXT_SOURCE_IDS.feedback,
@@ -3333,6 +3694,7 @@ export async function runServer(): Promise<RunServerHandle> {
     return {
       parts, projectRoot, goalParts, specSystemRules, rulesInSystem, autoGoalParts, previewControlParts,
       ...(recoveryMarker ? { recoveryMarker } : {}),
+      ...(ledgerMarker ? { ledgerMarker } : {}),
       ...(freshBriefSubAgentId ? { freshBriefSubAgentId } : {}),
     };
   }
@@ -3340,8 +3702,8 @@ export async function runServer(): Promise<RunServerHandle> {
   /** 큐에서 dispatch 가능한 명령을 전부 실행.
    *  동일 subAgentId는 직렬(한 세션당 한 명령), 서로 다른 subAgentId끼리는 병렬로 시작.
    *  null subAgentId는 하나의 슬롯으로 묶어 기존 직렬 동작 유지. */
-  // §5.3 #9-1 토큰 절약 런타임(N 동시 가동 상한 · O 스폰 시차 · P 턴 예산).
-  // 셋 다 명령을 버리지 않고 미루기만 한다 — 거절된 명령은 `queued` 로 남아 슬롯이 비거나(N) 시차가 지나면(O) 같은 큐에서 나간다.
+  // §5.3 #9-1 토큰 절약 런타임(N 동시 가동 상한 · O 스폰 시차).
+  // 둘 다 명령을 버리지 않고 미루기만 한다 — 거절된 명령은 `queued` 로 남아 슬롯이 비거나(N) 시차가 지나면(O) 같은 큐에서 나간다.
 
   /**
    * (O) 마지막 **첫 스폰** 시각. 세션이 아니라 **앱 단위**다 — 접두 캐시는 세션이 아니라 계정이
@@ -3350,8 +3712,6 @@ export async function runServer(): Promise<RunServerHandle> {
   let lastFreshSpawnAt = 0;
   /** (O) 시차로 미뤄 둔 세션의 재시도 타이머. **세션당 하나** — 여러 개가 걸리면 같은 명령이 여러 번 나간다. */
   const staggerTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  /** (P) sub 별 "마지막 압축 이후 턴 수". 압축이 큐에 들어가는 순간 0 으로 돌아간다. */
-  const turnsSinceCompact = new Map<string, number>();
   /** §5.10 — sub 별 "마지막으로 실어 보낸 절차 목록"의 지문. 같은 목록은 대화에 한 번만 둔다(압축·비우기 뒤에는 다시 싣는다). */
   const autoGoalSentLists = new AutoGoalSentLists();
   /** §5.5 #17-27 ⑮ (i) ⑥ — 판 조작 규칙을 그 대화에 이미 실었는가(같은 지문 장치 · 압축·비우기에서 함께 잊는다). */
@@ -3705,11 +4065,15 @@ export async function runServer(): Promise<RunServerHandle> {
 
     // §5.3 #9-1 (P) — 아래에서 큐 스냅샷을 뜨기 **전에** 조용한 선행 압축을 끼운다. 뒤에 넣으면
     //   그 스냅샷에 없어 이번 라운드에 안 나가고, 사용자 명령이 먼저 실려 압축이 뒤로 밀린다.
+    // §5.26 (P) — 세션 교대 판정이 그보다 먼저다(교대가 서면 끼우려던 압축 표식을 걷는다).
+    maybeBeginSessionRollover(queue, sessionId);
     injectSilentPreCompact(queue, sessionId);
 
     const agent = graphManager.getAgentBySession(sessionId);
     if (!agent) return;
 
+    // §7.10 — 예전 규칙으로 워크트리에 이주했던 커스텀 에이전트는 이번 턴부터 원래 프로젝트에서 돈다(탭 기록은 그 자리로 복사된다).
+    if (graphManager.returnMigratedCustomAgentHome(sessionId)) scheduleCheckpoint();
     const recordedCwd = graphManager.getAgentCwd(sessionId);
     if (!recordedCwd) return;
     // 워크트리를 합치고 지우면 그 안의 세션 cwd 가 사라진다 — 부모 저장소로 옮기고 대화 기록도 따라 복사한다(--resume 은 cwd 기준).
@@ -3767,6 +4131,7 @@ export async function runServer(): Promise<RunServerHandle> {
       busy.add(next.subAgentId); // 같은 sub에 두 개 동시 dispatch 금지
       // §5.5 #17-18 — 뒤따르는 합치기 덧말을 이 명령에 흡수(= 한 턴에 함께 보낸다).
       //   프롬프트 조립(목표 시딩·브리핑)보다 **먼저** 해야 합쳐진 본문이 그 입력으로 쓰인다.
+      const textBeforeMerge = next.text ?? '';
       const merged = absorbMergeFollowUps(queue, next);
       if (merged.length > 0) {
         logger.info(`[follow-up] merged ${merged.length} into ${next.id} (sub=${next.subAgentId ?? '-'})`);
@@ -3793,6 +4158,18 @@ export async function runServer(): Promise<RunServerHandle> {
           Date.now(),
           'assembly',
         );
+      }
+      // §5.26 (P) ② — 교대를 건 뒤 실을 재료(요약 원문·주입원)가 사라졌으면 빈손 새 세션 대신 옛 세션으로 되돌린다. 명령은 그대로 나간다.
+      //   조립 함수 안에서 하지 마라 — 주입원 표(`/api/context-inventory`)가 같은 함수를 불러 여는 것만으로 교대가 풀린다.
+      if (next.subAgentId) {
+        const rollSub = subAgentManager.getSub(next.subAgentId);
+        if (rollSub?.rolloverFrom && !rollSub.sessionId && shouldAbortRollover({
+          summaryReadable: () => graphManager.rolloverSummaryReadable(rollSub.rolloverFrom!),
+          recoverySourceOn: isContextSourceOn(contextOverrides, { projectKey: contextProjectKey, agentId: agent.id, subAgentId: rollSub.id }, CONTEXT_SOURCE_IDS.compactRecovery),
+        }) && subAgentManager.abortRollover(rollSub.id)) {
+          logger.warn(`[session-rollover] sub=${rollSub.id} material gone before the first turn — back to the previous session`);
+          scheduleCheckpoint();
+        }
       }
       const assembled = assembleContextParts({
         agent,
@@ -3849,7 +4226,9 @@ export async function runServer(): Promise<RunServerHandle> {
       const previewPresence = previewControlOn ? assembled.previewControlParts.presence : '';
       const previewPresenceTurn = previewRule + previewPresence;
       const previewPresenceLive = (previewRuleRepeat ? '' : previewRule) + previewPresence;
-      const systemRulesBlock = (assembled.rulesInSystem ? compactSelfRule : '') + (autoGoalOn ? assembled.autoGoalParts.system : '');
+      // §5.26 (K-b) 장부 규칙 — 조립이 `rulesInSystem` 세션에만 글을 채운다(그 밖은 빈 줄).
+      const ledgerRule = assembled.rulesInSystem ? take(CONTEXT_SOURCE_IDS.sessionLedger) : '';
+      const systemRulesBlock = (assembled.rulesInSystem ? compactSelfRule : '') + ledgerRule + (autoGoalOn ? assembled.autoGoalParts.system : '');
       const appendSystemPrompt = intentBlock + goalProtocolBlock + specRulesBlock + systemRulesBlock;
       // §5.3 #10-4 — 오케스트라 지휘 턴이면 **이 턴만** 설정을 덮어쓰고 편성 규칙을 시스템 프롬프트 뒤에 붙인다.
       //   저장된 설정은 그대로다(다음 턴은 평소대로). 권한 창구가 같은 설정으로 판정하도록 턴 동안 표에 올린다.
@@ -3979,6 +4358,41 @@ export async function runServer(): Promise<RunServerHandle> {
       //   실제로 넘어갔다는 뜻이다.
       if (recoveryBlock && assembled.recoveryMarker) {
         graphManager.markCompactBriefed(assembled.recoveryMarker.projectName, assembled.recoveryMarker.id);
+      }
+      // §5.26 (E) ① 장부 조각 — 압축 뒤 첫 턴이 나갔으면 조각이 비었어도 못 박는다(뒤에 적힌 줄이 낡은 압축에 실리지 않게).
+      //   껐으면 박지 않는다 — 다시 켰을 때 한 번은 실려야 한다. 슬래시 턴은 앞말이 없어 다음 턴으로 미룬다.
+      if (assembled.ledgerMarker && isContextSourceOn(contextOverrides, ctxScope, CONTEXT_SOURCE_IDS.compactRecovery)
+        && !isSlashCommandText(next.text ?? '')) {
+        graphManager.markLedgerBriefed(assembled.ledgerMarker.projectName, assembled.ledgerMarker.id);
+      }
+      // §5.26 (K-a) ⓐ — 사람의 지시 원문을 장부에 적는다(우리가 조립하는 세션의 유일한 입구). 위치는 보내기 직전 대화록 크기.
+      if (next.subAgentId && isLedgerDirectiveCommand({
+        silent: next.silent,
+        internalSlash: isInternalSlashCommand(next.text),
+        ...(next.edgeId ? { edgeId: next.edgeId } : {}),
+        orchestraSelf: next.orchestraSelf === true,
+        ...(next.autoContinueOf ? { autoContinueOf: next.autoContinueOf } : {}),
+        loopFollowUp: graphManager.getVerificationRuns(next.subAgentId).some((run) => run.pendingCommandId === next.id),
+        sessionLoopRound: isSessionLoopRoundCommand(next, graphManager.getSessionLoop(next.subAgentId)),
+      })) {
+        const ledgerSub = subAgentManager.getSub(next.subAgentId);
+        const ledgerSid = ledgerSub?.sessionId;
+        const offset = ledgerSid ? ledgerFileSize(getSessionJsonlPath(cwd, ledgerSid)) : null;
+        for (const piece of ledgerDirectivePieces({ id: next.id, text: next.text ?? '', ...(next.agentIngress ? { agentIngress: true as const } : {}) }, textBeforeMerge, merged)) recordLedgerDirective((input) => graphManager.recordLedgerEntry(input), {
+          projectName: contextProjectKey,
+          lineageId: resolveLedgerLineage(ledgerSub, ledgerSid ?? ''),
+          id: `cmd:${piece.id}`,
+          text: piece.text,
+          origin: {
+            ...(ledgerSid ? { sessionId: ledgerSid } : {}),
+            ...(offset !== null ? { offset } : {}),
+            at: Date.now(),
+            via: 'queue',
+          },
+          agentId: agent.id,
+          subAgentId: next.subAgentId,
+          ...((ledgerSub?.sessionLineage?.[0]?.sessionId ?? ledgerSid) ? { rootSessionId: ledgerSub?.sessionLineage?.[0]?.sessionId ?? ledgerSid } : {}),
+        }, (m, e) => logger.warn(m, e as Error));
       }
       // §5.26 (G) `fresh` — 첫 턴이 나갔으면 실렸든(주입원을 껐든) 표식을 걷는다. 다음 턴엔 이미 이 대화의 문맥이 있다.
       if (assembled.freshBriefSubAgentId) subAgentManager.clearFreshBrief(assembled.freshBriefSubAgentId);
@@ -4145,6 +4559,7 @@ export async function runServer(): Promise<RunServerHandle> {
       timestamp: Date.now(),
       subAgentId,
       status: 'queued',
+      sessionLoopRound: round,
     };
     queue.push(cmd);
     graphManager.recordSkillUsageFromCommandText(sessionId, cmd.text);
@@ -4282,80 +4697,24 @@ export async function runServer(): Promise<RunServerHandle> {
   const compactRequestedSubs = new Set<string>();
 
   /**
-   * §5.3 #9-1 (P) — 접기로 정해졌으나 아직 안 접은 세션(subAgentId). 판정은 턴 경계에서 하고 여기 적어 두기만 한다 —
+   * §5.3 #9-1 — 접기로 정해졌으나 아직 안 접은 세션(subAgentId). 적는 자리는 둘(에이전트 요청 · 세션 교대의 선행 압축)이고 여기 적어 두기만 한다 —
    * 실제 압축은 그 세션의 다음 명령이 나가기 직전 `injectSilentPreCompact` 가 조용히 끼운다(사용자가 기다리는 턴 안으로 숨는다).
    * 턴 끝에서 바로 `/compact` 를 큐에 얹지 마라 — 결과를 받은 뒤 아무도 기다리지 않는 시간에 화면이 혼자 2~3분 돈다(실측 압축 1회 평균 150초).
-   * 런타임 전용(영속 ❌) — 잃어도 다음 턴 끝에 같은 판정이 다시 나오고 턴 예산 카운터도 0부터 센다.
+   * 런타임 전용(영속 ❌) — 잃어도 CLI 자동 압축이 창을 지킨다.
    */
   const pendingPreCompact = new Set<string>();
 
   /**
-   * §4 — 이 세션 컨텍스트가 지금 몇 토큰 찼는가(창 크기와 함께). 화면 게이지(IDEStatusBar)와 같은 출처를 쓴다 — 판정과 표시가 어긋나지 않게.
-   *  - claude CLI — 세션 JSONL 의 마지막 assistant 엔트리(증분 캐시라 매 턴 읽어도 싸다).
-   *  - 로컬 모델(§5.19) — JSONL 이 없다. 엔진이 왕복마다 실은 값이 `AgentConfig.provider` 에 있다.
-   * 둘 다 없으면 `null` — 모르면 쏘지 않는다(모르는 채 쏘면 매 턴 압축이 된다).
-   */
-  function readTurnEndContext(sub: { id: string; sessionId?: string }, config?: AgentConfig): { used: number; max?: number; floor?: number } | null {
-    const local = config?.provider;
-    if (local && typeof local.contextUsed === 'number' && local.contextUsed > 0) {
-      return { used: local.contextUsed, ...(typeof local.contextLimit === 'number' && local.contextLimit > 0 ? { max: local.contextLimit } : {}) };
-    }
-    const subSessionId = sub.sessionId;
-    if (!subSessionId) return null;
-    const cwd = graphManager.getAgentCwd(subSessionId);
-    if (!cwd) return null;
-    const info = readContextInfo(cwd, subSessionId);
-    if (!info || info.contextUsed <= 0) return null;
-    return {
-      used: info.contextUsed,
-      ...(info.contextMax > 0 ? { max: info.contextMax } : {}),
-      // §4 (CLI 사양 추종) (5) 창 하한 — 화면(`SubAgent.contextFloor`)과 같은 출처의 시작 문맥.
-      ...(info.firstContextUsed > 0 ? { floor: info.firstContextUsed } : {}),
-    };
-  }
-
-  /**
-   * §4 — 턴이 끝났다. 압축을 걸어야 하면 큐에 얹지 않고 `pendingPreCompact` 에 적어만 둔다 — 다음 명령 직전 `injectSilentPreCompact` 가 조용한 `/compact` 를 끼운다(§5.3 #9-1 (P)).
-   * 켜고 끄는 스위치는 없다 — 고르는 숫자는 자동 압축 값 하나, 접는 자리는 언제나 턴 경계. 발동 조건은 `shouldCompactAfterTurn`(shared) 한 곳: 에이전트가 이번 턴에 요청(`agentCanCompact`)했거나
-   * 자동 압축 값의 80%(`turnCompactTriggerTokens`)를 넘긴 채 끝남. 그 창은 스폰에 싣지 않는다(작업 도중엔 CLI 가 모델 창 끝에서만 접는다). 80% 는 명령 사이 압축 자리를 바꾸지 않으려 둔 비율.
-   * 안 적는 자리: 방금 끝난 것이 압축 자신(무한 고리) · 루프가 `contextMode` 로 압축을 맡음(회차 경계에서 두 번 돈다) · 컨텍스트를 못 잼.
-   * 큐에 안 끝난 명령이 있어도 적는다 — 기다리는 명령이 곧 압축이 숨을 대기다.
+   * §4 — 턴이 끝났다. 에이전트가 이번 턴에 압축을 요청(`agentCanCompact`)했으면 `pendingPreCompact` 에 적는다 — 다음 명령 직전 `injectSilentPreCompact` 가 조용한 `/compact` 를 끼운다.
+   * ⚠ 문맥 크기·턴 수로 우리가 접지 마라 — 압축 시점은 CLI 가 정한다(§4 CLI 사양 추종 (5)). 여기서 또 재면 같은 대화를 두 번 접는다.
+   * 안 적는 자리: 방금 끝난 것이 압축 자신(무한 고리) · 루프가 `contextMode` 로 압축을 맡음(회차 경계에서 두 번 돈다).
    */
   function maybeCompactAfterTurn(cmd: QueuedCommand, sessionId: string): boolean {
     const subAgentId = cmd.subAgentId;
     if (!subAgentId) return false;
 
-    // §5.3 #9-1 (P) — 턴 하나가 끝났다. **판정보다 먼저** 세어야 이번 턴이 예산에 포함된다.
-    //   sub.id 가 키라 스폰할수록 늘므로 §3.2.4 F′축으로 묶는다(다시 만들 수 있는 파생물이다 —
-    //   잃어도 카운트가 0부터 다시 셀 뿐 대화는 그대로다).
-    const turnsNow = (turnsSinceCompact.get(subAgentId) ?? 0) + 1;
-    turnsSinceCompact.set(subAgentId, turnsNow);
-    capMapSize(turnsSinceCompact, SESSION_KEYED_MAP_MAX);
-
-    const requested = compactRequestedSubs.delete(subAgentId);
-    const sub = subAgentManager.getSub(subAgentId);
-    if (!sub) return false;
-
-    const agentId = graphManager.findAgentIdBySession(sessionId) ?? sub.parentAgentId;
-    const config = agentId ? graphManager.getAgentConfig(agentId) : undefined;
-    // 발동선 게이트 — 선은 자동 압축 창(3층 → 토큰 절약 Q → 창 하한)에서 파생된다. 스폰은 이 창을 싣지 않는다.
-    //   컨텍스트 측정은 요청이 없을 때만 한다(요청은 발동선을 묻지 않으므로 읽을 이유가 없다).
-    const ctx = requested ? null : readTurnEndContext(sub, config);
-    if (!shouldCompactAfterTurn({
-      requested,
-      autoCompact: config?.autoCompact,
-      userAutoCompact: userDefaultsService.get().agentConfig?.autoCompact,
-      contextUsed: ctx?.used,
-      contextMax: ctx?.max,
-      // §5.3 #9-1 (P) — 턴 예산. 컨텍스트 축과 직교하며, 창이 커서 발동선에 영영 못 닿는
-      //   세션(1M)에서도 이 축은 걸린다.
-      turnsSinceCompact: turnsNow,
-      turnBudget: appStateGetTokenSaver().sessionTurnBudget,
-      // §5.3 #9-1 (Q) — 절약이 조인 창. 명령 사이 압축의 발동선만 조인다(스폰에는 안 실린다).
-      tokenSaverAutoCompact: appStateGetTokenSaver().autoCompactWindow,
-      // §4 (CLI 사양 추종) (5) 창 하한 — 이 세션 자신의 시작 문맥으로 하한을 건다(턴이 끝났으니 첫 응답이 있다).
-      ...(ctx?.floor !== undefined ? { startupFloor: ctx.floor } : {}),
-    })) return false;
+    if (!compactRequestedSubs.delete(subAgentId)) return false;
+    if (!subAgentManager.getSub(subAgentId)) return false;
 
     // 압축이 압축을 부르지 않게. 사용자가 직접 친 `/compact` 뒤에도 또 쏘지 않는다.
     const text = cmd.text.trim();
@@ -4365,14 +4724,10 @@ export async function runServer(): Promise<RunServerHandle> {
     const loop = graphManager.getSessionLoop(subAgentId);
     if (loop?.enabled && loop.contextMode !== 'none') return false;
 
-    // §5.3 #9-1 (P) — 이미 적혀 있으면 그만이다. 여러 턴이 잇따라 예산을 넘겨도 끼는 압축은 한 번뿐.
     if (pendingPreCompact.has(subAgentId)) return false;
     pendingPreCompact.add(subAgentId);
     capSetSize(pendingPreCompact, SESSION_KEYED_MAP_MAX);
-    // §5.3 #9-1 (P) — 압축을 **걸기로 정한 순간** 카운터를 0 으로 돌린다. 실패해도 되돌리지
-    //   않는다 — 되돌리면 거절당한 세션이 매 턴 압축을 재예약해 그 자체가 토큰 폭식이 된다.
-    turnsSinceCompact.set(subAgentId, 0);
-    logger.info(`[turn-compact] pending ${AGENT_COMPACT_COMMAND} before next command sub=${subAgentId} by=${requested ? 'agent' : 'config'}${ctx ? ` used=${ctx.used}` : ''}`);
+    logger.info(`[turn-compact] pending ${AGENT_COMPACT_COMMAND} before next command sub=${subAgentId} by=agent`);
     // `markCompactSent`(§5.26 (F)(b))는 여기서 찍지 않는다 — 아직 안 보냈다. 찍으면 다음 명령 전까지의 조용한 시간을 전부
     //   "보냈는데 `PreCompact` 가 안 온다"(거절)로 읽는다. 찍는 자리는 실제로 끼우는 순간이다.
     // 큐도 두드리지 않는다 — 기다리던 명령은 이 턴이 끝나는 기존 경로가 두드리고, 그 길이 `injectSilentPreCompact` 를 지난다.
@@ -4416,6 +4771,138 @@ export async function runServer(): Promise<RunServerHandle> {
       if (heir && heir.id === slot.beforeCommandId) subAgentManager.noteLastCommand(slot.subAgentId, heir.text);
       logger.info(`[turn-compact] injected silent ${AGENT_COMPACT_COMMAND} ahead of ${slot.beforeCommandId} sub=${slot.subAgentId} session=${sessionId}`);
     }
+  }
+
+  /** §5.26 (P) 조건 8 — 교대가 실패한 마커. 같은 압축으로 다시 시도하지 않는다(다음 압축의 새 마커는 다시 본다). 런타임 전용. */
+  const rolloverFailedMarkers = new Set<string>();
+  /** §5.26 (P) 조건 4-c — 교대를 위해 선행 압축을 건 마커(탭 → 마커 id). 같은 꼬리로 두 번 걸지 않는다. 런타임 전용. */
+  const rolloverPreCompactMarkers = new Map<string, string>();
+
+  /** (P) 조건 4-b·4-c 재료 — 파일을 읽는 두 판정은 `planSessionRollover` 가 앞 조건을 다 본 뒤에만 부른다(한 번 읽고 기억). */
+  function rolloverProbes(subAgentId: string, marker: { id: string } | undefined, transcriptPath: string): Pick<SessionRolloverInput, 'summaryReadable' | 'tailAfterSummary' | 'preCompactForMarker'> {
+    const from = { markerId: marker?.id ?? '', transcriptPath };
+    let readable: boolean | undefined;
+    let tail: RolloverTail | undefined;
+    const asked = marker && rolloverPreCompactMarkers.get(subAgentId) === marker.id;
+    return {
+      summaryReadable: () => (readable ??= marker ? graphManager.rolloverSummaryReadable(from) : false),
+      tailAfterSummary: () => (tail ??= graphManager.rolloverTailAfterSummary(from)),
+      preCompactForMarker: !asked ? 'none' : pendingPreCompact.has(subAgentId) ? 'pending' : 'tried',
+    };
+  }
+
+  /**
+   * §5.26 (P) ① — 압축이 건강하게 끝난 직후 큰 대화록이면 다음 명령을 새 CLI 세션으로 보낸다(탭·대화는 그대로).
+   * 조건 판정은 shared `planSessionRollover` 한 곳. 스위치를 끈 세션은 첫 줄에서 돌아가 종전 경로와 같다.
+   * `injectSilentPreCompact` 보다 먼저 돈다 — 교대가 서면 끼우려던 압축은 필요 없다(새 세션은 비어 있다).
+   */
+  function maybeBeginSessionRollover(queue: QueuedCommand[], sessionId: string): void {
+    const agent = graphManager.getAgentBySession(sessionId);
+    if (!agent?.customCreated) return;
+    const agentConfig = graphManager.getAgentConfig(agent.id);
+    const sw = resolveSessionRollover(agentConfig, appStateGetTokenSaver());
+    if (!sw.enabled) return;
+    const headlessClaude = !agentConfig?.provider && agentConfig?.executionMode !== 'interactive-terminal';
+    const cwd = graphManager.getAgentCwd(sessionId);
+    if (!cwd) return;
+
+    const queueBusy = new Set<string>();
+    for (const c of queue) {
+      if (!c.subAgentId) continue;
+      if (c.status === 'executing' || isLiveFollowUpPending(c.id) || isLockedLiveFollowUpRecord(c)) queueBusy.add(c.subAgentId);
+    }
+    const seen = new Set<string>();
+    for (const head of queue) {
+      if (head.status !== 'queued' || head.dispatchMode === 'steer' || !head.subAgentId) continue;
+      if (seen.has(head.subAgentId)) continue;
+      seen.add(head.subAgentId);
+      const sub = subAgentManager.getSub(head.subAgentId);
+      if (!sub?.sessionId || sub.rolloverFrom || sub.agentViewShort) continue;
+      const transcriptPath = getSessionJsonlPath(cwd, sub.sessionId);
+      const transcriptBytes = ledgerFileSize(transcriptPath);
+      // 큰 대화록일 때만 마커를 읽고 그 자리 대조까지 한다 — 작은 세션은 매 턴 여기서 끝난다.
+      if (transcriptBytes === null || transcriptBytes < sw.thresholdBytes) continue;
+      let marker = graphManager.latestCompactMarker(sub.sessionId);
+      if (marker && !marker.outcome && !marker.ledgerBriefedAt && !marker.snapshot) {
+        marker = graphManager.settleCompactOutcomeNow(sub.sessionId) ?? marker;
+      }
+      const blockers = subAgentManager.rolloverBlockers(sub.id);
+      const plan = planSessionRollover({
+        switch: sw,
+        headlessClaude,
+        transcriptBytes,
+        marker: marker ?? null,
+        busy: blockers.busy || queueBusy.has(sub.id),
+        nextIsSlash: isSlashCommandText(head.text ?? ''),
+        liveBackgroundWork: blockers.liveBackgroundWork,
+        recoverySourceOn: isContextSourceOn(
+          graphManager.getContextOverrides(),
+          { projectKey: graphManager.getAgentProjectName(agent.id), agentId: agent.id, subAgentId: sub.id },
+          CONTEXT_SOURCE_IDS.compactRecovery,
+        ),
+        failedBefore: marker ? rolloverFailedMarkers.has(marker.id) : false,
+        ...rolloverProbes(sub.id, marker, marker?.transcriptPath || transcriptPath),
+      });
+      if (!plan.roll && plan.reason === 'mid-turn-compact' && marker) {
+        // 조건 4-c — 턴 경계 압축을 이 명령 앞에 한 번 끼운다(§5.3 #9-1 (P) 조용한 선행 압축 그대로). 그 압축이 정상 확인되면 다음 명령에서 교대한다.
+        pendingPreCompact.add(sub.id);
+        capSetSize(pendingPreCompact, SESSION_KEYED_MAP_MAX);
+        rolloverPreCompactMarkers.set(sub.id, marker.id);
+        capMapSize(rolloverPreCompactMarkers, SESSION_KEYED_MAP_MAX);
+        logger.info(`[session-rollover] sub=${sub.id} marker=${marker.id} compacted mid-turn — turn-boundary compact first`);
+        continue;
+      }
+      if (!plan.roll || !marker) continue;
+      const fromSid = sub.sessionId;
+      const begun = subAgentManager.beginRollover(sub.id, {
+        sessionId: fromSid,
+        markerId: marker.id,
+        transcriptPath: marker.transcriptPath || transcriptPath,
+        at: Date.now(),
+      });
+      if (!begun) continue;
+      pendingPreCompact.delete(sub.id);
+      rolloverPreCompactMarkers.delete(sub.id);
+      logger.info(`[session-rollover] sub=${sub.id} from=${fromSid} bytes=${transcriptBytes} marker=${marker.id}`);
+      scheduleCheckpoint();
+    }
+  }
+
+  /** §7.23 ⑤ 교대 상태 한 줄 — `maybeBeginSessionRollover` 와 같은 재료로 판정만 한다(교대를 걸지 않는다). 모르는 탭이면 `null`. */
+  function sessionRolloverStatusFor(subAgentId: string): SessionRolloverStatus | null {
+    const sub = subAgentManager.getSub(subAgentId);
+    if (!sub) return null;
+    const agentSessionId = graphManager.findSessionByAgentId(sub.parentAgentId);
+    const agent = agentSessionId ? graphManager.getAgentBySession(agentSessionId) : undefined;
+    const agentConfig = graphManager.getAgentConfig(sub.parentAgentId);
+    const cwd = agentSessionId ? graphManager.getAgentCwd(agentSessionId) : undefined;
+    const queue = agentSessionId ? commandQueues.get(agentSessionId) ?? [] : [];
+    const mine = queue.filter((c) => c.subAgentId === sub.id);
+    const head = mine.find((c) => c.status === 'queued' && c.dispatchMode !== 'steer');
+    const blockers = subAgentManager.rolloverBlockers(sub.id);
+    return describeSessionRollover({
+      sessionId: sub.sessionId ?? '',
+      rolling: Boolean(sub.rolloverFrom),
+      agentConfig,
+      tokenSaver: appStateGetTokenSaver(),
+      ownTab: Boolean(agent?.customCreated) && !sub.agentViewShort,
+      transcriptBytes: (sid) => (cwd ? ledgerFileSize(getSessionJsonlPath(cwd, sid)) : null),
+      latestMarker: (sid) => graphManager.latestCompactMarker(sid) ?? null,
+      busy: blockers.busy || mine.some((c) => c.status === 'executing' || isLiveFollowUpPending(c.id) || isLockedLiveFollowUpRecord(c)),
+      nextIsSlash: head ? isSlashCommandText(head.text ?? '') : false,
+      liveBackgroundWork: blockers.liveBackgroundWork,
+      recoverySourceOn: isContextSourceOn(
+        graphManager.getContextOverrides(),
+        { projectKey: graphManager.getAgentProjectName(sub.parentAgentId), agentId: sub.parentAgentId, subAgentId: sub.id },
+        CONTEXT_SOURCE_IDS.compactRecovery,
+      ),
+      failedBefore: (markerId) => rolloverFailedMarkers.has(markerId),
+      probes: (marker) => rolloverProbes(
+        sub.id,
+        marker ?? undefined,
+        marker?.transcriptPath || (cwd && sub.sessionId ? getSessionJsonlPath(cwd, sub.sessionId) : ''),
+      ),
+    });
   }
 
   /** 다음 회차 예약. delay 0 이면 즉시 발사, 아니면 타이머 + `nextRunAt` 표기(스윕이 안전망). */
@@ -4895,11 +5382,13 @@ export async function runServer(): Promise<RunServerHandle> {
   // 부하 적응형 창 — getSnapshot()+IPC 직렬화는 Electron 메인 스레드에서 돌아, flush 비용이 16ms 를 넘으면 다음 창을 비용 비례로 늘린다(상한 250ms, 경부하면 16ms 로 복귀).
   // [perf-snapshot] 계측은 VIBISUAL_PERF=1 일 때만.
   const PERF_SNAPSHOT = process.env.VIBISUAL_PERF === '1';
+  /** §3.7 빠른 길 — 열린 프로젝트 집합이 바뀌면 판본을 올린다(세션이 그 프로젝트의 커스텀 버블에 묶일 수 있다). flush 보다 먼저 선언. */
+  let hookPolicyProjectsKey = '';
   const snapshotBroadcast = createSnapshotBroadcastScheduler({
     minDelayMs: WS_BATCH_INTERVAL,
     maxDelayMs: WS_BATCH_INTERVAL_MAX,
     backoffFactor: WS_BATCH_BACKOFF_FACTOR,
-    flush: flushSnapshot,
+    flush: (delayMs: number) => runMainTask('snapshot', () => flushSnapshot(delayMs)),
     onError: (error: unknown): void => { logger.error('[snapshot] broadcast failed', error); },
   });
 
@@ -4913,11 +5402,36 @@ export async function runServer(): Promise<RunServerHandle> {
     res.status(409).json({ ok: false, error: NO_PROJECT_FOLDER_ERROR });
   }
 
+  /** §5.21 — 비용·토큰 지도를 한 번 센다(20초 주기 + 턴이 도착한 순간). */
+  function sweepCostMap(): void {
+    let changed = false;
+    try {
+      changed = graphManager.sweepCostMaps(modelRegistryService.getRegistry());
+    } catch (err) {
+      logger.debug(`cost map sweep failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    if (changed) {
+      broadcastSnapshot();
+      saveCheckpoint();
+    }
+  }
+
   function broadcastSnapshot(): void {
     snapshotBroadcast.request();
   }
 
+  /** §3.7 빠른 길 — 자물쇠 유무·프로젝트 집합을 입구 워커에 알린다. 같으면 아무것도 하지 않아 방송마다 불러도 싸다. */
+  function refreshHookPolicy(): void {
+    setHookPolicyLocksPresent(Object.values(graphManager.getAllPathLocks()).some((locks) => locks.length > 0));
+    const projectsKey = graphManager.getProjectNames().join('\n');
+    if (projectsKey !== hookPolicyProjectsKey) {
+      hookPolicyProjectsKey = projectsKey;
+      bumpHookPolicyEpoch();
+    }
+  }
+
   function flushSnapshot(snapshotBroadcastDelay: number): void {
+    refreshHookPolicy();
     if (PERF_SNAPSHOT) {
       const t0 = performance.now();
       const snap = graphManager.getBroadcastSnapshot();
@@ -5007,7 +5521,7 @@ export async function runServer(): Promise<RunServerHandle> {
   /** §5.5 #17-29 — agentId 로 버블을 찾아 훅(읽기 전용)인지 판정한다. 쓰기 REST 가드 공용.
    *  버블을 못 찾아도 훅으로 본다(`isReadOnlyHookAgent` 규약 — 모르면 쓰지 않는다). */
   const isReadOnlyHookAgentId = (agentId: string): boolean =>
-    isReadOnlyHookAgent(graphManager.getSnapshot().agents.find((a) => a.id === agentId));
+    isReadOnlyHookAgent(graphManager.findSnapshotAgent(agentId));
 
   /** GET /api/commands/:sessionId — 훅/스크립트에서 대기열 조회 */
   app.get('/api/commands/:sessionId', (req, res) => {
@@ -5380,6 +5894,8 @@ export async function runServer(): Promise<RunServerHandle> {
       ...(executionRequirements ? { executionRequirements } : {}),
       ...(appNodeIds ? { appNodeIds } : appNodesOff ? { appNodesOff: true as const } : {}),
       ...(waitForCommandIds.length ? { waitForCommandIds } : {}),
+      // §5.26 (K-a) — loopback 입구 표식은 리스너가 덮어쓴다(§3.7). 에이전트·하네스가 넣은 명령은 사람 지시가 아니다.
+      ...(fromLoopback ? { agentIngress: true as const } : {}),
     };
 
     // §5.3 #10-4 — 오케스트라. 킥오프면 그 런에 묶고(토큰 귀속 · 덧말 합치기 경계), 아니면 가로채기 조건을
@@ -8935,6 +9451,8 @@ export async function runServer(): Promise<RunServerHandle> {
         //   이전 값을 유지**한다. 이 축을 모르는 창(에이전트 설정 팝업)이 저장하는 순간 provider 가
         //   지워지면 All Model 버블이 조용히 클로드 버블로 되돌아간다. 모델을 새로 매는 것도 이 통로다.
         provider: fromLoopback ? prev?.provider : prepareLocalModelSelection(prev?.provider, normalizeAgentProvider(body.provider) ?? prev?.provider),
+        // §4 (CMD ⑭) — Codex CMD 의 코덱스 칸. `provider` 와 같은 규약(없으면 이전 값 유지, 루프백은 못 바꾼다)이고 코덱스 값만 받는다.
+        cmdProvider: fromLoopback ? prev?.cmdProvider : normalizeCmdProvider(body.cmdProvider) ?? prev?.cmdProvider,
         // §4 (CMD 터미널 업그레이드 ⑧) — CMD 버블이 띄울 CLI. `executionMode`·`provider` 와 **같은
         //   규약**이다: body 에 유효값이 오면 그걸, 없으면 이전 값을 유지한다. 이 축을 모르는 창이
         //   저장하는 순간 고른 CLI 가 조용히 claude 로 되돌아가는 것을 막는다.
@@ -8952,11 +9470,7 @@ export async function runServer(): Promise<RunServerHandle> {
          * 키가 있으면 그 값을(빈 값 포함) 그대로, 없을 때만 undefined — 일부만 보내는 경로(루프백 빌더)는 위층을 따른다.
          */
         fallbackModel: typeof body.fallbackModel === 'string' ? body.fallbackModel.trim() : undefined,
-        //   `''` 는 목록의 첫 값 = "미설정(위층을 따름)" 이라 유효값이다. 알 수 없는 값만 버린다.
-        autoCompact: typeof body.autoCompact === 'string' && AVAILABLE_AUTOCOMPACT_VALUES.includes(body.autoCompact.trim())
-          ? body.autoCompact.trim() : undefined,
-        // §4 (CLI 사양 추종) — 턴 경계 압축은 스위치가 아니라 `autoCompact` 값에서 파생된다(합쳐진 축).
-        //   여기 남은 것은 **에이전트가 스스로 부르는** 직교 축 하나뿐이다.
+        // §4 (CLI 사양 추종) (6) — 에이전트가 스스로 압축을 부르는 스위치. 압축 시점은 CLI 가 정하고 우리 칸은 없다.
         agentCanCompact: typeof body.agentCanCompact === 'boolean' ? body.agentCanCompact : undefined,
         excludeDynamicSystemPromptSections: typeof body.excludeDynamicSystemPromptSections === 'boolean' ? body.excludeDynamicSystemPromptSections : undefined,
         settingSources: Array.isArray(body.settingSources)
@@ -8983,15 +9497,18 @@ export async function runServer(): Promise<RunServerHandle> {
         bashDefaultTimeoutMs: body.bashDefaultTimeoutMs === undefined ? undefined : (normalizeBashTimeoutMs(body.bashDefaultTimeoutMs) ?? 0),
         bashMaxTimeoutMs: body.bashMaxTimeoutMs === undefined ? undefined : (normalizeBashTimeoutMs(body.bashMaxTimeoutMs) ?? 0),
         /*
-         * §5.3 #9-1 (J~M) — 이 에이전트만의 토큰 절약. 숫자 축은 0 이 "전역을 따른다"라 그대로 저장한다.
+         * §5.3 #9-1 (J·K·M) — 이 에이전트만의 토큰 절약. 숫자 축은 0 이 "전역을 따른다"라 그대로 저장한다.
          * 범위 클램프는 `buildTokenSaverEnv` 가 env 를 만들 때 한 곳에서 건다 — 두 곳에 두면 한쪽만 고쳐져 어긋난다.
          */
         bashMaxOutputChars: typeof body.bashMaxOutputChars === 'number' ? Math.max(0, Math.floor(body.bashMaxOutputChars)) : undefined,
         mcpMaxOutputTokens: typeof body.mcpMaxOutputTokens === 'number' ? Math.max(0, Math.floor(body.mcpMaxOutputTokens)) : undefined,
         maxOutputTokens: typeof body.maxOutputTokens === 'number' ? Math.max(0, Math.floor(body.maxOutputTokens)) : undefined,
         maxThinkingTokens: typeof body.maxThinkingTokens === 'number' ? Math.max(0, Math.floor(body.maxThinkingTokens)) : undefined,
-        autoCompactPct: typeof body.autoCompactPct === 'number' ? Math.max(0, Math.min(100, Math.floor(body.autoCompactPct))) : undefined,
         disableNonEssentialModelCalls: typeof body.disableNonEssentialModelCalls === 'boolean' ? body.disableNonEssentialModelCalls : undefined,
+        // §5.26 (P) 세 값 — 키가 없으면 이전 값 유지(이 축을 모르는 창이 저장해도 안 사라지게), `null` 이면 전역 따름으로 푼다.
+        sessionRollover: typeof body.sessionRollover === 'boolean'
+          ? body.sessionRollover
+          : ('sessionRollover' in body ? undefined : prev?.sessionRollover),
         // §5.1 #3-5 — 최근 사용 링 개수(0 = 끔). 캔버스 표시 축이라 스폰 인자에는 안 닿는다.
         recentUseRings: typeof body.recentUseRings === 'number' ? normalizeRecentUseRingCount(body.recentUseRings) : undefined,
         betas: Array.isArray(body.betas)
@@ -9064,7 +9581,7 @@ export async function runServer(): Promise<RunServerHandle> {
     try {
       const body = req.body ?? {};
       const agentId = typeof body.parentAgentId === 'string' ? body.parentAgentId : '';
-      const node = graphManager.getSnapshot().agents.find((a) => a.id === agentId);
+      const node = graphManager.findSnapshotAgent(agentId);
       // §5.3 #10-4 — 지휘 턴이면 그 턴의 덮어쓴 설정(`codexTools.edit = 'deny'`)으로 판정한다.
       const config = agentConfigForTurn(agentId, body.subAgentId);
       if (!node?.customCreated || config?.provider?.kind !== 'codex-cli' || typeof body.toolName !== 'string') {
@@ -9155,6 +9672,8 @@ export async function runServer(): Promise<RunServerHandle> {
          * `handler.mjs` 로 보낸 문의를 가른다 — 코덱스는 `ask` 를 지원하지 않아 거부로 답해야 한다.
          */
         turnId?: string;
+        /** §4 (2-a) ⑥ — 훅 입력 `permission_mode`(CLI 의 실제 모드). auto 를 못 쓰는 세션은 'default'. 옛 훅은 보내지 않는다. */
+        cliPermissionMode?: string;
 
       }
       const body = (req.body ?? {}) as Body;
@@ -9210,7 +9729,7 @@ export async function runServer(): Promise<RunServerHandle> {
       }
 
       // §5.3 #12-1 — 권한 승인 팝업은 커스텀 에이전트 전용. 훅으로 생긴 버블(사용자의 Claude Code 세션 시각화)은 view-only — 승인 모달을 띄우지 않는다(그 세션의 도구 호출을 막으면 안 된다).
-      const agentNode = graphManager.getSnapshot().agents.find((a) => a.id === agentId);
+      const agentNode = graphManager.findSnapshotAgent(agentId);
       if (!agentNode || !agentNode.customCreated) {
         passUnmanaged('view-only-agent');
         return;
@@ -9395,7 +9914,8 @@ export async function runServer(): Promise<RunServerHandle> {
       // §5.3 #12-1 — 권한 축은 permissionMode 하나. CC 권한 모델에 팝업 발동을 매핑:
       //   bypassPermissions → 무확인 / plan → 실행 차단은 CC 자체 / 읽기 전용 → 자동 allow
       //   acceptEdits → 편집 계열 자동 allow / default·acceptEdits(비편집 가변) → 사용자 확인 팝업
-      const mode = config.permissionMode || 'default';
+      // §4 (2-a) ⑥ — 설정이 auto 여도 CLI 가 auto 를 못 써 Manual 로 시작했으면(훅이 실어 온 실제 모드) Manual 로 잰다.
+      const mode = gatePermissionMode(config.permissionMode, typeof body.cliPermissionMode === 'string' ? body.cliPermissionMode : null);
       const EDIT_TOOLS = new Set(['Write', 'Edit', 'NotebookEdit', 'MultiEdit']);
 
       /*
@@ -9497,7 +10017,8 @@ export async function runServer(): Promise<RunServerHandle> {
       }
       // §4 (CLI 사양 추종) — `auto` 는 **판정을 CLI 모델 분류기에 맡긴 모드**다. 여기서 또 팝업을 띄우면
       //   같은 호출을 두 번 묻는 셈이고 사용자가 auto 를 고른 의미가 사라진다 — 우리는 비관여로 통과시키고
-      //   차단은 CLI 가 한다(거부 시 transcript 에 분류기 사유가 남는다).
+      //   차단은 CLI 가 한다(거부 시 transcript 에 분류기 사유가 남는다). 이 reason 이면 훅은 명시 allow 를 내지 않는다
+      //   — 명시 allow 는 분류기를 건너뛴다(§4 (2-a) ⑤).
       if (!escalate && !askedByTool && mode === 'auto') {
         res.json({ ok: true, decision: 'allow', reason: 'cli-auto-classifier' });
         return;
@@ -9742,6 +10263,8 @@ export async function runServer(): Promise<RunServerHandle> {
         return;
       }
       if (result.changed) {
+        // §3.7 — 방송을 기다리지 않고 바로 알린다. 그 사이 빠른 길이 새 자물쇠를 비켜 가지 않게.
+        refreshHookPolicy();
         broadcastSnapshot();
         saveCheckpoint();
       }
@@ -9868,6 +10391,9 @@ export async function runServer(): Promise<RunServerHandle> {
         res.status(409).json({ ok: false, error: 'session is alive' });
         return;
       }
+      // 계보는 새 탭을 만들기 **전에** 푼다 — 이어받은 뒤엔 그 세션을 든 탭이 새 탭 자신이 된다.
+      const ledgerProject = graphManager.getAgentProjectName(agentId);
+      const priorLineage = ledgerProject ? graphManager.ledgerLineageForSession(ledgerProject, sessionId) : '';
       const sub = subAgentManager.create(agentId);
       const label = typeof body.label === 'string' ? body.label : '';
       const adopted = mode === 'resume'
@@ -9878,11 +10404,95 @@ export async function runServer(): Promise<RunServerHandle> {
         : false;
       /* §5.26 (G) — 이어받은 경우에만 확인을 건다. `fresh` 는 새 대화라 비교할 것이 없고(비어 있는 게 정상), `resume` 만 "성공한 얼굴로 빈 문맥"이 가능하다(#43696). */
       if (adopted) graphManager.armResumeCheck(sessionId);
+      // §5.26 (K) ① — 되살린 탭은 끊긴 세션의 장부를 이어 쓴다(새 탭 id 로 새 장부를 열면 지시 원문이 끊긴다). 장부가 없던 세션이면 손대지 않는다.
+      if ((adopted || freshBrief) && ledgerProject && priorLineage && graphManager.getSessionLedger(ledgerProject, priorLineage)) {
+        subAgentManager.setLedgerLineage(sub.id, priorLineage);
+      }
       broadcastSnapshot();
       saveCheckpoint();
       res.json({ ok: true, subAgent: sub, mode, adopted, freshBrief });
     } catch (err) {
       logger.error('POST /api/insurance/resurrect failed', err);
+      res.status(500).json({ ok: false, error: 'internal error' });
+    }
+  });
+
+  /**
+   * GET /api/insurance/:projectName/ledger/:lineageId — 세션 장부 한 계보(§5.26 (K)). 색인 + 접은 줄 전부(지운 줄 포함 — 화면이 되살리기를 그린다).
+   * `lineageId` 자리에 CLI 세션 UUID 를 줘도 그 세션의 계보로 푼다(`lineage` 로 돌려준다).
+   */
+  app.get('/api/insurance/:projectName/ledger/:lineageId', (req, res) => {
+    try {
+      const projectName = req.params.projectName;
+      const asked = req.params.lineageId;
+      const direct = graphManager.getSessionLedger(projectName, asked);
+      const lineage = direct ? asked : graphManager.ledgerLineageForSession(projectName, asked);
+      const led = direct ?? graphManager.getSessionLedger(projectName, lineage);
+      if (!led) {
+        res.status(404).json({ ok: false, error: 'ledger not found', lineage });
+        return;
+      }
+      // §7.23 ⑤ 숫자 줄의 "다음 압축 뒤 첫 턴에 실릴 몫" — 재주입과 같은 함수로 지어 길이만 준다(되찾기 안내 줄은 세지 않는다).
+      const briefChars = graphManager.buildSessionLedgerBlock(projectName, lineage, {
+        ...(led.index.agentId ? { agentId: led.index.agentId } : {}),
+        ...(led.index.subAgentId ? { subAgentId: led.index.subAgentId } : {}),
+        mode: 'compact',
+      }).length;
+      res.json({ ok: true, index: led.index, entries: led.entries, lineage, briefChars });
+    } catch (err) {
+      logger.error('GET /api/insurance/:projectName/ledger/:lineageId failed', err);
+      res.status(500).json({ ok: false, error: 'internal error' });
+    }
+  });
+
+  /** POST /api/insurance/ledger/edit — 사람이 장부를 고친다(추가·고침·지움·되살림·고정·풀기, §5.26 (K-a) ⓒ). */
+  app.post('/api/insurance/ledger/edit', (req, res) => {
+    try {
+      const body = (req.body ?? {}) as { projectName?: unknown; lineageId?: unknown; op?: unknown; id?: unknown; kind?: unknown; text?: unknown; agentId?: unknown; subAgentId?: unknown };
+      const projectName = typeof body.projectName === 'string' ? body.projectName.trim() : '';
+      const lineageId = typeof body.lineageId === 'string' ? body.lineageId.trim() : '';
+      const ops = ['add', 'edit', 'delete', 'restore', 'pin', 'unpin'] as const;
+      const op = ops.find((o) => o === body.op);
+      const kinds = ['directive', 'decision', 'prohibition'] as const;
+      const kind = kinds.find((k) => k === body.kind);
+      if (!projectName || !lineageId || !op) {
+        res.status(400).json({ ok: false, error: 'projectName, lineageId and op required' });
+        return;
+      }
+      const out = graphManager.editSessionLedger({
+        projectName, lineageId, op, by: 'user',
+        ...(typeof body.id === 'string' && body.id ? { id: body.id } : {}),
+        ...(kind ? { kind } : {}),
+        ...(typeof body.text === 'string' ? { text: body.text } : {}),
+        // 첫 줄을 사람이 직접 적어 계보가 새로 서면 색인에 탭 좌표가 있어야 `이 에이전트` 눈금에 든다.
+        ...(op === 'add' && typeof body.agentId === 'string' && body.agentId ? { agentId: body.agentId } : {}),
+        ...(op === 'add' && typeof body.subAgentId === 'string' && body.subAgentId ? { subAgentId: body.subAgentId } : {}),
+      });
+      if (!out.ok) {
+        const status = out.error === 'not-found' ? 404 : out.error === 'empty' ? 400 : out.error === 'forbidden' ? 403 : 503;
+        res.status(status).json({ ok: false, error: out.error ?? 'unrecorded' });
+        return;
+      }
+      broadcastSnapshot();
+      saveCheckpoint();
+      res.json({ ok: true, id: out.id, ...(out.truncated ? { truncated: true } : {}) });
+    } catch (err) {
+      logger.error('POST /api/insurance/ledger/edit failed', err);
+      res.status(500).json({ ok: false, error: 'internal error' });
+    }
+  });
+
+  /** GET /api/session-rollover/:subAgentId — 교대 상태 한 줄(§7.23 ⑤, 읽기 전용 · 화면 전용). */
+  app.get('/api/session-rollover/:subAgentId', (req, res) => {
+    try {
+      const status = sessionRolloverStatusFor(req.params.subAgentId);
+      if (!status) {
+        res.status(404).json({ ok: false, error: 'sub-agent not found' });
+        return;
+      }
+      res.json({ ok: true, status });
+    } catch (err) {
+      logger.error('GET /api/session-rollover/:subAgentId failed', err);
       res.status(500).json({ ok: false, error: 'internal error' });
     }
   });
@@ -10344,7 +10954,7 @@ export async function runServer(): Promise<RunServerHandle> {
       }
 
       // 2) 커스텀 에이전트 가드(view-only 제외) — §5.3 #12-1 과 같은 패턴.
-      const agentNode = graphManager.getSnapshot().agents.find((a) => a.id === agentId);
+      const agentNode = graphManager.findSnapshotAgent(agentId);
       if (!agentNode || !agentNode.customCreated) {
         res.json({ ok: true, decision: 'reject', reason: 'view-only-agent', selectedLabels: [] });
         return;
@@ -10629,6 +11239,78 @@ export async function runServer(): Promise<RunServerHandle> {
   });
 
   /**
+   * §5.26 (K-a) ⓑ — POST /api/agent-ledger — 에이전트가 결정·금지 한 줄을 자기 세션 장부에 신고(loopback curl, 토큰 인증).
+   * 지시(`directive`)는 사람의 말만 — 여기로는 받지 않는다. `replaces` 는 자기가 적은(사람 손 안 탄) 줄만 갈아 적는다.
+   */
+  app.post(SESSION_LEDGER_ENDPOINT, subAgentBodyOwnerGuard((id) => subAgentManager.getSub(id)), (req, res) => {
+    try {
+      const body = (req.body ?? {}) as { agentId?: unknown; subAgentId?: unknown; kind?: unknown; text?: unknown; replaces?: unknown };
+      const agentId = typeof body.agentId === 'string' ? body.agentId : '';
+      const subAgentId = typeof body.subAgentId === 'string' ? body.subAgentId : '';
+      const kind = body.kind === 'prohibition' ? 'prohibition' : body.kind === 'decision' ? 'decision' : null;
+      const text = typeof body.text === 'string' ? body.text.trim() : '';
+      if (!agentId || !subAgentId || !kind || !text) {
+        res.status(400).json({ ok: false, error: 'agentId, subAgentId, kind(decision|prohibition), text required' });
+        return;
+      }
+      const sub = subAgentManager.getSub(subAgentId);
+      const projectName = graphManager.getAgentProjectName(agentId);
+      if (!sub || !projectName) {
+        res.status(404).json({ ok: false, error: 'session not found for agent' });
+        return;
+      }
+      const lineageId = resolveLedgerLineage(sub, sub.sessionId ?? '');
+      const replaces = typeof body.replaces === 'string' ? body.replaces.trim() : '';
+      const out = replaces
+        ? graphManager.editSessionLedger({ projectName, lineageId, op: 'edit', id: replaces, text, by: 'agent', agentId, subAgentId })
+        : graphManager.recordLedgerEntry({
+          projectName,
+          lineageId,
+          id: `agent:${randomUUID()}`,
+          kind,
+          text,
+          origin: { ...(sub.sessionId ? { sessionId: sub.sessionId } : {}), at: Date.now(), via: 'agent' },
+          agentId,
+          subAgentId,
+        });
+      if (!out.ok) {
+        const status = out.error === 'forbidden' ? 403 : out.error === 'not-found' ? 404 : out.error === 'empty' ? 400 : 503;
+        res.status(status).json({ ok: false, error: out.error ?? 'unrecorded' });
+        return;
+      }
+      broadcastSnapshot();
+      scheduleCheckpoint();
+      res.json({ ok: true, id: out.id, ...(out.truncated ? { truncated: true } : {}) });
+    } catch (err) {
+      logger.error('POST /api/agent-ledger failed', err);
+      res.status(500).json({ ok: false, error: 'internal error' });
+    }
+  });
+
+  /**
+   * §5.26 (L) ① — POST /api/agent-recall — 에이전트가 자기 탭 계보의 옛 대화록에서 원문을 찾는다(loopback curl, 토큰 인증). 답은 평문.
+   * 읽는 파일은 서버가 계보에서 짓는다(요청은 경로를 못 준다). 질의·답은 로그에 남기지 않는다.
+   */
+  const sessionRecall = new SessionRecallService({
+    getSub: (id) => subAgentManager.getSub(id),
+    projectNameOf: (agentId) => graphManager.getAgentProjectName(agentId) ?? undefined,
+    ledger: (projectName, lineageId) => graphManager.getSessionLedger(projectName, lineageId)?.entries ?? [],
+    locate: (projectName, sessionId, given) => graphManager.locateTranscript(projectName, sessionId, given),
+  });
+  app.post(SESSION_RECALL_ENDPOINT, subAgentBodyOwnerGuard((id) => subAgentManager.getSub(id)), async (req, res) => {
+    const reply = (status: number, text: string): void => {
+      res.status(status).type('text/plain; charset=utf-8').send(text);
+    };
+    try {
+      const out = await sessionRecall.recall(req.body);
+      reply(out.status, out.text);
+    } catch (err) {
+      logger.error('POST /api/agent-recall failed', err);
+      reply(500, 'internal error');
+    }
+  });
+
+  /**
    * §4 — POST /api/agent-questions — 커스텀/스폰 에이전트가 사용자에게 던지는 질문(1~N) + 제안 프롬프트 신고(loopback curl, 토큰 인증).
    * agent-report 와 같은 골격(id/createdAt 을 찍어 적재·broadcast → IDE 질문 카드). 표시 전용. Hook 에이전트는 지시문이 없어 부르지 않는다.
    */
@@ -10791,44 +11473,39 @@ export async function runServer(): Promise<RunServerHandle> {
    */
   app.post('/api/cmd-terminal-state', (req, res) => {
     try {
-      const body = (req.body ?? {}) as Partial<CmdTerminalSignal>;
-      if (typeof body.termId !== 'string' || !body.termId) {
+      const signal = parseCmdTerminalSignal(req.body);
+      if ('error' in signal) {
+        res.status(400).json({ ok: false, error: signal.error });
+        return;
+      }
+      const outcome = subAgentManager.applyCmdTerminalSignalDetailed(signal);
+      const sub = outcome.changed ? subAgentManager.findSubByTermId(signal.termId) : undefined;
+      if (sub) {
+        // §4 (CMD 2차 ⑪(B)) — 훅 없는 CLI 는 세션 상태가 곧 버블 상태고, 끊긴 턴은 훅이 말해 주지 않는다. 다음 스윕(10초)까지 미루지 않는다.
+        graphManager.recomputeCustomAgentStatus(sub.parentAgentId);
+        broadcastSnapshot();
+        notifyCmdSignal(signal.termId, outcome);
+      }
+      res.json({ ok: true, changed: outcome.changed });
+    } catch (err) {
+      logger.error('POST /api/cmd-terminal-state failed', err);
+      res.status(500).json({ ok: false, error: 'internal error' });
+    }
+  });
+
+  /** §4 (CMD 2차 ⑪(C)) — POST /api/cmd-attention-seen — 사용자가 그 세션 탭을 봤다. 읽지 않은 주의는 서버가 지운다(§3.1). */
+  app.post('/api/cmd-attention-seen', (req, res) => {
+    try {
+      const termId = (req.body as { termId?: unknown } | undefined)?.termId;
+      if (typeof termId !== 'string' || !termId) {
         res.status(400).json({ ok: false, error: 'termId required' });
         return;
       }
-      if (body.state !== 'working' && body.state !== 'idle' && body.state !== 'blocked') {
-        res.status(400).json({ ok: false, error: 'state must be working|idle|blocked' });
-        return;
-      }
-      const changed = subAgentManager.applyCmdTerminalSignal({
-        termId: body.termId,
-        state: body.state,
-        ...(typeof body.reason === 'string' && body.reason.trim() ? { reason: body.reason.trim() } : {}),
-        ...(typeof body.foregroundProcess === 'string' && body.foregroundProcess.trim()
-          ? { foregroundProcess: body.foregroundProcess.trim() }
-          : {}),
-      });
-      if (changed) {
-        broadcastSnapshot();
-        // §4 (④) — blocked 로 **전이한 순간에만** 알린다(상태 에지 = 스팸 방지). 실제 알림은
-        //   Electron 을 아는 desktop main 이 주입한 notifier 가 띄운다(§3.4 의존성 방향).
-        const notifyEnabled = userDefaultsService.get().notifications?.cmdBlocked !== false;
-        if (body.state === 'blocked' && notifyEnabled && cmdBlockedNotifier) {
-          const sub = subAgentManager.findSubByTermId(body.termId);
-          if (sub) {
-            cmdBlockedNotifier({
-              termId: body.termId,
-              agentId: sub.parentAgentId,
-              subAgentId: sub.id,
-              label: sub.label,
-              ...(sub.blockedReason ? { reason: sub.blockedReason } : {}),
-            });
-          }
-        }
-      }
-      res.json({ ok: true, changed });
+      const cleared = subAgentManager.clearCmdAttention(termId);
+      if (cleared) broadcastSnapshot();
+      res.json({ ok: true, cleared });
     } catch (err) {
-      logger.error('POST /api/cmd-terminal-state failed', err);
+      logger.error('POST /api/cmd-attention-seen failed', err);
       res.status(500).json({ ok: false, error: 'internal error' });
     }
   });
@@ -14211,7 +14888,7 @@ export async function runServer(): Promise<RunServerHandle> {
   });
 
   /** PUT /api/retention-settings — 부분 갱신. 정규화(범위 클램프)는 shared 한 곳에서. */
-  app.put('/api/retention-settings', (req, res) => {
+  app.put('/api/retention-settings', async (req, res) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
       // §5.26 — 보존 축에 **숫자가 아닌 칸**이 생겼다(`insuranceMirror` 스위치). 종전처럼 숫자만
@@ -14229,7 +14906,7 @@ export async function runServer(): Promise<RunServerHandle> {
       graphManager.applyAuditRetention();
       // §5.26 보험 저장고도 같은 자리에서 — 여기가 유일하게 "예산을 줄였다"를 아는 순간이라,
       //   빠뜨리면 사용자가 256MB 를 64MB 로 내려도 디스크는 그대로 남는다.
-      if (graphManager.applyInsuranceRetention()) saveCheckpoint();
+      if (await graphManager.applyInsuranceRetention()) saveCheckpoint();
       broadcastSnapshot();
       res.json({ settings, limits: RETENTION_LIMITS, defaults: DEFAULT_RETENTION_SETTINGS });
     } catch (err) {
@@ -14267,13 +14944,12 @@ export async function runServer(): Promise<RunServerHandle> {
         ? TOKEN_SAVER_PRESET_VALUES[presetName]
         : appStateGetTokenSaver();
       const { preset: _ignoredPreset, ...baseValues } = base;
-      const patch: Record<string, number | boolean | string> = { ...baseValues };
-      for (const key of Object.keys(DEFAULT_TOKEN_SAVER_SETTINGS)) {
+      const patch: Record<string, number | boolean> = { ...baseValues };
+      // §5.26 (P) 교대 두 칸은 기본값 표에 키가 없다(끈 사용자는 키가 없다) — 따로 받는다. 프리셋은 이 둘을 건드리지 않는다(위 base 에 없어 지금 값이 남는다).
+      for (const key of [...Object.keys(DEFAULT_TOKEN_SAVER_SETTINGS), 'sessionRollover', 'sessionRolloverMB']) {
         const v = body[key];
         if (typeof v === 'number' && Number.isFinite(v)) patch[key] = v;
         else if (typeof v === 'boolean') patch[key] = v;
-        // (Q) 압축 창은 문자열 축이다 — 목록 밖 값은 정규화가 '' 로 되돌린다.
-        else if (typeof v === 'string' && key === 'autoCompactWindow') patch[key] = v;
       }
       delete patch['preset']; // 값에서 다시 판정한다 — 들어온 이름을 그대로 믿지 않는다(위에서 이미 뺐다).
       const settings = appStateSetTokenSaver(patch as Partial<typeof DEFAULT_TOKEN_SAVER_SETTINGS>);
@@ -14605,10 +15281,10 @@ export async function runServer(): Promise<RunServerHandle> {
   });
 
   /** GET /api/storage-usage — 어디가 몇 MB 인지 실측(디스크를 훑으므로 사용자가 열 때만 돈다). */
-  app.get('/api/storage-usage', (_req, res) => {
+  app.get('/api/storage-usage', async (_req, res) => {
     try {
       const stubInfos = Object.values(graphManager.getStubProjects()).map((m) => m.project);
-      const report = scanStorageUsage([...Object.values(graphManager.getProjects()), ...stubInfos]);
+      const report = await scanStorageUsage([...Object.values(graphManager.getProjects()), ...stubInfos]);
       res.json(report);
     } catch (err) {
       logger.error('GET /api/storage-usage failed', err);
@@ -14617,9 +15293,9 @@ export async function runServer(): Promise<RunServerHandle> {
   });
 
   /** POST /api/storage-cleanup — 사용자가 [정리] 를 눌렀을 때. 무엇을 얼마나 지웠는지 그대로 돌려준다. */
-  app.post('/api/storage-cleanup', (_req, res) => {
+  app.post('/api/storage-cleanup', async (_req, res) => {
     try {
-      const result = runProjectStorageCleanup();
+      const result = await runProjectStorageCleanup();
       let removedEdits = 0;
       let removedPaths = 0;
       for (const inst of graphManager.getInstancesForRetention()) {
@@ -14651,9 +15327,9 @@ export async function runServer(): Promise<RunServerHandle> {
    * GET /api/retention-trash — 휴지통 목록(= 복원 가능한 것). §3.2.3 규칙 4 "조용히 지우지 않는다".
    * 기록 파일 없이 휴지통 폴더를 훑어 만든다 — 파일 자체가 사실이라 기록과 실제가 어긋날 수 없다.
    */
-  app.get('/api/retention-trash', (_req, res) => {
+  app.get('/api/retention-trash', async (_req, res) => {
     try {
-      res.json(listTrash(allProjectInfosForStorage()));
+      res.json(await listTrash(allProjectInfosForStorage()));
     } catch (err) {
       logger.error('GET /api/retention-trash failed', err);
       res.status(500).json({ error: 'Internal server error' });
@@ -18316,6 +18992,7 @@ export async function runServer(): Promise<RunServerHandle> {
   (await import('./services/keywordCleanup.js')).runKeywordCleanupOnce();
 
   // ─── 상태 저장 ───
+  bootStage('state');
 
   const saveScheduler = new SaveScheduler();
 
@@ -18323,22 +19000,24 @@ export async function runServer(): Promise<RunServerHandle> {
   // 체크포인트는 이벤트마다 동기 즉시 저장 — 설정 내구성 우선. 쓰기 증폭은 기능 결함이
   // 아닌 성능 리스크였을 뿐이라 정상 동작에 영향 없음(별도 분기·코얼레스 ❌, 단순=안전).
   /** 체크포인트 저장 (이벤트 발생 시 호출, 동기 즉시 저장). */
+  let storageCleanupTail: Promise<void> = Promise.resolve();
   /**
    * §3.2.3 — 디스크 파일 쪽 정리(부팅 1회 + [정리] 누를 때).
    * 살아있는 서브에이전트의 스트림 파일은 나이와 무관하게 보존한다 — 화면의 대화를 지우면 IDE 를 다시 열 때 빈 화면이다(`deleteAgentStreams` 와 같은 이유).
    * ⚠ `getSnapshot()`(registry) 만으로는 부족하다 — 탭을 닫은 서브에이전트는 `archive` 로 옮겨져 "다시 열기" 목록 소스가 되는데 registry 에 없어 보호에서 샌다(목록엔 있는데 누르면 빈 화면, 실측 2026-08-19). 두 벌을 합쳐 넘긴다.
    */
-  function runProjectStorageCleanup(): StorageCleanupResult {
-    const stubInfos = Object.values(graphManager.getStubProjects()).map((m) => m.project);
-    const projects = [...Object.values(graphManager.getProjects()), ...stubInfos];
-    const protectedSubAgentIds = new Set<string>();
-    for (const subs of Object.values(subAgentManager.getSnapshot())) {
-      for (const s of subs) protectedSubAgentIds.add(s.id);
-    }
-    for (const subs of Object.values(subAgentManager.getArchiveSnapshot())) {
-      for (const s of subs) protectedSubAgentIds.add(s.id);
-    }
-    return runStorageCleanup({ projects, protectedSubAgentIds });
+  function runProjectStorageCleanup(): Promise<StorageCleanupResult> {
+    const protectedSubAgentIds = (): ReadonlySet<string> => {
+      const ids = new Set<string>();
+      for (const group of [subAgentManager.getSnapshot(), subAgentManager.getArchiveSnapshot()]) {
+        for (const subs of Object.values(group)) for (const s of subs) ids.add(s.id);
+      }
+      return ids;
+    };
+    // 두 회차가 같은 폴더를 동시에 훑지 않게 줄을 세운다(부팅 회차가 도는 중에 [정리] 를 누른 경우).
+    const run = storageCleanupTail.then(() => runStorageCleanup({ projects: allProjectInfosForStorage(), protectedSubAgentIds }));
+    storageCleanupTail = run.then(() => undefined, () => undefined);
+    return run;
   }
 
   /**
@@ -18365,6 +19044,9 @@ export async function runServer(): Promise<RunServerHandle> {
     const dirtyOnly = opts?.dirtyOnly === true;
     const now = Date.now();
     const requested = opts?.projectNames ? new Set(opts.projectNames) : null;
+    // §9 (C) — 조용한 프로젝트의 주기 재구축은 한 저장에 하나만(가장 오래 기다린 것). 같이 연 탭은 기한이 같은 순간에 와
+    //   한 저장이 전부 재구축·직렬화하며 멈췄다. 나머지는 다음 저장으로 넘어가고, 바뀐 프로젝트는 지금처럼 전부 저장한다.
+    const quietDue = { name: '', at: Number.POSITIVE_INFINITY };
     const targets = requested
       ? projectNames.filter((name) => requested.has(name))
       : !dirtyOnly
@@ -18375,8 +19057,13 @@ export async function runServer(): Promise<RunServerHandle> {
           const prev = lastSavedProjectState.get(name);
           if (prev === undefined) return true;         // 이 세션에서 아직 한 번도 저장 안 함
           if (prev.version !== version) return true;   // 그래프가 실제로 바뀜
-          return now - prev.at >= CHECKPOINT_QUIET_SWEEP_MS; // 조용해도 주기적으로 한 번은
+          if (now - prev.at >= CHECKPOINT_QUIET_SWEEP_MS && prev.at < quietDue.at) { // 조용해도 주기적으로 한 번은
+            quietDue.name = name;
+            quietDue.at = prev.at;
+          }
+          return false;
         });
+    if (quietDue.name !== '') targets.push(quietDue.name);
 
     if (targets.length > 0) {
       // seq 는 저장 대상만 올린다 — 안 올린 프로젝트는 직렬화 결과가 그대로라 지문 비교가 산다.
@@ -18435,10 +19122,11 @@ export async function runServer(): Promise<RunServerHandle> {
   // ⚠ 정상 종료는 desktop main 의 `before-quit` 가 `flushPendingCheckpointSave()` 를 명시적으로 불러 보장한다 — Electron 종료는 `app.exit(0)` 이라 Node `exit` 이벤트가 안 돌 수 있다. 아래 'exit' 는 최후 그물이다.
   // 창 관리는 `checkpointCoalescer.ts` 단독 소유(테스트로 고정) — 같은 `flushSync()` 를 지나므로 두 번 불려도 두 번 저장되지 않는다.
   const checkpointCoalescer = new CheckpointCoalescer({
-    save: saveCheckpoint,
+    save: (opts) => runMainTask('checkpoint', () => saveCheckpoint(opts)),
+    takeDeferredCostMs: () => saveScheduler.takeDeferredCostMs(),
     baseIntervalMs: CHECKPOINT_BATCH_INTERVAL,
     maxIntervalMs: CHECKPOINT_BATCH_INTERVAL_MAX,
-    backoffFactor: WS_BATCH_BACKOFF_FACTOR,
+    backoffFactor: CHECKPOINT_BATCH_BACKOFF_FACTOR,
     onError: (err, phase) => {
       // 종료 중 저장 실패는 다음 부팅의 §3.2.1-4 백업 복구에 위임한다(정리를 끊지 않는다).
       logger.warn(`checkpoint ${phase} save failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -18546,6 +19234,7 @@ export async function runServer(): Promise<RunServerHandle> {
     let hydratedCount = 0;
     // §9 「시작 화면(스플래시)」 — 복원 진척(표시 전용). 이 반복은 동기라 그동안 메인 스레드가 붙잡히지만,
     //   desktop main 은 메시지 포트로 스플래시에 흘려보내 "몇 번째를 복원하는 중"이 그대로 뜬다.
+    bootStage('projects');
     for (const [bootIndex, meta] of filtered.entries()) {
       reportBootProgress({ phase: 'projects', done: bootIndex, total: filtered.length, label: meta.project.name });
       graphManager.registerStub(meta);
@@ -18563,6 +19252,7 @@ export async function runServer(): Promise<RunServerHandle> {
       }
     }
     reportBootProgress({ phase: 'projects', done: filtered.length, total: filtered.length });
+    bootStage('open-list');
     // §4 — 설정 파일에 언어가 없는 옛 저장분은 복원으로 정해진 언어를 한 번 옮겨 적는다(프로젝트를 다 닫고 재설치해도 남게).
     if (hydratedCount > 0 && !userDefaultsService.get().appearance?.uiLocale) {
       void userDefaultsService.update({ appearance: { uiLocale: graphManager.getUiLocale() } }).catch(() => {});
@@ -18612,12 +19302,19 @@ export async function runServer(): Promise<RunServerHandle> {
     // §3.2.3 — 부팅 시 1회 보존 정리. Claude Code 의 "시작할 때 정리" 타이밍과 같되,
     // 무엇을 얼마나 지웠는지 로그로 남기고(조용히 지우지 않는다) 살아있는 것은 건드리지 않는다.
     // hydrate 직후에 도는 이유: 이 시점이라야 `getProjects()` 가 실제 프로젝트 목록을 준다.
+    // 파일 쪽(대화 기록·첨부·휴지통·보험 저장고)은 수천 개를 훑는 일이라 창이 뜬 뒤 부팅 줄의 맨 끝에서 돈다(§9 (E)).
+    for (const inst of graphManager.getInstancesForRetention()) inst.pruneFileEditRetention();
+    deferStartupJob('storage-cleanup', STORAGE_CLEANUP_ORDER_MS, () => { void runBootStorageCleanup(); });
+  }
+  async function runBootStorageCleanup(): Promise<void> {
     try {
-      runProjectStorageCleanup();
-      for (const inst of graphManager.getInstancesForRetention()) inst.pruneFileEditRetention();
+      await runProjectStorageCleanup();
       // §5.26 (H) 보험 저장고 보존도 부팅 때 같은 자리에서 돌린다 — 안 돌리면 `applyInsuranceRetention()` 이 `PUT /api/retention-settings` 때만 돌아 나이 만료(14일)·고아 회수가 영영 안 돈다(실측 2026-09-09: 금고 76MB 중 고아 blob 177개 22.5MB).
       // 보험은 우리가 프로젝트 폴더에 쓰는 것 중 가장 커질 수 있는 물건이다.
-      if (graphManager.applyInsuranceRetention()) saveCheckpoint();
+      if (await graphManager.applyInsuranceRetention()) {
+        saveCheckpoint();
+        broadcastSnapshot();
+      }
     } catch (err) {
       // 정리 실패는 기동을 막지 않는다 — 용량이 조금 더 남을 뿐이다.
       logger.warn(`Boot storage cleanup failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -18625,6 +19322,7 @@ export async function runServer(): Promise<RunServerHandle> {
   }
   // §9 「시작 화면(스플래시)」 — 복원과 보존 정리를 마쳤다. 남은 기동(세션 복원·감시·타이머)으로 넘어간다(표시 전용).
   reportBootProgress({ phase: 'services' });
+  bootStage('services');
 
   // §5.7 #24 — 기동 때 버블 소스는 체크포인트뿐이다. `scanAllProjects` 로 ~/.claude/sessions/ 를 긁어 시딩하지 않는다 — stale·타 프로젝트 세션이 섞인다. 새 세션은 SessionStart 훅이 맡는다.
 
@@ -18936,6 +19634,19 @@ export async function runServer(): Promise<RunServerHandle> {
   subAgentManager.setAgentConfigResolver((parentAgentId) => graphManager.getAgentConfig(parentAgentId));
   // §5.3 #12-3 — 로컬 도구 판정도 훅 경로와 같은 판정기·같은 자물쇠(열려 있는 모든 프로젝트)를 본다.
   subAgentManager.setAppLinkChecker((q) => appLinkGate.check(q));
+  // §5.26 (P) ③ — 교대가 섰다: 그 마커의 두 표식(장부·못 넘긴 것)을 찍는다(새 세션 id 로는 마커를 못 찾는다).
+  subAgentManager.setOnRolloverCommitted((_sub, from) => {
+    graphManager.markRolloverBriefed(from.markerId);
+    scheduleCheckpoint();
+    broadcastSnapshot();
+  });
+  // §5.26 (P) ⑤ — 새 세션을 못 세웠다: 같은 압축으로는 다시 교대하지 않는다.
+  subAgentManager.setOnRolloverFailed((_sub, from) => {
+    rolloverFailedMarkers.add(from.markerId);
+    capSetSize(rolloverFailedMarkers, SESSION_KEYED_MAP_MAX);
+    scheduleCheckpoint();
+    broadcastSnapshot();
+  });
   subAgentManager.setPathLockResolver((toolName, toolInput, cwd) => (
     findToolLockHitsOnHost(toolName, toolInput, cwd, graphManager.getAllPathLocks())
   ));
@@ -18968,8 +19679,8 @@ export async function runServer(): Promise<RunServerHandle> {
     for (const s of subs) if (s.compactingSince !== undefined) autoGoalSentLists.forget(s.id);
     for (const s of subs) if (s.compactingSince !== undefined) previewRuleSent.forget(s.id);
     const fingerprint = subs
-      // §5.5 #17-24 ⑥ — 압축 중 표식도 화면을 민다(상태는 그대로 active 라 빠지면 라이브 1줄이 모른다).
-      .map((s) => `${s.id}:${s.status}:${s.compactingSince ?? ''}`)
+      // §5.5 #17-24 ⑥ — 압축 중 표식도 화면을 민다(상태는 그대로 active 라 빠지면 라이브 1줄이 모른다). 자동 압축 값도 같다.
+      .map((s) => `${s.id}:${s.status}:${s.compactingSince ?? ''}:${JSON.stringify(subAgentManager.getAutoCompact(s.id) ?? '')}`)
       .join('|');
     const subChanged = lastSubStatusFingerprint.get(parentAgentId) !== fingerprint;
     if (subChanged) lastSubStatusFingerprint.set(parentAgentId, fingerprint);
@@ -19476,7 +20187,7 @@ export async function runServer(): Promise<RunServerHandle> {
       for (const cmd of done) advanceSessionLoop(cmd);
       // §5.5 #17-35 — 검증 닫기. 루프와 같은 자리에서 `pendingCommandId` 대조로 판정을 읽는다.
       for (const cmd of done) advanceVerificationRun(cmd);
-      // §4 (CLI 사양 추종) — 턴 경계 압축. 루프 전진 **뒤**에 본다 — 루프가 이 회차로 `contextMode`
+      // §4 (CLI 사양 추종) (6) — 에이전트가 요청한 압축. 루프 전진 **뒤**에 본다 — 루프가 이 회차로 `contextMode`
       //   정리를 걸었으면 그쪽이 이미 큐에 있어 직렬 가드에 막히므로 두 벌로 쏘지 않는다.
       for (const cmd of done) maybeCompactAfterTurn(cmd, sessionId);
       // §4 API 크레딧 — 한도로 멈춘 명령을 다른 결제 경로로 한 번 잇는다. 같은 큐에 넣으면 아래에서 남는
@@ -19622,7 +20333,7 @@ export async function runServer(): Promise<RunServerHandle> {
     });
 
     // 주기적 세션 스캔 + 제목 해결 + SubAgent 대기열 처리 (통합 루프)
-    setInterval(() => {
+    setInterval(timedMainTask('sweep:session-scan', () => {
       let needsBroadcast = false;
 
       // A quiet canvas no longer resends unchanged positions. Retry failed
@@ -19656,6 +20367,9 @@ export async function runServer(): Promise<RunServerHandle> {
         saveCheckpoint();
       }
 
+      // §4 (CMD 2차 ⑩(D)) — 들은 말의 유효 시간이 지난 CMD 세션의 상태를 다시 낸다. 아래 부모 집계보다 **먼저** — 그 결과를 부모가 읽는다.
+      if (subAgentManager.settleCmdTerminalStates()) broadcastSnapshot();
+
       // 주기적 sweep: 놓친 서브에이전트 종료 콜백 등으로 커스텀 부모 상태가 튀는 케이스 보정
       if (graphManager.recomputeAllCustomAgentStatuses()) {
         broadcastSnapshot();
@@ -19677,28 +20391,19 @@ export async function runServer(): Promise<RunServerHandle> {
         broadcastSnapshot();
         saveCheckpoint();
       }
-    }, SESSION_SCAN_INTERVAL);
+    }), SESSION_SCAN_INTERVAL);
 
     // §5.21 — 비용·토큰 지도 스윕. 훅마다 재파싱하지 않고 이 주기에만 훑으며,
     //   활성 세션만 넘긴 뒤 JSONL 스캐너가 mtime·size 로 한 번 더 걸러 변화 없으면 파일을 열지 않는다.
-    setInterval(() => {
+    setInterval(timedMainTask('sweep:cost-map', () => {
       // §4 (상태바 모델 칸 ③(나)) — 모델 목록 주기 확인도 이 스윕에 얹는다(새 타이머 ❌). 기다리지 않는다 —
       //   할 일이 없으면 `stat` 한 번이고, 바뀐 것이 있으면 서비스 구독이 방송한다.
       void modelRegistryService.refreshIfDue();
-      let changed = false;
-      try {
-        changed = graphManager.sweepCostMaps(modelRegistryService.getRegistry());
-      } catch (err) {
-        logger.debug(`cost map sweep failed: ${err instanceof Error ? err.message : String(err)}`);
-      }
-      if (changed) {
-        broadcastSnapshot();
-        saveCheckpoint();
-      }
-    }, COST_MAP_SWEEP_INTERVAL_MS);
+      sweepCostMap();
+    }), COST_MAP_SWEEP_INTERVAL_MS);
 
     // 파일 존재 확인 + ghost 만료 제거 (별도 주기)
-    setInterval(() => {
+    setInterval(timedMainTask('sweep:file-existence', () => {
       // 파일/폴더 경로 검증 → 사라진 노드 ghost 전환
       sweepFileExistence(saveCheckpoint);
 
@@ -19707,10 +20412,10 @@ export async function runServer(): Promise<RunServerHandle> {
         broadcastSnapshot();
         saveCheckpoint();
       }
-    }, FILE_EXISTENCE_CHECK_INTERVAL);
+    }), FILE_EXISTENCE_CHECK_INTERVAL);
 
     // 자동 idle 전환 스윕 (부모 에이전트 + 서브에이전트) — 30초 간격
-    setInterval(() => {
+    setInterval(timedMainTask('sweep:idle', () => {
       const expiredParents = graphManager.sweepIdleAgents(AGENT_IDLE_THRESHOLD_MS);
       const expiredSubs = subAgentManager.sweepIdle(AGENT_IDLE_THRESHOLD_MS);
       // completed → idle 자동 페이드(AGENT_FADE_DURATION 60초 경과분) — 클릭 dismiss 가 없어도 글로우가 꺼진다.
@@ -19722,12 +20427,12 @@ export async function runServer(): Promise<RunServerHandle> {
         // §5.1 #3-4 (A) — 세션 간 메시지 선이 만료됐다(저장할 것은 없다 — 관찰이라 디스크에 없다).
         broadcastSnapshot();
       }
-    }, AGENT_IDLE_SWEEP_INTERVAL_MS);
+    }), AGENT_IDLE_SWEEP_INTERVAL_MS);
 
     // §9 배경 탭 유휴 해제 — 아무 창도 안 보고 · 일하는 것 없고 · 오래 지난 프로젝트를 stub 으로 내린다.
     //   탭은 그대로 보이고(스냅샷의 stubProjects), 그 탭을 다시 고르면 구독 선언이 자동 hydrate 한다.
     //   힙 압력(§3.2.4 I축)이 걸려 있으면 임계값을 낮춰 먼저 내려놓는다 — 끈 경우(0)는 그대로 끈다.
-    setInterval(() => {
+    setInterval(timedMainTask('sweep:project-unload', () => {
       if (PROJECT_IDLE_UNLOAD_MS <= 0) return;
       const level = pressureLevelOf(sampleMemory());
       const idleMs = level === 'normal'
@@ -19740,7 +20445,21 @@ export async function runServer(): Promise<RunServerHandle> {
         );
         broadcastSnapshot();
       }
-    }, PROJECT_IDLE_UNLOAD_SWEEP_MS);
+    }), PROJECT_IDLE_UNLOAD_SWEEP_MS);
+
+    // §3.2.4 J축 — 조용할 때 회수. 일 = 활성 에이전트 · 명령 처리 중 세션 · 끝나지 않은 대기 명령.
+    //   백그라운드 셸은 세지 않는다 — 몇 시간 도는 개발 서버가 회수를 영영 막으면 안 되고, 회수는 그 셸을 건드리지 않는다.
+    setQuietPurgeStatSource(getQuietPurgeStat);
+    setInterval(timedMainTask('sweep:quiet-purge', () => {
+      let liveWork = graphManager.getActiveAgentCountAll() > 0
+        || subAgentManager.getRunningWorkSummary().sessions > 0;
+      if (!liveWork) {
+        for (const queue of commandQueues.values()) {
+          if (queue.some(isUnfinishedQueuedCommand)) { liveWork = true; break; }
+        }
+      }
+      tickQuietPurge(liveWork);
+    }), QUIET_PURGE_TICK_MS);
 
     // §5.5 #17-9 ⑭(g) — 저장된 판정 설정을 부팅 때 한 번 먹인다. 이후 갱신은 PUT 라우트가 한다.
     //   이 주입이 빠지면 사용자가 꺼 둔 기능이 재기동마다 되살아난다(설정이 저장돼도 안 읽히므로).
@@ -19773,13 +20492,13 @@ export async function runServer(): Promise<RunServerHandle> {
     graphManager.setWebGroupSettings(appStateGetWebGroup());
     // §2.4 — 실행 중 세션 생존 확인(`sessionLivenessProbe.ts`): 10분마다 한 건만 묻는다. `hasLivingWork` 이 참이라 다른 정리 장치가 못 걷는데
     // 실제로는 끝났거나 멈춘 세션을 잡는다 — 마지막 기록의 뜻을 읽어야 해서 코드가 아니라 모델이 답한다. 비동기라 착수만 하고 넘어간다.
-    setInterval(() => {
+    setInterval(timedMainTask('sweep:session-probe', () => {
       subAgentManager.maybeProbeRunningSessions(commandQueues);
-    }, SESSION_PROBE_INTERVAL_MS);
+    }), SESSION_PROBE_INTERVAL_MS);
 
     // §5.3 — 인터럽트(Esc/Ctrl+C)·도구 거부 때 Claude Code 는 Stop 훅을 안 쏴 Hook 버블이 active 로 굳는다.
     // 세션 JSONL 마지막 줄이 인터럽트 sentinel 이면 Stop 을 대신 흉내 낸다(markStop → completed → 60초 fade). markStop 이 broadcast 한다.
-    setInterval(() => {
+    setInterval(timedMainTask('sweep:interrupt', () => {
       // 헤드리스 세션의 실행 표시를 실제 프로세스 생존과 대조해 5초 안에 바로잡는다(자식을 잃고 `active` 가 남으면 [중지]가 헛버튼이 된다).
       // 프로세스가 사라진 세션의 백그라운드 작업 표시를 **먼저** 걷는다 — 남아 있으면 생존 대조가 "아직 도는 중"으로 보고 건너뛰어 유령이 버블을 붙든다.
       const orphanParents = subAgentManager.sweepOrphanedBackgroundTasks();
@@ -19869,21 +20588,21 @@ export async function runServer(): Promise<RunServerHandle> {
         logger.info(`Interrupt reconcile: missing Stop hook → completed (session: ${sessionId.slice(0, 8)})`);
       }
       saveCheckpoint();
-    }, INTERRUPT_RECONCILE_INTERVAL_MS);
+    }), INTERRUPT_RECONCILE_INTERVAL_MS);
 
     // iframe 생사 확인 (포트 TCP 핑) — 5초 간격
-    setInterval(() => {
+    setInterval(timedMainTask('sweep:iframe-ping', () => {
       void graphManager.checkIframesAlive().then((changed) => {
         if (changed) {
           broadcastSnapshot();
           saveCheckpoint();
         }
       });
-    }, 5000);
+    }), 5000);
 
     // §5.14 — 플레이 버블 생사 확인: running 인데 포트가 죽었으면 idle 로. 버블은 지우지 않는다 — 사용자가 지울 때까지 남는 것이 이 기능의 약속이다
     // (§7.11 iframe 위성의 60초 grace 자동 제거와 다르다).
-    setInterval(() => {
+    setInterval(timedMainTask('sweep:play-ping', () => {
       const running = graphManager.getAllPlayBubbles().filter((b) => b.status === 'running');
       if (running.length === 0) return;
       void Promise.all(
@@ -19899,7 +20618,7 @@ export async function runServer(): Promise<RunServerHandle> {
           saveCheckpoint();
         }
       });
-    }, PLAY_ALIVE_SWEEP_MS);
+    }), PLAY_ALIVE_SWEEP_MS);
 
     // 비동기 감시 이벤트 (background shell 포트 탐지 등) → broadcast 연결
     graphManager.setOnSnapshotChange(() => {
@@ -19914,6 +20633,7 @@ export async function runServer(): Promise<RunServerHandle> {
 
   }
 
+  bootStage(null);
   return { app };
 }
 import { hasCodexToolRestrictions, decideCodexTool } from '@vibisual/shared';

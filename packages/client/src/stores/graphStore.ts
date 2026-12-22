@@ -4,7 +4,7 @@ import type { VerificationTarget, VerificationDemoStep, CommandReceipt } from '@
 // §5.5 #17-20 ⑩ — 중단점을 켜고 끄면 붙어 있는 세션에도 바로 밀어 넣는다(단방향: graphStore → debugSessions).
 import { useDebugSessions, pushBreakpointsToSession } from './debugSessions.js';
 import type { BubbleData, ActivityEdge, BashEntry, ServerEntry, AgentEvent, FileEdit, WebEntry, AgentPhase, ProjectInfo, QueuedCommand, SubAgent, RunningSubagentTask, FinishedSubagentTask, ServerKind, PipelineType, PipelineState, AgentConfig, SubAgentStreamEvent, TaskEdge, TaskEdgeForwardMode, TaskEdgeKind, TaskEdgeMessageFormat, TaskEdgeReturnFormat, TaskEdgePriority, TaskEdgeCritiqueTiming, TaskEdgeCritiqueAuthority, TaskEdgeCommandMode, UiLocale, ProjectMetaSnapshot, AppState, AppStatePatch, ClosedTabEntry, CommentBox, CaptureBubble, DebugBreakpoint, AppBubble, PlayBubble, PlayRecipeCandidate, SpecDoc, LabRun, LabVariantConfig, ShelfBubble, ShelfItem, ShelfItemKind, ProjectCostMap, ProjectAuditLog, AuditBoundaryConfig, ProjectInsuranceLedger, Conti, ActiveContiWork, ContiRenderStatus, StoryboardPresetId, ToolDurationEntry, CompactCount, RateLimitInfo,
-  ClaudeUsageInfo, ApiCreditState, ClaudeAuthStatus, ClaudeSetupState, ClaudeSetupProgress, DiagnosticEntry, AutoAgentSummary, AutoAgentRun, ModelRegistry, LocalLlmState, LocalEngineProgress, LocalModelDownloadProgress, UserDefaults, AgentReport, AgentQuestions, AgentReview, ReviewRequest, AgentList, AgentFeedback, AgentFeedbackTargetType, AgentFeedbackVerdict, AutoGoalSummary, PluginFactMap, VerificationRun, VerificationDemo, SpecReadingState, SessionLoop, SessionLoopMode, SessionLoopContextMode, SessionGoal,
+  ClaudeUsageInfo, ApiCreditState, ClaudeAuthStatus, ClaudeAccountsState, ClaudeSetupState, ClaudeSetupProgress, DiagnosticEntry, AutoAgentSummary, AutoAgentRun, ModelRegistry, LocalLlmState, LocalEngineProgress, LocalModelDownloadProgress, UserDefaults, AgentReport, AgentQuestions, AgentReview, ReviewRequest, AgentList, AgentFeedback, AgentFeedbackTargetType, AgentFeedbackVerdict, AutoGoalSummary, PluginFactMap, VerificationRun, VerificationDemo, SpecReadingState, SessionLoop, SessionLoopMode, SessionLoopContextMode, SessionGoal,
   VisualKindCard, GoalActionCard, SessionMessageLink, SessionGoalStatus, SessionGoalStepStatus, VoiceAsrState, VoiceAsrInstallProgress, CodexAuthStatus, CodexSetupState, CodexSetupProgress, CodexModelCatalog, CodexInventory, CodexReviewRun, CodexReviewMode, CodexHookState, EngineChoice, AgentEngineKind } from '@vibisual/shared';
 import type { StreamDensity, CommandDispatchMode, ProjectAgentCounts, SessionMemo, ToolAxis, HeatCurve, TidySort, SkillSharingEntry, SpanGrowth } from '@vibisual/shared';
 // §4 앱 테마 — 사용자 테마 폴더 목록(서버가 읽어 준다).
@@ -1672,7 +1672,15 @@ interface GraphState extends LayoutBoundsState {
   loginGateDismissed: boolean;
   /** 팝업 강제 열기(옵션창 Account 의 [로그인]) / 닫기. 요청이 없으면 자동 판정에 맡긴다. */
   loginGateForced: boolean;
-  setLoginGate: (state: { forced?: boolean; dismissed?: boolean }) => void;
+  /**
+   * §4 Claude 계정 여러 개 (H) — 로그인 창의 대상 슬롯. null = 고른 계정(종전). 값이 있으면 "계정 추가" 로그인이라,
+   * 고른 계정이 로그인돼 있어도 창을 닫지 않는다. 창을 닫으면(`forced:false`·`dismissed:true`) 비운다.
+   */
+  loginGateAccountId: string | null;
+  setLoginGate: (state: { forced?: boolean; dismissed?: boolean; accountId?: string | null }) => void;
+  /** §4 Claude 계정 여러 개 — 저장된 슬롯과 고른 슬롯(서버 스냅샷 `claudeAccounts`). */
+  claudeAccounts: ClaudeAccountsState | null;
+  applyClaudeAccounts: (state: ClaudeAccountsState | undefined) => void;
   /**
    * §4 (첫 실행 설치 온보딩) — `claude` CLI 설치 판정. 글로벌, 비영속.
    * `phase === 'missing' | 'failed'` 이면 설치 게이트가 뜬다(**로그인 게이트보다 앞 단계**).
@@ -2086,7 +2094,9 @@ interface GraphState extends LayoutBoundsState {
   applyContextInsurance: (list: ProjectInsuranceLedger[]) => void;
   /** §7.23 팝업이 열려 있는가(상태바의 컨텍스트 칸이 토글). */
   insurancePopupOpen: boolean;
-  setInsurancePopupOpen: (open: boolean) => void;
+  /** 열 때 고를 갈피 — IDE 대화의 교대 구분선은 장부(`ledger`)로 연다. `null` = 첫 갈피. */
+  insurancePopupTab: 'ledger' | null;
+  setInsurancePopupOpen: (open: boolean, tab?: 'ledger') => void;
 
   // ─── §5.20 스크립트 선반 (Shelf) ───
   /** 서버 스냅샷이 준 선반 목록. 렌더는 `projectName === activeProject` 로 거른다. */
@@ -4495,7 +4505,8 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     return { contextInsurance: list };
   }),
   insurancePopupOpen: false,
-  setInsurancePopupOpen: (open) => set({ insurancePopupOpen: open }),
+  insurancePopupTab: null,
+  setInsurancePopupOpen: (open, tab) => set({ insurancePopupOpen: open, insurancePopupTab: open ? tab ?? null : null }),
   setAuditBoundary: async (projectName, patch) => {
     try {
       const res = await fetch(`${API_BASE}/api/audit-boundary/${encodeURIComponent(projectName)}`, {
@@ -7262,7 +7273,14 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
     const prev = s.claudeAuth;
     // 로그아웃 → 로그인으로 바뀌면 "나중에" 기억을 푼다(다음에 로그아웃되면 다시 물어야 하므로).
     const dismissed = prev?.loggedIn === false && auth.loggedIn ? false : s.loginGateDismissed;
-    return { claudeAuth: auth, loginGateDismissed: dismissed, ...(auth.loggedIn ? { loginGateForced: false } : {}) };
+    // 계정 추가 로그인(대상 슬롯이 있음) 중에는 고른 계정이 로그인돼 있어도 창을 닫지 않는다.
+    const release = auth.loggedIn && s.loginGateAccountId === null;
+    return { claudeAuth: auth, loginGateDismissed: dismissed, ...(release ? { loginGateForced: false } : {}) };
+  }),
+  claudeAccounts: null,
+  applyClaudeAccounts: (state) => set((s) => {
+    const next = structuralShare(s.claudeAccounts, state ?? null);
+    return next === s.claudeAccounts ? {} : { claudeAccounts: next };
   }),
   refreshClaudeAuth: async () => {
     try {
@@ -7278,9 +7296,13 @@ export const useGraphStore = create<GraphState>(batchedNotify<GraphState>((set, 
   },
   loginGateDismissed: false,
   loginGateForced: false,
+  loginGateAccountId: null,
   setLoginGate: (state) => set((s) => ({
     loginGateForced: state.forced ?? s.loginGateForced,
     loginGateDismissed: state.dismissed ?? s.loginGateDismissed,
+    loginGateAccountId: state.accountId !== undefined
+      ? state.accountId
+      : state.forced === false || state.dismissed === true ? null : s.loginGateAccountId,
     ...(state.dismissed === true ? { claudeEntryAgentId: null } : {}),
   })),
 

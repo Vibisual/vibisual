@@ -150,3 +150,52 @@ describe('IDEStatusBar Codex inherited effort', () => {
     expectEffort('medium');
   });
 });
+
+describe('IDEStatusBar pending model', () => {
+  const claudeSession: SubAgent = { ...session, modelName: 'claude-fable-5-2' };
+  beforeEach(() => { fixture.state!.agentConfigs[agent.id] = { model: 'opus', effort: 'xhigh' }; });
+
+  it('shows the running model with its own effort, the saved one, and when it applies', () => {
+    const html = renderBar({
+      ...claudeSession,
+      pendingModel: { model: 'claude-opus-5-5', effort: 'xhigh', runningEffort: 'high', hold: 'turn' },
+    });
+    expect(html).toMatch(/fable-5-2<.*· high<.*opus-5-5 · xhigh<.*ide\.statusBar\.modelPendingTurn\)/);
+    expect(html).toContain('ide.statusBar.modelPendingTurnTip');
+  });
+
+  it('names background work as the reason and does not guess an unknown running effort', () => {
+    const html = renderBar({ ...claudeSession, pendingModel: { model: 'claude-opus-5-5', hold: 'background' } });
+    expect(html).toContain('(ide.statusBar.modelPendingBackground)');
+    expect(html).not.toContain('xhigh');
+  });
+
+  it('keeps saying the switch is under way until the new model first replies', () => {
+    const html = renderBar({ ...claudeSession, pendingModel: { model: 'claude-opus-5-5', effort: 'xhigh', hold: 'starting' } });
+    expect(html).toMatch(/fable-5-2<.*opus-5-5 · xhigh<.*\(ide\.statusBar\.modelPendingStarting\)/);
+  });
+
+  it('shows only the current model once nothing is pending', () => {
+    const html = renderBar({ ...claudeSession, modelName: 'claude-opus-5-5' });
+    expect(html).toContain('>· xhigh<');
+    expect(html).not.toContain('modelPending');
+  });
+});
+
+describe('IDEStatusBar auto-compact chip', () => {
+  const chip = 'ide.statusBar.autoCompact.';
+
+  it('stays off engines that never read the Claude CLI setting', () => {
+    expect(renderBar()).not.toContain(chip);
+    fixture.state!.agentConfigs[agent.id] = { executionMode: 'interactive-terminal', cliKind: 'codex' };
+    expect(renderBar()).not.toContain(chip);
+  });
+
+  it('shows the value the running CLI reported, between tokens and session count', () => {
+    fixture.state!.agentConfigs[agent.id] = { model: 'opus' };
+    const html = renderBar({ ...session, autoCompact: { enabled: false, window: 400_000 } });
+    expect(html).toContain(`${chip}off`);
+    expect(html.indexOf('ide.statusBar.tokens<')).toBeLessThan(html.indexOf(`${chip}off`));
+    expect(html.indexOf(`${chip}off`)).toBeLessThan(html.indexOf('ide.statusBar.sessionOne'));
+  });
+});

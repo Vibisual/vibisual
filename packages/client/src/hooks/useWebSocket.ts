@@ -7,6 +7,7 @@ import { useGraphStore, selectRenderedIDEPaneKeys } from '../stores/graphStore.j
 // §6 — 단축키는 프로젝트가 아니라 기계의 것이라 별도 스토어에 산다(graphStore ❌).
 import { useKeymapStore } from '../stores/keymap.js';
 import { useWebOpenTargetStore } from '../stores/webOpenTarget.js';
+import { useClaudeAutoCompactRev } from '../components/IDE/useClaudeAutoCompact.js';
 import { useIDEActivityBarStore } from '../stores/ideActivityBar.js';
 import { useActivePluginModules } from '../plugins/host.js';
 import { batchStoreNotify } from '../stores/batchedNotify.js';
@@ -257,6 +258,8 @@ export function useWebSocket(
     store.applyV150Metrics(snap.recentToolDurations, snap.compactCounts, snap.rateLimits, snap.claudeUsage);
     // §4 — Claude 로그인 상태(글로벌). 미로그인이면 LoginWindow 가 이 값을 보고 뜬다.
     store.applyClaudeAuth(snap.claudeAuth);
+    // §4 Claude 계정 여러 개 — 저장된 슬롯 목록(Account 탭·로그인 창의 계정 고르기).
+    store.applyClaudeAccounts(snap.claudeAccounts);
     // §4 API 크레딧 — 설정·장부·지금 경로(글로벌). 헤더 필의 점과 사용량 팝업·계정 탭이 이 값을 그린다.
     store.applyApiCredits(snap.apiCredits);
     // §4 OpenAI 비즈니스 크레딧 — 코덱스 판(글로벌). 코덱스 탭의 크레딧 페이지와 헤더 필이 그린다.
@@ -643,6 +646,11 @@ export function useWebSocket(
           case 'user_defaults_updated': {
             // §4 — Options 창의 Apply 를 다른 창들도 즉시 반영.
             store.applyUserDefaults(parsed.payload as import('@vibisual/shared').UserDefaults);
+            break;
+          }
+          case 'claude_auto_compact_updated': {
+            // §4 상태바 자동 압축 칸 — 다른 창에서 CLI 설정을 바꿨다. 값은 싣지 않고 떠 있는 칸이 다시 읽는다.
+            useClaudeAutoCompactRev.getState().bump();
             break;
           }
           case 'app_themes_updated': {

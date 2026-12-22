@@ -48,6 +48,7 @@ function makeState() {
     refreshCodexInventory: vi.fn(),
     agentConfigs: { agent: { provider: { kind: 'codex-cli', modelId: 'model' } } } as Record<string, Partial<AgentConfig>>,
     agentSessionInputs: { 'agent:session': { text: 'Existing draft' } } as Record<string, { text: string }>,
+    subAgents: {} as Record<string, []>,
     setAgentSessionInputText: vi.fn(),
     setIDESkillTab: vi.fn((key: string, tab: string | null) => {
       const next = { ...fixture.skillTabs };

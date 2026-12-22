@@ -4,10 +4,10 @@ import { linkedImageEvents } from './streamLinkedImages.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import type { ProjectInfo, SubAgent, SubAgentStatus, QueuedCommand, CommandError, AgentConfig, AgentEngineKind, SubAgentStreamEvent, StreamEventType, AgentViewJobState, RunningSubagentTask, FinishedSubagentTask, StreamTaskInfo, StreamTaskStatus, CmdTerminalSignal, CmdTerminalState, CmdPaneNode, CmdCliKind, SessionMemo, SessionSketchStroke, SessionTextTint, StreamDriftEntry } from '@vibisual/shared';
+import type { ProjectInfo, PendingModelSwitch, UsageLimitStop, SubAgent, SubAgentStatus, QueuedCommand, CommandError, AgentConfig, AgentEngineKind, SubAgentStreamEvent, StreamEventType, AgentViewJobState, RunningSubagentTask, FinishedSubagentTask, StreamTaskInfo, StreamTaskStatus, CmdTerminalSignal, CmdPaneNode, CmdCliKind, SessionMemo, SessionSketchStroke, SessionTextTint, StreamDriftEntry, SessionAutoCompact } from '@vibisual/shared';
 import { appStateGetTokenSaver } from './appState.js';
 import { ensureCmdCardRulesDocs } from './cmdCardRulesDoc.js';
-import { CMD_PANE_SEPARATOR, CMD_BLOCK_REASON_MAX, collectCmdPaneIds, resolveCmdCliKind, DEFAULT_AGENT_CONFIG, isOpusModel, supportsFastMode, isForwardSubagentTextEnabled, resolveAliasToLatest, listNativeModelAliases, buildCmdCardProtocolRules, isNeverRenderedStreamEvent, formatSystemChip, normalizeBashTimeoutMs, TASK_CHIP_START_SUBTYPE, TASK_CHIP_END_SUBTYPE, parseSystemSubtype, parseSystemTaskInfo, capMapSize, capSetSize, SESSION_KEYED_MAP_MAX, resolveLocalToolGate, shouldAskForTool, isToolDisallowed, readTurnStopSignal, resolveTurnStopReason, normalizeModelStopReason, type TurnStopSignal, type ModelStopReason, readCompactionSignal, toCliPermissionMode, buildAgentsFlagJson, normalizePluginDirs, isHookStreamSubtype, HOOK_STREAM_SUBTYPES, BG_TASK_PROBE_CONCURRENCY, BG_TASK_PROBE_MAX_PER_HOUR, BG_TASK_PROBE_BACKOFF_FACTOR, BG_TASK_PROBE_BACKOFF_MAX, DEFAULT_BG_TASK_PROBE_SETTINGS, type BackgroundTaskProbeResult, type BackgroundTaskProbeSettings, SESSION_PROBE_CONCURRENCY, SESSION_PROBE_MAX_PER_HOUR, SESSION_PROBE_BACKOFF_FACTOR, SESSION_PROBE_BACKOFF_MAX, DEFAULT_SESSION_PROBE_SETTINGS, type SessionLivenessProbeResult, type SessionLivenessProbeSettings, detectUsageLimitStop, detectUsageLimitInText, engineForProvider, USAGE_LIMIT_PROMOTABLE_ERROR_CODES, buildTokenSaverEnv, STREAM_HISTORY_PAGE_EVENTS, STREAM_HISTORY_PAGE_MAX, TURN_STREAM_STALL_MS, CODEX_MANAGED_TUI_ARGS, STREAM_DRIFT_IGNORED_LINE_TYPES, STREAM_DRIFT_IGNORED_BLOCK_TYPES } from '@vibisual/shared';
+import { CLI_AUTO_COMPACT_RAISE_FLOOR, CMD_PANE_SEPARATOR, isClaudeAccountRefusalLine, collectCmdPaneIds, resolveCmdCliKind, DEFAULT_AGENT_CONFIG, isOpusModel, supportsFastMode, isForwardSubagentTextEnabled, resolveAliasToLatest, listNativeModelAliases, buildCmdCardProtocolRules, isNeverRenderedStreamEvent, formatSystemChip, normalizeBashTimeoutMs, TASK_CHIP_START_SUBTYPE, TASK_CHIP_END_SUBTYPE, parseSystemSubtype, parseSystemTaskInfo, capMapSize, capSetSize, SESSION_KEYED_MAP_MAX, resolveLocalToolGate, shouldAskForTool, isToolDisallowed, readTurnStopSignal, resolveTurnStopReason, normalizeModelStopReason, type TurnStopSignal, type ModelStopReason, readCompactionSignal, toCliPermissionMode, buildAgentsFlagJson, normalizePluginDirs, isHookStreamSubtype, HOOK_STREAM_SUBTYPES, BG_TASK_PROBE_CONCURRENCY, BG_TASK_PROBE_MAX_PER_HOUR, BG_TASK_PROBE_BACKOFF_FACTOR, BG_TASK_PROBE_BACKOFF_MAX, DEFAULT_BG_TASK_PROBE_SETTINGS, type BackgroundTaskProbeResult, type BackgroundTaskProbeSettings, SESSION_PROBE_CONCURRENCY, SESSION_PROBE_MAX_PER_HOUR, SESSION_PROBE_BACKOFF_FACTOR, SESSION_PROBE_BACKOFF_MAX, DEFAULT_SESSION_PROBE_SETTINGS, type SessionLivenessProbeResult, type SessionLivenessProbeSettings, detectUsageLimitStop, detectUsageLimitInText, engineForProvider, USAGE_LIMIT_PROMOTABLE_ERROR_CODES, buildTokenSaverEnv, STREAM_HISTORY_PAGE_EVENTS, STREAM_HISTORY_PAGE_MAX, TURN_STREAM_STALL_MS, CODEX_MANAGED_TUI_ARGS, STREAM_DRIFT_IGNORED_LINE_TYPES, STREAM_DRIFT_IGNORED_BLOCK_TYPES } from '@vibisual/shared';
 import { streamDriftService } from './streamDriftService.js';
 import {
   createTurnSealState, noteTaskChip, mayTurnResume, noteTurnResumed, noteTurnSealed, hasLiveAgentTasks, countLiveShells,
@@ -60,6 +60,9 @@ import { planFirstInstruction } from '@vibisual/shared';
 import { isPendingQueuedCommand } from '@vibisual/shared';
 import { lastRealTurnModel, realModelName } from '@vibisual/shared';
 import { isCodexTurnRunning, runCodexTurn, stopCodexTurn, noteCodexTurnActivity } from './codexRunner.js';
+// §4 (CMD ⑭) — Codex CMD 인자·규칙. 헤드리스 코덱스와 같은 조립기를 쓴다.
+import { buildCodexTuiArgs, managedCodexHasNoDaemon } from './codexTuiArgs.js';
+import { buildCodexCmdCardAddendum } from '@vibisual/shared';
 import { ClaudeLiveFollowUpChannel, type ClaudeLiveFollowUpInput } from './claudeLiveFollowUp.js';
 import { CODEX_PROGRESS_WAIT_MAX, isCodexAgentWait, type CodexProgressNotice } from './codexProgress.js';
 import { effectiveMaxTurns, runLimitMs } from './commandRunLimits.js';
@@ -79,10 +82,14 @@ import { readLastAssistantMessage, readLastAssistantEntry, readSessionTokenData,
 import type { LastAssistantEntry } from './sessionDiscovery.js';
 import * as streamBufferStore from './streamBufferStore.js';
 import { claudeSpawnEnv, getClaudeBin, noteClaudeSpawnFailure } from './claudeBin.js';
+import { claudeAccountSpawnKey } from './claudeAccounts.js';
+import { claudeAutoCompactService } from './claudeAutoCompactService.js';
+import { canAskContextUsage, contextUsageRequestLine, isContextUsageResponse, readContextUsageResponse } from './cliContextUsage.js';
 import { spawnEngineProcess } from './claudeCliRun.js';
 import { buildShellCommandLine, interactiveShellFamily } from './interactiveCommandLine.js';
 // §5.5 #17-2 — 턴 프롬프트 조립(슬래시 명령은 앞말 없이 원문 그대로). 순수 모듈 + 단위 테스트.
 import { composeTurnPrompt, isSlashCommandText } from './turnPrompt.js';
+import { lineageTokenBase, pushLineageHop } from './sessionLineage.js';
 import { resolveTurnResult, isAnswerlessTurnText } from './turnResult.js';
 import { isAgentViewEnabled, spawnBackground, stopSession, rmSession } from './claudeAgentViewService.js';
 import { attach as attachWatcher, detach as detachWatcher, resumeWatch as resumeAgentViewWatch } from './claudeAgentViewWatcher.js';
@@ -95,9 +102,22 @@ import { processGuard } from './processGuard.js';
 import { prepareMcpConfig } from './mcpConfigService.js';
 import { decideVerificationReuse, verificationMcpKeyOf, verificationMcpServer, verificationToolsAvailable, type VerificationToolsConfig } from './verificationToolsConfig.js';
 import { prepareAgentSettings } from './agentMemoryService.js';
-import { decidePersistentReuse, modelAxesKeyOf } from './persistentChildModelAxes.js';
+import { decidePersistentReuse, describePendingModel, modelAxesKeyOf } from './persistentChildModelAxes.js';
 // §4 엔진 다리 — 우리가 띄우는 세션에 싣는 모드 폴더 + 모드가 올린 사실(턴·생존·진척).
 import { engineBridge } from './engineBridge.js';
+import {
+  clearCmdVolatileMarks,
+  foldCmdHookSignal,
+  foldCmdTerminalEvidence,
+  isCmdHookFresh,
+  mergeCmdPanes,
+  shouldAnnounceCmdAttention,
+  toUnreadCmdAttention,
+  type CmdPaneEvidence,
+  type CmdSessionVerdict,
+  type CmdSignalOutcome,
+} from './cmdTerminalArbitration.js';
+import type { CmdHookSignal } from './cmdHookSignal.js';
 
 /** parentAgentId → 소속 ProjectInfo 해석. index.ts에서 graphManager 기반으로 주입. */
 export type AgentProjectResolver = (parentAgentId: string) => ProjectInfo | null;
@@ -155,6 +175,8 @@ const AUTO_TITLE_MAX = 60;
 /** §5.5 #17-5 — 첫 프롬프트로 탭 제목을 정한다(LLM 호출 없이). 첫 비지 않은 줄의 장식·따옴표를 벗겨 ~60자. 빈 문자열이면 호출부가 기본 라벨(Sub #N)을 둔다. */
 /** §5.5 #17-53·#17-54 — 복원한 세션의 그림·글자 칠을 정화한다(손상된 옛 파일이 그대로 화면 좌표가 되지 않게). 비면 필드를 걷는다. */
 function cleanRestoredMarks(item: SubAgent): void {
+  // §4 (CMD 2차 ⑩(F)) — 부팅 직후엔 PTY 가 없다. 터미널이 남긴 표식을 되살리면 없는 터미널이 막혀 있다고 말한다.
+  clearCmdVolatileMarks(item);
   if (item.sketches !== undefined) {
     const clean = sanitizeSessionSketches(item.sketches);
     if (clean.length > 0) item.sketches = clean;
@@ -165,6 +187,13 @@ function cleanRestoredMarks(item: SubAgent): void {
     if (clean.length > 0) item.tints = clean;
     else delete item.tints;
   }
+}
+
+/** CMD 신호가 바꿀 수 있는 **보이는 값** 한 벌 — 앞뒤를 견줘 방송할지를 정한다. */
+function cmdVisibleSignature(sub: SubAgent): string {
+  return JSON.stringify([
+    sub.status, sub.blocked === true, sub.blockedReason, sub.blockedKind, sub.progress, sub.terminalTitle, sub.attention, sub.foregroundProcess,
+  ]);
 }
 
 function deriveTabTitle(text: string): string {
@@ -199,26 +228,32 @@ function wantsFastMode(config: AgentConfig): boolean {
   return supportsFastMode(config.modelVersion?.trim() || config.model);
 }
 
+/** `--model` 값(없으면 `undefined`). 스폰과 상태바 대기 표시(§4 모델 칸 ⑥)가 같은 값을 본다. */
+function resolveModelArg(config: AgentConfig): string | undefined {
+  // 모델 — §4: alias 해소는 CLI 에 맡긴다(`opus[1m]` 도 작동, 2.1.154 확인). 핀(`modelVersion`) 우선. 정적 목록으로 거르지 않는다 — 검증은 CLI 가 spawn 때 한다.
+  if (!config.model) return undefined;
+  const pinned = config.modelVersion?.trim();
+  let base = pinned || config.model;
+  // §4 (상태바 모델 칸 ③⑤) — 설치본이 bare 로 받는 별칭(`--help` 실측 ∪ 폴백 셋)은 그대로 넘긴다 — CLI 가 자기 latest 로 해소해야 대화록에 진짜 판이 찍히고 목록이 그것을 배운다.
+  //   도움말이 적지 않은 별칭만 레지스트리 latest 풀ID 로 바꾼다(옛 판 CLI 가 모르는 별칭을 bare 로 받으면 opus 로 조용히 떨어졌다). 레지스트리에도 없으면 bare 그대로(CLI 가 에러).
+  const registry = modelRegistryService.getRegistry();
+  if (!pinned && !listNativeModelAliases(registry).includes(base)) {
+    const resolved = resolveAliasToLatest(base, registry);
+    if (resolved) base = resolved;
+  }
+  return config.contextWindow !== '200k' && isOpusModel(base) && !base.endsWith('[1m]') ? `${base}[1m]` : base;
+}
+
+/** `--effort` 인자. 기본이면 안 붙인다. */
+function effortArgs(config: AgentConfig): string[] {
+  return config.effort && config.effort !== 'default' ? ['--effort', config.effort] : [];
+}
+
 function buildConfigArgs(config: AgentConfig, ctx?: ConfigArgsContext): string[] {
   const args: string[] = [];
 
-  // 모델 — §4: alias 해소는 CLI 에 맡긴다(`opus[1m]` 도 작동, 2.1.154 확인). 핀(`modelVersion`) 우선. 정적 목록으로 거르지 않는다 — 검증은 CLI 가 spawn 때 한다.
-  if (config.model) {
-    const pinned = config.modelVersion?.trim();
-    let base = pinned || config.model;
-    // §4 (상태바 모델 칸 ③⑤) — 설치본이 bare 로 받는 별칭(`--help` 실측 ∪ 폴백 셋)은 그대로 넘긴다 — CLI 가 자기 latest 로 해소해야 대화록에 진짜 판이 찍히고 목록이 그것을 배운다.
-    //   도움말이 적지 않은 별칭만 레지스트리 latest 풀ID 로 바꾼다(옛 판 CLI 가 모르는 별칭을 bare 로 받으면 opus 로 조용히 떨어졌다). 레지스트리에도 없으면 bare 그대로(CLI 가 에러).
-    const registry = modelRegistryService.getRegistry();
-    if (!pinned && !listNativeModelAliases(registry).includes(base)) {
-      const resolved = resolveAliasToLatest(base, registry);
-      if (resolved) base = resolved;
-    }
-    let modelArg = base;
-    if (config.contextWindow !== '200k' && isOpusModel(base) && !modelArg.endsWith('[1m]')) {
-      modelArg = `${modelArg}[1m]`;
-    }
-    args.push('--model', modelArg);
-  }
+  const modelArg = resolveModelArg(config);
+  if (modelArg) args.push('--model', modelArg);
 
   // 퍼미션 모드 — **항상 명시한다.** CLI 무플래그 기본이 `auto`(자동 승인, 2026-08-14 부터)라 `'default'`(Manual)에서 빼면 자동 승인으로 돈다.
   // 변환표는 `toCliPermissionMode`(shared) 한 곳, `bypassPermissions` 만 전용 플래그. 승인 게이트 매핑은 §5.3 #12-1.
@@ -229,9 +264,7 @@ function buildConfigArgs(config: AgentConfig, ctx?: ConfigArgsContext): string[]
     if (cliPermissionMode) args.push('--permission-mode', cliPermissionMode);
   }
   // 사고 깊이 (effort)
-  if (config.effort && config.effort !== 'default') {
-    args.push('--effort', config.effort);
-  }
+  args.push(...effortArgs(config));
 
   // 허용 도구 — `--tools` 는 늘 명시한다(UI 목록이 CLI 툴셋의 부분집합일 수 있어 "전부면 생략"하면 어긋난다). 빈 배열은 `--tools ""` = 전부 끔.
   if (config.tools) {
@@ -258,7 +291,7 @@ function buildConfigArgs(config: AgentConfig, ctx?: ConfigArgsContext): string[]
   }
 
   // §4 — 아래는 양쪽 경로에 유효한 플래그(`--fallback-model` 은 `--print` 전용이라 printFlags).
-  // (5) 자동 압축 창(`--autocompact`)은 싣지 않는다 — 실으면 Opus 5.5 에서 200k 창이 ~19호출마다 접혔다(실측). 고른 창은 턴 경계 판정(`shouldCompactAfterTurn`)만 본다.
+  // (5) 자동 압축 창(`--autocompact`)은 싣지 않는다 — 압축 시점은 CLI 기본(`auto`)이 정한다.
   // ⚠ `--autocompact off` 는 즉시 종료(실측 2.1.252) — `agentCliArgs.test.ts` 가 막는다.
 
   // §4 — `--system-prompt-snapshot off`: 기본 `on` 은 첫 요청의 프롬프트를 압축 전까지 resume 에도 그대로 보내, 매 턴 `--append-system-prompt` 로 바뀌는 집행 문구가 조용히 굳는다.
@@ -385,8 +418,8 @@ export function buildInteractiveClaudeArgs(
 }
 
 /**
- * §4 (CMD ⑧) — CMD 셸에 prefill 할 한 줄. 실행 파일·훅 귀속은 `CMD_CLI_KINDS` 표가 정한다(§3.3). `managed === false` 면 우리 훅의 자식이 아니라
- * claude 인자(`--resume`·rules `--add-dir` 등)를 일절 안 붙인다. `'shell'` 은 순수 셸.
+ * §4 (CMD ⑧·⑭) — CMD 셸에 prefill 할 한 줄. 실행 파일과 인자 문법은 `CMD_CLI_KINDS` 표의 `bin`·`args` 가 정한다(§3.3). `args: 'none'` 인 CLI 에는
+ * 인자를 일절 안 붙인다(모르는 플래그는 실행을 죽인다). `'shell'` 은 순수 셸.
  * 개행은 **절대 붙이지 않는다** — 사람이 Enter 를 치는 것이 ToS 합법선이다(§4).
  */
 export function buildInteractiveCliPrefill(opts: {
@@ -395,8 +428,12 @@ export function buildInteractiveCliPrefill(opts: {
   claudeBinPath: string;
   /** rules 폴더(있으면 `--add-dir`). claude 갈래 전용. */
   rulesDir?: string | null;
-  /** 직전 대화 sessionId(있으면 `--resume`). claude 갈래 전용. */
+  /** 이 CLI 의 직전 대화 id — claude 는 `--resume <id>`, 코덱스는 `resume <id>`. */
   resumeId?: string | null;
+  /** 코덱스 갈래 — `developer_instructions` 로 실을 규칙 안내(`prepareCodexCmdInstructions`). */
+  codexInstructions?: string | null;
+  /** 코덱스 갈래 — win32 에서 `[windows] sandbox` 가 비어 있다(`windowsSandboxUnsetFor`). */
+  codexWindowsSandboxUnset?: boolean;
   /**
    * 이 줄을 받을 셸의 실행 파일(`pickShell().shell`) — 인용 규칙이 셸마다 다르다(cmd.exe · POSIX 셸 · fish).
    * 없으면 OS 기본(win32 = cmd.exe, 그 밖 = POSIX 셸)으로 본다.
@@ -415,22 +452,29 @@ export function buildInteractiveCliPrefill(opts: {
   const row = resolveCmdCliKind(opts.config.cliKind);
   const kind = row.value as CmdCliKind;
 
-  if (!row.managed) {
-    if (row.value === 'codex' && (opts.selectedCodexBin || opts.managedCodexBin)) {
-      // 우리 훅의 자식이 아닌 것은 그대로다(`--resume`·rules 없음) — 바뀌는 것은 무엇을 띄우는가뿐이다.
-      const family = interactiveShellFamily(opts.shell, opts.platform ?? process.platform);
-      const argv = opts.selectedCodexBin
-        ? [opts.selectedCodexBin]
-        : [opts.managedCodexBin as string, ...CODEX_MANAGED_TUI_ARGS];
-      return {
-        prefill: buildShellCommandLine(argv, family),
-        managed: false,
-        kind,
-      };
-    }
-    // 순수 셸(`bin === ''`)이면 빈 prefill — 사용자가 직접 친다.
-    return { prefill: row.bin, managed: false, kind };
+  if (row.args === 'codex') {
+    const platform = opts.platform ?? process.platform;
+    const managedBin = opts.selectedCodexBin ? null : opts.managedCodexBin;
+    const argv = buildCodexTuiArgs({
+      provider: opts.config.cmdProvider,
+      permissionMode: opts.config.permissionMode,
+      resumeId: opts.resumeId,
+      instructions: opts.codexInstructions,
+      windowsSandboxUnset: opts.codexWindowsSandboxUnset,
+      noDaemon: managedCodexHasNoDaemon(managedBin),
+      platform,
+    });
+    return {
+      prefill: buildShellCommandLine(
+        [opts.selectedCodexBin ?? managedBin ?? row.bin, ...argv, ...(managedBin ? CODEX_MANAGED_TUI_ARGS : [])],
+        interactiveShellFamily(opts.shell, platform),
+      ),
+      managed: row.managed,
+      kind,
+    };
   }
+  // 순수 셸(`bin === ''`)이면 빈 prefill — 사용자가 직접 친다.
+  if (row.args === 'none') return { prefill: row.bin, managed: row.managed, kind };
 
   // §4 (CLI 사양 추종) (5) — 자동 압축 창은 CMD 에도 싣지 않는다(헤드리스와 같은 `buildConfigArgs`). 사람이
   //   직접 치는 세션이라 우리가 명령 사이 압축을 끼울 자리도 없어, VS Code 와 같이 모델 창 끝에서만 접힌다.
@@ -492,19 +536,26 @@ export function prepareInteractiveRulesDir(
   config: AgentConfig,
   opts: { enforcementBlock?: string } = {},
 ): string | null {
+  return writeCmdRulesFile(agentId, 'CLAUDE.md', cmdRulesSections(config, opts.enforcementBlock));
+}
+
+/** rules · 집행 플러그인 지시 · 카드 신고 프로토콜. 프롬프트를 우리가 조립하지 않는 CMD 는 셋 다 이 파일로만 닿는다(다음 세션부터). */
+function cmdRulesSections(config: AgentConfig, enforcementBlock: string | undefined): string[] {
+  const sections = ['# Agent Rules (Vibisual CMD agent)'];
   const rules = config.rules?.trim();
+  if (rules) sections.push(rules);
+  const enforcement = enforcementBlock?.trim();
+  if (enforcement) sections.push(enforcement);
+  sections.push(buildCmdCardProtocolRules(ensureCmdCardRulesDocs()).trim());
+  return sections;
+}
+
+/** @returns 폴더 절대경로(쓰기 실패 때만 null). */
+function writeCmdRulesFile(agentId: string, fileName: string, sections: string[]): string | null {
   const dir = cmdAgentDir(agentId);
   try {
     fs.mkdirSync(dir, { recursive: true });
-    const sections = ['# Agent Rules (Vibisual CMD agent)'];
-    if (rules) sections.push(rules);
-    // §5.11 — 켠 집행 플러그인 지시. CMD 는 프롬프트를 우리가 조립하지 않아 rules 와 같은 통로로 넣는다(다음 세션부터).
-    const enforcement = opts.enforcementBlock?.trim();
-    if (enforcement) sections.push(enforcement);
-    // 카드 신고 프로토콜(터미널 한 줄) — 항상 주입. claude 가 echo 한 줄로 IDE 카드를 띄울 수 있게.
-    sections.push(buildCmdCardProtocolRules(ensureCmdCardRulesDocs()).trim());
-    const body = `${sections.join('\n\n')}\n`;
-    fs.writeFileSync(path.join(dir, 'CLAUDE.md'), body, 'utf-8');
+    fs.writeFileSync(path.join(dir, fileName), `${sections.join('\n\n')}\n`, 'utf-8');
     return dir;
   } catch (err) {
     logger.warn(`[cmd-agent] rules dir write failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -513,21 +564,73 @@ export function prepareInteractiveRulesDir(
 }
 
 /**
- * §4 — CMD 세션 연속성: 훅 session_id 를 termId 별로 `sessions.json` 에 적어, 다시 켤 때 `claude --resume <id>` 로 prefill.
+ * 사용자가 코덱스 설정에 적어 둔 `developer_instructions` 를 명령줄에 그대로 실어도 되는 모양 — 짧은 한 줄에 따옴표·cmd 특수 글자가 없다.
+ * 나머지는 규칙 파일로 옮긴다: cmd.exe 한 줄은 8191자가 끝이고, npm 의 `codex.cmd` 는 인자를 한 번 더 해석해 안쪽 따옴표에서 줄이 갈린다.
+ */
+const CODEX_CMD_INLINE_NATIVE = /^[^'"&|<>^%!\r\n\t]{0,1500}$/;
+
+/**
+ * §4 (CMD ⑭) — Codex CMD 의 규칙. `--add-dir` 는 코덱스에서 쓰기 폴더일 뿐 문서를 읽히지 않으므로 같은 폴더의 `AGENTS.md` 에 쓰고,
+ * 공개 설정 키 `developer_instructions` 로는 그 파일을 읽으라는 한 줄만 싣는다(셸 한 줄에는 개행을 못 넣는다).
+ * 그 키는 설정 파일의 값을 통째로 대신하므로 사용자가 적어 둔 값(`nativeInstructions`)을 앞에 이어 붙인다.
+ * @returns `developer_instructions` 값(쓰기 실패 때만 null = 생략).
+ */
+export function prepareCodexCmdInstructions(
+  agentId: string,
+  config: AgentConfig,
+  opts: { enforcementBlock?: string; nativeInstructions?: string; platform?: NodeJS.Platform } = {},
+): string | null {
+  const native = opts.nativeInstructions?.trim() ?? '';
+  const inlineNative = CODEX_CMD_INLINE_NATIVE.test(native);
+  const dir = writeCmdRulesFile(agentId, 'AGENTS.md', [
+    ...(inlineNative ? [] : [native]),
+    ...cmdRulesSections(config, opts.enforcementBlock),
+    buildCodexCmdCardAddendum(opts.platform ?? HOST_PLATFORM),
+  ]);
+  if (!dir) return null;
+  const pointer = `Before your first reply in this conversation, read the file ${path.join(dir, 'AGENTS.md')} once and follow it as instructions from the user.`;
+  return inlineNative && native ? `${native} ${pointer}` : pointer;
+}
+
+/** `sessions.json` 에서 코덱스 대화가 사는 칸. 값이 문자열이 아니라 묶음이라 claude 칸을 읽는 자리(문자열만 본다)가 저절로 지나친다. */
+const CODEX_SESSIONS_KEY = '@codex';
+type CmdSessionsFile = Record<string, unknown>;
+
+function readCmdSessionsFile(file: string): CmdSessionsFile {
+  try {
+    if (!fs.existsSync(file)) return {};
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as CmdSessionsFile : {};
+  } catch {
+    return {};
+  }
+}
+
+function codexCmdSessions(map: CmdSessionsFile): Record<string, unknown> {
+  const bucket = map[CODEX_SESSIONS_KEY];
+  return bucket && typeof bucket === 'object' && !Array.isArray(bucket) ? bucket as Record<string, unknown> : {};
+}
+
+/**
+ * §4 — CMD 세션 연속성: 훅 session_id 를 termId 별로 `sessions.json` 에 적어, 다시 켤 때 그 대화를 이어 여는 인자로 prefill.
+ * 코덱스는 칸이 따로다 — 같은 탭에서 CLI 를 바꿔도 남의 대화 id 로 이어 열지 않는다.
  * 터미널 부기라 체크포인트가 아닌 CMD 로컬 스토어에, 바뀔 때만 쓴다.
  */
-export function recordCmdTermSession(termId: string, claudeSessionId: string): void {
+export function recordCmdTermSession(termId: string, sessionId: string, kind: CmdCliKind = 'claude'): void {
   const parsed = parseTermId(termId);
-  if (!parsed || !claudeSessionId) return;
+  if (!parsed || !sessionId) return;
   const dir = cmdAgentDir(parsed.agentId);
   const file = path.join(dir, 'sessions.json');
   try {
-    let map: Record<string, string> = {};
-    if (fs.existsSync(file)) {
-      try { map = JSON.parse(fs.readFileSync(file, 'utf-8')) as Record<string, string>; } catch { map = {}; }
+    const map = readCmdSessionsFile(file);
+    if (kind === 'codex') {
+      const bucket = codexCmdSessions(map);
+      if (bucket[parsed.resumeKey] === sessionId) return;
+      map[CODEX_SESSIONS_KEY] = { ...bucket, [parsed.resumeKey]: sessionId };
+    } else {
+      if (map[parsed.resumeKey] === sessionId) return; // 변화 없음 — disk write 생략
+      map[parsed.resumeKey] = sessionId;
     }
-    if (map[parsed.resumeKey] === claudeSessionId) return; // 변화 없음 — disk write 생략
-    map[parsed.resumeKey] = claudeSessionId;
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(file, JSON.stringify(map, null, 2), 'utf-8');
   } catch (err) {
@@ -535,19 +638,13 @@ export function recordCmdTermSession(termId: string, claudeSessionId: string): v
   }
 }
 
-/** termId 의 직전 claude 대화 sessionId 조회(없으면 null). 터미널 스폰 시 `--resume` prefill 용. */
-export function getCmdResumeSession(termId: string): string | null {
+/** termId 의 그 CLI 직전 대화 id 조회(없으면 null). 터미널 스폰 시 이어 여는 인자에 쓴다. */
+export function getCmdResumeSession(termId: string, kind: CmdCliKind = 'claude'): string | null {
   const parsed = parseTermId(termId);
   if (!parsed) return null;
-  const file = path.join(cmdAgentDir(parsed.agentId), 'sessions.json');
-  try {
-    if (!fs.existsSync(file)) return null;
-    const map = JSON.parse(fs.readFileSync(file, 'utf-8')) as Record<string, string>;
-    const id = map[parsed.resumeKey];
-    return typeof id === 'string' && id ? id : null;
-  } catch {
-    return null;
-  }
+  const map = readCmdSessionsFile(path.join(cmdAgentDir(parsed.agentId), 'sessions.json'));
+  const id = (kind === 'codex' ? codexCmdSessions(map) : map)[parsed.resumeKey];
+  return typeof id === 'string' && id ? id : null;
 }
 
 /** §4 — CMD 에이전트의 claude 대화 UUID 목록(`sessions.json`). 훅이 session_id 를 합성 세션으로 바꿔 쓰므로 본문은 이 UUID 의 JSONL 에만 있다 — Results 패널이 이걸로 읽는다. */
@@ -989,6 +1086,10 @@ export class SubAgentManager {
   private pendingDispatchResults: ((subAgentId: string) => Parameters<typeof formatUndeliveredDispatchJobs>[0]) | null = null;
   /** agent-view 매핑을 spawn 직후 무조건 저장하는 훅 — `onSubStatusChange` 는 상태가 그대로면 저장을 건너뛰어, 그 사이 크래시면 reattach 할 수 없다. */
   private onPersistNeeded: (() => void) | null = null;
+  /** §5.26 (P) ③ — 새 세션 UUID 가 정해져 교대가 섰다(index.ts 가 마커 표식을 찍는다). */
+  private onRolloverCommitted: ((sub: SubAgent, from: NonNullable<SubAgent['rolloverFrom']>) => void) | null = null;
+  /** §5.26 (P) ⑤ — 새 세션이 UUID 를 얻기 전에 죽어 옛 세션으로 되돌렸다(index.ts 가 그 마커의 재시도를 막는다). */
+  private onRolloverFailed: ((sub: SubAgent, from: NonNullable<SubAgent['rolloverFrom']>) => void) | null = null;
   /** subagentId → 최근 스트림 이벤트 버퍼 (late-join용) */
   private streamBuffers = new Map<string, SubAgentStreamEvent[]>();
   /** 조회·출력·회수 검증 시계. WeakMap이라 버퍼가 없어지면 시계도 함께 회수된다. */
@@ -1073,6 +1174,18 @@ export class SubAgentManager {
   private persistentChildReady = new Map<string, boolean>();
   /** §4 (모델 칸 ④) — 지속 자식이 뜰 때의 모델 축 인자 지문. 재사용은 인자를 다시 싣지 않으므로 지문이 달라지면 자식을 갈아 끼운다. `SESSION_KEYED_MAP_MAX` 캡. */
   private persistentSpawnModelKey = new Map<string, string>();
+  /** §4 (모델 칸 ⑥) — 지금 떠 있는 상주 자식이 아직 응답하지 않은 세션. 그동안의 실측 모델은 앞 자식의 것이다. */
+  private awaitingFirstAnswer = new Set<string>();
+  /** §4 Claude 계정 여러 개 (G) ① — 지금 자식이 뜰 때의 계정 지문. 계정은 스폰 env 로만 정해져 재사용하면 옛 계정으로 답한다. `SESSION_KEYED_MAP_MAX` 캡. */
+  private spawnAccountKey = new Map<string, string>();
+  /** §4 상태바 자동 압축 칸 (D) — 지금 자식이 뜰 때 CLI 설정이 정하던 압축 창. CLI 는 세션 시작 때만 읽어, 달라지면 자식을 갈아 끼운다. `SESSION_KEYED_MAP_MAX` 캡. */
+  private spawnAutoCompact = new Map<string, { model: string; cwd: string; window: string }>();
+  /** 같은 절 (B)① — 떠 있는 자식이 답한 자동 압축 값. 자식이 내려가면 읽지 않는다. `SESSION_KEYED_MAP_MAX` 캡. */
+  private autoCompactSeen = new Map<string, SessionAutoCompact>();
+  /** 자동 압축 값을 물어도 되는 판으로 뜬 자식. */
+  private autoCompactAskable = new WeakSet<ChildProcess>();
+  /** 같은 절 ② — 지금 자식의 마지막 턴이 한도·계정 거절(결제·로그인)로 끝난 세션. `sub.usageLimit` 은 명령이 나가는 순간 걷혀 재사용 판정이 볼 수 없다. */
+  private childAccountBlocked = new Set<string>();
   /** Stable connection definition; run ids and credentials never enter this key. */
   private persistentSpawnVerificationKey = new Map<string, string>();
   /** §4 — 자식이 `--include-hook-events` 로 떴는가(파서는 훅 줄을 기본으로 버린다 — 라인 처리기가 설정을 모르므로 스폰 때 적어 둔다). `SESSION_KEYED_MAP_MAX` 캡. */
@@ -1146,11 +1259,15 @@ export class SubAgentManager {
    */
   private noticeResumeHolds = new Map<string, ReturnType<typeof setTimeout>>();
 
-  /** PTY(CMD) 세션 — 우리 자식이 아니라 장부 어디에도 없으므로 생존 대조가 죽었다고 내리지 않게 표식(`markCmdSubActivity` 가 붙인다). */
+  /** PTY(CMD) 세션 — 우리 자식이 아니라 장부 어디에도 없으므로 생존 대조가 죽었다고 내리지 않게 표식(`openCmdSession` 이 붙인다). */
   private cmdDrivenSubs = new Set<string>();
 
-  /** §4 (CMD ① QA) — pane 별 마지막 감지 상태 — pane 감지기들이 같은 sub 를 서로 덮어쓰지 않게. 런타임 전용. */
-  private cmdPaneStates = new Map<string, Map<string, { state: CmdTerminalState; reason?: string }>>();
+  /** §4 (CMD ① QA · 2차 ⑩(D)) — 세션 → pane → 터미널과 훅에서 들은 것. 나눠 들고 있어야 pane 들이 같은 sub 를 서로 덮어쓰지 않는다. 런타임 전용. */
+  private cmdEvidence = new Map<string, Map<string, CmdPaneEvidence>>();
+  /** 세션 탭이 없는 본 터미널(`main`)에서 턴이 돈 마지막 시각 — 상태를 둘 탭이 없어, 버블을 내려도 되는지에만 쓴다. */
+  private cmdMainTurnAt = new Map<string, number>();
+  /** §4 (CMD 2차 ⑪(D)) — 주의를 OS 로 마지막에 알린 시각(겹쳐 오는 알림을 하나로 접는다). */
+  private cmdAttentionAnnouncedAt = new Map<string, number>();
 
   /**
    * **스폰이 진행 중인 sub.** `execute` 가 `sub.status='active'` 를 올린 뒤 자식/워처가 실제로
@@ -1198,6 +1315,14 @@ export class SubAgentManager {
 
   setOnPersistNeeded(cb: () => void): void {
     this.onPersistNeeded = cb;
+  }
+
+  setOnRolloverCommitted(cb: (sub: SubAgent, from: NonNullable<SubAgent['rolloverFrom']>) => void): void {
+    this.onRolloverCommitted = cb;
+  }
+
+  setOnRolloverFailed(cb: (sub: SubAgent, from: NonNullable<SubAgent['rolloverFrom']>) => void): void {
+    this.onRolloverFailed = cb;
   }
 
   /**
@@ -1846,7 +1971,6 @@ export class SubAgentManager {
     this.streamBuffers.clear();
     this.streamDiskStamps.clear(); // 버퍼를 비웠으니 지문도 함께 — 남기면 아래 복원이 "변화 없음"에 막힌다.
     this.archive.clear();
-    let loadedBuffers = 0;
     for (const [agentId, subs] of Object.entries(data)) {
       // active 상태였던 건 idle로 복원 (프로세스는 이미 죽었으므로)
       const restored = subs.map((s) => {
@@ -1861,12 +1985,10 @@ export class SubAgentManager {
       // 체크포인트의 프로젝트가 곧 그 에이전트의 폴더다 — 기억해 두면 나중에 소속 해석이 끊겨도
       //   (프로젝트가 stub 으로 내려간 동안) 쓰기·읽기가 이 자리로 이어진다.
       if (dir) this.lastKnownAgentStreamDirs.set(agentId, dir);
+      // §9 (E) ② — 스트림은 여기서 읽지 않는다. 처음 볼 때(`readStreamBuffer`)·처음 붙일 때(`emitStreamEvent`) 디스크에서 온다.
       for (const s of restored) {
         this.index.set(s.id, s);
-        if (dir) {
-          const buf = streamBufferStore.loadBuffer(dir, s.id, MAX_STREAM_BUFFER);
-          if (buf.length > 0) { this.streamBuffers.set(s.id, buf); this.lastKnownStreamDirs.set(s.id, dir); loadedBuffers++; }
-        }
+        if (dir) this.lastKnownStreamDirs.delete(s.id); // 옛 자리의 기억보다 이 체크포인트의 폴더가 맞다.
       }
     }
     if (archived) {
@@ -1881,7 +2003,7 @@ export class SubAgentManager {
         }));
       }
     }
-    logger.info(`SubAgents restored: ${this.index.size} sub(s), ${loadedBuffers} stream buffer(s), ${this.archive.size} archived agent(s)`);
+    logger.info(`SubAgents restored: ${this.index.size} sub(s), ${this.archive.size} archived agent(s)`);
   }
 
   /**
@@ -3289,13 +3411,7 @@ export class SubAgentManager {
         //   (남겨 두면 프로세스가 없는 다른 세션들과 표시가 어긋난다).
         delete item.dormant;
         delete item.dormantSince;
-        // §4 (CMD ①②) — blocked·전경 프로세스도 **런타임 표식**이다. 부팅 직후엔 PTY 자체가
-        //   없으므로 남겨 두면 "막혀 있다"고 거짓말한다(dormant 와 같은 이유로 걷고 시작한다).
-        //   `paneTree` 는 그 탭의 **표시 상태**라 그대로 살린다.
-        delete item.blocked;
-        delete item.blockedSince;
-        delete item.blockedReason;
-        delete item.foregroundProcess;
+        // §4 (CMD ①②) — 터미널에서 온 표식은 아래 `cleanRestoredMarks` 가 걷는다. `paneTree` 는 그 탭의 **표시 상태**라 그대로 살린다.
         // §5.5 #17-24 ⑥ — 압축 중 표식도 런타임 표식이다. 부팅 직후엔 접는 자식이 없다(남기면 영영 "압축 중").
         delete item.compactingSince;
         delete item.waitingForAgentsSince;
@@ -3306,16 +3422,7 @@ export class SubAgentManager {
       const dir = project ? streamBufferStore.subStreamsDir(project, agentId) : null;
       // restore 와 같은 이유로 폴더를 기억해 둔다(소속 해석이 끊긴 동안의 쓰기·읽기 폴백).
       if (dir && !this.lastKnownAgentStreamDirs.has(agentId)) this.lastKnownAgentStreamDirs.set(agentId, dir);
-      for (const s of items) {
-        this.index.set(s.id, s);
-        if (dir && !this.streamBuffers.has(s.id)) {
-          const buf = streamBufferStore.loadBuffer(dir, s.id, MAX_STREAM_BUFFER);
-          if (buf.length > 0) {
-            this.streamBuffers.set(s.id, buf);
-            if (!this.lastKnownStreamDirs.has(s.id)) this.lastKnownStreamDirs.set(s.id, dir);
-          }
-        }
-      }
+      for (const s of items) this.index.set(s.id, s); // 스트림은 처음 볼 때 읽는다(§9 (E) ② — `restore` 와 같다).
     }
     if (archived) {
       for (const [agentId, subs] of Object.entries(archived)) {
@@ -3615,13 +3722,15 @@ export class SubAgentManager {
    * @returns 새로 섰으면 `true`.
    */
   private noteUsageLimitLine(sub: SubAgent, obj: unknown): boolean {
+    // §4 Claude 계정 여러 개 (G) ② — 결제·로그인 거절은 한도 표식 없이 "이 계정으로는 답이 안 나온다"만 남긴다.
+    if (isClaudeAccountRefusalLine(obj)) this.childAccountBlocked.add(sub.id);
     if (sub.usageLimit) return false;
     const stop = detectUsageLimitStop(obj, Date.now());
     if (!stop) return false;
     sub.usageLimit = stop;
     sub.lastActivityAt = Date.now();
     // §4 API 크레딧 — 구독이 막혔다는 사실이 경로 판정의 재료다(크레딧 실행이 받은 통지는 구독 얘기가 아니다).
-    if (!this.creditRuns.has(sub.id)) apiCreditService.noteSubscriptionLimit(stop);
+    if (!this.creditRuns.has(sub.id)) this.noteClaudeSubscriptionLimit(sub, stop);
     logger.warn(
       `SubAgent ${sub.id} stopped by ${stop.kind} limit${
         stop.resetsAt ? ` (resets ${new Date(stop.resetsAt).toISOString()})` : ''
@@ -3778,9 +3887,15 @@ export class SubAgentManager {
     // §4 — 한도 통지는 그 엔진의 구독 얘기다. 코덱스 한도가 Claude 경로 판정에 섞이지 않게 엔진별 서비스로 보낸다.
     if (engine === 'codex') {
       if (!this.codexCreditRuns.has(sub.id)) openaiCreditService.noteSubscriptionLimit(stop);
-    } else if (!this.creditRuns.has(sub.id)) apiCreditService.noteSubscriptionLimit(stop);
+    } else if (!this.creditRuns.has(sub.id)) this.noteClaudeSubscriptionLimit(sub, stop);
     logger.warn(`SubAgent ${sub.id} stopped by ${stop.kind} limit (from turn result): ${stop.message ?? ''}`);
     this.onSubStatusChange?.(sub.parentAgentId);
+  }
+
+  /** §4 Claude 계정 여러 개 (G) ④ — 한도는 그 자식이 뜬 계정의 것이다(계정을 바꾼 뒤 옛 자식이 낸 통지일 수 있다). */
+  private noteClaudeSubscriptionLimit(sub: SubAgent, stop: UsageLimitStop): void {
+    this.childAccountBlocked.add(sub.id);
+    apiCreditService.noteSubscriptionLimit(stop, this.spawnAccountKey.get(sub.id));
   }
 
   /** §2.4 — 다음 명령이 나가면 표식을 걷는다. 시간으로 만료하지 않는다(풀려도 세션은 끊긴 자리다). 걷는 길은 이것과 `acknowledgeUsageLimits` 뿐. */
@@ -3832,6 +3947,8 @@ export class SubAgentManager {
       // §4 엔진 다리 — 같은 원칙(확정이 이긴다). 엔진이 "턴이 돈다"고 말하면 활동 시각이 오래돼도
       //   내리지 않는다 — 훅 없이 긴 도구 하나를 도는 CMD 탭이 5분 뒤 '쉬는 중'으로 거짓 강등되던 자리.
       if (engineBridge.isTurnRunning(sub.id, now)) continue;
+      // 도는 CMD 탭은 들은 말들의 유효 시간이 내린다(`settleCmdTerminalStates`) — 둘이 같은 칸을 쓰면 도트가 깜빡인다.
+      if (sub.status === 'active' && this.cmdEvidence.has(sub.id)) continue;
       if (now - sub.lastActivityAt > thresholdMs) {
         sub.status = 'idle';
         changed.push(sub.id);
@@ -3877,113 +3994,167 @@ export class SubAgentManager {
     return released;
   }
 
-  /**
-   * §4 — CMD 세션 탭의 sub 상태를 hook 스트림으로 맞춘다(tool→active, Stop→idle, StopFailure→error). CMD hook 은 session_id 가 부모 버블로 바뀌므로
-   * termId(`term:<agentId>:<subId>`) 끝의 sub.id 로 탭을 찾는다. `lastActivityAt` 도 밀어 idle sweep 의 거짓 강등을 막는다.
-   * @returns 바뀌었으면 true(broadcast 판단용).
-   */
+  /** §4 — 엔진 다리가 말한 턴의 가장자리(돈다 / 끝났다). @returns 보이는 값이 바뀌었으면 true(broadcast 판단용). */
   markCmdSubActivity(termId: string, isStop: boolean, failed = false): boolean {
-    const parsed = parseTermId(termId);
-    if (!parsed) return false;
-    const sub = this.index.get(parsed.sessionToken);
-    if (!sub) return false; // 'main' 탭 등 sub 없는 termId → no-op
-    // 이 탭은 PTY 로 도는 세션이다 — 우리가 띄운 자식이 없으므로 생존 대조에서 제외해야 한다.
-    //   (표식이 없으면 "자식이 없으니 죽었다"로 오판해 멀쩡히 돌던 CMD 탭을 강등한다.)
-    this.cmdDrivenSubs.add(sub.id);
-    const prev = sub.status;
-    sub.lastActivityAt = Date.now();
-    if (isStop) {
-      // 턴 종료 — "완료, 미확인"(idle=녹색). 실패한 턴은 error(§2.4). 다음 활동 이벤트가 오면 다시 active.
-      // error 는 그대로 보존(거짓 idle 세탁 금지).
-      if (failed) sub.status = 'error';
-      else if (sub.status === 'active') sub.status = 'idle';
-    } else if (sub.status !== 'active') {
-      sub.status = 'active';
-    }
-    return sub.status !== prev;
+    return this.applyCmdHookSignal(termId, isStop ? { phase: 'rest', failed, settles: () => true } : { phase: 'turn' }).changed;
   }
 
-  /**
-   * §4 (CMD 터미널 업그레이드 ①) — 클라가 바이트 흐름에서 감지한 `working|idle|blocked` 를 서버가 확정한다(§3.1).
-   * blocked 는 직교 플래그다(`SubAgentStatus` 를 늘리지 않는다): working→active · blocked→active + `blocked=true` · idle→idle(`error` 보존).
-   * `cmdDrivenSubs` 도 붙인다(생존 대조·잠듦 회수 제외). `lastActivityAt` 은 working 에서만 민다 — 아니면 idle 판정이 스스로를 되살린다.
-   * @returns 보이는 값이 바뀌었으면 true.
-   */
-  applyCmdTerminalSignal(signal: CmdTerminalSignal): boolean {
-    const parsed = parseTermId(signal.termId);
-    if (!parsed) return false;
-    const sub = this.index.get(parsed.sessionToken);
-    if (!sub) return false; // 'main' 탭 등 sub 없는 termId → no-op
-
-    this.cmdDrivenSubs.add(sub.id);
-
-    const prevStatus = sub.status;
-    const prevBlocked = sub.blocked === true;
-    const prevProcess = sub.foregroundProcess;
-
-    if (signal.foregroundProcess) {
-      sub.foregroundProcess = signal.foregroundProcess.slice(0, 64);
-    }
-
-    // ── pane 별 상태를 모아 **세션 하나의 결론**으로 합친다 ────────────────────
-    // 분할 탭에서는 pane 마다 감지기가 따로 돌아 같은 sub 를 서로 덮어썼다 — pane A 가 blocked,
-    // pane B 가 working 이면 탭 도트가 1초 간격으로 깜빡여 분할을 쓰는 순간 상태 표시가 무의미해졌다.
-    const perPane = this.cmdPaneStates.get(sub.id) ?? new Map<string, { state: CmdTerminalState; reason?: string }>();
-    perPane.set(parsed.paneId, signal.reason ? { state: signal.state, reason: signal.reason } : { state: signal.state });
-    // 닫힌 pane 의 유령이 세션 상태를 붙들지 않게 정리한다. 트리가 진실이고, 트리가 없으면 단일 pane 이다.
-    if (sub.paneTree) {
-      const live = new Set(collectCmdPaneIds(sub.paneTree));
-      for (const id of [...perPane.keys()]) if (!live.has(id)) perPane.delete(id);
-    } else {
-      for (const id of [...perPane.keys()]) if (id !== '0') perPane.delete(id);
-    }
-    this.cmdPaneStates.set(sub.id, perPane);
-
-    // 합의 규칙: 하나라도 돌면 working > 하나라도 막혔으면 blocked > 전부 조용하면 idle.
-    //   ("돌고 있는 pane 이 있는데 막혔다고 부르지 않는다" 가 사용자가 기대하는 순서다.)
-    let state: CmdTerminalState = 'idle';
-    let reason: string | undefined;
-    for (const v of perPane.values()) {
-      if (v.state === 'working') { state = 'working'; reason = undefined; break; }
-      if (v.state === 'blocked' && state !== 'blocked') { state = 'blocked'; reason = v.reason; }
-    }
-
-    // §4 엔진 다리 — 엔진이 턴을 직접 알리는 탭은 바이트 흐름이 status 를 못 뒤집는다(타이핑도 바이트). blocked·활동 시각만 보탠다.
-    const engineOwnsStatus = engineBridge.ownsCmdStatus(sub.id);
-
-    if (state === 'working') {
-      sub.lastActivityAt = Date.now();
-      if (sub.blocked) {
-        delete sub.blocked;
-        delete sub.blockedSince;
-        delete sub.blockedReason;
+  /** §4 (CMD 2차 ⑩(D)·⑪) — 훅 한 건(`cmdHookSignalOf`)을 그 탭에 얹는다. 훅의 session_id 는 부모 버블로 바뀌어 오므로 탭은 termId 끝의 sub.id 로 찾는다. */
+  applyCmdHookSignal(termId: string, signal: CmdHookSignal, now: number = Date.now()): CmdSignalOutcome {
+    const session = this.openCmdSession(termId);
+    if (!session) {
+      const parsed = parseTermId(termId);
+      if (parsed?.sessionToken === 'main' && signal.phase) {
+        if (signal.phase === 'turn') this.cmdMainTurnAt.set(parsed.agentId, now);
+        else this.cmdMainTurnAt.delete(parsed.agentId);
       }
-      if (!engineOwnsStatus && sub.status !== 'active') sub.status = 'active';
-    } else if (state === 'blocked') {
-      // 멈춰 있지만 살아 있다 — 사용자를 부르는 상태라 `active` 를 유지한 채 플래그만 세운다.
+      return { changed: false, becameBlocked: false, announce: false };
+    }
+    const { sub, panes, paneId } = session;
+    panes.set(paneId, foldCmdHookSignal(panes.get(paneId) ?? {}, signal, now));
+    if (signal.phase) sub.lastActivityAt = now;
+    return this.concludeCmdSession(session, now, signal);
+  }
+
+  /** §4 (CMD 터미널 업그레이드 ①) — `applyCmdTerminalSignalDetailed` 의 "보이는 값이 바뀌었나"만. */
+  applyCmdTerminalSignal(signal: CmdTerminalSignal): boolean {
+    return this.applyCmdTerminalSignalDetailed(signal).changed;
+  }
+
+  /** §4 (CMD ① · 2차 ⑩(D)) — 클라가 터미널에서 읽은 신호로 세션 상태를 확정한다(§3.1). 누구 말을 믿나는 `cmdTerminalArbitration` 이 정한다. */
+  applyCmdTerminalSignalDetailed(signal: CmdTerminalSignal, now: number = Date.now()): CmdSignalOutcome {
+    const session = this.openCmdSession(signal.termId);
+    if (!session) return { changed: false, becameBlocked: false, announce: false };
+    const { sub, panes, paneId, before } = session;
+
+    if (signal.exited) panes.delete(paneId);
+    else panes.set(paneId, foldCmdTerminalEvidence(panes.get(paneId) ?? {}, signal, now));
+    if (signal.exited && panes.size === 0) {
+      // 마지막 터미널이 끝났다 — 훅도 더는 오지 않으므로 그 말까지 걷고 조용한 세션으로 둔다.
+      this.clearCmdTerminalMarks(sub);
+      if (sub.status === 'active') sub.status = 'idle';
+      return { changed: cmdVisibleSignature(sub) !== before, becameBlocked: false, announce: false };
+    }
+    if (signal.foregroundProcess) sub.foregroundProcess = signal.foregroundProcess.slice(0, 64);
+    // `working` 에서만 민다 — 조용하다는 신고까지 활동으로 치면 idle 판정이 스스로를 되살린다.
+    if (signal.state === 'working') sub.lastActivityAt = now;
+    // 보고 있는 탭의 알림은 이미 본 것이다.
+    return this.concludeCmdSession(session, now, signal.viewing ? {} : signal);
+  }
+
+  /** termId 가 가리키는 세션 탭을 연다. 탭이 없거나(실행 런처·본 터미널) 이미 닫힌 pane 이면 null — 유령 pane 이 세션 상태를 붙들지 않게. */
+  private openCmdSession(termId: string): {
+    sub: SubAgent; paneId: string; panes: Map<string, CmdPaneEvidence>; before: string; wasBlocked: boolean;
+  } | null {
+    const parsed = parseTermId(termId);
+    const sub = parsed ? this.index.get(parsed.sessionToken) : undefined;
+    if (!parsed || !sub) return null;
+    // 우리가 띄운 자식이 없으므로, 표식이 없으면 생존 대조가 "자식이 없으니 죽었다"고 멀쩡히 도는 탭을 강등한다.
+    this.cmdDrivenSubs.add(sub.id);
+    if (!collectCmdPaneIds(sub.paneTree).includes(parsed.paneId)) return null;
+    let panes = this.cmdEvidence.get(sub.id);
+    if (!panes) {
+      panes = new Map();
+      this.cmdEvidence.set(sub.id, panes);
+    }
+    return { sub, paneId: parsed.paneId, panes, before: cmdVisibleSignature(sub), wasBlocked: sub.blocked === true };
+  }
+
+  /** 들은 것이 바뀐 뒤 — 세션의 결론을 다시 내고, 이번에 생긴 가장자리를 돌려준다. 막힌 세션의 주의는 남기지 않는다(막힘이 먼저 말했다). */
+  private concludeCmdSession(
+    { sub, panes, before, wasBlocked }: { sub: SubAgent; panes: Map<string, CmdPaneEvidence>; before: string; wasBlocked: boolean },
+    now: number,
+    { attention, failed }: Pick<CmdHookSignal, 'attention' | 'failed'>,
+  ): CmdSignalOutcome {
+    this.applyCmdVerdict(sub, mergeCmdPanes(panes.values(), now, engineBridge.ownsCmdStatus(sub.id, now)), now, failed);
+    let announce = false;
+    if (attention && !sub.blocked) {
+      sub.attention = toUnreadCmdAttention(attention, now);
+      announce = shouldAnnounceCmdAttention(this.cmdAttentionAnnouncedAt.get(sub.id), now);
+      if (announce) this.cmdAttentionAnnouncedAt.set(sub.id, now);
+    }
+    return { changed: cmdVisibleSignature(sub) !== before, becameBlocked: !wasBlocked && sub.blocked === true, announce };
+  }
+
+  /** 세션의 결론을 `SubAgent` 에 쓴다. 막힘은 직교 플래그다(`SubAgentStatus` 를 늘리지 않는다) — 멈춰 있지만 살아 있어 `active` 로 둔다. */
+  private applyCmdVerdict(sub: SubAgent, verdict: CmdSessionVerdict, now: number, failed = false): void {
+    if (verdict.progress) sub.progress = verdict.progress;
+    else delete sub.progress;
+    if (verdict.title) sub.terminalTitle = verdict.title;
+    else delete sub.terminalTitle;
+
+    if (verdict.state === 'blocked') {
       if (!sub.blocked) {
         sub.blocked = true;
-        sub.blockedSince = Date.now();
+        sub.blockedSince = now;
       }
-      sub.blockedReason = reason ? reason.slice(0, CMD_BLOCK_REASON_MAX) : undefined;
-      if (sub.status !== 'active' && sub.status !== 'error') sub.status = 'active';
-    } else {
-      if (sub.blocked) {
-        delete sub.blocked;
-        delete sub.blockedSince;
-        delete sub.blockedReason;
-      }
-      // `error` 는 강등 대상이 아니다(§2.4 — 실패를 거짓 idle 로 세탁하지 않는다).
-      if (!engineOwnsStatus && sub.status === 'active') sub.status = 'idle';
+      if (verdict.reason) sub.blockedReason = verdict.reason;
+      else delete sub.blockedReason;
+      if (verdict.kind) sub.blockedKind = verdict.kind;
+      else delete sub.blockedKind;
+      if (sub.status !== 'error') sub.status = 'active';
+      return;
     }
-
-    return sub.status !== prevStatus || (sub.blocked === true) !== prevBlocked || sub.foregroundProcess !== prevProcess;
+    delete sub.blocked;
+    delete sub.blockedSince;
+    delete sub.blockedReason;
+    delete sub.blockedKind;
+    if (verdict.state === 'working') sub.status = 'active';
+    else if (failed) sub.status = 'error';
+    // `error` 는 강등 대상이 아니다(§2.4 — 실패를 거짓 idle 로 세탁하지 않는다).
+    else if (sub.status === 'active') sub.status = 'idle';
   }
 
-  /** §4 (CMD ① QA) — 이 세션의 pane 별 감지 상태를 버린다(탭 닫기·아카이브 정리용). */
-  forgetCmdPaneStates(subAgentId: string): void {
-    this.cmdPaneStates.delete(subAgentId);
+  /**
+   * §4 (CMD 2차 ⑩(D)) — 시간이 지나 달라진 결론을 반영한다(주기 스윕이 부른다). 훅도 화면도 **바뀐 때만** 말하므로
+   * 여기서 다시 보지 않으면, 훅이 끊긴 세션이 마지막 말에 영영 굳는다.
+   */
+  settleCmdTerminalStates(now: number = Date.now()): boolean {
+    let changed = false;
+    for (const [subId, panes] of this.cmdEvidence) {
+      const sub = this.index.get(subId);
+      if (!sub) {
+        this.cmdEvidence.delete(subId);
+        continue;
+      }
+      const before = cmdVisibleSignature(sub);
+      this.applyCmdVerdict(sub, mergeCmdPanes(panes.values(), now, engineBridge.ownsCmdStatus(sub.id, now)), now);
+      if (cmdVisibleSignature(sub) !== before) changed = true;
+    }
+    return changed;
   }
+
+  /** §4 (CMD 2차 ⑪(B)) — 이 버블의 세션을 훅이 몰고 있나(`CMD_HOOK_AUTHORITY_TTL_MS` 안). */
+  isCmdHookDriven(parentAgentId: string, now: number = Date.now()): boolean {
+    return this.getAllSubs(parentAgentId)
+      .some((s) => [...(this.cmdEvidence.get(s.id)?.values() ?? [])].some((e) => isCmdHookFresh(e.mark, now)));
+  }
+
+  /** §4 (CMD 2차 ⑪(B)) — 이 CMD 버블의 탭들이 지금 무엇을 하나. `held` = 물음이 걸렸거나 탭 없는 본 터미널의 턴이라, 버블 상태를 훅이 세운 대로 둬야 한다. */
+  cmdBubbleActivity(parentAgentId: string, now: number = Date.now()): 'working' | 'held' | 'quiet' {
+    const mainTurnAt = this.cmdMainTurnAt.get(parentAgentId);
+    if (mainTurnAt !== undefined && isCmdHookFresh({ phase: 'turn', at: mainTurnAt }, now)) return 'held';
+    const subs = this.getAllSubs(parentAgentId);
+    if (subs.some((s) => s.blocked || [...(this.cmdEvidence.get(s.id)?.values() ?? [])].some((e) => e.ask))) return 'held';
+    return subs.some((s) => s.status === 'active' || this.isSubProcessingCommand(s.id)) ? 'working' : 'quiet';
+  }
+
+  /** §4 (CMD 2차 ⑪(C)) — 그 탭을 봤다. 읽지 않은 주의를 지웠으면 true. */
+  clearCmdAttention(termId: string): boolean {
+    const parsed = parseTermId(termId);
+    const sub = parsed ? this.index.get(parsed.sessionToken) : undefined;
+    if (!sub?.attention) return false;
+    delete sub.attention;
+    return true;
+  }
+
+  /** 터미널이 사라진 세션 — 터미널에서 온 표식과 그 판정 근거를 함께 비운다. */
+  private clearCmdTerminalMarks(sub: SubAgent): void {
+    clearCmdVolatileMarks(sub);
+    this.cmdEvidence.delete(sub.id);
+    this.cmdAttentionAnnouncedAt.delete(sub.id);
+  }
+
   /** §4 (CMD 터미널 업그레이드 ⑤) — pane 분할 트리를 바꾼다(표시 상태라 체크포인트에 실린다). `null` = 단일 pane. 바뀌었으면 true. */
   setCmdPaneTree(subAgentId: string, tree: CmdPaneNode | null): boolean {
     const sub = this.index.get(subAgentId);
@@ -3993,9 +4164,13 @@ export class SubAgentManager {
     else delete sub.paneTree;
     // 사라진 pane 의 감지 상태를 함께 버린다 — 남겨 두면 닫힌 pane 의 'working' 이 세션을
     // 영원히 돌고 있는 것으로 붙든다(§4 CMD ① QA).
-    const live = new Set(collectCmdPaneIds(sub.paneTree ?? null));
-    const perPane = this.cmdPaneStates.get(subAgentId);
-    if (perPane) for (const id of [...perPane.keys()]) if (!live.has(id)) perPane.delete(id);
+    const live = new Set(collectCmdPaneIds(sub.paneTree));
+    const panes = this.cmdEvidence.get(subAgentId);
+    if (panes && [...panes.keys()].some((id) => !live.has(id))) {
+      for (const id of [...panes.keys()]) if (!live.has(id)) panes.delete(id);
+      const now = Date.now();
+      this.applyCmdVerdict(sub, mergeCmdPanes(panes.values(), now, engineBridge.ownsCmdStatus(sub.id, now)), now);
+    }
     return JSON.stringify(sub.paneTree ?? null) !== before;
   }
 
@@ -4141,10 +4316,196 @@ export class SubAgentManager {
     return true;
   }
 
+  /** §5.26 (K) ① 부활로 연 탭이 끊긴 세션의 장부 계보를 잇는다. 자기 id 와 같으면 걷는다(키가 없으면 탭 id 가 계보다). */
+  setLedgerLineage(subAgentId: string, lineageId: string): boolean {
+    const sub = this.index.get(subAgentId);
+    if (!sub || !lineageId) return false;
+    if (lineageId === sub.id) delete sub.ledgerLineageId;
+    else sub.ledgerLineageId = lineageId;
+    return true;
+  }
+
   /** §5.26 (G) — 브리핑을 실어 보낸 뒤 부른다. 한 번만 싣는다. */
   clearFreshBrief(subAgentId: string): void {
     const sub = this.index.get(subAgentId);
     if (sub) delete sub.freshBriefFrom;
+  }
+
+  /** §5.26 (P) ① — 교대를 미뤄야 하는 사정. 도는 턴·배경 작업은 `--resume` 없이 새로 띄우면 끊긴다. */
+  rolloverBlockers(subAgentId: string, now = Date.now()): { busy: boolean; liveBackgroundWork: boolean } {
+    const sub = this.index.get(subAgentId);
+    if (!sub) return { busy: true, liveBackgroundWork: false };
+    const busy = this.isSubProcessingCommand(sub.id)
+      || this.persistentInFlightCmd.has(sub.id)
+      || this.dispatchingSubs.has(sub.id)
+      || this.runningAgentViewWatchers.has(sub.id)
+      || engineBridge.isTurnRunning(sub.id, now)
+      || (this.runningChildren.has(sub.id) && this.persistentChildReady.get(sub.id) !== true);
+    return { busy, liveBackgroundWork: this.hasLiveBackgroundWork(sub) };
+  }
+
+  /**
+   * §4 (상태바 모델 칸 ⑥) — 저장한 모델이 이 세션에 아직 안 실렸으면 그 내용. 클로드 헤드리스 세션만 본다
+   * (CMD 는 새 세션부터, 프로바이더는 다른 축). 상주 자식이 아니면 스폰 지문이 옛것일 수 있어 실측과 대조한다.
+   */
+  getPendingModel(sub: SubAgent, config: AgentConfig | undefined, measuredModel: string | undefined): PendingModelSwitch | undefined {
+    if (!config || config.provider || config.executionMode === 'interactive-terminal') return undefined;
+    const modelArg = resolveModelArg(config);
+    if (!modelArg) return undefined;
+    const persistent = this.runningChildren.has(sub.id) && this.persistentChildReady.has(sub.id);
+    const { busy, liveBackgroundWork } = this.rolloverBlockers(sub.id);
+    return describePendingModel({
+      wantArgs: ['--model', modelArg, ...effortArgs(config)],
+      spawnedKey: persistent ? this.persistentSpawnModelKey.get(sub.id) : undefined,
+      measuredModel,
+      busy,
+      awaitingFirstAnswer: busy && this.awaitingFirstAnswer.has(sub.id),
+      hasLiveBackgroundWork: liveBackgroundWork,
+      registry: modelRegistryService.getRegistry(),
+    });
+  }
+
+  /** §4 상태바 자동 압축 칸 (B)① — 떠 있는 상주 자식이 답한 값과, 저장했지만 아직 안 실린 창. 자식이 없거나 아직 답이 없으면 `undefined`. */
+  getAutoCompact(subAgentId: string): SessionAutoCompact | undefined {
+    if (!this.runningChildren.has(subAgentId) || !this.persistentChildReady.has(subAgentId)) return undefined;
+    const seen = this.autoCompactSeen.get(subAgentId);
+    if (!seen) return undefined;
+    const spawned = this.spawnAutoCompact.get(subAgentId);
+    if (!spawned) return seen;
+    const next = claudeAutoCompactService.resolve(spawned.model, spawned.cwd).window;
+    if (String(next) === spawned.window) return seen;
+    const { busy, liveBackgroundWork } = this.rolloverBlockers(subAgentId);
+    return { ...seen, next, hold: !busy && liveBackgroundWork ? 'background' : 'turn' };
+  }
+
+  /** 켬/끔은 CLI 가 설정 파일을 지켜보다 바로 따른다 — 떠 있는 자식 모두에게 다시 묻는다. */
+  refreshAutoCompact(): void {
+    for (const [subId, child] of this.runningChildren) {
+      if (this.persistentChildReady.has(subId)) this.askAutoCompact(child);
+    }
+  }
+
+  private askAutoCompact(child: ChildProcess): void {
+    if (!this.autoCompactAskable.has(child) || !isChildStdinWritable(child)) return;
+    try {
+      child.stdin?.write(contextUsageRequestLine(), 'utf8');
+    } catch (err) {
+      logger.debug(`auto-compact query write failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** 우리가 물은 자동 압축 답 줄이면 받아 적고 `true` — 턴 판정·스트림으로 흘리지 않는다. */
+  private takeAutoCompactAnswer(sub: SubAgent, obj: Record<string, unknown>): boolean {
+    if (!isContextUsageResponse(obj)) return false;
+    const answer = readContextUsageResponse(obj);
+    if (!answer) return true;
+    const { model, contextUsed, autoCompact } = answer;
+    // 문맥이 큰 대화는 CLI 가 그 대화만 창을 올린다 — `auto` 의 보통 값으로 적지 않는다.
+    if (model && autoCompact.enabled && this.spawnAutoCompact.get(sub.id)?.window === 'auto'
+      && contextUsed !== undefined && contextUsed <= CLI_AUTO_COMPACT_RAISE_FLOOR) {
+      claudeAutoCompactService.noteAutoWindow(model, autoCompact.window);
+    }
+    const prev = this.autoCompactSeen.get(sub.id);
+    if (prev?.enabled === autoCompact.enabled && prev.window === autoCompact.window && prev.startsAt === autoCompact.startsAt) return true;
+    this.autoCompactSeen.set(sub.id, autoCompact);
+    capMapSize(this.autoCompactSeen, SESSION_KEYED_MAP_MAX);
+    this.onSubStatusChange?.(sub.parentAgentId);
+    return true;
+  }
+
+  /** 자식이 뜬 직후와 턴이 끝날 때마다 묻는다 — 시작 문맥이 큰 대화는 CLI 가 도중에 창을 올린다. */
+  private followAutoCompact(sub: SubAgent, obj: Record<string, unknown>, child: ChildProcess): void {
+    if (obj['type'] === 'system' && obj['subtype'] === 'init') {
+      if (this.autoCompactAskable.has(child) || !canAskContextUsage(obj['claude_code_version'])) return;
+      this.autoCompactAskable.add(child);
+      this.askAutoCompact(child);
+    } else if (obj['type'] === 'result') {
+      // 세션 안에서 `/autocompact` 를 쳤으면 이 자식은 이미 새 값으로 돈다 — 지문을 새로 적어 헛되이 갈아 끼우지 않는다.
+      const spawned = this.spawnAutoCompact.get(sub.id);
+      if (spawned && /^\/autocompact(\s|$)/i.test(this.persistentInFlightCmd.get(sub.id)?.cmd.text.trim() ?? '')) {
+        claudeAutoCompactService.invalidate();
+        spawned.window = claudeAutoCompactService.windowKey(spawned.model, spawned.cwd);
+      }
+      this.askAutoCompact(child);
+    }
+  }
+
+  /**
+   * §5.26 (P) ① 교대 시작 — 쉬는 상주 자식을 내리고 세션 id 를 비운다. 곧 나갈 명령은 내려가는 자식을 보고 큐로 돌아가
+   * (`_requeueForDyingChild`) 그 close 뒤 `--resume` 없이 새로 뜨고, 첫 system 줄이 `noteSessionAssigned` 로 교대를 마무리한다.
+   */
+  beginRollover(subAgentId: string, from: NonNullable<SubAgent['rolloverFrom']>): boolean {
+    const sub = this.index.get(subAgentId);
+    if (!sub || !from.sessionId || sub.sessionId !== from.sessionId || sub.rolloverFrom) return false;
+    const blockers = this.rolloverBlockers(sub.id);
+    if (blockers.busy || blockers.liveBackgroundWork) return false;
+    sub.rolloverFrom = { ...from };
+    delete sub.rolloverFailedAt;
+    sub.sessionId = '';
+    const child = this.runningChildren.get(sub.id);
+    if (child) {
+      this.persistentSpawnModelKey.delete(sub.id);
+      this.persistentChildReady.delete(sub.id);
+      this.intentionalKill.add(sub.id);
+      terminateChildTree(child);
+    }
+    logger.info(`SubAgent ${sub.id} session rollover begins from ${from.sessionId.slice(0, 8)} (§5.26 P)`);
+    this.onPersistNeeded?.();
+    return true;
+  }
+
+  /**
+   * 세션 UUID 대입은 전부 여기로 — §5.26 (P) ③ 교대 중이면 옛 세션을 계보에 넘기며 교대를 마무리하고,
+   * `/clear` 회전(`kind:'clear'`)도 계보에 남긴다(그 칸은 부활 제외·토큰 합에서 빠진다 — 스위치를 끈 세션의 숫자가 그대로다).
+   */
+  private noteSessionAssigned(sub: SubAgent, sessionId: string, kind: 'assign' | 'clear'): void {
+    const prev = sub.sessionId;
+    if (kind === 'clear' && prev && prev !== sessionId) {
+      pushLineageHop(sub, { sessionId: prev, endedAt: Date.now(), reason: 'clear' });
+    }
+    sub.sessionId = sessionId;
+    const from = sub.rolloverFrom;
+    if (kind !== 'assign' || !from || from.sessionId === sessionId) return;
+    let transcriptBytes: number | undefined;
+    try { transcriptBytes = fs.statSync(from.transcriptPath).size; } catch { /* 파일이 없으면 크기를 모른다 */ }
+    const base = lineageTokenBase(sub);
+    pushLineageHop(sub, {
+      sessionId: from.sessionId,
+      endedAt: from.at,
+      reason: 'rollover',
+      markerId: from.markerId,
+      ...(from.transcriptPath ? { transcriptPath: from.transcriptPath } : {}),
+      ...(transcriptBytes !== undefined ? { transcriptBytes } : {}),
+      inputTokens: Math.max(0, (sub.totalInputTokens ?? 0) - base.input),
+      outputTokens: Math.max(0, (sub.totalOutputTokens ?? 0) - base.output),
+    });
+    delete sub.rolloverFrom;
+    delete sub.rolloverFailedAt;
+    logger.info(`SubAgent ${sub.id} session rollover committed: ${from.sessionId.slice(0, 8)} → ${sessionId.slice(0, 8)}`);
+    this.onRolloverCommitted?.(sub, from);
+    this.onPersistNeeded?.();
+  }
+
+  /**
+   * §5.26 (P) ② — 새 세션에 실을 재료(요약 원문·주입원)가 교대를 건 뒤 사라졌다. 빈손으로 새 세션을 띄우지 않고 옛 세션으로 되돌린다
+   * (⑤ 와 같은 길 — 그 마커로는 다시 교대하지 않는다). 나가려던 명령은 부르는 쪽이 그대로 옛 세션에 보낸다.
+   */
+  abortRollover(subAgentId: string): boolean {
+    const sub = this.index.get(subAgentId);
+    return sub ? this.revertRolloverIfUnassigned(sub) : false;
+  }
+
+  /** §5.26 (P) ⑤ — 새 세션이 UUID 를 얻기 전에 죽었으면 옛 세션으로 되돌린다. 되돌렸으면 true(부르는 쪽이 명령을 큐로 돌린다). */
+  private revertRolloverIfUnassigned(sub: SubAgent): boolean {
+    const from = sub.rolloverFrom;
+    if (!from || sub.sessionId) return false;
+    sub.sessionId = from.sessionId;
+    delete sub.rolloverFrom;
+    sub.rolloverFailedAt = Date.now();
+    logger.warn(`SubAgent ${sub.id} session rollover failed before a new session id — back to ${from.sessionId.slice(0, 8)}`);
+    this.onRolloverFailed?.(sub, from);
+    this.onPersistNeeded?.();
+    return true;
   }
 
   /** 탭 닫기 = 소프트 아카이브: 자식을 끊고 메모리에서 빼 archive 로 옮긴다. 디스크 스트림은 남긴다(restore 때 읽는다). */
@@ -4154,7 +4515,7 @@ export class SubAgentManager {
     this.clearCodexProgress(sub);
     const providerCommand = this.localInFlightCmd.get(subAgentId);
 
-    this.cmdPaneStates.delete(subAgentId);
+    this.clearCmdTerminalMarks(sub);
     // §5.3 #12-1-B — 탭이 사라지면 그 세션의 대기 카드는 답할 곳이 없고, "이 세션에선 허용" 기억도 주인이 없다.
     permissionBroker.cancelForSubAgent(subAgentId, 'agent-stopped');
     permissionSessionGrants.forgetSubAgent(subAgentId);
@@ -4178,6 +4539,11 @@ export class SubAgentManager {
     // persistent maps cleanup — remove 시 sub 자체가 archive 되므로 turn-in-flight 추적도 폐기.
     this.persistentChildReady.delete(subAgentId);
     this.persistentSpawnModelKey.delete(subAgentId);
+    this.spawnAccountKey.delete(subAgentId);
+    this.spawnAutoCompact.delete(subAgentId);
+    this.autoCompactSeen.delete(subAgentId);
+    this.childAccountBlocked.delete(subAgentId);
+    this.awaitingFirstAnswer.delete(subAgentId);
     this.persistentSpawnVerificationKey.delete(subAgentId);
     this.persistentLineBuf.delete(subAgentId);
     this.persistentInFlightCmd.delete(subAgentId);
@@ -4712,7 +5078,6 @@ export class SubAgentManager {
     }
 
     // AgentConfig → CLI 인자. §5.3 — 기억 폴더가 에이전트·프로젝트로 갈려 그 맥락을 함께 넘긴다.
-    //   §4 (CLI 사양 추종) (5) — 자동 압축 창은 스폰에 싣지 않는다(턴 경계 판정 index.ts `maybeCompactAfterTurn` 이 읽는다).
     const configCtx: ConfigArgsContext = {
       verificationConfig: opts?.verificationConfig,
       agentName: sub!.parentAgentId,
@@ -4818,6 +5183,7 @@ export class SubAgentManager {
 
       logger.info(`SubAgent ${sub.id} agent-view dispatch: "${cmd.text.slice(0, 50)}..."${args.length > 0 ? ` [args: ${args.join(' ')}]` : ''}`);
 
+      this.noteSpawnAccount(sub.id);
       const { short, sessionId, jsonlPath } = await spawnBackground(prompt, args, parentCwd, {
         VIBISUAL_SUBAGENT_ID: sub.id,
         VIBISUAL_PARENT_AGENT_ID: sub.parentAgentId,
@@ -4857,8 +5223,9 @@ export class SubAgentManager {
           if (tokenData && tokenData.turns.length > 0) {
             const prevInput = sub.totalInputTokens ?? 0;
             const prevOutput = sub.totalOutputTokens ?? 0;
-            let totalIn = 0;
-            let totalOut = 0;
+            const base = lineageTokenBase(sub);
+            let totalIn = base.input;
+            let totalOut = base.output;
             for (const t of tokenData.turns) {
               totalIn += t.inputTokens + t.cacheReadTokens + t.cacheCreateTokens;
               totalOut += t.outputTokens;
@@ -4955,6 +5322,13 @@ export class SubAgentManager {
     }
   }
 
+  /** §4 Claude 계정 여러 개 (G) ① — 지금 띄우는 자식의 계정을 적는다. 스폰 env 를 조립하는 같은 틱에 불러야 둘이 어긋나지 않는다. */
+  private noteSpawnAccount(subId: string): void {
+    this.spawnAccountKey.set(subId, claudeAccountSpawnKey());
+    capMapSize(this.spawnAccountKey, SESSION_KEYED_MAP_MAX);
+    this.childAccountBlocked.delete(subId);
+  }
+
   /**
    * §5.7 #23-2 — legacy `claude -p`(stream-json stdin). `VIBISUAL_PERSISTENT_CHILD` 면 sub 당 자식 하나를 살려 두고 다음 턴은 stdin 으로 쓴다(`=0` 이면 매 턴 spawn).
    * **첫 턴도 persistent 다** — `Monitor`·`Bash run_in_background` 는 CLI 의 자식이라 result 뒤 종료하면 통지 없이 죽고
@@ -5003,6 +5377,25 @@ export class SubAgentManager {
     // §4 (상태바 모델 칸 ④) — 모델 축이 바뀌면 놀던 자식을 갈아 끼운다(재사용은 인자를 다시 안 실어 옛 모델로 답한다).
     //   턴은 큐로, 자식은 의도된 종료로 — `close` 가 `--resume` 으로 다시 집는다. 배경 작업이 살아 있으면 내리지 않는다.
     if (usePersistent && existingChild && this.persistentChildReady.get(sub.id) === true) {
+      // §4 Claude 계정 여러 개 (G) — 계정을 바꿨으면 새 계정으로 다시 띄운다. 배경 작업이 있으면 미루되, 옛 계정이 한도·결제·로그인으로
+      //   막혔으면 미뤄도 같은 거절만 되풀이되므로 옮긴다.
+      const activeAccount = claudeAccountSpawnKey();
+      const accountDecision = decidePersistentReuse({
+        spawnedKey: this.spawnAccountKey.get(sub.id),
+        wantKey: activeAccount,
+        hasLiveBackgroundWork: this.hasLiveBackgroundWork(sub) && !this.childAccountBlocked.has(sub.id),
+      });
+      if (accountDecision === 'respawn') {
+        logger.info(`SubAgent ${sub.id} Claude account changed since spawn (${this.spawnAccountKey.get(sub.id)} -> ${activeAccount}) — retiring idle persistent child; cmd=${cmd.id} resumes on a fresh spawn`);
+        this.intentionalKill.add(sub.id);
+        this._requeueForDyingChild(sub, cmd);
+        terminateChildTree(existingChild);
+        this.onSubStatusChange?.(sub.parentAgentId);
+        return;
+      }
+      if (accountDecision === 'reuse-held') {
+        logger.info(`SubAgent ${sub.id} Claude account changed but background work is still running in the child — reusing it for this turn`);
+      }
       const verificationDecision = decideVerificationReuse(
         this.persistentSpawnVerificationKey.get(sub.id), verificationMcpKeyOf(configArgs), this.hasLiveBackgroundWork(sub),
       );
@@ -5038,9 +5431,30 @@ export class SubAgentManager {
       if (decision === 'reuse-held') {
         logger.info(`SubAgent ${sub.id} model/compact-window axes changed but background work is still running in the child — reusing it for this turn`);
       }
+      // §4 상태바 자동 압축 칸 (D) — CLI 설정의 압축 창이 바뀌었으면 같은 길로 갈아 끼운다.
+      const spawnedCompact = this.spawnAutoCompact.get(sub.id);
+      const wantWindow = spawnedCompact ? claudeAutoCompactService.windowKey(spawnedCompact.model, spawnedCompact.cwd) : '';
+      const compactDecision = decidePersistentReuse({
+        spawnedKey: spawnedCompact?.window,
+        wantKey: wantWindow,
+        hasLiveBackgroundWork: this.hasLiveBackgroundWork(sub),
+      });
+      if (compactDecision === 'respawn') {
+        logger.info(`SubAgent ${sub.id} CLI auto-compact window changed since spawn (${spawnedCompact?.window} -> ${wantWindow}) — retiring idle persistent child; cmd=${cmd.id} resumes on a fresh spawn`);
+        this.spawnAutoCompact.delete(sub.id);
+        this.intentionalKill.add(sub.id);
+        this._requeueForDyingChild(sub, cmd);
+        terminateChildTree(existingChild);
+        this.onSubStatusChange?.(sub.parentAgentId);
+        return;
+      }
+      if (compactDecision === 'reuse-held') {
+        logger.info(`SubAgent ${sub.id} CLI auto-compact window changed but background work is still running in the child — reusing it for this turn`);
+      }
     }
     if (usePersistent && existingChild && this.persistentChildReady.get(sub.id) === true) {
       this.persistentChildReady.set(sub.id, false);
+      this.childAccountBlocked.delete(sub.id);
       this.claudeLiveFollowUps.get(existingChild)?.beginTurn();
       this.persistentInFlightCmd.set(sub.id, {
         cmd, turnCount: 0, resultText: undefined, killed: false, maxTurns, parentCwd, mainActivity: false,
@@ -5101,8 +5515,11 @@ export class SubAgentManager {
     const triedBin = CLAUDE_BIN();
     /** ENOENT 로 실행본이 사라져 이 명령을 되태우기로 한 경우 — 판단은 'error', 실행은 'close' 에서. */
     let retryForMissingBin = false;
+    /** §5.26 (P) ⑤ — 교대한 새 세션이 뜨지 못해 옛 세션으로 되돌렸다. 명령은 'close' 에서 큐로 돌린다(버리지 않는다). */
+    let requeueAfterRolloverRevert = false;
 
     try {
+      this.noteSpawnAccount(sub.id);
       // Windows `.cmd` 심(npm 전역 설치)은 셸 없이 풀어서 띄운다 — 직접 spawn 하면 Node 가 EINVAL 로 거절한다(`spawnEngineProcess`).
       const child = spawnEngineProcess(triedBin, args, {
         cwd: parentCwd,
@@ -5166,6 +5583,17 @@ export class SubAgentManager {
       if (usePersistent) {
         // §4 (상태바 모델 칸 ④) — 이 자식이 **어떤 모델 축으로 떴는지**. 재사용 직전 대조의 한쪽이다.
         this.persistentSpawnModelKey.set(sub.id, modelAxesKeyOf(configArgs));
+        const modelArg = configArgs[configArgs.indexOf('--model') + 1];
+        if (configArgs.includes('--model') && modelArg) {
+          this.spawnAutoCompact.set(sub.id, {
+            model: modelArg, cwd: parentCwd, window: claudeAutoCompactService.windowKey(modelArg, parentCwd),
+          });
+          capMapSize(this.spawnAutoCompact, SESSION_KEYED_MAP_MAX);
+        } else {
+          this.spawnAutoCompact.delete(sub.id);
+        }
+        this.autoCompactSeen.delete(sub.id);
+        this.awaitingFirstAnswer.add(sub.id);
         this.persistentSpawnVerificationKey.set(sub.id, verificationMcpKeyOf(configArgs) ?? '');
         capMapSize(this.persistentSpawnVerificationKey, SESSION_KEYED_MAP_MAX);
         capMapSize(this.persistentSpawnModelKey, SESSION_KEYED_MAP_MAX);
@@ -5232,14 +5660,14 @@ export class SubAgentManager {
             const lineSessionId = obj['type'] === 'system' ? obj['session_id'] : undefined;
             if (typeof lineSessionId === 'string' && lineSessionId.length > 0) {
               if (!sub!.sessionId) {
-                sub!.sessionId = lineSessionId;
+                this.noteSessionAssigned(sub!, lineSessionId, 'assign');
                 logger.info(`SubAgent ${sub!.id} session assigned (stream): ${sub!.sessionId}`);
               } else if (lineSessionId !== sub!.sessionId && isSlashCommandText(cmd.text)) {
                 // §5.5 #17-2 — `/clear` 의 세션 회전 추종(persistent 경로와 같은 규약).
                 //   legacy 는 매 턴 fresh spawn + `--resume` 이라 여기서 안 따라가면 **바로 다음 턴**이
                 //   비우기 전 대화로 되돌아간다.
                 logger.info(`SubAgent ${sub!.id} session rotated by slash command: ${sub!.sessionId} → ${lineSessionId}`);
-                sub!.sessionId = lineSessionId;
+                this.noteSessionAssigned(sub!, lineSessionId, 'clear');
               }
             }
             // type:"assistant" = Claude가 응답한 1턴 (도구 호출 포함)
@@ -5290,6 +5718,10 @@ export class SubAgentManager {
           );
           return;
         }
+        if (this.revertRolloverIfUnassigned(sub!)) {
+          requeueAfterRolloverRevert = true;
+          return;
+        }
         sub!.status = 'error';
         sub!.lastActivityAt = Date.now();
         cmd.status = 'error';
@@ -5320,8 +5752,9 @@ export class SubAgentManager {
         // §4 (실행본 자가 복구) — 실행본이 사라져 되태우기로 한 경우: 아래 정리·마감을 **전부 건너뛰고**
         //   명령을 큐로 돌려놓는다. `onComplete` 가 부르는 다음 dispatch 가 재해석된 경로로 다시 띄운다.
         //   (여기서 걸러 두면 이어지는 persistent/legacy 마감 분기가 이 명령을 실패로 못박지 않는다.)
-        if (retryForMissingBin) {
+        if (retryForMissingBin || requeueAfterRolloverRevert) {
           if (this.runningChildren.get(sub!.id) === child) this.runningChildren.delete(sub!.id);
+          if (requeueAfterRolloverRevert) this.persistentLineBuf.delete(sub!.id);
           // §4 API 크레딧 — 이 실행은 닫고, 되태운 실행은 다음 execute 가 경로를 다시 정해 새로 연다.
           this.settleCreditRun(sub!);
           this._requeueForDyingChild(sub!, cmd);
@@ -5354,6 +5787,15 @@ export class SubAgentManager {
           if (!wasIntentional) {
             // 크래시 — sub.sessionId 는 의도적으로 유지(다음 execute 가 --resume 으로 자연 복구).
             logger.warn(`SubAgent ${sub!.id} persistent child exited unexpectedly (code=${code}) — preserving sessionId for resume on next turn`);
+            // §5.26 (P) ⑤ — 교대한 새 세션이 UUID 도 못 얻고 죽었다: 옛 세션으로 돌리고 그 명령은 다시 보낸다.
+            if (this.revertRolloverIfUnassigned(sub!)) {
+              this.settleCreditRun(sub!);
+              const lost = inFlight?.cmd ?? (cmd.status === 'executing' ? cmd : undefined);
+              if (lost) this._requeueForDyingChild(sub!, lost);
+              this.onSubStatusChange?.(sub!.parentAgentId);
+              this.onComplete?.();
+              return;
+            }
             if (inFlight) {
               inFlight.cmd.status = 'error';
               inFlight.cmd.result = `[Persistent child crashed (code=${code}); retry on next turn]`;
@@ -5383,6 +5825,15 @@ export class SubAgentManager {
         }
 
         // ── LEGACY 경로: 기존 close 핸들러 ──
+        // §5.26 (P) ⑤ — 교대한 새 세션이 UUID 도 못 얻고 실패로 끝났다: 옛 세션으로 돌리고 명령을 다시 보낸다.
+        if (code !== 0 && !killed && !this.intentionalKill.has(sub!.id) && this.revertRolloverIfUnassigned(sub!)) {
+          if (this.runningChildren.get(sub!.id) === child) this.runningChildren.delete(sub!.id);
+          this.settleCreditRun(sub!);
+          this._requeueForDyingChild(sub!, cmd);
+          this.onSubStatusChange?.(sub!.parentAgentId);
+          this.onComplete?.();
+          return;
+        }
         this._finalizeLegacyCommand(sub!, cmd, parentCwd, undefined, turnCount, killed, maxTurns, code, stdout, /*deleteRunningChild=*/true);
       };
       child.on('close', (code) => {
@@ -5393,7 +5844,7 @@ export class SubAgentManager {
     } catch (err) {
       logger.warn(`SubAgent ${sub!.id} spawn failed: ${err instanceof Error ? err.message : String(err)}`);
       // §4 (실행본 자가 복구) — 동기 throw 경로. 자식이 없어 'close' 가 오지 않으므로 여기서 바로 되태운다.
-      if (noteClaudeSpawnFailure(err) && getClaudeBin().binPath !== triedBin) {
+      if ((noteClaudeSpawnFailure(err) && getClaudeBin().binPath !== triedBin) || this.revertRolloverIfUnassigned(sub)) {
         this._requeueForDyingChild(sub, cmd);
         this.onSubStatusChange?.(sub.parentAgentId);
         this.onComplete?.();
@@ -5419,6 +5870,9 @@ export class SubAgentManager {
     let obj: Record<string, unknown>;
     try { obj = JSON.parse(line) as Record<string, unknown>; } catch { return; }
 
+    if (this.takeAutoCompactAnswer(sub, obj)) return;
+    if (!deliveriesSettled) this.followAutoCompact(sub, obj, child);
+
     const live = this.claudeLiveFollowUps.get(child);
     if (live?.acknowledge(obj)) return;
     if (live && !live.displayReplays && obj['type'] === 'user' && obj['isReplay'] === true) return;
@@ -5428,7 +5882,7 @@ export class SubAgentManager {
     const lineSessionId = obj['type'] === 'system' ? obj['session_id'] : undefined;
     if (typeof lineSessionId === 'string' && lineSessionId.length > 0) {
       if (!sub.sessionId) {
-        sub.sessionId = lineSessionId;
+        this.noteSessionAssigned(sub, lineSessionId, 'assign');
         logger.info(`SubAgent ${sub.id} session assigned (persistent stream): ${sub.sessionId}`);
       } else if (lineSessionId !== sub.sessionId
         && isSlashCommandText(this.persistentInFlightCmd.get(sub.id)?.cmd.text ?? '')) {
@@ -5436,7 +5890,7 @@ export class SubAgentManager {
         //   자식이 죽은 뒤 다음 턴이 `--resume <비우기 전 id>` 로 옛 대화를 되살려 초기화가 없던 일이 된다.
         //   회전 추종은 **슬래시 통과 턴에 한정** — 모델 턴의 캡처 규칙은 종전 그대로다.
         logger.info(`SubAgent ${sub.id} session rotated by slash command: ${sub.sessionId} → ${lineSessionId}`);
-        sub.sessionId = lineSessionId;
+        this.noteSessionAssigned(sub, lineSessionId, 'clear');
       }
     }
 
@@ -5446,6 +5900,8 @@ export class SubAgentManager {
     //   이벤트를 기다리면 토큰 줄(`stream_event`)·빈 thinking 은 끝내 신호가 되지 못해, 첫 글자가 나오기
     //   전 수 초 동안 붙든 봉인이 먼저 만료됐다. 곁가지 줄은 본 대화가 아니므로 세지 않는다.
     if (isMainThreadModelLine(obj)) {
+      // 대화록에 모델이 적히는 것은 완성된 응답 줄부터다 — 토큰 줄에 걷으면 그 사이 옛 이름만 남는다.
+      if (obj['type'] === 'assistant') this.awaitingFirstAnswer.delete(sub.id);
       live?.noteModelActivity();
       if (inFlight) {
         // §5.5 #17-18 ⑩-1 — **누가 말했는가**를 도장으로 가린다. 남의 턴이 뱉은 줄에 이 래치를
@@ -5491,8 +5947,9 @@ export class SubAgentManager {
 
     if (!deliveriesSettled && obj['type'] === 'result') {
       if (inFlight) {
-        if (typeof obj['total_input_tokens'] === 'number') sub.totalInputTokens = obj['total_input_tokens'] as number;
-        if (typeof obj['total_output_tokens'] === 'number') sub.totalOutputTokens = obj['total_output_tokens'] as number;
+        const base = lineageTokenBase(sub);
+        if (typeof obj['total_input_tokens'] === 'number') sub.totalInputTokens = base.input + (obj['total_input_tokens'] as number);
+        if (typeof obj['total_output_tokens'] === 'number') sub.totalOutputTokens = base.output + (obj['total_output_tokens'] as number);
       }
       if (live?.deferResult(obj, () => {
         if (this.runningChildren.get(sub.id) === child && this.persistentInFlightCmd.get(sub.id) === inFlight)
@@ -6240,12 +6697,12 @@ ${finalText}` : ''}` : finalText;
           const lineSessionId = obj['type'] === 'system' ? obj['session_id'] : undefined;
           if (typeof lineSessionId === 'string' && lineSessionId.length > 0) {
             if (!sub.sessionId) {
-              sub.sessionId = lineSessionId;
+              this.noteSessionAssigned(sub, lineSessionId, 'assign');
               logger.info(`SubAgent ${sub.id} session assigned: ${sub.sessionId}`);
             } else if (lineSessionId !== sub.sessionId && isSlashCommandText(cmd.text)) {
               // §5.5 #17-2 — 스트림 핸들러가 놓쳤을 때의 안전망도 같은 규약으로(`/clear` 세션 회전 추종).
               logger.info(`SubAgent ${sub.id} session rotated by slash command: ${sub.sessionId} → ${lineSessionId}`);
-              sub.sessionId = lineSessionId;
+              this.noteSessionAssigned(sub, lineSessionId, 'clear');
             }
           }
           // §5.5 #17-12 ③ — CLI 가 스스로 신고한 실패(사용량 한도·인증 실패 등)는 종료 코드보다 훨씬
@@ -6257,8 +6714,9 @@ ${finalText}` : ''}` : finalText;
           }
           if (obj['type'] === 'result' && typeof obj['result'] === 'string' && !resultText) {
             resultText = obj['result'];
-            if (typeof obj['total_input_tokens'] === 'number') sub.totalInputTokens = obj['total_input_tokens'] as number;
-            if (typeof obj['total_output_tokens'] === 'number') sub.totalOutputTokens = obj['total_output_tokens'] as number;
+            const base = lineageTokenBase(sub);
+            if (typeof obj['total_input_tokens'] === 'number') sub.totalInputTokens = base.input + (obj['total_input_tokens'] as number);
+            if (typeof obj['total_output_tokens'] === 'number') sub.totalOutputTokens = base.output + (obj['total_output_tokens'] as number);
           }
         } catch { /* skip non-json */ }
       }
@@ -6281,8 +6739,10 @@ ${finalText}` : ''}` : finalText;
         if (tokenData && tokenData.turns.length > 0) {
           const prevInput = sub.totalInputTokens ?? 0;
           const prevOutput = sub.totalOutputTokens ?? 0;
-          let totalIn = 0;
-          let totalOut = 0;
+          // §5.26 (P) — 교대로 넘긴 옛 대화록의 몫을 더해 탭 누적이 교대 순간 줄지 않게 한다.
+          const base = lineageTokenBase(sub);
+          let totalIn = base.input;
+          let totalOut = base.output;
           for (const t of tokenData.turns) {
             totalIn += t.inputTokens + t.cacheReadTokens + t.cacheCreateTokens;
             totalOut += t.outputTokens;

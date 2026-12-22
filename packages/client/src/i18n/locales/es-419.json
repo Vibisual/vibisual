@@ -616,7 +616,20 @@
           "apiKeys": "Claves de API",
           "console": "Consola para desarrolladores",
           "codexWeb": "Codex en la web"
-        }
+        },
+        "switching": "Cambiando…",
+        "use": "Usar",
+        "savedTitle": "Cuentas guardadas",
+        "savedDesc": "Inicia sesión una vez por cuenta y luego cámbiala aquí sin cerrar sesión.",
+        "slotDefault": "Predeterminada (~/.claude)",
+        "slotN": "Cuenta {{n}}",
+        "inUse": "En uso",
+        "removeConfirm": "¿Cerrar sesión y quitarla?",
+        "remove": "Quitar",
+        "cancel": "Cancelar",
+        "addAccount": "Agregar cuenta",
+        "switchScope": "La cuenta elegida se aplica a partir de tu próximo mensaje. Una respuesta en curso termina con la cuenta anterior, y las sesiones con trabajo en segundo plano cambian cuando ese trabajo termina o la cuenta anterior ya no se puede usar (límite, pago o inicio de sesión). Las terminales CMD abiertas cambian al volver a abrirlas. El historial de chat, las skills y la configuración se comparten entre las cuentas.",
+        "mirroredNote": "Algunos archivos de configuración compartidos se mantienen como copias en lugar de enlaces (el modo de desarrollador de Windows está desactivado). Edítalos en ~/.claude: los cambios se copian en unos segundos."
       },
       "storage": {
         "intro": "Cuánto tiempo conserva Vibisual el historial de actividad en el disco. Pon cualquier valor a 0 para conservarlo para siempre. Nada se borra en silencio: los archivos a los que una conversación sigue apuntando se conservan sin importar su antigüedad, las sesiones activas y reabribles nunca se tocan, y la limpieza mueve los archivos a la papelera para que puedas restaurarlos.",
@@ -817,7 +830,9 @@
       },
       "notifications": {
         "cmdBlocked": "Avisar cuando una sesión de CMD esté esperando entrada",
-        "cmdBlockedDesc": "Solo avisa mientras estás mirando otra pestaña o ventana; si la ventana está enfocada, ya está en pantalla."
+        "cmdBlockedDesc": "Solo avisa mientras estás mirando otra pestaña o ventana; si la ventana está enfocada, ya está en pantalla.",
+        "cmdAttention": "Avisar cuando una sesión de CMD termine un turno o pida atención",
+        "cmdAttentionDesc": "Solo avisa cuando ninguna ventana de Vibisual está enfocada. Aunque lo desactives, los puntos de las pestañas y las burbujas se mantienen."
       },
       "engines": {
         "title": "Motores",
@@ -875,21 +890,19 @@
         "maxOutputTokensDesc": "Los tokens escritos cuestan cerca de cinco veces más que los tokens leídos, y todo lo escrito también se queda en el contexto. Si lo pones demasiado bajo, las respuestas se cortan a mitad de frase y pagas de nuevo para rehacerlas. 0 deja el valor predeterminado del modelo.",
         "maxThinkingTokens": "Máximo de tokens dedicados a pensar",
         "maxThinkingTokensDesc": "Limita la duración del pensamiento extendido. Es independiente de activar o desactivar el pensamiento, y del nivel de esfuerzo. 0 deja el valor predeterminado del modelo.",
-        "autoCompactPct": "Compactar cuando la ventana esté así de llena (%)",
-        "autoCompactPctDesc": "Compacta la conversación antes de lo predeterminado. Solo los valores más bajos tienen efecto. Compactar es en sí mismo una solicitud grande, así que hacerlo con demasiada frecuencia cuesta más de lo que ahorra. 0 deja el valor predeterminado del CLI.",
         "maxConcurrentAgents": "Sesiones permitidas al mismo tiempo",
         "maxConcurrentAgentsDesc": "Dieciséis sesiones corriendo al mismo tiempo cuestan dieciséis veces más al mismo tiempo. Los comandos que superan el límite nunca se descartan — esperan en su cola y salen en cuanto se libera un lugar. Las terminales en las que escribes tú mismo no cuentan. 0 significa sin límite.",
         "spawnStaggerMs": "Espacio entre el inicio de sesiones nuevas (ms)",
         "spawnStaggerMsDesc": "Las sesiones que empiezan en el mismo instante no pueden reutilizar el prefijo en caché de las otras, así que cada una escribe el suyo desde cero. Un espacio corto permite que las siguientes lean la caché en su lugar, a una décima parte del precio. Solo se aplica a sesiones completamente nuevas. 0 significa sin espacio.",
-        "sessionTurnBudget": "Compactar una sesión después de esta cantidad de turnos",
-        "sessionTurnBudgetDesc": "Una sesión larga vuelve a leer todo su historial en cada turno, así que el costo de dejarla corriendo crece con el cuadrado de su duración. Esto la compacta una vez que se alcanza esa cantidad de turnos. Nunca inicia una sesión nueva — tu conversación se conserva. 0 significa sin límite.",
         "disableNonEssential": "Omitir llamadas al modelo en segundo plano para títulos y resúmenes",
         "disableNonEssentialDesc": "Estas son pequeñas llamadas adicionales que hace el CLI por comodidad. Los nombres de las pestañas de sesión aquí se derivan de tu primer mensaje sin llamar a un modelo, así que activar esto casi no te cuesta nada visible.",
         "loadError": "No se pudo leer la configuración actual.",
         "saveError": "No se pudo guardar. No se cambió nada.",
-        "autoCompactWindow": "Plegar la conversación al llegar a",
-        "autoCompactWindowOff": "Dejar como está configurado",
-        "autoCompactWindowDesc": "El mayor factor de ajuste individual aquí. Medido durante tres días, las sesiones tuvieron una mediana de 186k tokens, y todo lo que superaba los 200k representó el 62% de toda la entrada — cada turno vuelve a leer eso. Reducir la ventana de 400k a 200k redujo la entrada en un 27%, y a 100k en un 59%, para el mismo trabajo. Solo puede volverse más estricto: si un agente o un valor predeterminado ya es más bajo, ese es el que se aplica. Plegar la conversación es en sí una solicitud grande, así que el ajuste más bajo no es automáticamente el más económico. Esta ventana solo decide dónde plegamos entre comandos; a mitad de tarea, la CLI solo pliega cuando se llena la ventana del modelo."
+        "sessionRollover": "Iniciar una sesión nueva después de una compactación cuando la transcripción es grande",
+        "sessionRolloverDesc": "La compactación reduce lo que ve el modelo, pero al reanudar se vuelve a leer todo el archivo en disco, y ese archivo solo crece. Con esto activado, cuando una compactación deja la transcripción por encima del umbral, el siguiente turno inicia una sesión nueva que lleva el registro y la nota de recuperación. La burbuja y su pestaña no cambian. Desactivado por defecto; {{mb}} MB es el umbral sugerido.",
+        "sessionRolloverMB": "Tamaño de transcripción que activa una sesión nueva (MB)",
+        "sessionRolloverMBDesc": "Se revisa solo justo después de una compactación. Entre {{min}} y {{max}} MB.",
+        "sessionRolloverPresetNote": "Los preajustes no modifican estos dos campos, porque una sesión nueva cambia la forma en que continúa la conversación, no solo cuánto cuesta."
       },
       "creditsIntroVendors": "Los créditos de Claude y de OpenAI provienen cada uno de varias carteras. Elige un proveedor y cada página muestra una cartera: qué es, quién la factura, dónde la administras y si Vibisual la usa."
     },
@@ -1244,14 +1257,15 @@
         "source": {
           "seed": "Lista integrada",
           "api": "API de Anthropic",
+          "cli": "Motor de Claude",
           "observed": "Tus sesiones",
           "codex": "Caché de Codex"
         },
-        "sourcesTip": "De dónde viene esta lista: la lista integrada de modelos lanzados, la API de Anthropic (solo con tu propia ANTHROPIC_API_KEY; se vuelve a revisar cada {{hours}} horas) y los ID de modelo que tus propias sesiones usaron realmente. Al abrir esta tarjeta se vuelve a revisar.",
+        "sourcesTip": "De dónde viene esta lista: la lista integrada de modelos lanzados, el motor de Claude de esta PC (se consulta al iniciar la aplicación, cuando el motor se actualiza y periódicamente mientras la aplicación está abierta), la API de Anthropic (solo con tu propia ANTHROPIC_API_KEY; se vuelve a revisar cada {{hours}} horas) y los ID de modelo que tus propias sesiones usaron realmente. Al abrir esta tarjeta se vuelve a revisar.",
         "sourcesTipCodex": "Se lee de la lista de modelos que Codex guarda en esta computadora; Vibisual no guarda una copia propia. Al abrir esta tarjeta se vuelve a leer.",
         "fullSettings": "Toda la configuración",
         "fullSettingsTip": "Amplía a todo lo que hay en {{agentSettings}}. Los valores que cambiaste aquí se conservan.",
-        "applyNextTurn": "Los cambios guardados se aplican desde el próximo turno de este agente. El nombre del modelo en la barra de estado cambia cuando se ejecuta ese turno.",
+        "applyNextTurn": "Los cambios guardados se aplican desde el próximo turno de este agente. Hasta entonces, la barra de estado muestra el modelo actual → el nuevo.",
         "applyNewSession": "Un cambio de modelo se aplica a las sesiones nuevas que abras con «+»; las terminales que ya están en ejecución conservan lo que tenían al iniciar."
       },
       "contextWindow": {
@@ -1476,33 +1490,6 @@
         "customLabel": "Ingresar manualmente…",
         "custom": "Escribe tú mismo el valor — un id de versión exacto, o una lista separada por comas que se intenta en orden."
       },
-      "autoCompact": {
-        "label": "Compactado automático",
-        "tip": "El tamaño de ventana con el que se pliega entre comandos. Si un turno termina en el {{percent}} % de ese valor o más, plegamos en silencio antes del siguiente comando. No se pliega a mitad de tarea: ahí la CLI solo pliega cuando se llena la ventana del modelo.",
-        "auto": "auto — toda la ventana del modelo.",
-        "tokens": "Tamaño de ventana de unos {{tokens}} tokens.",
-        "foldsAt": "Pliega en torno a {{tokens}}, al final de ese turno.",
-        "foldsAtAuto": "Pliega al {{percent}} % de la ventana del modelo, al final de ese turno.",
-        "offLabel": "desactivado",
-        "off": "desactivado — nunca se pliega. Sin llamada de resumen, así que no gasta tokens.",
-        "foldsAtOff": "Nunca se pliega. Las conversaciones largas pesan más en cada turno y, cuando la ventana del modelo se llena, la CLI pliega una vez a mitad de tarea.",
-        "raised": "En su lugar, pliega con una ventana de {{to}}: las conversaciones de este agente empiezan en unos {{floor}} tokens, así que una ventana de {{from}} volvería a llenarse justo después de cada plegado.",
-        "confirm": {
-          "title": "¿Activar la compactación automática? ({{value}})",
-          "titleSelf": "¿Permitir que el agente compacte por su cuenta?",
-          "costHeading": "Activarlo cuesta tokens",
-          "costBody": "La compactación no es una limpieza gratuita: vuelve a pasar toda la conversación al modelo para escribir un resumen, como una llamada de modelo aparte. Cada pliegue gasta tokens de entrada y salida, y consumo de tu plan.",
-          "costSample": "Ejemplo medido (promedio de {{runs}} ejecuciones): unos {{tokens}} tokens releídos por pliegue, con una pausa de unos {{seconds}} segundos. Tus cifras varían según la longitud de la conversación y el modelo.",
-          "selfBody": "El agente pide compactar cuando juzga que el contexto pesa demasiado, y se ejecuta al terminar ese turno. Cada petición es una llamada de resumen, así que cuesta los mismos tokens.",
-          "offHeading": "Qué pierdes si lo dejas desactivado",
-          "offBody": "Sin pliegue, toda la conversación acumulada se reenvía en cada turno, así que el costo y la latencia suben juntos. Cuando la ventana del modelo se llena, la CLI pliega una vez a mitad de tarea, o la sesión se corta al pasar la ventana.",
-          "everyTime": "Esta confirmación aparece cada vez que vuelves a activarlo.",
-          "cancel": "Cancelar (dejarlo desactivado)",
-          "enable": "Entendido: activar"
-        },
-        "unsetFollows": "Déjalo vacío para seguir el valor de {{options}}; si ese también está vacío, se aplica el valor integrado en Vibisual.",
-        "globalTipEffective": "Se aplica a todos los agents que no tienen su propio valor de compactación automática, incluidos los que ya están en ejecución. Si lo dejas vacío, se aplica {{value}}."
-      },
       "settingSources": {
         "label": "Fuentes de ajustes",
         "tip": "Qué capas de ajustes carga este agente. Si no eliges ninguna se cargan todas (predeterminado de la CLI).",
@@ -1609,13 +1596,25 @@
       },
       "cliKind": {
         "label": "CLI",
-        "tip": "Qué CLI de agent inicia esta terminal de CMD. Todo lo que no sea Claude Code no es un hijo de nuestros hooks, así que no tiene reanudación de conversación ni inyección de reglas: en su lugar, su estado se lee de la salida de la terminal.",
+        "tip": "Qué CLI de agent inicia esta terminal de CMD. Todo lo que no sea Claude Code ni Codex no es un hijo de nuestros hooks, así que no tiene reanudación de conversación ni inyección de reglas: en su lugar, su estado se lee de la salida de la terminal.",
+        "codexNote": "La configuración de modelo, permisos y ejecución de abajo, junto con las reglas, se pasa a Codex en las sesiones nuevas que abras con «+». El estado en vivo funciona sin hooks; solo para retomar la conversación los hooks de Codex deben estar activados.",
         "nonClaudeNote": "Este CLI no es Claude Code, así que la configuración de abajo (modelo, permisos, herramientas, reglas) no se le pasa. En su lugar, su estado se lee de la salida de la terminal. Los cambios se aplican a las sesiones nuevas que abras con «+».",
         "applyNote": "Un cambio de CLI se aplica a las sesiones nuevas que abras con «+»; las terminales que ya están en ejecución conservan lo que tenían al iniciar."
       },
       "agentCanCompact": {
         "label": "Permitir que el agente compacte durante el trabajo",
-        "hint": "El agente lo pide cuando el contexto pesa; se ejecuta al final de ese turno."
+        "hint": "El agente lo pide cuando el contexto pesa; se ejecuta al final de ese turno.",
+        "confirm": {
+          "titleSelf": "¿Permitir que el agente compacte por su cuenta?",
+          "costHeading": "Activarlo cuesta tokens",
+          "selfBody": "El agente pide compactar cuando juzga que el contexto pesa demasiado, y se ejecuta al terminar ese turno. Cada petición es una llamada de resumen, así que cuesta los mismos tokens.",
+          "costSample": "Ejemplo medido (promedio de {{runs}} ejecuciones): unos {{tokens}} tokens releídos por pliegue, con una pausa de unos {{seconds}} segundos. Tus cifras varían según la longitud de la conversación y el modelo.",
+          "offHeading": "Si lo dejas desactivado",
+          "offBody": "La conversación se compacta de todos modos: cuando el contexto se alarga, la CLI de Claude lo hace por su cuenta, sin nada que configurar aquí. Dejarlo desactivado solo significa que el agente no lo pedirá antes.",
+          "everyTime": "Esta confirmación aparece cada vez que vuelves a activarlo.",
+          "cancel": "Cancelar (dejarlo desactivado)",
+          "enable": "Entendido: activar"
+        }
       },
       "diff": {
         "unset": "sin configurar",
@@ -1698,13 +1697,11 @@
         "mcpOutput": "Salida de MCP (tokens)",
         "output": "Respuesta (tokens)",
         "thinking": "Pensamiento (tokens)",
-        "compactPct": "Compactar al (%)",
         "noExtraCalls": "Omitir llamadas adicionales",
         "hint": "Deja todos los campos en 0 para seguir la configuración global."
       },
       "effective": {
         "resolved": "{{value}} ({{source}})",
-        "sourceOptions": "definido en {{options}}",
         "sourceBuiltin": "integrado en Vibisual",
         "unknown": "No se pudo leer el valor aplicado"
       },
@@ -1714,6 +1711,13 @@
         "more": "Más anillos",
         "off": "Desactivado",
         "hint": "El uso más reciente, más grande"
+      },
+      "sessionRollover": {
+        "label": "Sesión nueva tras una compactación grande",
+        "tip": "Seguir la configuración global usa la opción de Ahorro de tokens. Activar o desactivar aquí la reemplaza solo para este agente. Solo pueden cambiar de sesión las sesiones que Vibisual inicia en segundo plano.",
+        "follow": "Seguir global",
+        "on": "Activado",
+        "off": "Desactivado"
       }
     },
     "permissionPrompt": {
@@ -2425,7 +2429,11 @@
       "stop": "Detener",
       "start": "Iniciar sesión",
       "successNext": "Siguiente: elige la carpeta de proyecto en la que trabajarán tus agentes.",
-      "invalidEmail": "Ingresa una dirección de correo válida o deja el campo vacío."
+      "invalidEmail": "Ingresa una dirección de correo válida o deja el campo vacío.",
+      "addTitle": "Agregar una cuenta de Claude",
+      "addIntro": "Inicia sesión una vez y esta cuenta quedará guardada. Después, cambia de cuenta desde la lista sin cerrar sesión.",
+      "savedTitle": "Cambiar a una cuenta guardada",
+      "orSignIn": "O inicia sesión abajo."
     },
     "setup": {
       "title": "Instalar Claude Code",
@@ -4778,7 +4786,8 @@
         "compacts": "Compactaciones",
         "notCarried": "Fuera del resumen",
         "preimages": "Copias de archivos",
-        "resurrect": "Revivir"
+        "resurrect": "Revivir",
+        "ledger": "Registro"
       },
       "trigger": {
         "auto": "automática",
@@ -4837,7 +4846,96 @@
       "untitledSession": "Conversación sin título",
       "revisionOf": "rev. {{index}}/{{total}}",
       "failedBadge": "Fallidas: {{count}}",
-      "failedBadgeTip": "Compactaciones fallidas ({{scope}}): {{count}}. Cada fila fallida lleva una etiqueta con el motivo."
+      "failedBadgeTip": "Compactaciones fallidas ({{scope}}): {{count}}. Cada fila fallida lleva una etiqueta con el motivo.",
+      "ledger": {
+        "kind": {
+          "directive": "tu instrucción",
+          "decision": "decisión",
+          "prohibition": "prohibición"
+        },
+        "via": {
+          "queue": "enviada desde aquí",
+          "hook": "escrita en una terminal",
+          "agent": "informada por el agente",
+          "user": "escrita por ti"
+        },
+        "pinned": "fijada",
+        "edited": "editada",
+        "truncated": "recortada",
+        "truncatedTip": "Esta línea era demasiado larga para conservarla completa, así que solo se registra su comienzo. El texto original sigue en la transcripción.",
+        "collapse": "Mostrar menos",
+        "expand": "Mostrar la línea completa",
+        "editLabel": "Editar esta línea del registro",
+        "restore": "Restaurar",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "edit": "Editar",
+        "pin": "Fijar",
+        "unpin": "Desfijar",
+        "delete": "Eliminar",
+        "deleteConfirm": "A partir de ahora esta línea no se volverá a enviar. Puedes restaurarla más tarde.",
+        "editFailed": "No se pudo guardar el cambio.",
+        "add": "Escribir una línea",
+        "addPlaceholder": "Una decisión o prohibición que el agente debe conservar después de una compactación",
+        "addSubmit": "Agregar al registro",
+        "loadFailed": "No se pudo leer el registro.",
+        "missing": "El archivo de registro de esta conversación ya no está en el disco, así que no se envía nada de él.",
+        "missingChip": "archivo perdido",
+        "empty": "Aún no hay registro. Cuando envíes una instrucción, o el agente informe una decisión, se guardará aquí palabra por palabra.",
+        "emptySession": "Todavía no se registró nada en esta conversación. Tus instrucciones y las decisiones del agente aparecen aquí a medida que ocurren.",
+        "untitledLineage": "Conversación sin título",
+        "lineageCount": "{{count}} líneas",
+        "deletedFold": "Líneas eliminadas: {{count}}",
+        "count": {
+          "directives": "Instrucciones {{count}}",
+          "decisions": "Decisiones {{count}}",
+          "prohibitions": "Prohibiciones {{count}}",
+          "retiredDirectives": "Instrucciones desplazadas por el límite: {{count}}",
+          "retiredDecisions": "Decisiones desplazadas por el límite: {{count}}",
+          "unrecorded": "Instrucciones que no se pudieron registrar: {{count}}",
+          "allKept": "Nada desplazado ni perdido",
+          "briefChars": "Se envía después de una compactación: {{count}} caracteres"
+        },
+        "rollover": {
+          "status": "Cambio de sesión: {{state}} ({{layer}})",
+          "on": "activado",
+          "off": "desactivado",
+          "layer": {
+            "agent": "definido en este agente",
+            "global": "configuración global",
+            "unset": "sin definir, desactivado por defecto"
+          },
+          "size": "Transcripción {{size}} de {{threshold}}",
+          "unavailable": "No se pudo leer el estado del cambio de sesión.",
+          "rolling": "Cambiando a una sesión nueva. El siguiente turno comienza allí con el registro y la nota de recuperación.",
+          "linkGlobal": "Ajustes de ahorro de tokens",
+          "linkAgent": "Ajustes de este agente",
+          "reason": {
+            "not-headless": "Solo pueden cambiar de sesión las sesiones que Vibisual inicia por sí mismo en segundo plano. Las sesiones de terminal y otros CLI conservan su conversación.",
+            "below-threshold": "La transcripción aún está por debajo del umbral, así que la sesión continúa como está.",
+            "no-marker": "Todavía no ocurrió ninguna compactación en esta sesión. El cambio de sesión solo se evalúa justo después de una.",
+            "not-after-compact": "La última compactación ya fue procesada. La próxima revisión llegará después de la siguiente compactación.",
+            "outcome-pending": "La última compactación aún se está comparando con su resumen. La decisión se toma cuando termine.",
+            "compact-failed": "La última compactación falló o no se pudo leer su resumen, así que no hay una base segura para iniciar una sesión nueva.",
+            "no-summary-offset": "No se pudo ubicar el resumen en la transcripción, así que la sesión se queda donde está.",
+            "busy": "El agente está en medio de un turno. Se vuelve a revisar cuando el turno termine.",
+            "slash-next": "El siguiente comando en cola es un comando con barra, que necesita la sesión actual.",
+            "background-work": "Aún hay trabajo en segundo plano de esta sesión en ejecución, y una sesión nueva lo interrumpiría.",
+            "recovery-off": "La nota de recuperación tras la compactación está desactivada en esta sesión, así que una sesión nueva empezaría sin nada de contexto.",
+            "retry-blocked": "Un cambio de sesión tras esta compactación ya falló una vez. No se reintenta hasta la siguiente compactación.",
+            "summary-unreadable": "En este momento no se puede leer el resumen de la última compactación en la transcripción, así que una sesión nueva empezaría sin nada en qué basarse. La sesión se queda donde está.",
+            "mid-turn-compact": "La última compactación ocurrió a mitad de un turno, así que a su resumen le faltan el trabajo y la respuesta que vinieron después. Antes del siguiente comando se ejecuta una compactación en el límite del turno y luego se hace el cambio de sesión.",
+            "mid-turn-compact-gave-up": "La compactación adicional que necesita el cambio de sesión no se completó, así que esta compactación no se usa para un cambio de sesión. La próxima revisión llegará después de la siguiente compactación."
+          }
+        },
+        "lineage": {
+          "title": "Sesiones por las que pasó esta pestaña",
+          "failed": "El cambio de sesión falló a las {{at}}, así que la conversación se quedó en su sesión.",
+          "clear": "tras /clear",
+          "rollover": "cambio de sesión",
+          "retired": "{{count}} sesiones anteriores ya no se muestran."
+        }
+      }
     },
     "remoteAccess": {
       "title": "Acceso remoto",
@@ -5369,6 +5467,7 @@
       "count": "Resultados: {{count}}",
       "browse": "Explorar carpetas",
       "browseHint": "Abre el árbol de carpetas en la barra lateral para encontrarlo ahí",
+      "backToList": "Volver a la lista",
       "address": {
         "placeholder": "Escribe una dirección web y presiona Enter (example.com, localhost:5173)",
         "label": "Dirección web",
@@ -5378,11 +5477,26 @@
       }
     },
     "terminal": {
+      "blocked": {
+        "permission": "Esperando permiso",
+        "question": "Esperando una respuesta",
+        "auth": "Esperando inicio de sesión",
+        "input": "Esperando entrada"
+      },
+      "attention": {
+        "turnEnd": "Turno terminado",
+        "notice": "Aviso",
+        "bell": "Pide atención",
+        "error": "Detenido por un error"
+      },
+      "progress": "{{percent}} % completado",
+      "prevTurn": "Turno anterior",
+      "nextTurn": "Turno siguiente",
       "unavailable": "La terminal integrada solo está disponible en la app de escritorio de Vibisual.",
       "unavailableExternal": "Por seguridad, la terminal integrada está deshabilitada en accesos externos (por internet) — úsala en tu red local.",
-      "exited": "claude terminó (código {{code}})",
+      "exited": "Terminal finalizada (código {{code}})",
       "createFailed": "No se pudo abrir la terminal: {{error}}",
-      "harnessNote": "Sesión interactiva que tú controlas — Vibisual visualiza y asiste en la conexión del harness, pero la autoridad de ejecución vive dentro de Claude Code.",
+      "harnessNote": "Sesión interactiva que tú controlas — Vibisual visualiza y asiste en la conexión del harness, pero la autoridad de ejecución vive dentro de {{cli}}.",
       "copy": "Copiar",
       "paste": "Pegar",
       "selectAll": "Seleccionar todo",
@@ -5395,6 +5509,16 @@
       "fontIncrease": "Aumentar tamaño de fuente",
       "fontDecrease": "Reducir tamaño de fuente",
       "fontReset": "Restablecer tamaño de fuente",
+      "restart": "Reiniciar la terminal",
+      "restartConfirm": "¿Cerrar la shell en ejecución y abrir una nueva? El comando de inicio queda escrito y retoma la conversación cuando es posible. No se ejecuta nada hasta que presiones Enter.",
+      "detached": "Esta terminal se está mostrando en otra ventana.",
+      "takeBack": "Recuperar",
+      "composer": "Editor de entrada",
+      "composerPlaceholder": "Escribe aquí una instrucción más larga",
+      "composerHint": "{{shortcut}} inserta el texto en la línea de entrada. No se ejecuta nada hasta que presiones Enter en la terminal.",
+      "composerInsert": "Insertar",
+      "imagePasteFailed": "No se pudo adjuntar la imagen: {{error}}",
+      "linkPathCopied": "Ruta del archivo copiada",
       "cards": {
         "title": "Tarjetas",
         "empty": "Aún no hay tarjetas",
@@ -6204,15 +6328,51 @@
       "modelUnknown": "desconocido",
       "effortTip": "Después del punto aparece {{effort}} — tu selección explícita o el nivel real registrado en la sesión seleccionada.",
       "modelSwitchTip": "Haz clic para cambiar el modelo aquí mismo.",
+      "modelPendingTurn": "desde el próximo turno",
+      "modelPendingBackground": "después del trabajo en segundo plano",
+      "modelPendingTurnTip": "{{model}} está guardado y responderá desde el próximo turno. Un turno que ya está en marcha termina con el modelo con el que empezó, incluido lo que agregues mientras se ejecuta.",
+      "modelPendingStarting": "desde este turno",
+      "modelPendingStartingTip": "Este turno empezó con {{model}}. El nombre de la izquierda cambia cuando llega su primera respuesta.",
+      "modelPendingBackgroundTip": "{{model}} está guardado, pero en espera. Hay trabajo en segundo plano en esta sesión que se perdería si se cambiara ahora. Se aplicará en el primer turno después de que termine.",
       "thinkingOff": "Pensamiento extendido desactivado",
       "thinkingOffTip": "Este agente funciona con el pensamiento extendido desactivado, así que las sesiones lanzadas aquí responden sin pasar por el razonamiento. El interruptor es la casilla {{thinking}}: por agente en {{agentSettings}}, o para todos en {{file}} > {{options}} > {{agentDefaults}}.",
       "context": "ctx: {{used}}/{{max}}",
       "contextTip": "Qué tan llena está la ventana de contexto ahora mismo: la entrada del último turno frente a la ventana de este modelo. No es un total acumulado; baja después de una compactación.",
       "tokens": "{{in}} entrada / {{out}} salida",
       "tokensTip": "Total de tokens que esta sesión ha usado desde que empezó. La entrada también cuenta las lecturas y escrituras de caché, por eso sube mucho más rápido que la salida. Es acumulativo: solo aumenta.",
-      "autoCompact": "compactación auto {{value}}",
-      "autoCompactTip": "La ventana con la que se resume la conversación entre comandos: si al terminar un turno el contexto supera el {{percent}} % de ella, plegamos antes del siguiente comando. A mitad de tarea, la CLI solo pliega cuando se llena la ventana del modelo. Cámbialo por agente en Configuración del Agent, o para todos en Archivo > Opciones > Valores predeterminados del Agent.",
-      "autoCompactRaised": "Aumentada desde {{from}}: las conversaciones con este agente empiezan en unos {{floor}} tokens, así que una ventana más pequeña volvería a llenarse justo después de cada plegado.",
+      "autoCompact": {
+        "label": "Compactación automática",
+        "chip": "compactación automática {{window}}",
+        "off": "compactación automática desactivada",
+        "auto": "Predeterminado de la CLI",
+        "tip": "La ventana que usa Claude CLI para decidir cuándo resumir la conversación por su cuenta. Empieza con unos {{startsAt}} de contexto.",
+        "openTip": "Haz clic para cambiar la configuración de la CLI aquí mismo.",
+        "now": "En este momento empieza a compactar con unos {{startsAt}} de contexto (ventana de {{window}}).",
+        "nowOff": "La compactación automática está desactivada, así que la conversación no se acorta sola cuando se llena el contexto.",
+        "fromSettings": "Ninguna sesión en marcha informó un valor todavía, así que este se calculó a partir de los archivos de configuración.",
+        "loading": "Leyendo la configuración…",
+        "loadFailed": "No se pudo leer la configuración de Claude CLI.",
+        "enable": "Activar la compactación automática",
+        "enableHint": "Es una configuración de Claude CLI. Se aplica a todos los modelos de esta PC.",
+        "window": "Ventana",
+        "windowHint": "Se aplica a todas las conversaciones de esta PC que usan {{model}}.",
+        "custom": "Ingresar una ventana",
+        "customPlaceholder": "Ingresa un tamaño (p. ej., {{example}})",
+        "customApply": "Aplicar",
+        "customInvalid": "Ingresa un valor entre {{min}} y {{max}}.",
+        "applyNextTurn": "Una sesión que ya está en marcha cambia desde el próximo turno.",
+        "applyTerminal": "Una sesión de terminal cambia después de reiniciarla.",
+        "overridden": "Tiene prioridad el valor definido en {{place}}. Cambiarlo aquí no afecta a esta sesión.",
+        "place": {
+          "env": "una variable de entorno",
+          "managed": "la configuración administrada",
+          "local": "el settings.local.json del proyecto",
+          "project": "el settings.json del proyecto"
+        },
+        "unsupported": "La versión {{version}} de Claude CLI instalada no permite definir una ventana por modelo. Se necesita la {{min}} o posterior.",
+        "errorUnreadable": "No se guardó nada porque no se puede leer el archivo de configuración de Claude. Revisa que sea un JSON válido.",
+        "errorSave": "No se pudo guardar. Inténtalo de nuevo."
+      },
       "sessionOne": "{{count}} sesión",
       "sessionMany": "{{count}} sesiones",
       "sessionsTip": "Cuántas pestañas de sesión hay abiertas en este agente.",
@@ -6321,7 +6481,11 @@
       "delegatingHint": "Este turno está esperando el resultado de otro agente. Puedes detenerlo en cualquier momento.",
       "compactingHint": "El contexto está lleno, así que la CLI está resumiendo la conversación anterior para liberar espacio. Esto suele tardar unos minutos; es normal que no haya salida nueva mientras tanto.",
       "nestedSubagentTokens": "{{tokens}} tokens · {{percent}}% de su contexto",
-      "nestedSubagentTokensOnly": "{{tokens}} tokens"
+      "nestedSubagentTokensOnly": "{{tokens}} tokens",
+      "sessionRollover": "Se pasó a una sesión nueva (la transcripción anterior pesaba {{size}}). El registro y la nota de recuperación se trasladaron con ella.",
+      "sessionRolloverNoSize": "Se pasó a una sesión nueva. El registro y la nota de recuperación se trasladaron con ella.",
+      "sessionRolloverFailed": "No se pudo pasar a una sesión nueva, así que la conversación continúa en la actual.",
+      "sessionRolloverOpen": "Abrir el registro"
     },
     "report": {
       "title": "Informe de trabajo",
@@ -6861,7 +7025,8 @@
         "codexSystemPrompt": "Prompt del sistema de Codex",
         "codexRuntimeMcp": "Otros servidores MCP de Codex detectados",
         "codexRuntimePlugins": "Otros plugins de Codex detectados",
-        "previewControl": "Control del panel de página web"
+        "previewControl": "Control del panel de página web",
+        "sessionLedger": "Regla del registro de sesión"
       },
       "hint": {
         "tools": "Elige la lista de herramientas en Configuración del Agent",
@@ -6965,9 +7130,9 @@
             "off": "El agente deja de ver el objetivo y su lista de progreso. La ventana de objetivo en sí se mantiene."
           },
           "compactRecovery": {
-            "what": "Una nota de un solo turno que enumera lo que el resumen de la compactación no pareció conservar.",
-            "more": "Se construye a partir de la instantánea tomada justo antes de la compactación, comparada con el texto del resumen. Se envía una sola vez y nunca se repite.",
-            "off": "Si lo desactivas, la sesión continúa después de una compactación sin ninguna nota sobre lo que quedó fuera del resumen."
+            "what": "Una nota de un solo turno enviada después de una compactación: lo que el resumen no parece haber conservado, más el registro de esta sesión.",
+            "more": "Se construye a partir de la instantánea tomada justo antes de la compactación, comparada con el texto del resumen, y va seguida de las líneas del registro palabra por palabra. Se envía una sola vez y nunca se repite. Una sesión nueva iniciada por un cambio de sesión recibe la misma nota en su primer turno.",
+            "off": "Si la desactivas, la sesión continúa después de una compactación sin nota: no se envía ni lo que se perdió del resumen ni el registro, y la sesión no cambiará a una nueva."
           },
           "hookEnforcement": {
             "what": "El bloque que Vibisual inyecta en las sesiones que se conectaron por sí mismas a través de hooks de Claude Code.",
@@ -7042,7 +7207,7 @@
           "compactSelf": {
             "what": "La ventanilla por la que el propio agente pide compactar la conversación.",
             "more": "Solo se envía a agentes con «Permitir que el agente compacte durante el trabajo» activado. La compactación se ejecuta al final de ese turno, nunca a mitad de tarea.",
-            "off": "El agente ya no puede pedirlo; solo quedan el umbral de ventana y la compactación en el límite del turno. Desactivado no se inyecta nada, así que cuesta cero tokens."
+            "off": "El agente ya no puede pedirlo; la compactación automática de la CLI de Claude sigue funcionando. Desactivado no se inyecta nada, así que cuesta cero tokens."
           },
           "autoGoalSkills": {
             "what": "Los procedimientos escritos a partir del trabajo que este proyecto sigue repitiendo.",
@@ -7108,6 +7273,11 @@
             "what": "Cómo el agente lee la página abierta en el panel Página web del IDE y hace clic en ella.",
             "more": "No se envía nada hasta que activas el control de IA en un panel de página web. Entonces las instrucciones van una vez por conversación en un mensaje del turno, y los turnos siguientes solo reciben una línea con los paneles que tienen el control de IA activado.",
             "off": "El agente deja de saber que puede usar el panel, aunque el control de IA esté activado, y trabaja solo con el código."
+          },
+          "sessionLedger": {
+            "what": "Una regla permanente que pide al agente anotar cada decisión o prohibición que adopte como una línea corta en el registro de esta sesión, y le indica cómo consultar después el texto original.",
+            "more": "Tus instrucciones se registran palabra por palabra por sí solas. Después de una compactación, el registro se reenvía una vez junto con la nota de recuperación, de modo que el texto original sobrevive al resumen. La regla también explica dónde consultar una línea que fue recortada. Se incluye en el prompt del sistema una vez por sesión.",
+            "off": "Si la desactivas, el agente deja de agregar decisiones al registro y se elimina la indicación para consultar el texto original. Tus propias instrucciones se siguen registrando y reenviando después de una compactación."
           }
         },
         "cat": {
@@ -9380,6 +9550,8 @@
           "toggleBlockComment": "Alternar comentario de bloque"
         },
         "terminal": {
+          "prevTurn": "Ir al turno anterior",
+          "nextTurn": "Ir al turno siguiente",
           "copy": "Copiar selección",
           "paste": "Pegar",
           "copyOrPass": "Copiar selección, o enviar a la shell",
@@ -9387,6 +9559,7 @@
           "pasteAlt": "Pegar (alterno)",
           "find": "Buscar en la terminal",
           "selectAll": "Seleccionar toda la salida",
+          "composer": "Abrir el editor de entrada",
           "fontIncrease": "Aumentar el tamaño del texto de la terminal",
           "fontDecrease": "Reducir el tamaño del texto de la terminal",
           "fontReset": "Restablecer el tamaño del texto de la terminal"

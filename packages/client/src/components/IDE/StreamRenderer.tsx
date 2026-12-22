@@ -23,6 +23,8 @@ import { AgentQuestionCard } from './AgentQuestionCard.js';
 import { AgentReviewCard } from './AgentReviewCard.js';
 import { AgentListCard } from './AgentListCard.js';
 import { AskQuestionCard } from './AskQuestionCard.js';
+import { PermissionStreamCard } from '../PermissionPrompt/PermissionPromptStack.js';
+import type { InlinePermission } from '../../utils/permissionPlacement.js';
 import { CollapsiblePrompt, AiSpeakerGlyph, type PromptCommandState } from './CollapsiblePrompt.js';
 import { DiffView, type DiffReviewCtx } from './DiffView.js';
 import { followSessionKey } from './editorFollow.js';
@@ -48,6 +50,8 @@ import { parseStreamErrorContent } from './commandError.js';
 import { CommandErrorNotice } from './CommandErrorNotice.js';
 import { TransportRecoveryLine } from './TransportRecoveryLine.js';
 import { TurnStopNotice } from './TurnStopNotice.js';
+import { SessionRolloverLine } from './SessionRolloverLine.js';
+import { insertRolloverDividers, parseRolloverDividers, rolloverDividerKey } from './sessionRolloverDividers.js';
 import { ProcessGuardLine } from './ProcessGuardLine.js';
 import { parseProcessGuardNotice } from '@vibisual/shared';
 import {
@@ -107,6 +111,8 @@ interface StreamRendererProps {
   lists?: AgentList[];
   /** §5.3 #12-2 — pending AskUserQuestion 카드. 가상 리스트 안으로 합류시킨다 — 밖 형제로 그리면 마지막 항목 측정이 늦을 때 그 위에 겹친다. */
   askRequests?: AskUserQuestionRequest[];
+  /** §5.3 #12-1 (B) — 이 칸에 설 권한 카드(한 장). 목록 맨 끝에 합류한다. */
+  permission?: InlinePermission | null;
   /** Virtuoso 가 단독 소유한 스크롤러 DOM 을 부모에 올린다 — StreamStatusBar·북마크 이동·Select All 이 이 컨테이너 한정으로 돈다. */
   onScrollerRef?: (el: HTMLElement | null) => void;
   /** 세션 전환 복원 스냅샷(떠날 때 `getState` 로 뜬 항목 높이 + 스크롤 위치) — `restoreStateFrom` 으로 재측정 출렁임 없이 복원. */
@@ -915,8 +921,11 @@ function renderStreamItem(item: StreamDisplayItem, liveLabels: LiveLabels, zoom:
     case 'review':   inner = <AgentReviewCard review={item.review} live={item.live} />; break;
     case 'list':     inner = <AgentListCard list={item.list} live={item.live} />; break;
     case 'ask':      inner = <AskQuestionCard request={item.request} />; break;
+    case 'permission': inner = <PermissionStreamCard permission={item.permission} />; break;
     // §5.5 #17-12 ③-6 (g) — 그 턴이 멈춘 이유. 어느 밀도에서도 접지 않는다(왜 끝났는지가 그 턴의 결말이다).
     case 'turnstop': inner = <TurnStopNotice labelKey={item.labelKey} />; break;
+    // §5.26 (P) ⑥ — 새 대화 파일로 넘어간 자리. 어느 밀도에서도 접지 않는다.
+    case 'rollover': inner = <SessionRolloverLine item={item} />; break;
   }
   // §4 (스트림 3종 ①) — 중첩 서브에이전트가 낳은 줄이면 감싼다. 표식이 없는 항목은 종전과 완전히 같다.
   const nestedUnder = nestedOwnerOf(item);
@@ -933,7 +942,8 @@ function renderStreamItem(item: StreamDisplayItem, liveLabels: LiveLabels, zoom:
     item.kind === 'report' ? item.report.id :
     item.kind === 'question' ? item.questions.id :
     item.kind === 'review' ? item.review.id :
-    item.kind === 'list' ? item.list.id : null;
+    item.kind === 'list' ? item.list.id :
+    item.kind === 'permission' ? item.permission.request.requestId : null;
   // §5.5 읽기 설정 — 항목 래퍼가 폭 그리드(`.ide-stream`)를 겸한다. 어떤 항목이 칼럼 밖으로 나가는지는
   //   `readingItemAttrs` 가 kind 로 결정하고, 실제 폭 계산은 전부 index.css 가 한다.
   return (
@@ -949,7 +959,7 @@ function renderStreamItem(item: StreamDisplayItem, liveLabels: LiveLabels, zoom:
   );
 }
 
-export const StreamRenderer = memo(forwardRef<StreamRendererHandle, StreamRendererProps>(function StreamRenderer({ events, commands, agentId, subAgentId, sessionBusy, sessionWaiting, sessionActivityAt, sessionActivityHidden, sessionTurnStartedAt, sessionCompactingSince, sessionWaitingForAgentsSince, reports, questions, reviews, lists, askRequests, onScrollerRef, restoreState, onPromptOutline }, ref): React.JSX.Element {
+export const StreamRenderer = memo(forwardRef<StreamRendererHandle, StreamRendererProps>(function StreamRenderer({ events, commands, agentId, subAgentId, sessionBusy, sessionWaiting, sessionActivityAt, sessionActivityHidden, sessionTurnStartedAt, sessionCompactingSince, sessionWaitingForAgentsSince, reports, questions, reviews, lists, askRequests, permission, onScrollerRef, restoreState, onPromptOutline }, ref): React.JSX.Element {
   const { t } = useTranslation();
   // 2단 빌드 — 1단계는 증분 파서(새 이벤트만, 세션 전환·commands 변경·앞 절단이면 전체 재구축), 2단계(카드 합류)는 카드가 바뀔 때만.
   const parserRef = useRef<IncrementalStreamParser | null>(null);
@@ -959,14 +969,23 @@ export const StreamRenderer = memo(forwardRef<StreamRendererHandle, StreamRender
     [events, commands, sessionBusy, sessionWaiting, sessionActivityAt, sessionActivityHidden, sessionTurnStartedAt, sessionCompactingSince, sessionWaitingForAgentsSince],
   );
   const merged = useMemo(
-    () => mergeCardsIntoItems(base, commands, reports, questions, reviews, lists, askRequests),
-    [base, commands, reports, questions, reviews, lists, askRequests],
+    () => mergeCardsIntoItems(base, commands, reports, questions, reviews, lists, askRequests, permission),
+    [base, commands, reports, questions, reviews, lists, askRequests, permission],
   );
 
   // §5.5 #17-12 — 3단계: 표시 밀도 변환(연속 동종 도구 묶기 + 옛 계획 접기). identity 안정화 **앞**에 두어
   //   묶음 객체도 참조가 고정되게 한다(뒤에 두면 매 틱 새 묶음 객체 → memo 무효화·전 항목 재측정).
+  // §5.26 (P) ⑥ — 탭의 계보 시각으로 교대 구분선을 끼운다(원시 문자열로 구독 — 스냅샷마다 새 배열이라 객체를 고르면 매번 다시 그린다).
+  const rolloverKey = useGraphStore((s) => (agentId && subAgentId
+    ? rolloverDividerKey(s.subAgents[agentId]?.find((x) => x.id === subAgentId))
+    : ''));
+  const withDividers = useMemo(
+    () => insertRolloverDividers(merged, parseRolloverDividers(rolloverKey)),
+    [merged, rolloverKey],
+  );
+
   const density = useGraphStore((s) => s.ideStreamDensity);
-  const dense = useMemo(() => applyStreamDensity(merged, density), [merged, density]);
+  const dense = useMemo(() => applyStreamDensity(withDividers, density), [withDividers, density]);
 
   // identity 고정 — 같은 id·같은 렌더 필드면 직전 객체를 재사용한다. 합류/정렬이 배열을 새로 만들어도 memo 자식이 유지돼 버퍼 재측정(떨림)이 없다.
   const prevById = useRef<Map<string, StreamDisplayItem>>(new Map());
@@ -1283,6 +1302,8 @@ export const StreamRenderer = memo(forwardRef<StreamRendererHandle, StreamRender
         : { initialTopMostItemIndex: { index: 'LAST' as const, align: 'end' as const } })}
       // A: 뷰포트 밖 선렌더 버퍼 확대 — 중간 속도 스크롤에서 본문이 미리 준비돼 pop-in 이 줄어든다.
       increaseViewportBy={{ top: 1600, bottom: 2000 }}
+      // §5.5 #17-55 ⑥ — 크기 측정을 그 프레임에 처리한다. 다음 프레임으로 미루면 위로 올라가며 새로 그린 항목의 추정 오차가 한 프레임 그려졌다 되돌아온다(휠이 한 번에 뛰는 원격 데스크톱에서 떨림).
+      skipAnimationFrameInResizeObserver
       // scrollSeek 자리표시자를 쓰지 마라 — 추종 점프가 임계(800px/s)를 넘겨 깜빡이고, 자라는 마지막 항목은 추정 높이가 틀려 교체마다 튄다.
     />
     </StreamOwnerAgentId.Provider>

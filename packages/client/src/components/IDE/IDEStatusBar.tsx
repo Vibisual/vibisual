@@ -1,14 +1,13 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import type { BubbleData, SubAgent } from '@vibisual/shared';
+import type { BubbleData, PendingModelSwitch, SubAgent } from '@vibisual/shared';
 import {
-  resolveAutoCompact, isAutoCompactOn, resolveAliasToLatest, getModelContextLimit,
+  resolveAliasToLatest, getModelContextLimit,
   agentModelLabelOf, BUBBLE_COLORS, resolveCmdCliKind, resolveAgentDefaults,
-  resolveSessionRunState, applyAutoCompactFloor, TURN_COMPACT_TRIGGER_RATIO,
+  resolveSessionRunState,
 } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
-import { pickCompactFloorSource } from '../../utils/compactFloor.js';
 import {
   sessionDotClass, SESSION_STATUS_LABEL_KEY, sessionRunStateOf,
   serializeBusySubIds, parseBusySubIds, serializePendingSubIds, serializeShellSubIds, buildSessionRunInputs,
@@ -21,11 +20,14 @@ import {
 } from './statusBarContext.js';
 import type { InsuranceSessionScope } from '../../utils/insuranceView.js';
 import { ContextInsurancePopup } from '../Panel/ContextInsurancePopup.js';
+import { sessionLedgerLineageOf } from '../../utils/sessionLedgerView.js';
 // §4 (상태바 모델 칸 ②) — 모델 칸을 누르면 뜨는 카드는 새 창이 아니라 **설정창의 모델 구역**이다.
 import { AgentConfigPopup } from '../Panel/AgentConfigPopup.js';
 import type { PopupAnchorRect } from '../Panel/modelSectionView.js';
 import { useCodexEffectiveConfig } from '../Codex/useCodexEffectiveConfig.js';
 import { clientPathPlatform } from '../../utils/platform.js';
+import { AutoCompactChip } from './AutoCompactCard.js';
+import { showsAutoCompact } from './autoCompactView.js';
 
 interface IDEStatusBarProps {
   agent: BubbleData;
@@ -39,6 +41,13 @@ function formatTokenCount(tokens: number): string {
   if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K`;
   return String(tokens);
 }
+
+/** §4 (상태바 모델 칸 ⑥) — 아직 안 실린 이유마다의 글자와 설명. */
+const PENDING_MODEL_KEYS = {
+  turn: { label: 'ide.statusBar.modelPendingTurn', tip: 'ide.statusBar.modelPendingTurnTip' },
+  starting: { label: 'ide.statusBar.modelPendingStarting', tip: 'ide.statusBar.modelPendingStartingTip' },
+  background: { label: 'ide.statusBar.modelPendingBackground', tip: 'ide.statusBar.modelPendingBackgroundTip' },
+} as const satisfies Record<PendingModelSwitch['hold'], { label: string; tip: string }>;
 
 function formatModelName(model: string): string {
   return model.replace(/^claude-/, '').replace(/-\d{8}$/, '');
@@ -63,14 +72,12 @@ function StatusBarModelSwitch({ agent, anchorRect, onClose }: {
   );
 }
 
-/**
- * §4 (CLI 사양 추종) — 상태바에 쓸 자동 압축 값 표기.
- * `'auto'` 는 CLI 가 창 크기를 정한다는 뜻이라 낱말 그대로 두고, 토큰 수는 `200k` 꼴로 줄인다.
- */
-function formatAutoCompact(value: string, offLabel: string): string {
-  // 꺼짐을 먼저 거른다 — `Number('off')` 는 NaN 이라 그대로 두면 상태바에 `NaNk` 가 뜬다.
-  if (!isAutoCompactOn(value)) return offLabel;
-  return value === 'auto' ? 'auto' : `${Number(value) / 1000}k`;
+/** §7.23 ⑤ — 장부 갈피에서 연 전체 설정창. `agentConfigs[id]` 는 떠 있을 때만 구독한다(위 카드와 같은 이유). */
+function StatusBarAgentSettings({ agent, onClose }: { agent: BubbleData; onClose: () => void }): React.JSX.Element {
+  const config = useGraphStore((s) => s.agentConfigs[agent.id]);
+  return (
+    <AgentConfigPopup agentId={agent.id} config={config ?? null} currentColor={BUBBLE_COLORS[agent.bubbleType]} onClose={onClose} />
+  );
 }
 
 export const IDEStatusBar = memo(function IDEStatusBar({
@@ -155,30 +162,20 @@ export const IDEStatusBar = memo(function IDEStatusBar({
   /* §5.26 (I) — 컨텍스트 칸은 보험 팝업(§7.23)의 입구다. 경고·에러 모양 ❌((I) ⑥) — 칠하면 컨텍스트가 오류처럼 읽힌다. 그래서 원장을 읽지 않고 세션만 넘긴다((I) ④). */
   const setInsurancePopupOpen = useGraphStore((s) => s.setInsurancePopupOpen);
   const insurancePopupOpen = useGraphStore((s) => s.insurancePopupOpen);
+  const insurancePopupTab = useGraphStore((s) => s.insurancePopupTab);
   const insuranceScope: InsuranceSessionScope = {
     agentId: agent.id,
     subAgentId: activeSession?.id ?? null,
     sessionId: activeSession?.sessionId ?? null,
+    lineageSessionIds: activeSession?.sessionLineage?.map((h) => h.sessionId) ?? null,
+    ledgerLineageId: sessionLedgerLineageOf(activeSession),
   };
-
-  // §4 (CLI 사양 추종) — 이 에이전트의 자동 압축 창(명령 사이 압축의 기준). 서버 턴 경계 판정과 같은 3층
-  //   해소(에이전트 설정 → 설정 창 전역 → 내장 기본)를 같은 함수로 계산해 화면과 판정이 어긋나지
-  //   않게 한다. 두 선택자 모두 원시 문자열이라 파생 배열/맵 구독의 리렌더 함정을 타지 않는다.
-  const ownAutoCompact = useGraphStore((s) => s.agentConfigs[agent.id]?.autoCompact);
-  const globalAutoCompact = useGraphStore((s) => s.userDefaults?.agentConfig?.autoCompact);
-  const autoCompact = resolveAutoCompact(ownAutoCompact, globalAutoCompact);
-  // §4 (CLI 사양 추종) (5) 창 하한 — 보고 있는 세션(없으면 같은 에이전트의 최근 세션)의 시작 문맥으로
-  //   **실제로 쓰는** 창을 적는다. 턴 경계 판정과 같은 함수다 — 칸은 200k 라는데 320k 에서 접히면 칸이 거짓말이 된다.
-  //   두 선택자 모두 원시값이다(위 칸들과 같은 문법).
-  const activeSubId = activeSession?.id ?? null;
-  const compactFloor = useGraphStore((s) => pickCompactFloorSource(s.subAgents[agent.id], activeSubId)?.floor ?? null);
-  const compactFloorMax = useGraphStore((s) => pickCompactFloorSource(s.subAgents[agent.id], activeSubId)?.contextMax ?? null);
-  const compactEffective = applyAutoCompactFloor(autoCompact, compactFloor, compactFloorMax);
-  const compactFoldsAtPercent = Math.round(TURN_COMPACT_TRIGGER_RATIO * 100);
+  // §7.23 ⑤ 장부 갈피의 교대 상태 줄 → 이 버블 설정창(토큰 절약 칸이 R축 에이전트 층의 정본).
+  const [agentSettingsOpen, setAgentSettingsOpen] = useState(false);
 
   // §4 (Thinking on/off) — 확장 사고를 **꺼 둔** 에이전트인가. 판정(3층 해소 · 안 띄우는 갈래
   //   셋)은 전부 `statusBarContext.ts` 에 있다 — 화면에는 그릴지 말지만 남긴다. 세 선택자 모두
-  //   원시값이라 파생 배열/맵 구독의 리렌더 함정을 타지 않는다(위 모델·자동 압축 칸과 같은 문법).
+  //   원시값이라 파생 배열/맵 구독의 리렌더 함정을 타지 않는다(위 모델 칸과 같은 문법).
   const ownThinking = useGraphStore((s) => s.agentConfigs[agent.id]?.thinking);
   const globalThinking = useGraphStore((s) => s.userDefaults?.agentConfig?.thinking);
   const thinkingOff = resolveStatusBarThinkingOff({
@@ -239,7 +236,15 @@ export const IDEStatusBar = memo(function IDEStatusBar({
   const modelChipEffort = effort
     ? (effort.kind === 'level' ? effort.value : t('ide.statusBar.modelUnknown'))
     : null;
+  // §4 (상태바 모델 칸 ⑥) — 저장했지만 아직 안 실린 모델(서버 판정). 떠 있는 동안 왼쪽 강도는 저장값이 아니라 지금 도는 자식의 강도다.
+  const pendingModel = activeSession?.pendingModel;
+  const modelChipNowEffort = pendingModel ? pendingModel.runningEffort ?? null : modelChipEffort;
   const modelChipTitle = [
+    pendingModel
+      ? t(PENDING_MODEL_KEYS[pendingModel.hold].tip, {
+        model: formatModelName(pendingModel.model),
+      })
+      : null,
     t('ide.statusBar.modelTip'),
     effort ? t('ide.statusBar.effortTip', { effort: effortLabel }) : null,
     canSwitchModel ? t('ide.statusBar.modelSwitchTip') : null,
@@ -293,13 +298,27 @@ export const IDEStatusBar = memo(function IDEStatusBar({
           onClick={openModelSwitch}
           aria-haspopup="dialog"
           aria-expanded={modelSwitchOpen}
-          className={`flex min-w-0 max-w-[18rem] items-center gap-1 whitespace-nowrap rounded px-1 transition-colors hover:bg-white/[0.08] hover:text-gray-300 ${
+          className={`flex min-w-0 ${pendingModel ? 'max-w-full' : 'max-w-[18rem]'} items-center gap-1 whitespace-nowrap rounded px-1 transition-colors hover:bg-white/[0.08] hover:text-gray-300 ${
             modelSwitchOpen ? 'bg-white/[0.08] text-gray-300' : 'text-gray-500'
           }`}
           title={modelChipTitle}
         >
           <span className="min-w-0 truncate">{modelChipName}</span>
-          {modelChipEffort !== null && <span className="flex-shrink-0">· {modelChipEffort}</span>}
+          {modelChipNowEffort !== null && <span className="flex-shrink-0">· {modelChipNowEffort}</span>}
+          {pendingModel && (
+            <>
+              <svg className="h-3 w-3 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="m12 5 7 7-7 7" />
+              </svg>
+              <span className="min-w-0 truncate text-blue-300">
+                {formatModelName(pendingModel.model)}{pendingModel.effort ? ` · ${pendingModel.effort}` : ''}
+              </span>
+              <span className="min-w-0 truncate">
+                ({t(PENDING_MODEL_KEYS[pendingModel.hold].label)})
+              </span>
+            </>
+          )}
         </button>
       ) : (
         <span className="flex min-w-0 max-w-[18rem] items-center gap-1 whitespace-nowrap text-gray-500" title={modelChipTitle}>
@@ -359,23 +378,17 @@ export const IDEStatusBar = memo(function IDEStatusBar({
         {t('ide.statusBar.tokens', { in: formatTokenCount(inputTokens), out: formatTokenCount(outputTokens) })}
       </span>
 
-      {/* §4 (CLI 사양 추종) — 자동 압축 값. 컨텍스트 수치가 왼쪽에서 오르는 동안 "그래서 어디서
-          잘리는가"를 같은 바에서 바로 읽게 한다. 마우스를 올리면 뜻과 바꾸는 자리를 알려 준다. */}
-      {/* 올려 잡았으면 칸은 올린 값을 적고, 이유는 툴팁에 한 단락 더한다(경고색 ❌ — 고장이 아니다). */}
-      <span
-        className="whitespace-nowrap text-gray-600"
-        title={compactEffective.raisedFrom !== undefined && compactFloor !== null
-          ? [
-            t('ide.statusBar.autoCompactTip', { percent: compactFoldsAtPercent }),
-            t('ide.statusBar.autoCompactRaised', {
-              from: formatAutoCompact(compactEffective.raisedFrom, t('panel.agentConfig.autoCompact.offLabel')),
-              floor: `${Math.round(compactFloor / 1000)}k`,
-            }),
-          ].join('\n\n')
-          : t('ide.statusBar.autoCompactTip', { percent: compactFoldsAtPercent })}
-      >
-        {t('ide.statusBar.autoCompact', { value: formatAutoCompact(compactEffective.value, t('panel.agentConfig.autoCompact.offLabel')) })}
-      </span>
+      {/* §4 상태바 자동 압축 칸 — Claude CLI 가 실제로 쓰는 기준 창. 이 설정을 읽지 않는 엔진에는 뜨지 않는다. */}
+      {showsAutoCompact({ providerKind, executionMode, cliKind }) && (
+        <AutoCompactChip
+          key={agent.id}
+          agentId={agent.id}
+          model={model}
+          measured={activeSession?.autoCompact}
+          terminal={!isCustom || executionMode === 'interactive-terminal'}
+          refresh={runState}
+        />
+      )}
 
       {/* Session count */}
       <span className="whitespace-nowrap text-gray-600" title={t('ide.statusBar.sessionsTip')}>
@@ -418,8 +431,13 @@ export const IDEStatusBar = memo(function IDEStatusBar({
           // §7.23 범위 축 — 상태바가 이미 세운 좌표를 그대로 넘긴다. 팝업이 세션을 다시
           //   찾으면 두 화면이 서로 다른 세션을 주어로 삼게 된다(§5.26 (I) 와 같은 규율).
           scope={insuranceScope}
+          {...(insurancePopupTab ? { initialTab: insurancePopupTab } : {})}
+          {...(isCustom ? { onOpenAgentSettings: () => setAgentSettingsOpen(true) } : {})}
         />,
         document.body,
+      )}
+      {agentSettingsOpen && (
+        <StatusBarAgentSettings key={agent.id} agent={agent} onClose={() => setAgentSettingsOpen(false)} />
       )}
     </div>
   );

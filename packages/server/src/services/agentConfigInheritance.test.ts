@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { AgentConfig, AgentProvider, BubbleData, ProjectCheckpoint, UserDefaults } from '@vibisual/shared';
-import { AGENT_TOOLS_BACKFILL_GEN, AVAILABLE_AGENT_TOOLS, CMD_AGENT_COLOR, DEFAULT_AGENT_CONFIG } from '@vibisual/shared';
+import { AGENT_TOOLS_BACKFILL_GEN, AVAILABLE_AGENT_TOOLS, AVAILABLE_PERMISSION_MODES, CMD_AGENT_COLOR, DEFAULT_AGENT_CONFIG, ENGINE_DEFAULT_PERMISSION_MODE } from '@vibisual/shared';
 
 /**
  * §4 (설정 3층) — 에이전트 설정이 에이전트 → 설정 창 → 내장 순으로 풀리는지 고정한다. 넷 다 화면엔 정상으로 보이며 깨진다:
@@ -104,6 +104,69 @@ describe('§4 설정 3층 — 안 건드린 칸은 설정 창을 따라간다', 
     // 정체성만으로는 "사용자가 손댔다"가 되지 않는다(만들자마자 자동 동기화에서 빠지면 안 된다).
     expect(graph.getAgentConfig(cmd.id)?.executionMode).toBe('interactive-terminal');
   });
+
+  it('Codex CMD 는 코덱스 기본을 물려받고, 고른 코덱스 칸만 cmdProvider 에 남는다', () => {
+    const graph = new ProjectGraph();
+    const cmd = graph.createCustomAgent('Codex term', undefined, null, { executionMode: 'interactive-terminal', cliKind: 'codex' });
+    expect(graph.getAgentConfig(cmd.id)?.permissionMode).toBe(ENGINE_DEFAULT_PERMISSION_MODE.codex);
+
+    graph.setAgentConfig(cmd.id, fullConfig(graph, cmd.id, { cmdProvider: { kind: 'codex-cli', modelId: '', webSearch: 'live' } }));
+    const saved = graph.getAgentConfigOverrides(cmd.id);
+    expect(saved?.cmdProvider).toMatchObject({ kind: 'codex-cli', webSearch: 'live' });
+    expect(saved?.provider).toBeUndefined();
+    expect(saved).not.toHaveProperty('permissionMode');
+
+    // 다른 CLI 로 바꿔도 코덱스 칸은 남고, 권한은 그 엔진의 기본으로 돌아간다.
+    graph.setAgentConfig(cmd.id, fullConfig(graph, cmd.id, { cliKind: 'claude', permissionMode: ENGINE_DEFAULT_PERMISSION_MODE.claude }));
+    expect(graph.getAgentConfig(cmd.id)?.permissionMode).toBe(ENGINE_DEFAULT_PERMISSION_MODE.claude);
+    expect(graph.getAgentConfigOverrides(cmd.id)?.cmdProvider).toMatchObject({ webSearch: 'live' });
+  });
+});
+
+/**
+ * §4 (2-a) — 내장 권한 모드는 엔진마다 다르다. 클로드는 `auto`(CLI 분류기), 코덱스·로컬은 `default` 그대로
+ * (코덱스 `auto` 는 분류기 없이 `approval never` 라 같은 이름이 다른 뜻이다). 설정 창·개별 저장값은 늘 내장 기본을 이긴다.
+ */
+describe('§4 (2-a) 내장 권한 모드 — 클로드 auto, 코덱스·로컬 default', () => {
+  it('설정 창을 안 만졌으면 새 클로드 버블은 auto 다', () => {
+    const graph = new ProjectGraph();
+    const agent = graph.createCustomAgent('Fresh');
+
+    expect(graph.getAgentConfig(agent.id)?.permissionMode).toBe('auto');
+  });
+
+  it('코덱스·로컬 버블은 클로드 값을 따라가지 않는다 — default 그대로', () => {
+    const graph = new ProjectGraph();
+    const codex = graph.createCustomAgent('Codex', undefined, null, { provider: { kind: 'codex-cli', modelId: '' } });
+    const local = graph.createCustomAgent('Local', undefined, null, { provider: { kind: 'local-llama', modelId: '' } });
+
+    expect(graph.getAgentConfig(codex.id)?.permissionMode).toBe('default');
+    expect(graph.getAgentConfig(local.id)?.permissionMode).toBe('default');
+  });
+
+  it('설정 창에 저장한 권한 모드가 내장 기본을 이긴다', () => {
+    const graph = new ProjectGraph();
+    setGlobalDefaults({ permissionMode: 'default' });
+    const agent = graph.createCustomAgent('Manual by options');
+
+    expect(graph.getAgentConfig(agent.id)?.permissionMode).toBe('default');
+  });
+
+  it('새 버블에서 Manual 을 고르면 내장 기본과 달라 그 버블에 못 박힌다', () => {
+    const graph = new ProjectGraph();
+    const agent = graph.createCustomAgent('Manual by bubble');
+    graph.setAgentConfig(agent.id, fullConfig(graph, agent.id, { permissionMode: 'default' }));
+
+    expect(graph.getAgentConfigOverrides(agent.id)).toEqual({ permissionMode: 'default' });
+    expect(graph.getAgentConfig(agent.id)?.permissionMode).toBe('default');
+  });
+
+  // 표에 모르는 값이 들어가면 저장은 되돌려지고(`applyIngressPermissionGuard`) CLI 로는 플래그가 빠진다.
+  it('엔진별 내장 값은 전부 선택 가능한 모드다', () => {
+    for (const mode of Object.values(ENGINE_DEFAULT_PERMISSION_MODE)) {
+      expect(AVAILABLE_PERMISSION_MODES).toContain(mode);
+    }
+  });
 });
 
 describe('§4 설정 3층 — 도구 목록', () => {
@@ -187,6 +250,28 @@ describe('§4 설정 3층 — 영속화', () => {
     expect(restored.getAgentConfig(agent.id)?.effort).toBe('high');
     // 옛 저장분의 짧은 도구 목록은 **옮기기 전에** 백필된다(짧은 목록이 못 박히면 영영 못 받는다).
     expect(restored.getAgentConfig(agent.id)?.tools).toContain('TodoWrite');
+  });
+
+  it('없앤 자동 압축 칸은 저장분을 읽을 때 걷힌다 — 갈라진 칸 저장분·완성본 저장분 둘 다', () => {
+    const graph = new ProjectGraph();
+    const project = graph.registerProject(process.cwd());
+    const agent = graph.createCustomAgent('Retired', undefined, project.name);
+    const cp = graph.toProjectCheckpoint(project.name)!;
+    const stale = { autoCompact: '200000', autoCompactPct: 60 };
+
+    const sparse = new ProjectGraph();
+    sparse.restoreFromCheckpoint({ ...cp, agentConfigOverrides: { [agent.id]: { model: 'opus', ...stale } as Partial<AgentConfig> } });
+    expect(sparse.getAgentConfigOverrides(agent.id)).toEqual({ model: 'opus' });
+
+    const full = new ProjectGraph();
+    full.restoreFromCheckpoint({
+      ...cp,
+      agentConfigOverrides: undefined,
+      agentConfigs: { [agent.id]: { ...DEFAULT_AGENT_CONFIG, model: 'opus', ...stale } as AgentConfig },
+    });
+    expect(full.getAgentConfig(agent.id)?.model).toBe('opus');
+    expect(full.getAgentConfigOverrides(agent.id)).not.toHaveProperty('autoCompact');
+    expect(full.getAgentConfigOverrides(agent.id)).not.toHaveProperty('autoCompactPct');
   });
 
   it('전역과 같던 칸은 마이그레이션 뒤 위층을 따라간다', () => {
@@ -634,9 +719,35 @@ describe('§4 설정 3층 — PUT 이 비교 대상 축을 하나도 빠뜨리�
 
     // `&& body.X.trim()` 을 덧붙이면 빈 문자열이 undefined 로 접혀 위층을 못 지운다.
     expect(block).toMatch(/fallbackModel: typeof body\.fallbackModel === 'string' \? body\.fallbackModel\.trim\(\) : undefined/);
-    expect(block).not.toMatch(/autoCompact:[^;]*&& body\.autoCompact\.trim\(\)\s*\n/);
+    // §4 CLI 사양 추종 (5) — 압축 시점은 CLI 가 정한다. 옛 창이 보내도 받는 칸이 없다.
+    expect(block).not.toMatch(/autoCompact/);
     // 빈 목록을 undefined 로 접으면 위층이 고른 목록을 비울 수 없다.
     expect(block).not.toMatch(/picked\.length > 0 \? picked : undefined/);
     expect(block).toMatch(/^\s*rules: nextRules,/m);
+  });
+
+  // §5.26 (P) — 교대 스위치는 설정 창이 아직 그리지 않는 칸이다. 키 없이 저장하면 이전 값을 지켜야 한다(다른 칸 저장이 지우면 안 된다).
+  it('세션 교대 칸은 키가 없으면 이전 값, null 이면 전역을 따른다', () => {
+    const block = putConfigBlock();
+    expect(block).toMatch(/sessionRollover: typeof body\.sessionRollover === 'boolean'\s*\? body\.sessionRollover\s*: \('sessionRollover' in body \? undefined : prev\?\.sessionRollover\)/);
+  });
+});
+
+describe('§5.26 (P) 세션 교대 칸 — 명시 끔이 저장에 남는다', () => {
+  it('전역을 켠 채 이 버블만 끈 값(false)이 개별 저장으로 남는다', () => {
+    const graph = new ProjectGraph();
+    setGlobalDefaults({});
+    const agent = graph.createCustomAgent('NoRoll');
+    graph.setAgentConfig(agent.id, { ...fullConfig(graph, agent.id, {}), sessionRollover: false });
+    expect(graph.getAgentConfigOverrides(agent.id)?.sessionRollover).toBe(false);
+    expect(graph.getAgentConfig(agent.id)?.sessionRollover).toBe(false);
+  });
+
+  it('안 건드린 버블에는 키가 생기지 않는다(종전 저장분과 같다)', () => {
+    const graph = new ProjectGraph();
+    setGlobalDefaults({});
+    const agent = graph.createCustomAgent('Plain');
+    graph.setAgentConfig(agent.id, fullConfig(graph, agent.id, {}));
+    expect(graph.getAgentConfigOverrides(agent.id) ?? {}).not.toHaveProperty('sessionRollover');
   });
 });

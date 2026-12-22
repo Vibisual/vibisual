@@ -616,7 +616,20 @@
           "apiKeys": "API 密钥",
           "console": "开发者控制台",
           "codexWeb": "网页版 Codex"
-        }
+        },
+        "switching": "正在切换…",
+        "use": "使用",
+        "savedTitle": "已保存的账户",
+        "savedDesc": "每个账户只需登录一次，之后即可在这里切换，无需退出登录。",
+        "slotDefault": "默认 (~/.claude)",
+        "slotN": "账户 {{n}}",
+        "inUse": "使用中",
+        "removeConfirm": "要退出登录并移除吗？",
+        "remove": "移除",
+        "cancel": "取消",
+        "addAccount": "添加账户",
+        "switchScope": "所选账户从您的下一条消息开始生效。正在进行的回复会用原账户完成；有后台任务的会话会在任务结束或原账户无法使用（限额、付款或登录问题）后切换。已打开的 CMD 终端在重新打开后切换。对话记录、技能和设置在所有账户之间共享。",
+        "mirroredNote": "部分共享设置文件以副本而非链接的形式保留（Windows 开发人员模式已关闭）。请在 ~/.claude 中编辑，更改会在几秒内复制过来。"
       },
       "storage": {
         "intro": "设置活动记录在磁盘上保留多久。任何一项设为 0 即永久保留。不会悄悄删除任何东西——会话仍在引用的文件无论多旧都会保留，正在运行和可重新打开的会话不会被触碰，清理是移入回收站而非删除，因此可以还原。",
@@ -817,7 +830,9 @@
       },
       "notifications": {
         "cmdBlocked": "CMD 会话等待输入时通知我",
-        "cmdBlockedDesc": "仅在你正查看其他标签页或窗口时通知——如果该窗口已聚焦，说明内容已经显示在屏幕上。"
+        "cmdBlockedDesc": "仅在你正查看其他标签页或窗口时通知——如果该窗口已聚焦，说明内容已经显示在屏幕上。",
+        "cmdAttention": "CMD 会话完成一轮或请求关注时通知我",
+        "cmdAttentionDesc": "仅在没有任何 Vibisual 窗口处于聚焦状态时通知。关闭后，标签页和气泡上的圆点仍会保留。"
       },
       "engines": {
         "title": "引擎",
@@ -875,21 +890,19 @@
         "maxOutputTokensDesc": "写入 Token 的成本约为读取 Token 的五倍,且所有写入内容都会留在上下文中。设得太低,回答会被从句中截断,你还得再付一次费用重新生成。0 表示沿用模型默认值。",
         "maxThinkingTokens": "思考所用的最大 Token 数",
         "maxThinkingTokensDesc": "限制扩展思考的长度,与是否开启思考、以及强度等级无关。0 表示沿用模型默认值。",
-        "autoCompactPct": "上下文窗口占用达到此比例时进行压缩 (%)",
-        "autoCompactPctDesc": "让对话比默认设置更早折叠。只有更低的值才会生效。压缩本身就是一次很大的请求,折叠太频繁反而得不偿失。0 表示沿用 CLI 默认值。",
         "maxConcurrentAgents": "允许同时运行的会话数",
         "maxConcurrentAgentsDesc": "同时运行十六个会话,同一时刻的花费就是十六倍。超出上限的命令不会被丢弃——它们会在队列中等待,一有空位就会立即执行。你自己输入的终端不计入此数。0 表示不限制。",
         "spawnStaggerMs": "新会话启动间隔 (毫秒)",
         "spawnStaggerMsDesc": "同一时刻启动的会话无法复用彼此的缓存前缀,只能各自从头写入。稍作间隔可以让后启动的会话改为读取缓存,费用只有十分之一。仅对全新会话生效。0 表示不设间隔。",
-        "sessionTurnBudget": "会话达到此轮数后进行压缩",
-        "sessionTurnBudgetDesc": "长会话每一轮都会重新读取全部历史记录,所以放任其运行的成本会随长度呈平方增长。达到设定轮数后就会将其折叠。这不会开启新会话——你的对话会被保留。0 表示不限制。",
         "disableNonEssential": "跳过用于标题和摘要的后台模型调用",
         "disableNonEssentialDesc": "这些是 CLI 为了方便而额外发起的小型调用。这里的会话标签名称是从你的首条提示中直接提取的,并不调用模型,所以开启此项几乎不会带来可感知的代价。",
         "loadError": "无法读取当前设置。",
         "saveError": "保存失败,未做任何更改。",
-        "autoCompactWindow": "对话达到该大小后折叠",
-        "autoCompactWindowOff": "保持原有设置",
-        "autoCompactWindowDesc": "这是这里影响最大的一项设置。经过三天的测量，会话的 Token 中位数为 186k，超过 200k 的部分占全部输入的 62%。每一轮对话都会重新读取这部分内容。在相同工作量下，将窗口从 400k 降到 200k 可减少 27% 的输入，降到 100k 可减少 59%。该设置只会朝更低的方向生效：如果 Agent 或默认值已经更低，则以更低的为准。折叠本身也是一次较大的请求，因此最低的设置并不一定是最省的。该窗口只决定在命令之间何处折叠——任务中途只有模型窗口占满时，CLI 才会折叠。"
+        "sessionRollover": "对话记录较大时，在压缩后开启新会话",
+        "sessionRolloverDesc": "压缩会缩小模型所见的内容，但恢复会话时仍会重新读取磁盘上的整个文件，而该文件只会越来越大。开启后，一旦压缩后对话记录仍高于阈值，下一轮就会开启一个新会话，并带上台账和恢复说明。气泡及其标签页保持不变。默认关闭；建议阈值为 {{mb}} MB。",
+        "sessionRolloverMB": "触发新会话的对话记录大小 (MB)",
+        "sessionRolloverMBDesc": "仅在压缩刚结束后检查。范围为 {{min}} 到 {{max}} MB。",
+        "sessionRolloverPresetNote": "预设不会改变这两个字段，因为新会话改变的是对话的延续方式，而不只是费用多少。"
       },
       "creditsIntroVendors": "Claude 和 OpenAI 的额度各自来自多个钱包。选择一个服务商,每个页面会显示一个钱包:它是什么、由谁计费、在哪里管理,以及 Vibisual 是否使用它。"
     },
@@ -1244,14 +1257,15 @@
         "source": {
           "seed": "内置列表",
           "api": "Anthropic API",
+          "cli": "Claude 引擎",
           "observed": "你的会话",
           "codex": "Codex 缓存"
         },
-        "sourcesTip": "此列表的来源：已发布模型的内置列表、Anthropic API（仅当你有自己的 ANTHROPIC_API_KEY 时，每 {{hours}} 小时重新检查一次），以及你自己的会话实际运行过的模型 ID。每次打开此卡片都会重新检查。",
+        "sourcesTip": "此列表的来源：已发布模型的内置列表、此电脑上的 Claude 引擎（应用启动时、引擎更新时以及应用运行期间定期查询）、Anthropic API（仅当你有自己的 ANTHROPIC_API_KEY 时，每 {{hours}} 小时重新检查一次），以及你自己的会话实际运行过的模型 ID。每次打开此卡片都会重新检查。",
         "sourcesTipCodex": "读取 Codex 保存在这台电脑上的模型列表——Vibisual 不保留自己的副本。每次打开此卡片都会重新读取。",
         "fullSettings": "全部设置",
         "fullSettingsTip": "展开为 {{agentSettings}} 的全部项目。在这里更改的值会原样保留。",
-        "applyNextTurn": "保存的更改从该 Agent 的下一轮开始生效。状态栏中的模型名称会在那一轮运行后更新。",
+        "applyNextTurn": "保存的更改从该 Agent 的下一轮开始生效。在此之前，状态栏会显示“当前模型 → 新模型”。",
         "applyNewSession": "更改模型后仅对通过“+”新开的会话生效——已在运行的终端将保留其启动时的设置。"
       },
       "contextWindow": {
@@ -1476,33 +1490,6 @@
         "customLabel": "手动输入…",
         "custom": "自行输入数值 — 可以是精确的版本 ID，也可以是按顺序尝试的逗号分隔列表。"
       },
-      "autoCompact": {
-        "label": "自动压缩",
-        "tip": "在命令之间折叠时所依据的窗口大小。若某轮结束时达到该值的 {{percent}}% 或以上，会在下一条命令之前静默折叠。任务中途不会折叠——只有模型窗口占满时，CLI 才会在中途折叠。",
-        "auto": "auto — 以整个模型窗口为准。",
-        "tokens": "窗口大小约 {{tokens}} 个 token。",
-        "foldsAt": "达到约 {{tokens}} 时，在该轮结束处折叠。",
-        "foldsAtAuto": "达到模型窗口的 {{percent}}% 时，在该轮结束处折叠。",
-        "offLabel": "关闭",
-        "off": "关闭 — 不做压缩。没有摘要调用，因此不消耗令牌。",
-        "foldsAtOff": "不做压缩。对话变长后每轮都会更重，达到模型窗口时 CLI 会在任务中途折叠一次。",
-        "raised": "改为以 {{to}} 窗口为准折叠：该 Agent 的对话起始约为 {{floor}} 个 token，因此 {{from}} 窗口会在每次折叠后立刻再次填满。",
-        "confirm": {
-          "title": "要开启自动压缩吗？（{{value}}）",
-          "titleSelf": "要允许智能体自行压缩吗？",
-          "costHeading": "开启会产生令牌费用",
-          "costBody": "压缩不是免费的清理，而是把整段对话重新喂给模型来生成摘要的一次独立模型调用。每折叠一次都会消耗输入与输出令牌以及套餐用量。",
-          "costSample": "实测示例（{{runs}} 次平均）：每次约重新读取 {{tokens}} 个令牌，暂停约 {{seconds}} 秒。实际数值随对话长度和模型而变。",
-          "selfBody": "智能体判断上下文过重时会请求压缩，并在该轮结束后执行。一次请求就是一次摘要调用，费用相同。",
-          "offHeading": "保持关闭会怎样",
-          "offBody": "不折叠时，累积的对话每轮都会整体重发，费用和延迟都会持续上升。达到模型窗口时，CLI 会在任务中途折叠一次，或者会话因超出窗口而中断。",
-          "everyTime": "每次关闭后重新开启时，都会再次出现此确认。",
-          "cancel": "取消（保持关闭）",
-          "enable": "我已了解 — 开启"
-        },
-        "unsetFollows": "留空则跟随{{options}}中的值；如果那里也为空，则使用 Vibisual 内置的值。",
-        "globalTipEffective": "适用于所有没有自行设置自动压缩值的 Agent——包括已经在运行中的 Agent。留空后将应用 {{value}}。"
-      },
       "settingSources": {
         "label": "设置来源",
         "tip": "该代理加载哪些设置层。一个都不选则全部加载（CLI 默认）。",
@@ -1609,13 +1596,25 @@
       },
       "cliKind": {
         "label": "CLI",
-        "tip": "该 CMD 终端启动的 Agent CLI。除 Claude Code 以外，其他 CLI 都不是我们的 Hooks 系统的子进程，因此无法接入对话续接与规则注入——其状态会改为从终端输出中读取。",
+        "tip": "该 CMD 终端启动的 Agent CLI。除 Claude Code 和 Codex 以外，其他 CLI 都不是我们的 Hooks 系统的子进程，因此无法接入对话续接与规则注入——其状态会改为从终端输出中读取。",
+        "codexNote": "下方的模型、权限与执行设置以及规则，会在通过“+”新开的会话中传递给 Codex。实时状态无需 Hooks 也能显示；只有对话续接需要开启 Codex Hooks。",
         "nonClaudeNote": "该 CLI 并非 Claude Code，因此下方设置(模型、权限、工具、规则)不会传递给它。其状态改为从终端输出中读取。更改仅对通过“+”新开的会话生效。",
         "applyNote": "更改 CLI 后仅对通过“+”新开的会话生效——已在运行的终端将保留其启动时的设置。"
       },
       "agentCanCompact": {
         "label": "允许智能体在工作中自行压缩",
-        "hint": "智能体判断上下文过重时提出请求，在该轮结束后执行。"
+        "hint": "智能体判断上下文过重时提出请求，在该轮结束后执行。",
+        "confirm": {
+          "titleSelf": "要允许智能体自行压缩吗？",
+          "costHeading": "开启会产生令牌费用",
+          "selfBody": "智能体判断上下文过重时会请求压缩，并在该轮结束后执行。一次请求就是一次摘要调用，费用相同。",
+          "costSample": "实测示例（{{runs}} 次平均）：每次约重新读取 {{tokens}} 个令牌，暂停约 {{seconds}} 秒。实际数值随对话长度和模型而变。",
+          "offHeading": "保持关闭会怎样",
+          "offBody": "关闭后对话仍会被压缩。上下文变长时，Claude CLI 会自行处理，这里无需设置。关闭只表示智能体不会提前请求。",
+          "everyTime": "每次关闭后重新开启时，都会再次出现此确认。",
+          "cancel": "取消（保持关闭）",
+          "enable": "我已了解 — 开启"
+        }
       },
       "diff": {
         "unset": "未设置",
@@ -1698,13 +1697,11 @@
         "mcpOutput": "MCP 输出 (Token)",
         "output": "回答 (Token)",
         "thinking": "思考 (Token)",
-        "compactPct": "压缩阈值 (%)",
         "noExtraCalls": "跳过额外调用",
         "hint": "所有字段保持为 0 即可跟随全局设置。"
       },
       "effective": {
         "resolved": "{{value}}（{{source}}）",
-        "sourceOptions": "在{{options}}中设置",
         "sourceBuiltin": "Vibisual 内置",
         "unknown": "无法读取实际生效的值"
       },
@@ -1714,6 +1711,13 @@
         "more": "增加光环",
         "off": "关闭",
         "hint": "最新的最大"
+      },
+      "sessionRollover": {
+        "label": "大幅压缩后开启新会话",
+        "tip": "跟随全局设置时，采用节省 Token 中的选择。在此选择开启或关闭，则仅对此 Agent 覆盖全局设置。只有 Vibisual 在后台启动的会话才能切换。",
+        "follow": "跟随全局",
+        "on": "开启",
+        "off": "关闭"
       }
     },
     "permissionPrompt": {
@@ -2425,7 +2429,11 @@
       "stop": "停止",
       "start": "登录",
       "successNext": "下一步：选择 Agent 的工作项目文件夹。",
-      "invalidEmail": "请输入有效的电子邮箱地址，或留空。"
+      "invalidEmail": "请输入有效的电子邮箱地址，或留空。",
+      "addTitle": "添加 Claude 账户",
+      "addIntro": "登录一次即可保存此账户。之后无需退出登录，就能从列表中切换账户。",
+      "savedTitle": "切换到已保存的账户",
+      "orSignIn": "或在下方登录。"
     },
     "setup": {
       "title": "安装 Claude Code",
@@ -4778,7 +4786,8 @@
         "compacts": "压缩记录",
         "notCarried": "未纳入摘要",
         "preimages": "文件副本",
-        "resurrect": "复活"
+        "resurrect": "复活",
+        "ledger": "台账"
       },
       "trigger": {
         "auto": "自动",
@@ -4837,7 +4846,96 @@
       "untitledSession": "未命名对话",
       "revisionOf": "{{index}}/{{total}} 版",
       "failedBadge": "失败 {{count}}",
-      "failedBadgeTip": "失败的压缩（{{scope}}）：{{count}} 次。每条失败记录都带有注明原因的标记。"
+      "failedBadgeTip": "失败的压缩（{{scope}}）：{{count}} 次。每条失败记录都带有注明原因的标记。",
+      "ledger": {
+        "kind": {
+          "directive": "你的指令",
+          "decision": "决定",
+          "prohibition": "禁止事项"
+        },
+        "via": {
+          "queue": "从此处发送",
+          "hook": "在终端中输入",
+          "agent": "由 Agent 上报",
+          "user": "你亲自撰写"
+        },
+        "pinned": "已置顶",
+        "edited": "已编辑",
+        "truncated": "已截断",
+        "truncatedTip": "这一行太长，无法完整保留，只记录了开头部分。原文仍保存在对话记录中。",
+        "collapse": "收起",
+        "expand": "显示整行",
+        "editLabel": "编辑这条台账记录",
+        "restore": "恢复",
+        "save": "保存",
+        "cancel": "取消",
+        "edit": "编辑",
+        "pin": "置顶",
+        "unpin": "取消置顶",
+        "delete": "删除",
+        "deleteConfirm": "此后这一行将不再发送。你可以稍后恢复。",
+        "editFailed": "无法保存更改。",
+        "add": "写一条记录",
+        "addPlaceholder": "Agent 在压缩后应当保留的一项决定或禁止事项",
+        "addSubmit": "添加到台账",
+        "loadFailed": "无法读取台账。",
+        "missing": "此对话的台账文件已从磁盘上消失，因此不会发送其中的任何内容。",
+        "missingChip": "文件丢失",
+        "empty": "暂无台账。你发送指令或 Agent 上报决定后，会在此逐字记录。",
+        "emptySession": "此对话尚无记录。你的指令和 Agent 的决定会在发生时显示在这里。",
+        "untitledLineage": "未命名对话",
+        "lineageCount": "{{count}} 行",
+        "deletedFold": "已删除的行：{{count}}",
+        "count": {
+          "directives": "指令 {{count}}",
+          "decisions": "决定 {{count}}",
+          "prohibitions": "禁止事项 {{count}}",
+          "retiredDirectives": "因上限被挤出的指令：{{count}}",
+          "retiredDecisions": "因上限被挤出的决定：{{count}}",
+          "unrecorded": "未能记录的指令：{{count}}",
+          "allKept": "没有被挤出或丢失的内容",
+          "briefChars": "压缩后发送：{{count}} 个字符"
+        },
+        "rollover": {
+          "status": "会话切换：{{state}}（{{layer}}）",
+          "on": "开启",
+          "off": "关闭",
+          "layer": {
+            "agent": "在此 Agent 上设置",
+            "global": "全局设置",
+            "unset": "未设置，默认关闭"
+          },
+          "size": "对话记录 {{size}} / {{threshold}}",
+          "unavailable": "无法读取会话切换状态。",
+          "rolling": "正在切换到新会话。下一轮将在新会话中开始，并带上台账和恢复说明。",
+          "linkGlobal": "节省 Token 设置",
+          "linkAgent": "此 Agent 的设置",
+          "reason": {
+            "not-headless": "只有 Vibisual 自己在后台启动的会话才能切换。终端会话和其他 CLI 会保留原有对话。",
+            "below-threshold": "对话记录仍低于阈值，因此会话保持原样继续。",
+            "no-marker": "此会话尚未发生压缩。只会在压缩刚结束后才考虑切换。",
+            "not-after-compact": "上一次压缩已经处理完毕。下一次检查将在下一次压缩之后进行。",
+            "outcome-pending": "上一次压缩仍在与其摘要进行比对。比对完成后才会做出决定。",
+            "compact-failed": "上一次压缩失败，或无法读取其摘要，因此没有可安全用来开启新会话的依据。",
+            "no-summary-offset": "在对话记录中找不到摘要的位置，因此会话保持原样。",
+            "busy": "Agent 正在进行一轮对话。该轮结束后会再次检查。",
+            "slash-next": "队列中的下一条命令是斜杠命令，它需要当前会话。",
+            "background-work": "此会话的后台任务仍在运行，新会话会将其中断。",
+            "recovery-off": "此会话已关闭压缩恢复说明，新会话将没有任何可参考的内容。",
+            "retry-blocked": "此次压缩之后的会话切换已失败过一次。在下一次压缩之前不会重试。",
+            "summary-unreadable": "目前无法从对话记录中读取上一次压缩的摘要，新会话将无所依据。会话保持原样。",
+            "mid-turn-compact": "上一次压缩发生在一轮对话的中途，其摘要中没有压缩之后的工作和回答。会在下一条命令之前先在轮次边界执行一次压缩，之后再切换会话。",
+            "mid-turn-compact-gave-up": "会话切换所需的额外压缩没有完成，因此不会用这次压缩切换会话。下一次检查将在下一次压缩之后进行。"
+          }
+        },
+        "lineage": {
+          "title": "此标签页经历过的会话",
+          "failed": "会话切换于 {{at}} 失败，对话仍留在原会话中。",
+          "clear": "执行 /clear 之后",
+          "rollover": "会话切换",
+          "retired": "更早的 {{count}} 个会话不再列出。"
+        }
+      }
     },
     "remoteAccess": {
       "title": "远程访问",
@@ -5369,6 +5467,7 @@
       "count": "找到 {{count}} 个",
       "browse": "浏览文件夹",
       "browseHint": "在侧边栏中打开文件夹树，到那里查找",
+      "backToList": "返回列表",
       "address": {
         "placeholder": "输入网址并按 Enter（example.com、localhost:5173）",
         "label": "网址",
@@ -5378,11 +5477,26 @@
       }
     },
     "terminal": {
+      "blocked": {
+        "permission": "等待授权",
+        "question": "等待回答",
+        "auth": "等待登录",
+        "input": "等待输入"
+      },
+      "attention": {
+        "turnEnd": "本轮已结束",
+        "notice": "通知",
+        "bell": "请求关注",
+        "error": "因错误停止"
+      },
+      "progress": "已完成 {{percent}}%",
+      "prevTurn": "上一轮",
+      "nextTurn": "下一轮",
       "unavailable": "内嵌终端仅在 Vibisual 桌面应用中可用。",
       "unavailableExternal": "出于安全考虑，通过外部（互联网）访问时内嵌终端已禁用 — 请在本地网络中使用。",
-      "exited": "claude 已退出（代码 {{code}}）",
+      "exited": "终端已退出（代码 {{code}}）",
       "createFailed": "打开终端失败：{{error}}",
-      "harnessNote": "由您操作的交互式 Session — Vibisual 负责可视化并辅助搭建 Agent 编排，但执行权始终在 Claude Code 内部。",
+      "harnessNote": "由您操作的交互式 Session — Vibisual 负责可视化并辅助搭建 Agent 编排，但执行权始终在 {{cli}} 内部。",
       "copy": "复制",
       "paste": "粘贴",
       "selectAll": "全选",
@@ -5395,6 +5509,16 @@
       "fontIncrease": "增大字号",
       "fontDecrease": "减小字号",
       "fontReset": "重置字号",
+      "restart": "重启终端",
+      "restartConfirm": "要关闭正在运行的 Shell 并重新打开吗？启动命令会自动填入，并在可能时继续之前的对话。按下 Enter 之前不会执行任何内容。",
+      "detached": "此终端正在另一个窗口中显示。",
+      "takeBack": "取回",
+      "composer": "输入编辑器",
+      "composerPlaceholder": "在此编写较长的指令",
+      "composerHint": "按 {{shortcut}} 将文本填入输入行。在终端中按下 Enter 之前不会执行任何内容。",
+      "composerInsert": "插入",
+      "imagePasteFailed": "无法附加图片：{{error}}",
+      "linkPathCopied": "已复制文件路径",
       "cards": {
         "title": "卡片",
         "empty": "暂无卡片",
@@ -6204,15 +6328,51 @@
       "modelUnknown": "未知",
       "effortTip": "点号后是{{effort}}：显示您明确选择的值，或所选会话中记录的实际强度。",
       "modelSwitchTip": "点击即可在此处直接更换模型。",
+      "modelPendingTurn": "下一轮起",
+      "modelPendingBackground": "后台任务结束后",
+      "modelPendingTurnTip": "{{model}} 已保存，从下一轮开始由它回答。正在运行的一轮会用启动时的模型完成，运行期间追加的消息也由该模型回答。",
+      "modelPendingStarting": "本轮起",
+      "modelPendingStartingTip": "本轮已使用 {{model}} 启动。收到第一条回复后，左侧名称会更新。",
+      "modelPendingBackgroundTip": "{{model}} 已保存，但仍在等待。此会话有后台任务正在运行，现在切换会使其中断。任务结束后的第一轮开始生效。",
       "thinkingOff": "扩展思考已关",
       "thinkingOffTip": "该 Agent 关闭了扩展思考 — 从这里启动的会话不会在回答前经过思考阶段。开关就是 {{thinking}} 这一个复选框：单个 Agent 在{{agentSettings}}中修改，全局默认值在{{file}} > {{options}} > {{agentDefaults}}中修改。",
       "context": "上下文：{{used}}/{{max}}",
       "contextTip": "上下文窗口当前的占用情况 —— 最后一轮的输入与该模型窗口大小之比。它不是累计值，压缩后会回落。",
       "tokens": "{{in}} 输入 / {{out}} 输出",
       "tokensTip": "该 Session 自启动以来使用的 token 总量。输入包含缓存读取与缓存写入，因此增长远快于输出。累计值，只增不减。",
-      "autoCompact": "自动压缩 {{value}}",
-      "autoCompactTip": "在命令之间总结并压缩对话时所依据的窗口：若某轮结束时上下文超过该窗口的 {{percent}}%，会在下一条命令之前折叠；任务中途只有模型窗口占满时，CLI 才会折叠。可在 Agent 设置中单独修改，或在文件 > 选项 > Agent 默认值中修改全局默认值。",
-      "autoCompactRaised": "已从 {{from}} 上调：该 Agent 的对话起始约为 {{floor}} 个 token，因此更小的窗口会在每次折叠后立刻再次填满。",
+      "autoCompact": {
+        "label": "自动压缩",
+        "chip": "自动压缩 {{window}}",
+        "off": "自动压缩已关闭",
+        "auto": "CLI 默认",
+        "tip": "Claude CLI 据此窗口决定何时自动总结并缩短对话。上下文达到约 {{startsAt}} 时开始。",
+        "openTip": "点击即可在此处直接更改 CLI 设置。",
+        "now": "目前上下文达到约 {{startsAt}} 时开始压缩（窗口 {{window}}）。",
+        "nowOff": "自动压缩已关闭，上下文占满时对话不会自动缩短。",
+        "fromSettings": "正在运行的会话尚未报告数值，此处按设置文件计算得出。",
+        "loading": "正在读取设置…",
+        "loadFailed": "无法读取 Claude CLI 的设置。",
+        "enable": "开启自动压缩",
+        "enableHint": "这是 Claude CLI 的设置，适用于这台电脑上的所有模型。",
+        "window": "基准窗口",
+        "windowHint": "适用于这台电脑上使用 {{model}} 的所有对话。",
+        "custom": "输入基准窗口",
+        "customPlaceholder": "输入大小（例如 {{example}}）",
+        "customApply": "应用",
+        "customInvalid": "请输入 {{min}} 到 {{max}} 之间的值。",
+        "applyNextTurn": "已在运行的会话从下一轮开始生效。",
+        "applyTerminal": "在终端中运行的会话需重新启动后才会生效。",
+        "overridden": "{{place}}中设定的值优先。在此处更改不会影响这个会话。",
+        "place": {
+          "env": "环境变量",
+          "managed": "管理员设置",
+          "local": "项目的 settings.local.json",
+          "project": "项目的 settings.json"
+        },
+        "unsupported": "已安装的 Claude CLI {{version}} 无法按模型设置窗口，需要 {{min}} 或更高版本。",
+        "errorUnreadable": "无法读取 Claude 设置文件，因此没有保存。请检查该文件是否为有效的 JSON。",
+        "errorSave": "保存失败，请重试。"
+      },
       "sessionOne": "{{count}} 个 Session",
       "sessionMany": "{{count}} 个 Session",
       "sessionsTip": "该 Agent 上打开的 Session 标签页数量。",
@@ -6321,7 +6481,11 @@
       "delegatingHint": "此轮对话正在等待其他智能体的工作结果。您仍可停止。",
       "compactingHint": "上下文已满，CLI 正在总结此前的对话以腾出空间。通常需要几分钟，期间没有新输出是正常的。",
       "nestedSubagentTokens": "{{tokens}} 个 Token · 占其上下文的 {{percent}}%",
-      "nestedSubagentTokensOnly": "{{tokens}} 个 Token"
+      "nestedSubagentTokensOnly": "{{tokens}} 个 Token",
+      "sessionRollover": "已切换到新会话（旧对话记录为 {{size}}）。台账和恢复说明已一并带入。",
+      "sessionRolloverNoSize": "已切换到新会话。台账和恢复说明已一并带入。",
+      "sessionRolloverFailed": "无法切换到新会话，对话将在当前会话中继续。",
+      "sessionRolloverOpen": "打开台账"
     },
     "report": {
       "title": "工作报告",
@@ -6861,7 +7025,8 @@
         "codexSystemPrompt": "Codex 系统提示词",
         "codexRuntimeMcp": "其他检测到的 Codex MCP 服务器",
         "codexRuntimePlugins": "其他检测到的 Codex 插件",
-        "previewControl": "网页窗格操作"
+        "previewControl": "网页窗格操作",
+        "sessionLedger": "会话台账规则"
       },
       "hint": {
         "tools": "在 Agent 设置中选择工具列表",
@@ -6965,9 +7130,9 @@
             "off": "该 Agent 将不再看到目标及其进度列表。目标窗口本身仍会保留。"
           },
           "compactRecovery": {
-            "what": "一条只出现一轮的说明，列出压缩摘要似乎未带入的内容。",
-            "more": "基于压缩前捕获的快照生成，并与摘要文本进行比对。仅发送一次，不会重复。",
-            "off": "关闭此设置后，压缩完成后会话会照常继续，且不会提示摘要遗漏了哪些内容。"
+            "what": "压缩后发送的一次性说明：包含摘要似乎没有保留的内容，以及此会话的台账。",
+            "more": "由压缩前一刻的快照生成，与摘要文本比对，并在后面逐字附上台账内容。只发送一次，不会重复。通过会话切换开启的新会话，在第一轮也会收到同样的说明。",
+            "off": "关闭后，会话在压缩后将不带任何说明继续：既不会发送摘要中遗漏的内容，也不会发送台账，并且会话不会切换到新会话。"
           },
           "hookEnforcement": {
             "what": "Vibisual 注入到通过 Claude Code Hooks 自行接入的 Session 中的内容块。",
@@ -7042,7 +7207,7 @@
           "compactSelf": {
             "what": "智能体自行请求压缩对话的通道。",
             "more": "仅对开启了「允许智能体在工作中自行压缩」的智能体注入。实际压缩在该轮结束后执行，不会在任务中途截断。",
-            "off": "智能体不能再请求，只剩窗口阈值与轮次边界压缩。关闭时不注入任何内容，令牌开销为 0。"
+            "off": "智能体不能再请求，但 Claude CLI 自身的自动压缩照常运行。关闭时不注入任何内容，令牌开销为 0。"
           },
           "autoGoalSkills": {
             "what": "这些流程是根据本项目中反复出现的工作写下来的。",
@@ -7108,6 +7273,11 @@
             "what": "代理读取并点击 IDE 网页窗格中所开页面的方式。",
             "more": "在网页窗格中开启 AI 操作之前不会发送任何内容。开启后，用法会在每段对话中以轮次消息发送一次，之后的轮次只附加一行已开启 AI 操作的窗格列表。",
             "off": "即使开启了 AI 操作，代理也不知道可以使用该窗格，只根据代码工作。"
+          },
+          "sessionLedger": {
+            "what": "一条常驻规则：要求 Agent 把采纳的每项决定或禁止事项，用简短的一行记入此会话的台账，并告诉它之后如何查找原文。",
+            "more": "你的指令会自动逐字记录。压缩后，台账会与恢复说明一起重放一次，使原文不会因摘要而丢失。该规则还会说明如何查找被截断的行。每个会话只在系统提示词中加入一次。",
+            "off": "关闭后，Agent 将不再把决定添加到台账，关于查找原文的提示也会去掉。你自己的指令仍会被记录，并在压缩后重放。"
           }
         },
         "cat": {
@@ -9380,6 +9550,8 @@
           "toggleBlockComment": "切换块注释"
         },
         "terminal": {
+          "prevTurn": "跳转到上一轮",
+          "nextTurn": "跳转到下一轮",
           "copy": "复制所选内容",
           "paste": "粘贴",
           "copyOrPass": "复制所选内容，或发送到 Shell",
@@ -9387,6 +9559,7 @@
           "pasteAlt": "粘贴（备用）",
           "find": "在终端中查找",
           "selectAll": "全选输出内容",
+          "composer": "打开输入编辑器",
           "fontIncrease": "增大终端字体",
           "fontDecrease": "缩小终端字体",
           "fontReset": "重置终端字体大小"

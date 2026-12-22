@@ -616,7 +616,20 @@
           "apiKeys": "API keys",
           "console": "Developer console",
           "codexWeb": "Codex on the web"
-        }
+        },
+        "switching": "Switching…",
+        "use": "Use",
+        "savedTitle": "Saved accounts",
+        "savedDesc": "Sign in once per account, then switch here without signing out.",
+        "slotDefault": "Default (~/.claude)",
+        "slotN": "Account {{n}}",
+        "inUse": "In use",
+        "removeConfirm": "Sign out and remove?",
+        "remove": "Remove",
+        "cancel": "Cancel",
+        "addAccount": "Add account",
+        "switchScope": "The chosen account applies from your next message. A reply in progress finishes on the previous account, and a session with background work moves over once that work ends or the previous account can no longer be used (limit, billing or sign-in problem). Open CMD terminals switch when you reopen them. Chat history, skills and settings are shared across accounts.",
+        "mirroredNote": "Some shared settings files are kept as copies instead of links (Windows Developer Mode is off). Edit them in ~/.claude — changes are copied over within seconds."
       },
       "storage": {
         "intro": "How long Vibisual keeps activity history on disk. Set any value to 0 to keep it forever. Nothing is deleted silently: files still referenced by a conversation are kept regardless of age, live and reopenable sessions are never touched, and cleanup moves files to the trash so you can restore them.",
@@ -817,7 +830,9 @@
       },
       "notifications": {
         "cmdBlocked": "Notify when a CMD session is waiting for input",
-        "cmdBlockedDesc": "Only notifies while you are looking at another tab or window — if the window is focused it is already on screen."
+        "cmdBlockedDesc": "Only notifies while you are looking at another tab or window — if the window is focused it is already on screen.",
+        "cmdAttention": "Notify when a CMD session finishes a turn or asks for attention",
+        "cmdAttentionDesc": "Only notifies while no Vibisual window is focused. Turning this off keeps the dots on tabs and bubbles."
       },
       "engines": {
         "title": "Engines",
@@ -875,21 +890,19 @@
         "maxOutputTokensDesc": "Written tokens cost about five times what read tokens do, and everything written also stays in context. Set too low, answers get cut mid-sentence and you pay again to redo them. 0 leaves the model default.",
         "maxThinkingTokens": "Max tokens spent on thinking",
         "maxThinkingTokensDesc": "Caps the length of extended thinking. Separate from turning thinking on or off, and from the effort level. 0 leaves the model default.",
-        "autoCompactPct": "Compact when the window is this full (%)",
-        "autoCompactPctDesc": "Folds the conversation earlier than the default. Only lower values take effect. Compacting is itself a large request, so folding too often costs more than it saves. 0 leaves the CLI default.",
         "maxConcurrentAgents": "Sessions allowed to run at the same time",
         "maxConcurrentAgentsDesc": "Sixteen sessions running at once cost sixteen times as much at once. Commands over the limit are never dropped — they wait in their queue and go out as soon as a slot frees. Terminals you type in yourself are not counted. 0 means no limit.",
         "spawnStaggerMs": "Gap between starting new sessions (ms)",
         "spawnStaggerMsDesc": "Sessions started at the same instant cannot reuse each other's cached prefix, so each writes its own from scratch. A short gap lets the later ones read the cache instead at a tenth of the price. Only applies to brand-new sessions. 0 means no gap.",
-        "sessionTurnBudget": "Compact a session after this many turns",
-        "sessionTurnBudgetDesc": "A long session re-reads its whole history every turn, so the cost of leaving one running grows with the square of its length. This folds it once the turn count is reached. It never starts a new session — your conversation is kept. 0 means no limit.",
         "disableNonEssential": "Skip background model calls for titles and summaries",
         "disableNonEssentialDesc": "These are small extra calls the CLI makes for conveniences. Session tab names here are derived from your first prompt without calling a model, so turning this on costs you almost nothing visible.",
         "loadError": "Could not read the current setting.",
         "saveError": "Could not save. Nothing was changed.",
-        "autoCompactWindow": "Fold the conversation once it reaches",
-        "autoCompactWindowOff": "Leave as configured",
-        "autoCompactWindowDesc": "The largest single lever here. Measured over three days, sessions sat at a median of 186k tokens and everything above 200k accounted for 62% of all input — every turn re-reads that. Lowering the window from 400k to 200k cut input by 27%, and 100k by 59%, for the same work. It only ever tightens: an agent or a default that is already lower wins. Folding is itself a large request, so the lowest setting is not automatically the cheapest. This window only decides where we fold between commands — mid-task, the CLI only folds when the model window fills up."
+        "sessionRollover": "Start a fresh session after a compaction when the transcript is large",
+        "sessionRolloverDesc": "Compaction shrinks what the model sees, but resuming still re-reads the whole file on disk, and that file only grows. With this on, once a compaction leaves the transcript above the threshold, the next turn starts a fresh session that carries the ledger and the recovery note instead. The bubble and its tab stay the same. Off by default; {{mb}} MB is the suggested threshold.",
+        "sessionRolloverMB": "Transcript size that triggers a fresh session (MB)",
+        "sessionRolloverMBDesc": "Checked only right after a compaction. Between {{min}} and {{max}} MB.",
+        "sessionRolloverPresetNote": "Presets do not change these two fields, because a fresh session changes how the conversation continues, not just how much it costs."
       },
       "creditsIntroVendors": "Claude and OpenAI credits each come from several wallets. Pick a provider, and each page shows one wallet: what it is, who bills it, where you manage it, and whether Vibisual uses it."
     },
@@ -1244,14 +1257,15 @@
         "source": {
           "seed": "Bundled list",
           "api": "Anthropic API",
+          "cli": "Claude engine",
           "observed": "Your sessions",
           "codex": "Codex cache"
         },
-        "sourcesTip": "Where this list comes from: the bundled list of released models, the Anthropic API (only with your own ANTHROPIC_API_KEY, rechecked every {{hours}} hours), and model IDs your own sessions actually ran. Opening this card checks again.",
+        "sourcesTip": "Where this list comes from: the bundled list of released models, the Claude engine on this PC (asked when the app starts, when the engine updates, and regularly while the app is open), the Anthropic API (only with your own ANTHROPIC_API_KEY, rechecked every {{hours}} hours), and model IDs your own sessions actually ran. Opening this card checks again.",
         "sourcesTipCodex": "Read from the model list Codex keeps on this PC — Vibisual doesn't hold a copy of its own. Opening this card reads it again.",
         "fullSettings": "All settings",
         "fullSettingsTip": "Expand to everything in {{agentSettings}}. Values you changed here stay as they are.",
-        "applyNextTurn": "Saved changes apply from this agent's next turn. The model name in the status bar changes once that turn has run.",
+        "applyNextTurn": "Saved changes apply from this agent's next turn. Until then the status bar shows the current model → the new one.",
         "applyNewSession": "A changed model applies to new sessions opened with \"+\" — terminals already running keep what they started with."
       },
       "contextWindow": {
@@ -1476,33 +1490,6 @@
         "customLabel": "Enter manually…",
         "custom": "Type the value yourself — an exact version id, or a comma-separated list tried in order."
       },
-      "autoCompact": {
-        "label": "Auto-compact",
-        "tip": "The window size used for folding between commands. Once a turn ends at {{percent}}% of it or more, we fold quietly before the next command. Nothing is folded mid-task — there, the CLI only folds when the model window fills up.",
-        "auto": "auto — the whole model window.",
-        "tokens": "Window size about {{tokens}} tokens.",
-        "foldsAt": "Folds at about {{tokens}}, at the end of that turn.",
-        "foldsAtAuto": "Folds at {{percent}}% of the model window, at the end of that turn.",
-        "offLabel": "off",
-        "off": "off — never folds. No summarization call, so no tokens spent.",
-        "foldsAtOff": "Never folds. Long conversations get heavier every turn, and the CLI folds once mid-task when the model window fills.",
-        "raised": "Folds against a {{to}} window instead: this agent's conversations start at about {{floor}} tokens, so a {{from}} window would fill up again right after each fold.",
-        "confirm": {
-          "title": "Turn auto-compact on? ({{value}})",
-          "titleSelf": "Let the agent compact on its own?",
-          "costHeading": "Turning this on costs tokens",
-          "costBody": "Compaction is not free cleanup — it feeds the whole conversation back to the model to write a summary, as a separate model call. Every fold spends input and output tokens, and your plan usage.",
-          "costSample": "Measured example (avg of {{runs}} runs): about {{tokens}} tokens re-read per fold, pausing about {{seconds}} seconds. Your numbers vary with conversation length and model.",
-          "selfBody": "The agent asks to compact when it judges the context is heavy, and it runs after that turn ends. Each request is one summarization call, so it costs the same tokens.",
-          "offHeading": "What you lose by leaving it off",
-          "offBody": "Without folding, the whole accumulated conversation is resent every turn, so cost and latency both climb. When the model window fills, the CLI folds once mid-task — or the session breaks past the window.",
-          "everyTime": "You will see this every time you turn it back on.",
-          "cancel": "Cancel (leave it off)",
-          "enable": "I understand — turn it on"
-        },
-        "unsetFollows": "Leave it empty to follow the value in {{options}}; if that is empty too, the value built into Vibisual applies.",
-        "globalTipEffective": "Applies to every agent that has no auto-compact value of its own — including ones already running. Left empty, {{value}} applies."
-      },
       "settingSources": {
         "label": "Setting sources",
         "tip": "Which settings layers this agent loads. Select none to load all of them (CLI default).",
@@ -1609,13 +1596,25 @@
       },
       "cliKind": {
         "label": "CLI",
-        "tip": "Which agent CLI this CMD terminal launches. Anything other than Claude Code is not a child of our hooks, so conversation resume and rule injection are not attached — its status is read from terminal output instead.",
+        "tip": "Which agent CLI this CMD terminal launches. Anything other than Claude Code and Codex is not a child of our hooks, so conversation resume and rule injection are not attached — its status is read from terminal output instead.",
+        "codexNote": "The model, permission and execution settings below, plus the rules, are passed to Codex in new sessions opened with \"+\". Live status works without hooks; only resuming a conversation needs Codex hooks turned on.",
         "nonClaudeNote": "This CLI is not Claude Code, so the settings below (model, permissions, tools, rules) are not passed to it. Its status is read from terminal output instead. Changes apply to new sessions opened with \"+\".",
         "applyNote": "A changed CLI applies to new sessions opened with \"+\" — terminals already running keep what they started with."
       },
       "agentCanCompact": {
         "label": "Let the agent compact during work",
-        "hint": "The agent asks when context feels heavy; it runs at the end of that turn."
+        "hint": "The agent asks when context feels heavy; it runs at the end of that turn.",
+        "confirm": {
+          "titleSelf": "Let the agent compact on its own?",
+          "costHeading": "Turning this on costs tokens",
+          "selfBody": "The agent asks to compact when it judges the context is heavy, and it runs after that turn ends. Each request is one summarization call, so it costs the same tokens.",
+          "costSample": "Measured example (avg of {{runs}} runs): about {{tokens}} tokens re-read per fold, pausing about {{seconds}} seconds. Your numbers vary with conversation length and model.",
+          "offHeading": "If you leave it off",
+          "offBody": "The conversation still gets compacted. Once the context grows long, the Claude CLI does it on its own, with nothing to set up here. Leaving this off only means the agent won't ask for it earlier.",
+          "everyTime": "You will see this every time you turn it back on.",
+          "cancel": "Cancel (leave it off)",
+          "enable": "I understand — turn it on"
+        }
       },
       "diff": {
         "unset": "not set",
@@ -1698,13 +1697,11 @@
         "mcpOutput": "MCP output (tokens)",
         "output": "Answer (tokens)",
         "thinking": "Thinking (tokens)",
-        "compactPct": "Compact at (%)",
         "noExtraCalls": "Skip extra calls",
         "hint": "Leave every field at 0 to follow the global setting."
       },
       "effective": {
         "resolved": "{{value}} ({{source}})",
-        "sourceOptions": "set in {{options}}",
         "sourceBuiltin": "built into Vibisual",
         "unknown": "Could not read the applied value"
       },
@@ -1714,6 +1711,13 @@
         "more": "More rings",
         "off": "Off",
         "hint": "Latest use ripples largest"
+      },
+      "sessionRollover": {
+        "label": "Fresh session after a large compaction",
+        "tip": "Following the global setting uses the Token saving choice. On or off here overrides it for this agent only. Only sessions Vibisual starts in the background can roll over.",
+        "follow": "Follow global",
+        "on": "On",
+        "off": "Off"
       }
     },
     "permissionPrompt": {
@@ -2425,7 +2429,11 @@
       "stop": "Stop",
       "start": "Sign in",
       "successNext": "Next: choose the project folder your agents will work in.",
-      "invalidEmail": "Enter a valid email address, or leave it blank."
+      "invalidEmail": "Enter a valid email address, or leave it blank.",
+      "addTitle": "Add a Claude account",
+      "addIntro": "Sign in once and this account is saved. After that, switch accounts from the list without signing out.",
+      "savedTitle": "Switch to a saved account",
+      "orSignIn": "Or sign in below."
     },
     "setup": {
       "title": "Install Claude Code",
@@ -4778,7 +4786,8 @@
         "compacts": "Compactions",
         "notCarried": "Not in the summary",
         "preimages": "File copies",
-        "resurrect": "Revive"
+        "resurrect": "Revive",
+        "ledger": "Ledger"
       },
       "trigger": {
         "auto": "automatic",
@@ -4837,7 +4846,96 @@
       "untitledSession": "Untitled conversation",
       "revisionOf": "rev {{index}}/{{total}}",
       "failedBadge": "Failed: {{count}}",
-      "failedBadgeTip": "Failed compactions ({{scope}}): {{count}}. Each failed row carries a chip with the reason."
+      "failedBadgeTip": "Failed compactions ({{scope}}): {{count}}. Each failed row carries a chip with the reason.",
+      "ledger": {
+        "kind": {
+          "directive": "your instruction",
+          "decision": "decision",
+          "prohibition": "prohibition"
+        },
+        "via": {
+          "queue": "sent from here",
+          "hook": "typed in a terminal",
+          "agent": "reported by the agent",
+          "user": "written by you"
+        },
+        "pinned": "pinned",
+        "edited": "edited",
+        "truncated": "cut short",
+        "truncatedTip": "This line was too long to keep in full, so only its beginning is recorded. The original wording is still in the transcript.",
+        "collapse": "Show less",
+        "expand": "Show the whole line",
+        "editLabel": "Edit this ledger line",
+        "restore": "Restore",
+        "save": "Save",
+        "cancel": "Cancel",
+        "edit": "Edit",
+        "pin": "Pin",
+        "unpin": "Unpin",
+        "delete": "Delete",
+        "deleteConfirm": "From now on this line will not be sent again. You can restore it later.",
+        "editFailed": "The change could not be saved.",
+        "add": "Write a line",
+        "addPlaceholder": "One decision or prohibition the agent should keep after a compaction",
+        "addSubmit": "Add to the ledger",
+        "loadFailed": "The ledger could not be read.",
+        "missing": "The ledger file for this conversation is gone from disk, so nothing from it is sent.",
+        "missingChip": "file gone",
+        "empty": "No ledger yet. Once you send an instruction, or the agent reports a decision, it is recorded here word for word.",
+        "emptySession": "Nothing recorded in this conversation yet. Your instructions and the agent's decisions appear here as they happen.",
+        "untitledLineage": "Untitled conversation",
+        "lineageCount": "{{count}} lines",
+        "deletedFold": "Deleted lines: {{count}}",
+        "count": {
+          "directives": "Instructions {{count}}",
+          "decisions": "Decisions {{count}}",
+          "prohibitions": "Prohibitions {{count}}",
+          "retiredDirectives": "Instructions pushed out by the limit: {{count}}",
+          "retiredDecisions": "Decisions pushed out by the limit: {{count}}",
+          "unrecorded": "Instructions that could not be recorded: {{count}}",
+          "allKept": "Nothing pushed out or lost",
+          "briefChars": "Sent after a compaction: {{count}} characters"
+        },
+        "rollover": {
+          "status": "Session rollover: {{state}} ({{layer}})",
+          "on": "on",
+          "off": "off",
+          "layer": {
+            "agent": "set on this agent",
+            "global": "global setting",
+            "unset": "not set, off by default"
+          },
+          "size": "Transcript {{size}} of {{threshold}}",
+          "unavailable": "Could not read the rollover status.",
+          "rolling": "Switching to a fresh session now. The next turn starts there with the ledger and the recovery note.",
+          "linkGlobal": "Token saving settings",
+          "linkAgent": "This agent's settings",
+          "reason": {
+            "not-headless": "Only sessions that Vibisual starts itself in the background can roll over. Terminal sessions and other CLIs keep their conversation.",
+            "below-threshold": "The transcript is still under the threshold, so the session carries on as it is.",
+            "no-marker": "No compaction has happened in this session yet. Rollover is only considered right after one.",
+            "not-after-compact": "The last compaction has already been handled. The next check comes after the next compaction.",
+            "outcome-pending": "The last compaction is still being compared against its summary. The decision is made once that finishes.",
+            "compact-failed": "The last compaction failed or its summary could not be read, so there is nothing safe to start a fresh session from.",
+            "no-summary-offset": "The summary could not be located in the transcript, so the session stays where it is.",
+            "busy": "The agent is in the middle of a turn. It is checked again when the turn ends.",
+            "slash-next": "The next queued command is a slash command, which needs the current session.",
+            "background-work": "Background work from this session is still running, and it would be cut off by a new session.",
+            "recovery-off": "The compaction recovery note is turned off for this session, so a fresh session would start with nothing to go on.",
+            "retry-blocked": "A rollover after this compaction already failed once. It is not retried until the next compaction.",
+            "summary-unreadable": "The last compaction's summary can't be read from the transcript right now, so a fresh session would start with nothing to go on. The session stays where it is.",
+            "mid-turn-compact": "The last compaction happened in the middle of a turn, so its summary is missing the work and the answer that came after it. A compaction at the turn boundary runs once before the next command, and the switch happens after that.",
+            "mid-turn-compact-gave-up": "The extra compaction needed for a rollover did not go through, so this compaction is not used for a rollover. The next check comes after the next compaction."
+          }
+        },
+        "lineage": {
+          "title": "Sessions this tab went through",
+          "failed": "Rollover failed at {{at}}, so the conversation stayed in its session.",
+          "clear": "after /clear",
+          "rollover": "rollover",
+          "retired": "{{count}} older sessions are no longer listed."
+        }
+      }
     },
     "remoteAccess": {
       "title": "Remote Access",
@@ -5369,6 +5467,7 @@
       "count": "{{count}} found",
       "browse": "Browse folders",
       "browseHint": "Open the folder tree in the sidebar to find it there",
+      "backToList": "Back to list",
       "address": {
         "placeholder": "Type a web address (example.com, localhost:5173) and press Enter",
         "label": "Web address",
@@ -5378,11 +5477,26 @@
       }
     },
     "terminal": {
+      "blocked": {
+        "permission": "Waiting for permission",
+        "question": "Waiting for an answer",
+        "auth": "Waiting for sign-in",
+        "input": "Waiting for input"
+      },
+      "attention": {
+        "turnEnd": "Turn finished",
+        "notice": "Notice",
+        "bell": "Asked for attention",
+        "error": "Stopped with an error"
+      },
+      "progress": "{{percent}}% done",
+      "prevTurn": "Previous turn",
+      "nextTurn": "Next turn",
       "unavailable": "The embedded terminal is available only in the Vibisual desktop app.",
       "unavailableExternal": "For security, the embedded terminal is disabled over external (internet) access — use it on your local network.",
-      "exited": "claude exited (code {{code}})",
+      "exited": "Terminal closed (code {{code}})",
       "createFailed": "Failed to open terminal: {{error}}",
-      "harnessNote": "Interactive session you drive — Vibisual visualizes & assists harness wiring, but execution authority lives inside Claude Code.",
+      "harnessNote": "Interactive session you drive — Vibisual visualizes & assists harness wiring, but execution authority lives inside {{cli}}.",
       "copy": "Copy",
       "paste": "Paste",
       "selectAll": "Select all",
@@ -5395,6 +5509,16 @@
       "fontIncrease": "Increase font size",
       "fontDecrease": "Decrease font size",
       "fontReset": "Reset font size",
+      "restart": "Restart terminal",
+      "restartConfirm": "Close the running shell and open a new one? The start command is typed in for you and resumes the conversation where possible. Nothing runs until you press Enter.",
+      "detached": "Another window is now showing this terminal.",
+      "takeBack": "Take back",
+      "composer": "Input composer",
+      "composerPlaceholder": "Write a longer prompt here",
+      "composerHint": "{{shortcut}} inserts the text into the input line. Nothing runs until you press Enter in the terminal.",
+      "composerInsert": "Insert",
+      "imagePasteFailed": "Could not attach the image: {{error}}",
+      "linkPathCopied": "File path copied",
       "cards": {
         "title": "Cards",
         "empty": "No cards yet",
@@ -6204,15 +6328,51 @@
       "modelUnknown": "unknown",
       "effortTip": "After the dot is {{effort}} — your explicit selection, or the actual level reported by the selected session.",
       "modelSwitchTip": "Click to change the model right here.",
+      "modelPendingTurn": "next turn",
+      "modelPendingBackground": "after background work",
+      "modelPendingTurnTip": "{{model}} is saved and answers from the next turn. A turn already running finishes on the model it started with, and so does anything you add while it runs.",
+      "modelPendingStarting": "this turn",
+      "modelPendingStartingTip": "This turn started on {{model}}. The name on the left changes when its first reply arrives.",
+      "modelPendingBackgroundTip": "{{model}} is saved but waiting. Background work is still running in this session and would be lost if the model were swapped now, so the first turn after that work ends uses it.",
       "thinkingOff": "Extended thinking off",
       "thinkingOffTip": "This agent runs with extended thinking off, so sessions spawned here answer without a thinking pass. The switch is the {{thinking}} checkbox — per agent in {{agentSettings}}, or for all agents under {{file}} > {{options}} > {{agentDefaults}}.",
       "context": "ctx: {{used}}/{{max}}",
       "contextTip": "How full the context window is right now — the last turn's input against this model's window. Not a running total: it drops after a compaction.",
       "tokens": "{{in}} in / {{out}} out",
       "tokensTip": "Total tokens this session has used since it started. Input counts cache reads and cache writes too, so it climbs far faster than output. Cumulative — it only goes up.",
-      "autoCompact": "auto-compact {{value}}",
-      "autoCompactTip": "The window used for summarizing the conversation between commands: if context is past {{percent}}% of it when a turn ends, we fold before the next command. Mid-task, the CLI only folds when the model window fills up. Change it per agent in Agent Settings, or for all agents in File > Options > Agent Defaults.",
-      "autoCompactRaised": "Raised from {{from}}: conversations with this agent start at about {{floor}} tokens, so a smaller window would fill up again right after each fold.",
+      "autoCompact": {
+        "label": "Auto-compact",
+        "chip": "auto-compact {{window}}",
+        "off": "auto-compact off",
+        "auto": "CLI default",
+        "tip": "The window Claude CLI uses to decide when to summarize the conversation on its own. It starts at about {{startsAt}} of context.",
+        "openTip": "Click to change the CLI setting right here.",
+        "now": "Right now it starts compacting at about {{startsAt}} of context (window {{window}}).",
+        "nowOff": "Auto-compact is off, so the conversation is not shortened on its own when the context fills up.",
+        "fromSettings": "No running session has reported a value yet, so this is worked out from the settings files.",
+        "loading": "Reading the setting…",
+        "loadFailed": "Could not read the Claude CLI settings.",
+        "enable": "Turn on auto-compact",
+        "enableHint": "This is a Claude CLI setting. It applies to every model on this PC.",
+        "window": "Window",
+        "windowHint": "Applies to every conversation on this PC that runs on {{model}}.",
+        "custom": "Enter a window",
+        "customPlaceholder": "Enter a size (e.g. {{example}})",
+        "customApply": "Apply",
+        "customInvalid": "Enter a value between {{min}} and {{max}}.",
+        "applyNextTurn": "A session that is already running changes from its next turn.",
+        "applyTerminal": "A session running in a terminal changes after you restart it.",
+        "overridden": "The value set in {{place}} takes priority. Changing it here does not change this session.",
+        "place": {
+          "env": "an environment variable",
+          "managed": "the managed settings",
+          "local": "the project's settings.local.json",
+          "project": "the project's settings.json"
+        },
+        "unsupported": "The installed Claude CLI {{version}} cannot set a window per model. Version {{min}} or later is required.",
+        "errorUnreadable": "Nothing was saved because the Claude settings file could not be read. Check that the file is valid JSON.",
+        "errorSave": "Could not save. Please try again."
+      },
       "sessionOne": "{{count}} session",
       "sessionMany": "{{count}} sessions",
       "sessionsTip": "How many session tabs are open on this agent.",
@@ -6321,7 +6481,11 @@
       "delegatingHint": "This turn is waiting for another agent’s result. You can still stop it.",
       "compactingHint": "The context is full, so the CLI is summarizing the earlier conversation to make room. This usually takes a few minutes — no new output in the meantime is normal.",
       "nestedSubagentTokens": "{{tokens}} tokens · {{percent}}% of its context",
-      "nestedSubagentTokensOnly": "{{tokens}} tokens"
+      "nestedSubagentTokensOnly": "{{tokens}} tokens",
+      "sessionRollover": "Moved to a fresh session (the old transcript was {{size}}). The ledger and recovery note went with it.",
+      "sessionRolloverNoSize": "Moved to a fresh session. The ledger and recovery note went with it.",
+      "sessionRolloverFailed": "Could not move to a fresh session, so the conversation continues in the current one.",
+      "sessionRolloverOpen": "Open the ledger"
     },
     "report": {
       "title": "Work report",
@@ -6849,6 +7013,7 @@
         "systemPrompt": "Claude Code system prompt",
         "compactSelf": "Agent self-compaction",
         "compactRecovery": "Post-compaction recovery brief",
+        "sessionLedger": "Session ledger rule",
         "autoGoalSkills": "Detected procedures",
         "codexInstructions": "Codex project instructions",
         "codexGlobalInstructions": "Codex global instructions",
@@ -6965,9 +7130,14 @@
             "off": "The agent stops seeing the goal and its progress list. The goal window itself stays. The half that explains how to update it ships once at session start, so that part drops from the next spawn."
           },
           "compactRecovery": {
-            "what": "A one-turn note listing what the compaction summary did not appear to carry over.",
-            "more": "Built from the snapshot taken just before the compaction, compared against the summary text. It is sent once and never repeated.",
-            "off": "Turn it off and the session continues after a compaction with no note about what fell out of the summary."
+            "what": "A one-turn note sent after a compaction: what the summary did not appear to carry over, plus this session's ledger.",
+            "more": "Built from the snapshot taken just before the compaction, compared against the summary text, and followed by the ledger lines word for word. It is sent once and never repeated. A fresh session started by rollover gets the same note on its first turn.",
+            "off": "Turn it off and the session continues after a compaction with no note: neither what fell out of the summary nor the ledger is sent, and the session will not roll over to a fresh one."
+          },
+          "sessionLedger": {
+            "what": "A standing rule that asks the agent to record each decision or prohibition it adopts as one short line in this session's ledger, and tells it how to look up the original wording later.",
+            "more": "Your instructions are recorded word for word on their own. After a compaction, the ledger is replayed once together with the recovery note, so the original wording survives the summary. The rule also explains where to look up a line that was cut short. It goes in the system prompt once per session.",
+            "off": "Turn it off and the agent stops adding decisions to the ledger, and the hint about looking up the original wording is dropped. Your own instructions are still recorded and replayed after a compaction."
           },
           "hookEnforcement": {
             "what": "The block Vibisual injects into sessions that attached themselves through Claude Code hooks.",
@@ -7042,7 +7212,7 @@
           "compactSelf": {
             "what": "The window through which the agent itself asks to compact the conversation.",
             "more": "Shipped only to agents with “Let the agent compact during work” turned on. The compaction runs at the end of that turn, never mid-task.",
-            "off": "The agent can no longer ask; only the window threshold and turn-boundary compaction remain. Nothing is injected, so this line costs zero tokens when off."
+            "off": "The agent can no longer ask; the Claude CLI's own automatic compaction still runs. Nothing is injected, so this line costs zero tokens when off."
           },
           "autoGoalSkills": {
             "what": "The procedures written down from work this project keeps repeating.",
@@ -9380,6 +9550,8 @@
           "toggleBlockComment": "Toggle block comment"
         },
         "terminal": {
+          "prevTurn": "Jump to the previous turn",
+          "nextTurn": "Jump to the next turn",
           "copy": "Copy selection",
           "paste": "Paste",
           "copyOrPass": "Copy selection, or send to the shell",
@@ -9387,6 +9559,7 @@
           "pasteAlt": "Paste (alternate)",
           "find": "Find in terminal",
           "selectAll": "Select all output",
+          "composer": "Open the input composer",
           "fontIncrease": "Larger terminal text",
           "fontDecrease": "Smaller terminal text",
           "fontReset": "Reset terminal text size"

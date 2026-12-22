@@ -616,7 +616,20 @@
           "apiKeys": "Chiavi API",
           "console": "Console per sviluppatori",
           "codexWeb": "Codex sul web"
-        }
+        },
+        "switching": "Cambio in corso…",
+        "use": "Usa",
+        "savedTitle": "Account salvati",
+        "savedDesc": "Accedi una volta per ogni account, poi cambia qui senza disconnetterti.",
+        "slotDefault": "Predefinito (~/.claude)",
+        "slotN": "Account {{n}}",
+        "inUse": "In uso",
+        "removeConfirm": "Disconnettere e rimuovere?",
+        "remove": "Rimuovi",
+        "cancel": "Annulla",
+        "addAccount": "Aggiungi account",
+        "switchScope": "L'account scelto si applica dal prossimo messaggio. Una risposta in corso termina con l'account precedente e una sessione con attività in background passa al nuovo quando l'attività finisce o l'account precedente non è più utilizzabile (limite, pagamento o accesso). I terminali CMD aperti cambiano quando li riapri. Cronologia delle chat, skill e impostazioni sono condivise tra gli account.",
+        "mirroredNote": "Alcuni file di impostazioni condivisi sono mantenuti come copie invece che come collegamenti (la modalità sviluppatore di Windows è disattivata). Modificali in ~/.claude: le modifiche vengono copiate in pochi secondi."
       },
       "storage": {
         "intro": "Per quanto tempo Vibisual conserva la cronologia delle attività sul disco. Imposta qualsiasi valore a 0 per conservarlo per sempre. Nulla viene eliminato in silenzio: i file a cui una conversazione fa ancora riferimento vengono conservati indipendentemente dall'età, le sessioni attive e riapribili non vengono mai toccate e la pulizia sposta i file nel cestino, così puoi ripristinarli.",
@@ -817,7 +830,9 @@
       },
       "notifications": {
         "cmdBlocked": "Notifica quando una sessione CMD è in attesa di input",
-        "cmdBlockedDesc": "Notifica solo se in quel momento stai guardando un'altra scheda o finestra — se questa finestra è in primo piano, è già visibile a schermo."
+        "cmdBlockedDesc": "Notifica solo se in quel momento stai guardando un'altra scheda o finestra — se questa finestra è in primo piano, è già visibile a schermo.",
+        "cmdAttention": "Notifica quando una sessione CMD termina un turno o richiede attenzione",
+        "cmdAttentionDesc": "Notifica solo quando nessuna finestra di Vibisual è in primo piano. Anche se lo disattivi, i punti su schede e bolle restano visibili."
       },
       "engines": {
         "title": "Motori",
@@ -875,21 +890,19 @@
         "maxOutputTokensDesc": "I Token scritti costano circa cinque volte quelli letti, e tutto ciò che viene scritto resta anche nel contesto. Se impostato troppo basso, le risposte vengono troncate a metà frase e paghi di nuovo per rifarle. 0 lascia il valore predefinito del modello.",
         "maxThinkingTokens": "Token massimi dedicati al ragionamento",
         "maxThinkingTokensDesc": "Limita la lunghezza del ragionamento esteso. È indipendente dall'attivazione o disattivazione del ragionamento, e dal livello di sforzo. 0 lascia il valore predefinito del modello.",
-        "autoCompactPct": "Comprimi quando la finestra è piena a questa percentuale (%)",
-        "autoCompactPctDesc": "Comprime la conversazione prima del solito. Vengono applicati solo i valori più bassi. La compattazione è di per sé una richiesta corposa, quindi comprimere troppo spesso costa più di quanto fa risparmiare. 0 lascia il valore predefinito della CLI.",
         "maxConcurrentAgents": "Sessioni che possono essere eseguite contemporaneamente",
         "maxConcurrentAgentsDesc": "Sedici sessioni in esecuzione contemporanea costano sedici volte tanto nello stesso momento. I comandi oltre il limite non vengono mai scartati — attendono in coda e partono non appena si libera uno slot. I terminali in cui scrivi tu stesso non vengono conteggiati. 0 significa nessun limite.",
         "spawnStaggerMs": "Intervallo tra l'avvio di nuove sessioni (ms)",
         "spawnStaggerMsDesc": "Le sessioni avviate nello stesso istante non possono riutilizzare il prefisso in cache l'una dell'altra, quindi ognuna lo scrive da zero per conto proprio. Un breve intervallo permette a quelle successive di leggere la cache invece, a un decimo del prezzo. Si applica solo alle sessioni completamente nuove. 0 significa nessun intervallo.",
-        "sessionTurnBudget": "Comprimi una sessione dopo questo numero di turni",
-        "sessionTurnBudgetDesc": "Una sessione lunga rilegge tutta la sua cronologia a ogni turno, quindi il costo di lasciarla in esecuzione cresce con il quadrato della sua lunghezza. Questo la comprime una volta raggiunto il numero di turni. Non avvia mai una nuova sessione — la tua conversazione viene mantenuta. 0 significa nessun limite.",
         "disableNonEssential": "Salta le chiamate al modello in background per titoli e riepiloghi",
         "disableNonEssentialDesc": "Sono piccole chiamate aggiuntive che la CLI effettua per comodità. I nomi delle schede sessione qui vengono ricavati dalla tua prima richiesta senza chiamare un modello, quindi attivare questa opzione non ti costa quasi nulla di visibile.",
         "loadError": "Impossibile leggere l'impostazione attuale.",
         "saveError": "Impossibile salvare. Non è stato modificato nulla.",
-        "autoCompactWindow": "Comprimi la conversazione al raggiungimento di",
-        "autoCompactWindowOff": "Lascia come configurato",
-        "autoCompactWindowDesc": "La leva singola più importante qui. Misurato nell'arco di tre giorni, le sessioni si sono attestate su una mediana di 186k token, e tutto ciò che superava i 200k rappresentava il 62% di tutto l'input — ogni turno lo rilegge. Ridurre la finestra da 400k a 200k ha tagliato l'input del 27%, e a 100k del 59%, a parità di lavoro. Si restringe soltanto: se un agente o un valore predefinito è già più basso, prevale quello. Comprimere la conversazione è di per sé una richiesta corposa, quindi l'impostazione più bassa non è automaticamente la più economica. Questa finestra decide solo dove ripieghiamo tra un comando e l'altro: a metà lavoro, la CLI ripiega solo quando la finestra del modello è piena."
+        "sessionRollover": "Avvia una nuova sessione dopo una compattazione quando la trascrizione è grande",
+        "sessionRolloverDesc": "La compattazione riduce ciò che il modello vede, ma la ripresa rilegge comunque l'intero file su disco, e quel file non fa che crescere. Con questa opzione attiva, quando una compattazione lascia la trascrizione sopra la soglia, il turno successivo avvia una nuova sessione che porta con sé il registro e la nota di recupero. La bolla e la sua scheda restano le stesse. Disattivata per impostazione predefinita; la soglia consigliata è {{mb}} MB.",
+        "sessionRolloverMB": "Dimensione della trascrizione che avvia una nuova sessione (MB)",
+        "sessionRolloverMBDesc": "Controllata solo subito dopo una compattazione. Tra {{min}} e {{max}} MB.",
+        "sessionRolloverPresetNote": "I preset non modificano questi due campi, perché una nuova sessione cambia il modo in cui la conversazione prosegue, non solo quanto costa."
       },
       "creditsIntroVendors": "I crediti di Claude e OpenAI provengono ciascuno da più wallet. Scegli un provider: ogni pagina mostra un solo wallet, cioè cos'è, chi lo fattura, dove lo gestisci e se Vibisual lo usa."
     },
@@ -1244,14 +1257,15 @@
         "source": {
           "seed": "Elenco integrato",
           "api": "API Anthropic",
+          "cli": "Motore Claude",
           "observed": "Le tue sessioni",
           "codex": "Cache di Codex"
         },
-        "sourcesTip": "Da dove viene questo elenco: l'elenco integrato dei modelli rilasciati, l'API Anthropic (solo con la tua ANTHROPIC_API_KEY, ricontrollata ogni {{hours}} ore) e gli ID dei modelli che le tue sessioni hanno effettivamente usato. Aprire questa scheda avvia un nuovo controllo.",
+        "sourcesTip": "Da dove viene questo elenco: l'elenco integrato dei modelli rilasciati, il motore Claude di questo PC (interrogato all'avvio dell'app, quando il motore si aggiorna e periodicamente mentre l'app è aperta), l'API Anthropic (solo con la tua ANTHROPIC_API_KEY, ricontrollata ogni {{hours}} ore) e gli ID dei modelli che le tue sessioni hanno effettivamente usato. Aprire questa scheda avvia un nuovo controllo.",
         "sourcesTipCodex": "Letto dall'elenco dei modelli che Codex conserva su questo PC — Vibisual non ne tiene una copia propria. Aprire questa scheda lo rilegge.",
         "fullSettings": "Tutte le impostazioni",
         "fullSettingsTip": "Espandi a tutte le voci di {{agentSettings}}. I valori che hai modificato qui vengono mantenuti.",
-        "applyNextTurn": "Le modifiche salvate si applicano dal prossimo turno di questo agente. Il nome del modello nella barra di stato cambia dopo che quel turno è stato eseguito.",
+        "applyNextTurn": "Le modifiche salvate si applicano dal prossimo turno di questo agente. Fino ad allora la barra di stato mostra il modello attuale → quello nuovo.",
         "applyNewSession": "Un modello modificato si applica alle nuove sessioni aperte con \"+\" — i terminali già in esecuzione mantengono le impostazioni con cui sono partiti."
       },
       "contextWindow": {
@@ -1476,33 +1490,6 @@
         "customLabel": "Inserisci manualmente…",
         "custom": "Digita tu il valore — un ID di versione esatto, oppure un elenco separato da virgole, provato in ordine."
       },
-      "autoCompact": {
-        "label": "Compattazione automatica",
-        "tip": "La dimensione della finestra su cui si basa il ripiegamento tra un comando e l'altro. Se un turno termina all'{{percent}}% di quel valore o oltre, ripieghiamo in silenzio prima del comando successivo. A metà lavoro non si ripiega: lì la CLI ripiega solo quando la finestra del modello è piena.",
-        "auto": "auto — l'intera finestra del modello.",
-        "tokens": "Dimensione finestra circa {{tokens}} token.",
-        "foldsAt": "Ripiega attorno a {{tokens}}, alla fine di quel turno.",
-        "foldsAtAuto": "Ripiega all'{{percent}}% della finestra del modello, alla fine di quel turno.",
-        "offLabel": "disattivato",
-        "off": "disattivato — non comprime mai. Nessuna chiamata di riepilogo, quindi nessun token speso.",
-        "foldsAtOff": "Non comprime mai. Le conversazioni lunghe diventano più pesanti a ogni turno e, quando la finestra del modello si riempie, la CLI comprime una volta a metà lavoro.",
-        "raised": "Ripiega invece in base a una finestra da {{to}}: le conversazioni di questo agente partono da circa {{floor}} token, quindi una finestra da {{from}} si riempirebbe di nuovo subito dopo ogni ripiegamento.",
-        "confirm": {
-          "title": "Attivare la compattazione automatica? ({{value}})",
-          "titleSelf": "Lasciare che l'agente comprima da solo?",
-          "costHeading": "Attivarla costa token",
-          "costBody": "La compattazione non è una pulizia gratuita: rimanda l'intera conversazione al modello per scrivere un riassunto, come chiamata di modello separata. Ogni compressione consuma token di input e output e il consumo del tuo piano.",
-          "costSample": "Esempio misurato (media di {{runs}} esecuzioni): circa {{tokens}} token riletti per compressione, con una pausa di circa {{seconds}} secondi. I tuoi numeri variano con la lunghezza della conversazione e il modello.",
-          "selfBody": "L'agente chiede di compattare quando ritiene il contesto troppo pesante e l'operazione parte alla fine di quel turno. Ogni richiesta è una chiamata di riepilogo, quindi costa gli stessi token.",
-          "offHeading": "Cosa perdi lasciandola disattivata",
-          "offBody": "Senza compressione, l'intera conversazione accumulata viene rispedita a ogni turno: costo e latenza salgono insieme. Quando la finestra del modello si riempie, la CLI comprime una volta a metà lavoro, oppure la sessione si interrompe oltre la finestra.",
-          "everyTime": "Questa conferma compare ogni volta che la riattivi.",
-          "cancel": "Annulla (lasciala disattivata)",
-          "enable": "Ho capito — attiva"
-        },
-        "unsetFollows": "Lascialo vuoto per seguire il valore in {{options}}; se anche quello è vuoto, si applica il valore integrato in Vibisual.",
-        "globalTipEffective": "Si applica a ogni agente che non ha un proprio valore di compattazione automatica — inclusi quelli già in esecuzione. Se lasciato vuoto, si applica {{value}}."
-      },
       "settingSources": {
         "label": "Origini impostazioni",
         "tip": "Quali livelli di impostazioni carica questo agente. Se non ne selezioni nessuno vengono caricati tutti (predefinito CLI).",
@@ -1609,13 +1596,25 @@
       },
       "cliKind": {
         "label": "CLI",
-        "tip": "Quale CLI agente avvia questo terminale CMD. Qualsiasi CLI diversa da Claude Code non è figlia dei nostri hook, quindi la ripresa della conversazione e l'iniezione delle regole non sono collegate — il suo stato viene invece letto dall'output del terminale.",
+        "tip": "Quale CLI agente avvia questo terminale CMD. Qualsiasi CLI diversa da Claude Code e Codex non è figlia dei nostri hook, quindi la ripresa della conversazione e l'iniezione delle regole non sono collegate — il suo stato viene invece letto dall'output del terminale.",
+        "codexNote": "Le impostazioni di modello, permessi ed esecuzione qui sotto, insieme alle regole, vengono trasmesse a Codex nelle nuove sessioni aperte con \"+\". Lo stato in tempo reale funziona anche senza hook; solo per riprendere la conversazione gli hook di Codex devono essere attivi.",
         "nonClaudeNote": "Questa CLI non è Claude Code, quindi le impostazioni sottostanti (modello, permessi, tool, regole) non le vengono trasmesse. Il suo stato viene invece letto dall'output del terminale. Le modifiche si applicano alle nuove sessioni aperte con \"+\".",
         "applyNote": "Una CLI modificata si applica alle nuove sessioni aperte con \"+\" — i terminali già in esecuzione mantengono le impostazioni con cui sono partiti."
       },
       "agentCanCompact": {
         "label": "Consenti all'agente di compattare durante il lavoro",
-        "hint": "L'agente lo chiede quando il contesto pesa; viene eseguito alla fine di quel turno."
+        "hint": "L'agente lo chiede quando il contesto pesa; viene eseguito alla fine di quel turno.",
+        "confirm": {
+          "titleSelf": "Lasciare che l'agente comprima da solo?",
+          "costHeading": "Attivarla costa token",
+          "selfBody": "L'agente chiede di compattare quando ritiene il contesto troppo pesante e l'operazione parte alla fine di quel turno. Ogni richiesta è una chiamata di riepilogo, quindi costa gli stessi token.",
+          "costSample": "Esempio misurato (media di {{runs}} esecuzioni): circa {{tokens}} token riletti per compressione, con una pausa di circa {{seconds}} secondi. I tuoi numeri variano con la lunghezza della conversazione e il modello.",
+          "offHeading": "Se la lasci disattivata",
+          "offBody": "La conversazione viene comunque compressa: quando il contesto si allunga, la CLI di Claude lo fa da sola, senza nulla da impostare qui. Lasciarla disattivata significa solo che l'agente non lo chiederà prima.",
+          "everyTime": "Questa conferma compare ogni volta che la riattivi.",
+          "cancel": "Annulla (lasciala disattivata)",
+          "enable": "Ho capito — attiva"
+        }
       },
       "diff": {
         "unset": "non impostato",
@@ -1698,13 +1697,11 @@
         "mcpOutput": "Output MCP (Token)",
         "output": "Risposta (Token)",
         "thinking": "Ragionamento (Token)",
-        "compactPct": "Comprimi a (%)",
         "noExtraCalls": "Salta chiamate extra",
         "hint": "Lascia ogni campo a 0 per seguire l'impostazione globale."
       },
       "effective": {
         "resolved": "{{value}} ({{source}})",
-        "sourceOptions": "impostato in {{options}}",
         "sourceBuiltin": "integrato in Vibisual",
         "unknown": "Impossibile leggere il valore applicato"
       },
@@ -1714,6 +1711,13 @@
         "more": "Più anelli",
         "off": "Disattivato",
         "hint": "L'uso più recente è il più grande"
+      },
+      "sessionRollover": {
+        "label": "Nuova sessione dopo una compattazione pesante",
+        "tip": "Seguire l'impostazione globale usa la scelta di Risparmio token. Attivo o disattivo qui la sostituisce solo per questo agente. Solo le sessioni che Vibisual avvia in background possono cambiare sessione.",
+        "follow": "Segui globale",
+        "on": "Attivo",
+        "off": "Disattivato"
       }
     },
     "permissionPrompt": {
@@ -2425,7 +2429,11 @@
       "stop": "Interrompi",
       "start": "Accedi",
       "successNext": "Poi: scegli la cartella di progetto in cui lavoreranno i tuoi agenti.",
-      "invalidEmail": "Inserisci un indirizzo e-mail valido oppure lascia il campo vuoto."
+      "invalidEmail": "Inserisci un indirizzo e-mail valido oppure lascia il campo vuoto.",
+      "addTitle": "Aggiungi un account Claude",
+      "addIntro": "Accedi una volta e questo account viene salvato. Poi cambia account dall'elenco senza disconnetterti.",
+      "savedTitle": "Passa a un account salvato",
+      "orSignIn": "Oppure accedi qui sotto."
     },
     "setup": {
       "title": "Installa Claude Code",
@@ -4778,7 +4786,8 @@
         "compacts": "Compattazioni",
         "notCarried": "Non nel riepilogo",
         "preimages": "Copie dei file",
-        "resurrect": "Rianima"
+        "resurrect": "Rianima",
+        "ledger": "Registro"
       },
       "trigger": {
         "auto": "automatico",
@@ -4837,7 +4846,96 @@
       "untitledSession": "Conversazione senza titolo",
       "revisionOf": "rev {{index}}/{{total}}",
       "failedBadge": "Non riuscite: {{count}}",
-      "failedBadgeTip": "Compattazioni non riuscite ({{scope}}): {{count}}. Ogni riga non riuscita ha un chip con il motivo."
+      "failedBadgeTip": "Compattazioni non riuscite ({{scope}}): {{count}}. Ogni riga non riuscita ha un chip con il motivo.",
+      "ledger": {
+        "kind": {
+          "directive": "tua istruzione",
+          "decision": "decisione",
+          "prohibition": "divieto"
+        },
+        "via": {
+          "queue": "inviata da qui",
+          "hook": "digitata in un terminale",
+          "agent": "segnalata dall'agente",
+          "user": "scritta da te"
+        },
+        "pinned": "fissata",
+        "edited": "modificata",
+        "truncated": "troncata",
+        "truncatedTip": "Questa riga era troppo lunga per essere conservata per intero, quindi ne è registrato solo l'inizio. La formulazione originale è ancora nella trascrizione.",
+        "collapse": "Mostra meno",
+        "expand": "Mostra la riga intera",
+        "editLabel": "Modifica questa riga del registro",
+        "restore": "Ripristina",
+        "save": "Salva",
+        "cancel": "Annulla",
+        "edit": "Modifica",
+        "pin": "Fissa",
+        "unpin": "Sblocca",
+        "delete": "Elimina",
+        "deleteConfirm": "D'ora in poi questa riga non verrà più inviata. Potrai ripristinarla in seguito.",
+        "editFailed": "Non è stato possibile salvare la modifica.",
+        "add": "Scrivi una riga",
+        "addPlaceholder": "Una decisione o un divieto che l'agente deve ricordare dopo una compattazione",
+        "addSubmit": "Aggiungi al registro",
+        "loadFailed": "Non è stato possibile leggere il registro.",
+        "missing": "Il file del registro di questa conversazione non è più su disco, quindi non ne viene inviato nulla.",
+        "missingChip": "file mancante",
+        "empty": "Nessun registro per ora. Quando invii un'istruzione, o l'agente segnala una decisione, viene registrata qui parola per parola.",
+        "emptySession": "Ancora nulla di registrato in questa conversazione. Le tue istruzioni e le decisioni dell'agente compaiono qui man mano che avvengono.",
+        "untitledLineage": "Conversazione senza titolo",
+        "lineageCount": "{{count}} righe",
+        "deletedFold": "Righe eliminate: {{count}}",
+        "count": {
+          "directives": "Istruzioni {{count}}",
+          "decisions": "Decisioni {{count}}",
+          "prohibitions": "Divieti {{count}}",
+          "retiredDirectives": "Istruzioni escluse dal limite: {{count}}",
+          "retiredDecisions": "Decisioni escluse dal limite: {{count}}",
+          "unrecorded": "Istruzioni non registrabili: {{count}}",
+          "allKept": "Nulla escluso o perso",
+          "briefChars": "Inviati dopo una compattazione: {{count}} caratteri"
+        },
+        "rollover": {
+          "status": "Cambio di sessione: {{state}} ({{layer}})",
+          "on": "attivo",
+          "off": "disattivato",
+          "layer": {
+            "agent": "impostato su questo agente",
+            "global": "impostazione globale",
+            "unset": "non impostato, disattivato per impostazione predefinita"
+          },
+          "size": "Trascrizione {{size}} di {{threshold}}",
+          "unavailable": "Non è stato possibile leggere lo stato del cambio di sessione.",
+          "rolling": "Passaggio a una nuova sessione in corso. Il prossimo turno parte da lì con il registro e la nota di recupero.",
+          "linkGlobal": "Impostazioni di risparmio token",
+          "linkAgent": "Impostazioni di questo agente",
+          "reason": {
+            "not-headless": "Solo le sessioni che Vibisual avvia da sé in background possono cambiare sessione. Le sessioni da terminale e le altre CLI mantengono la propria conversazione.",
+            "below-threshold": "La trascrizione è ancora sotto la soglia, quindi la sessione prosegue così com'è.",
+            "no-marker": "In questa sessione non c'è ancora stata alcuna compattazione. Il cambio di sessione viene valutato solo subito dopo una compattazione.",
+            "not-after-compact": "L'ultima compattazione è già stata gestita. Il prossimo controllo avverrà dopo la prossima compattazione.",
+            "outcome-pending": "L'ultima compattazione è ancora in fase di confronto con il suo riepilogo. La decisione viene presa al termine.",
+            "compact-failed": "L'ultima compattazione è fallita o il suo riepilogo non è leggibile, quindi non c'è un punto sicuro da cui avviare una nuova sessione.",
+            "no-summary-offset": "Il riepilogo non è stato trovato nella trascrizione, quindi la sessione resta dov'è.",
+            "busy": "L'agente è nel mezzo di un turno. Il controllo viene ripetuto al termine del turno.",
+            "slash-next": "Il prossimo comando in coda è un comando slash, che richiede la sessione corrente.",
+            "background-work": "Il lavoro in background di questa sessione è ancora in esecuzione e verrebbe interrotto da una nuova sessione.",
+            "recovery-off": "La nota di recupero della compattazione è disattivata per questa sessione, quindi una nuova sessione partirebbe senza alcun riferimento.",
+            "retry-blocked": "Un cambio di sessione dopo questa compattazione è già fallito una volta. Non viene ritentato fino alla prossima compattazione.",
+            "summary-unreadable": "Al momento il riepilogo dell'ultima compattazione non si può leggere dalla trascrizione, quindi una nuova sessione partirebbe senza nulla su cui basarsi. La sessione resta dov'è.",
+            "mid-turn-compact": "L'ultima compattazione è avvenuta a metà di un turno, quindi nel suo riepilogo mancano il lavoro e la risposta successivi. Prima del prossimo comando viene eseguita una volta una compattazione al confine del turno, poi avviene il cambio di sessione.",
+            "mid-turn-compact-gave-up": "La compattazione aggiuntiva necessaria al cambio di sessione non è andata a buon fine, quindi questa compattazione non viene usata per un cambio di sessione. Il prossimo controllo avverrà dopo la prossima compattazione."
+          }
+        },
+        "lineage": {
+          "title": "Sessioni attraversate da questa scheda",
+          "failed": "Cambio di sessione fallito alle {{at}}, quindi la conversazione è rimasta nella sua sessione.",
+          "clear": "dopo /clear",
+          "rollover": "cambio di sessione",
+          "retired": "{{count}} sessioni più vecchie non sono più elencate."
+        }
+      }
     },
     "remoteAccess": {
       "title": "Accesso remoto",
@@ -5369,6 +5467,7 @@
       "count": "Trovati: {{count}}",
       "browse": "Sfoglia cartelle",
       "browseHint": "Aprire l'albero delle cartelle nella barra laterale per trovarlo lì",
+      "backToList": "Torna all'elenco",
       "address": {
         "placeholder": "Digita un indirizzo web e premi Invio (example.com, localhost:5173)",
         "label": "Indirizzo web",
@@ -5378,11 +5477,26 @@
       }
     },
     "terminal": {
+      "blocked": {
+        "permission": "In attesa di autorizzazione",
+        "question": "In attesa di una risposta",
+        "auth": "In attesa dell'accesso",
+        "input": "In attesa di input"
+      },
+      "attention": {
+        "turnEnd": "Turno terminato",
+        "notice": "Avviso",
+        "bell": "Richiede attenzione",
+        "error": "Interrotto da un errore"
+      },
+      "progress": "{{percent}}% completato",
+      "prevTurn": "Turno precedente",
+      "nextTurn": "Turno successivo",
       "unavailable": "Il terminale integrato è disponibile solo nell'app desktop di Vibisual.",
       "unavailableExternal": "Per sicurezza, il terminale integrato è disabilitato in caso di accesso esterno (internet) — usalo sulla tua rete locale.",
-      "exited": "claude terminato (codice {{code}})",
+      "exited": "Terminale terminato (codice {{code}})",
       "createFailed": "Apertura del terminale non riuscita: {{error}}",
-      "harnessNote": "Sessione interattiva che guidi tu — Vibisual visualizza e assiste nel collegamento dell'harness, ma l'autorità di esecuzione resta all'interno di Claude Code.",
+      "harnessNote": "Sessione interattiva che guidi tu — Vibisual visualizza e assiste nel collegamento dell'harness, ma l'autorità di esecuzione resta all'interno di {{cli}}.",
       "copy": "Copia",
       "paste": "Incolla",
       "selectAll": "Seleziona tutto",
@@ -5395,6 +5509,16 @@
       "fontIncrease": "Aumenta dimensione carattere",
       "fontDecrease": "Riduci dimensione carattere",
       "fontReset": "Ripristina dimensione carattere",
+      "restart": "Riavvia il terminale",
+      "restartConfirm": "Chiudere la shell in esecuzione e aprirne una nuova? Il comando di avvio viene già digitato e riprende la conversazione quando possibile. Non viene eseguito nulla finché non premi Invio.",
+      "detached": "Questo terminale è visualizzato in un'altra finestra.",
+      "takeBack": "Riprendi qui",
+      "composer": "Editor di input",
+      "composerPlaceholder": "Scrivi qui un'istruzione più lunga",
+      "composerHint": "{{shortcut}} inserisce il testo nella riga di input. Non viene eseguito nulla finché non premi Invio nel terminale.",
+      "composerInsert": "Inserisci",
+      "imagePasteFailed": "Impossibile allegare l'immagine: {{error}}",
+      "linkPathCopied": "Percorso del file copiato",
       "cards": {
         "title": "Schede",
         "empty": "Ancora nessuna scheda",
@@ -6204,15 +6328,51 @@
       "modelUnknown": "sconosciuto",
       "effortTip": "Dopo il punto compare {{effort}} — la scelta esplicita o il livello effettivo riportato dalla sessione selezionata.",
       "modelSwitchTip": "Fai clic per cambiare il modello direttamente qui.",
+      "modelPendingTurn": "dal prossimo turno",
+      "modelPendingBackground": "dopo il lavoro in background",
+      "modelPendingTurnTip": "{{model}} è salvato e risponderà dal prossimo turno. Un turno già in corso termina con il modello con cui è iniziato, compresi i messaggi aggiunti durante l’esecuzione.",
+      "modelPendingStarting": "da questo turno",
+      "modelPendingStartingTip": "Questo turno è iniziato con {{model}}. Il nome a sinistra cambia quando arriva la prima risposta.",
+      "modelPendingBackgroundTip": "{{model}} è salvato ma in attesa. In questa sessione è in corso un lavoro in background che andrebbe perso cambiando ora. Si applicherà dal primo turno dopo la sua fine.",
       "thinkingOff": "Pensiero esteso disattivo",
       "thinkingOffTip": "Questo agente gira con il pensiero esteso disattivo: le sessioni avviate qui rispondono senza passare dal ragionamento. L’interruttore è la casella {{thinking}} — per singolo agente in {{agentSettings}}, o per tutti in {{file}} > {{options}} > {{agentDefaults}}.",
       "context": "ctx: {{used}}/{{max}}",
       "contextTip": "Quanto è piena la finestra di contesto in questo momento: l'input dell'ultimo turno rapportato alla finestra di questo modello. Non è un totale cumulativo, quindi dopo una compattazione scende.",
       "tokens": "{{in}} in / {{out}} out",
       "tokensTip": "Totale dei token che questa sessione ha usato da quando è partita. L'input conta anche letture e scritture di cache, perciò sale molto più in fretta dell'output. È cumulativo: può solo crescere.",
-      "autoCompact": "compattazione auto {{value}}",
-      "autoCompactTip": "La finestra su cui si basa il riassunto della conversazione tra un comando e l'altro: se a fine turno il contesto supera l'{{percent}}% della finestra, ripieghiamo prima del comando successivo. A metà lavoro, la CLI ripiega solo quando la finestra del modello è piena. Modificabile per singolo agente nelle Impostazioni Agent, o per tutti in File > Opzioni > Valori predefiniti Agent.",
-      "autoCompactRaised": "Aumentata da {{from}}: le conversazioni con questo agente partono da circa {{floor}} token, quindi una finestra più piccola si riempirebbe di nuovo subito dopo ogni ripiegamento.",
+      "autoCompact": {
+        "label": "Compattazione automatica",
+        "chip": "compattazione automatica {{window}}",
+        "off": "compattazione automatica disattivata",
+        "auto": "Predefinito della CLI",
+        "tip": "La finestra che Claude CLI usa per decidere quando riassumere da sola la conversazione. Inizia a circa {{startsAt}} di contesto.",
+        "openTip": "Fai clic per cambiare l'impostazione della CLI direttamente qui.",
+        "now": "Al momento la compattazione inizia a circa {{startsAt}} di contesto (finestra {{window}}).",
+        "nowOff": "La compattazione automatica è disattivata, quindi la conversazione non si accorcia da sola quando il contesto si riempie.",
+        "fromSettings": "Nessuna sessione in corso ha ancora comunicato un valore, quindi questo è calcolato dai file di impostazioni.",
+        "loading": "Lettura dell'impostazione…",
+        "loadFailed": "Impossibile leggere le impostazioni di Claude CLI.",
+        "enable": "Attiva la compattazione automatica",
+        "enableHint": "È un'impostazione di Claude CLI. Vale per tutti i modelli su questo PC.",
+        "window": "Finestra",
+        "windowHint": "Vale per tutte le conversazioni su questo PC che usano {{model}}.",
+        "custom": "Inserisci una finestra",
+        "customPlaceholder": "Inserisci una dimensione (es. {{example}})",
+        "customApply": "Applica",
+        "customInvalid": "Inserisci un valore tra {{min}} e {{max}}.",
+        "applyNextTurn": "Una sessione già in corso cambia dal prossimo turno.",
+        "applyTerminal": "Una sessione nel terminale cambia dopo il riavvio.",
+        "overridden": "Ha la precedenza il valore definito in {{place}}. Cambiarlo qui non modifica questa sessione.",
+        "place": {
+          "env": "una variabile d'ambiente",
+          "managed": "le impostazioni gestite",
+          "local": "il settings.local.json del progetto",
+          "project": "il settings.json del progetto"
+        },
+        "unsupported": "La versione {{version}} di Claude CLI installata non può impostare una finestra per modello. Serve la {{min}} o successiva.",
+        "errorUnreadable": "Non è stato salvato nulla perché il file di impostazioni di Claude non è leggibile. Controlla che il JSON sia valido.",
+        "errorSave": "Salvataggio non riuscito. Riprova."
+      },
       "sessionOne": "{{count}} sessione",
       "sessionMany": "{{count}} sessioni",
       "sessionsTip": "Quante schede di sessione sono aperte su questo agente.",
@@ -6321,7 +6481,11 @@
       "delegatingHint": "Questo turno è in attesa del risultato di un altro agente. Puoi comunque interromperlo.",
       "compactingHint": "Il contesto è pieno, quindi la CLI sta riassumendo la conversazione precedente per liberare spazio. Di solito richiede qualche minuto — nel frattempo è normale non vedere nuovo output.",
       "nestedSubagentTokens": "{{tokens}} token · {{percent}}% del suo contesto",
-      "nestedSubagentTokensOnly": "{{tokens}} token"
+      "nestedSubagentTokensOnly": "{{tokens}} token",
+      "sessionRollover": "Passaggio a una nuova sessione effettuato (la vecchia trascrizione era di {{size}}). Il registro e la nota di recupero sono stati trasferiti.",
+      "sessionRolloverNoSize": "Passaggio a una nuova sessione effettuato. Il registro e la nota di recupero sono stati trasferiti.",
+      "sessionRolloverFailed": "Non è stato possibile passare a una nuova sessione, quindi la conversazione continua in quella attuale.",
+      "sessionRolloverOpen": "Apri il registro"
     },
     "report": {
       "title": "Report di lavoro",
@@ -6861,7 +7025,8 @@
         "codexSystemPrompt": "Prompt di sistema di Codex",
         "codexRuntimeMcp": "Altri server MCP di Codex rilevati",
         "codexRuntimePlugins": "Altri plugin di Codex rilevati",
-        "previewControl": "Controllo del riquadro Pagina web"
+        "previewControl": "Controllo del riquadro Pagina web",
+        "sessionLedger": "Regola del registro di sessione"
       },
       "hint": {
         "tools": "Scegli l'elenco strumenti in Impostazioni Agent",
@@ -6965,9 +7130,9 @@
             "off": "L'agent smette di vedere l'obiettivo e il suo elenco di avanzamento. La finestra obiettivo resta comunque."
           },
           "compactRecovery": {
-            "what": "Una nota per un solo turno che elenca ciò che il riepilogo della compattazione non sembra aver riportato.",
-            "more": "Viene costruita a partire dallo snapshot registrato appena prima della compattazione, confrontato con il testo del riepilogo. Viene inviata una sola volta e non si ripete mai.",
-            "off": "Disattivala e la sessione prosegue dopo una compattazione senza alcuna nota su cosa non è stato riportato nel riepilogo."
+            "what": "Una nota di un solo turno inviata dopo una compattazione: ciò che il riepilogo non sembrava aver riportato, più il registro di questa sessione.",
+            "more": "Costruita dall'istantanea scattata subito prima della compattazione, confrontata con il testo del riepilogo e seguita dalle righe del registro parola per parola. Viene inviata una sola volta e mai ripetuta. Una nuova sessione avviata dal cambio di sessione riceve la stessa nota al suo primo turno.",
+            "off": "Disattivandola, la sessione prosegue dopo una compattazione senza nota: non vengono inviati né ciò che è uscito dal riepilogo né il registro, e la sessione non passerà a una nuova."
           },
           "hookEnforcement": {
             "what": "Il blocco che Vibisual inietta nelle sessioni che si sono collegate tramite gli hook di Claude Code.",
@@ -7042,7 +7207,7 @@
           "compactSelf": {
             "what": "Lo sportello con cui l’agente stesso chiede di compattare la conversazione.",
             "more": "Inviato solo agli agenti con «Consenti all’agente di compattare durante il lavoro» attivo. La compattazione viene eseguita a fine turno, mai a metà lavoro.",
-            "off": "L’agente non può più chiederlo; restano solo la soglia di finestra e la compattazione a fine turno. Da spento non viene iniettato nulla: costo zero token."
+            "off": "L’agente non può più chiederlo; la compressione automatica della CLI di Claude continua a funzionare. Da spento non viene iniettato nulla: costo zero token."
           },
           "autoGoalSkills": {
             "what": "Le procedure scritte a partire dal lavoro che questo progetto continua a ripetere.",
@@ -7108,6 +7273,11 @@
             "what": "Il modo in cui l’agente legge la pagina aperta nel riquadro Pagina web dell’IDE e ci clicca.",
             "more": "Non viene inviato nulla finché non attivi il controllo IA in un riquadro Pagina web. Allora le istruzioni vanno una volta per conversazione in un messaggio del turno, e i turni successivi ricevono solo una riga con i riquadri in cui il controllo IA è attivo.",
             "off": "L’agente non sa più di poter usare il riquadro, anche con il controllo IA attivo, e lavora solo sul codice."
+          },
+          "sessionLedger": {
+            "what": "Una regola permanente che chiede all'agente di registrare ogni decisione o divieto che adotta come una breve riga nel registro di questa sessione, e gli indica come ritrovare in seguito la formulazione originale.",
+            "more": "Le tue istruzioni vengono registrate parola per parola in automatico. Dopo una compattazione, il registro viene riproposto una volta insieme alla nota di recupero, così la formulazione originale sopravvive al riepilogo. La regola spiega anche dove cercare una riga troncata. Entra nel prompt di sistema una volta per sessione.",
+            "off": "Disattivandola, l'agente smette di aggiungere decisioni al registro e l'indicazione su dove ritrovare la formulazione originale viene omessa. Le tue istruzioni continuano a essere registrate e riproposte dopo una compattazione."
           }
         },
         "cat": {
@@ -9380,6 +9550,8 @@
           "toggleBlockComment": "Attiva/Disattiva commento per blocco"
         },
         "terminal": {
+          "prevTurn": "Vai al turno precedente",
+          "nextTurn": "Vai al turno successivo",
           "copy": "Copia selezione",
           "paste": "Incolla",
           "copyOrPass": "Copia selezione, oppure invia alla shell",
@@ -9387,6 +9559,7 @@
           "pasteAlt": "Incolla (alternativa)",
           "find": "Trova nel terminale",
           "selectAll": "Seleziona tutto l'output",
+          "composer": "Apri l'editor di input",
           "fontIncrease": "Testo del terminale più grande",
           "fontDecrease": "Testo del terminale più piccolo",
           "fontReset": "Ripristina dimensione testo terminale"

@@ -12,13 +12,6 @@ import {
   DEFAULT_AGENT_CONFIG,
   AVAILABLE_PERMISSION_MODES,
   AVAILABLE_SETTING_SOURCES,
-  AVAILABLE_AUTOCOMPACT_VALUES,
-  AUTOCOMPACT_OFF,
-  DEFAULT_AUTOCOMPACT_TOKENS,
-  isAutoCompactOn,
-  turnCompactTriggerTokens,
-  TURN_COMPACT_TRIGGER_RATIO,
-  resolveAutoCompact,
   isOpusModel,
   supportsEffortSelection,
   supportsFastMode,
@@ -61,7 +54,7 @@ import { NumberStepper } from './NumberStepper.js';
 //   (핸들러는 이미 ctrlKey || metaKey 를 함께 보므로 **표시만** 어긋나 있었다).
 import { shortcutLabel } from '../../utils/platform.js';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog.js';
-import { AutoCompactConfirm, type AutoCompactConfirmKind } from '../Panel/AutoCompactConfirm.js';
+import { SelfCompactConfirm } from '../Panel/SelfCompactConfirm.js';
 import { CreditVendorPages } from '../Panel/CreditPages.js';
 
 const API_BASE = '';
@@ -124,6 +117,10 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
   const mainEngine = userDefaults?.engineChoice?.kind ?? 'claude';
   const [settingsEngine, setSettingsEngine] = useState(mainEngine);
   useEffect(() => { if (open) setSettingsEngine(mainEngine); }, [open, mainEngine]);
+  // §4 (상태바 모델 칸 ⑦) — 모델을 고르는 자리라 에이전트 설정창처럼 볼 때 목록을 한 번 더 확인한다. 겹친 확인·하한은 서버가 본다.
+  const refreshModelRegistry = useGraphStore((s) => s.refreshModelRegistry);
+  const showsClaudeModels = open && category === 'agent' && settingsEngine === 'claude';
+  useEffect(() => { if (showsClaudeModels) void refreshModelRegistry(); }, [showsClaudeModels, refreshModelRegistry]);
   // §4 — 버전 칸 엔진 탭(보기만). 열 때마다 메인 제공자부터 — 올모델이면 Claude Code.
   const [versionEngine, setVersionEngine] = useState<AgentEngineKind>(() => versionTabOf(mainEngine));
   useEffect(() => { if (open) setVersionEngine(versionTabOf(mainEngine)); }, [open, mainEngine]);
@@ -155,7 +152,6 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
   // §4 (CLI 사양 추종) — 폴백 모델은 드롭다운이 기본. 저장값이 목록에 없을 때만(정확한 버전
   //   id·콤마 목록·구버전 저장분) '직접 입력'으로 연다 — 목록에 없다고 값을 버리지 않는다.
   const [fallbackCustom, setFallbackCustom] = useState(() => isOffListFallback(baseAgent.fallbackModel, modelRegistry));
-  const [autoCompact, setAutoCompact] = useState(baseAgent.autoCompact ?? '');
   // §4 (CLI 사양 추종) — 숫자로 못 잡는 자리를 에이전트가 부르는 축. 위 드롭다운과 직교한다.
   const [agentCanCompact, setAgentCanCompact] = useState(baseAgent.agentCanCompact === true);
   const [excludeDynamicSections, setExcludeDynamicSections] = useState(baseAgent.excludeDynamicSystemPromptSections === true);
@@ -174,6 +170,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
   const [terminalScrollback, setTerminalScrollback] = useState<number>(TERMINAL_SCROLLBACK_LINES);
   // §4 (CMD ④) — CMD 세션이 백그라운드에서 막혔을 때 OS 알림을 띄울지. 기본 켬.
   const [cmdBlockedNotify, setCmdBlockedNotify] = useState(true);
+  const [cmdAttentionNotify, setCmdAttentionNotify] = useState(true);
   // §4 엔진 다리 — 우리가 띄우는 세션에 모드를 실을지. 기본 켬(`false` 로만 끈다). terminal scrollback 과 같은
   //   `advanced` 칸이라 같은 [적용]으로 함께 보낸다(따로 보내면 서로를 덮는다).
   const [engineBridge, setEngineBridge] = useState(true);
@@ -276,7 +273,6 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
     setColor(baseAgent.color ?? '');
     setFallbackModel(baseAgent.fallbackModel ?? '');
     setFallbackCustom(isOffListFallback(baseAgent.fallbackModel, modelRegistry));
-    setAutoCompact(baseAgent.autoCompact ?? '');
     setAgentCanCompact(baseAgent.agentCanCompact === true);
     setExcludeDynamicSections(baseAgent.excludeDynamicSystemPromptSections === true);
     setSettingSources([...(baseAgent.settingSources ?? [])]);
@@ -288,6 +284,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
     setBashMaxTimeoutSec(bashMsToSec(baseAgent.bashMaxTimeoutMs));
     setTerminalScrollback(clampTerminalScrollback(userDefaults?.advanced?.terminalScrollbackLines));
     setCmdBlockedNotify(userDefaults?.notifications?.cmdBlocked !== false);
+    setCmdAttentionNotify(userDefaults?.notifications?.cmdAttention !== false);
     setEngineBridge(userDefaults?.advanced?.engineBridge !== false);
     setFolderContextMenu(isFolderContextMenuEnabled(userDefaults));
   }, [baseAgent, dirty, userDefaults, modelRegistry]);
@@ -337,51 +334,25 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
   const isOpus = isOpusModel(model);
   // §4 (xhigh effort 등급) — Effort 칸은 클로드 네 패밀리에 열린다(설정창과 같은 판정 함수).
   const effortEnabled = supportsEffortSelection(model);
-  // §4 (CLI 사양 추종) — 고른 값이 실제로 접히는 토큰 수(고른 숫자는 CLI 에게 창 크기라 더 낮은 자리에서 접힌다). 전역 기본값 창이라 위층 없음.
-  // `'auto'` 는 모델 창을 런타임에야 알아 null. 비율은 shared 상수 한 곳(12개 로케일이 안 틀어지게).
-  const compactFoldsAtPercent = Math.round(TURN_COMPACT_TRIGGER_RATIO * 100);
-  const compactFoldsAtTokens = useMemo(
-    () => turnCompactTriggerTokens(resolveAutoCompact(autoCompact, undefined)),
-    [autoCompact],
-  );
-  // §4 — 지금 켜져 있는가. **꺼짐도 `turnCompactTriggerTokens` 는 null 을 주므로**(선이 없다)
-  //   아래 표시에서 `'auto'`(창을 아직 모름)와 뒤섞이지 않도록 이 술어로 먼저 가른다.
-  const autoCompactOn = isAutoCompactOn(resolveAutoCompact(autoCompact, undefined));
-  /** 선택지 값 → 사람이 읽는 이름. 빈 선택지도 풀린 값을 이 이름으로 적는다. */
-  const autoCompactValueLabel = (v: string): string => (
-    v === AUTOCOMPACT_OFF ? t('panel.agentConfig.autoCompact.offLabel') : v === 'auto' ? 'auto' : `${Number(v) / 1000}k`
-  );
   // §5.25 (G-2) — Bash 칸의 0 은 "환경변수를 안 싣는다"이고, 그때 도는 값은 CLI 의 것이다. 안내 줄은 그 실제 초를 적는다.
   const bashEffectiveDefaultSec = bashDefaultTimeoutSec > 0 ? bashDefaultTimeoutSec : BASH_DEFAULT_TIMEOUT_MS_CLI_DEFAULT / 1000;
   const bashEffectiveMaxSec = bashMaxTimeoutSec > 0 ? bashMaxTimeoutSec : BASH_MAX_TIMEOUT_MS_CLI_DEFAULT / 1000;
-  // §4 (CLI 사양 추종) — 압축을 켜는 방향에만 확인을 띄운다(끄기·켜진 값끼리 이동은 통과 — 매번이면 소음). "봤음"은 기억하지 않는다.
-  const [compactConfirm, setCompactConfirm] = useState<{ kind: AutoCompactConfirmKind; value: string } | null>(null);
-
-  const requestAutoCompact = (next: string): void => {
-    if (!autoCompactOn && isAutoCompactOn(resolveAutoCompact(next, undefined))) {
-      setCompactConfirm({ kind: 'window', value: next });
-      return;
-    }
-    setDirty(true);
-    setAutoCompact(next);
-  };
+  // §4 (CLI 사양 추종) (6) — 에이전트 자율 압축은 켤 때마다 확인을 띄운다(끄기는 즉시). "봤음"은 기억하지 않는다.
+  const [selfCompactConfirmOpen, setSelfCompactConfirmOpen] = useState(false);
 
   const requestAgentCanCompact = (next: boolean): void => {
-    // 에이전트 자율 요청도 `/compact` 를 부르는 유료 축이라 같은 확인을 거친다(끄기는 즉시).
     if (next && !agentCanCompact) {
-      setCompactConfirm({ kind: 'agentSelf', value: '' });
+      setSelfCompactConfirmOpen(true);
       return;
     }
     setDirty(true);
     setAgentCanCompact(next);
   };
 
-  const confirmCompact = (): void => {
-    if (!compactConfirm) return;
+  const confirmSelfCompact = (): void => {
     setDirty(true);
-    if (compactConfirm.kind === 'agentSelf') setAgentCanCompact(true);
-    else setAutoCompact(compactConfirm.value);
-    setCompactConfirm(null);
+    setAgentCanCompact(true);
+    setSelfCompactConfirmOpen(false);
   };
   // §4 (Fast 모드) — `--model` 로 나가는 값과 같은 규칙으로 판정(서버 `wantsFastMode` 와 동일).
   const fastModeSupported = supportsFastMode(modelVersion?.trim() || model);
@@ -464,7 +435,6 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
           color: color || null,
           skills: [...(claudeDefaults?.skills ?? DEFAULT_AGENT_CONFIG.skills)],
           fallbackModel: fallbackModel.trim() || null,
-          autoCompact: autoCompact.trim() || null,
           agentCanCompact: agentCanCompact ? true : null,
           excludeDynamicSystemPromptSections: excludeDynamicSections ? true : null,
           settingSources: settingSources.length > 0 ? settingSources : null,
@@ -481,7 +451,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
         // §4 (CMD ③④) — 이 창이 **모르는 키는 스프레드로 그대로 통과**시킨다(부분 페이로드가
         //   남의 설정을 지우는 사고를 막는 규약 — agent-config PUT 과 같은 이유).
         advanced: { ...(userDefaults?.advanced ?? {}), terminalScrollbackLines: clampTerminalScrollback(terminalScrollback), engineBridge, folderContextMenu },
-        notifications: { ...(userDefaults?.notifications ?? {}), cmdBlocked: cmdBlockedNotify },
+        notifications: { ...(userDefaults?.notifications ?? {}), cmdBlocked: cmdBlockedNotify, cmdAttention: cmdAttentionNotify },
       };
       const claudeConfig = { ...claudeDefaults } as Record<string, unknown>;
       for (const [key, value] of Object.entries(patch.agentConfig ?? {})) {
@@ -503,7 +473,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
       setDirty(false);
       return true;
     } catch { return false; }
-  }, [applyUserDefaults, model, modelVersion, permissionMode, permissionTimeoutPolicy, isOpus, effortEnabled, effort, maxTurns, maxBudgetUsd, isolation, contextWindow, tools, disallowedTools, rules, color, userDefaults, fallbackModel, autoCompact, agentCanCompact, excludeDynamicSections, settingSources, safeMode, fastMode, fastModeSupported, thinking, betas, bashDefaultTimeoutSec, bashMaxTimeoutSec, terminalScrollback, cmdBlockedNotify, engineBridge, folderContextMenu, claudeDefaults]);
+  }, [applyUserDefaults, model, modelVersion, permissionMode, permissionTimeoutPolicy, isOpus, effortEnabled, effort, maxTurns, maxBudgetUsd, isolation, contextWindow, tools, disallowedTools, rules, color, userDefaults, fallbackModel, agentCanCompact, excludeDynamicSections, settingSources, safeMode, fastMode, fastModeSupported, thinking, betas, bashDefaultTimeoutSec, bashMaxTimeoutSec, terminalScrollback, cmdBlockedNotify, cmdAttentionNotify, engineBridge, folderContextMenu, claudeDefaults]);
 
   // Apply — 고쳐 둔 것만 저장한다. §5.25 (C) 메인 제공자도 칸 안이 아니라 여기서 남긴다.
   //   폼을 먼저, 제공자를 나중에 — 폼은 **지금** 제공자일 때의 값(`claudeDefaults`)을 바탕으로 짓는다.
@@ -781,37 +751,9 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                         />
                       )}
                     </div>
-                    {/* §4 (CLI 사양 추종) — 자동 압축 전역 기본값(미설정 버블 전부가 따른다). 여기도 비면 `DEFAULT_AUTOCOMPACT` — 빈 선택지가 `resolveAutoCompact` 로 실제 값을 말한다(§5.25 G-2). */}
-                    <div className="flex flex-1 flex-col gap-1">
-                      <label className="text-[12px] font-medium text-gray-500">{t('panel.agentConfig.autoCompact.label')}</label>
-                      <select
-                        value={autoCompact}
-                        onChange={(e) => requestAutoCompact(e.target.value)}
-                        className="rounded border border-gray-700 bg-gray-900 px-2 py-1.5 text-xs text-gray-200 outline-none hover:border-gray-600 focus:border-blue-500"
-                      >
-                        {AVAILABLE_AUTOCOMPACT_VALUES.map((v) => (
-                          <option key={v} value={v}>
-                            {v === ''
-                              ? t('panel.agentConfig.effective.resolved', {
-                                value: autoCompactValueLabel(resolveAutoCompact()),
-                                source: t('panel.agentConfig.effective.sourceBuiltin'),
-                              })
-                              : autoCompactValueLabel(v)}
-                          </option>
-                        ))}
-                      </select>
-                      {/* §4 (CLI 사양 추종) — 이 숫자 하나가 전부다(별도 체크박스 ❌). 접는 자리는 늘 턴 경계이고, 실제로 접히는 토큰 수를 말한다 — 고른 값과 달라 숨기면 안 된다. */}
-                      <span className={`text-[12px] leading-snug ${autoCompactOn ? 'text-gray-400' : 'text-gray-500'}`}>
-                        {!autoCompactOn
-                          ? t('panel.agentConfig.autoCompact.foldsAtOff')
-                          : compactFoldsAtTokens === null
-                            ? t('panel.agentConfig.autoCompact.foldsAtAuto', { percent: compactFoldsAtPercent })
-                            : t('panel.agentConfig.autoCompact.foldsAt', { tokens: `${Math.round(compactFoldsAtTokens / 1000)}k` })}
-                      </span>
-                      {/* §9 — 설명문도 가독 하한 12px. 위계는 크기가 아니라 색으로 낮춘다. */}
-                      <span className="text-[12px] leading-snug text-gray-600">{t('panel.agentConfig.autoCompact.globalTipEffective', { value: autoCompactValueLabel(resolveAutoCompact()) })}</span>
-                      {/* §4 (CLI 사양 추종) — 이 축만 직교로 남는다: 숫자로 못 잡는 자리를 에이전트가 부른다. */}
-                      <label className="mt-1 flex items-start gap-2 text-[12px] text-gray-400 pointer-coarse:py-1.5">
+                    {/* §4 (CLI 사양 추종) (5)·(6) — 자동 압축 시점은 CLI 가 정한다(우리 칸 ❌). 여기 있는 것은 에이전트가 스스로 요청하는 축뿐이다. */}
+                    <div className="flex flex-1 flex-col md:pt-5">
+                      <label className="flex items-start gap-2 text-[12px] text-gray-400 pointer-coarse:py-1.5">
                         <input
                           type="checkbox"
                           checked={agentCanCompact}
@@ -1178,6 +1120,19 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                     </span>
                   </span>
                 </label>
+                {/* §4 (CMD 2차 ⑪(D)) — 턴 끝·주의 알림. 막힘과 빈도가 달라 끄는 칸을 따로 둔다. */}
+                <label className="flex cursor-pointer items-start gap-2.5 rounded border border-gray-700/60 bg-gray-900/40 px-3 py-2.5 hover:border-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={cmdAttentionNotify}
+                    onChange={(e) => { setDirty(true); setCmdAttentionNotify(e.target.checked); }}
+                    className="mt-0.5 h-3.5 w-3.5 cursor-pointer accent-blue-500"
+                  />
+                  <span className="flex flex-col gap-0.5">
+                    <span className="text-xs text-gray-200">{t('panel.options.notifications.cmdAttention')}</span>
+                    <span className="text-[12px] text-gray-500">{t('panel.options.notifications.cmdAttentionDesc')}</span>
+                  </span>
+                </label>
               </div>
             )}
 
@@ -1232,16 +1187,9 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
         onDiscard={handleDiscardAndClose}
       />
 
-      {/* §4 (CLI 사양 추종) — 압축을 켜기 전 비용 확인. 취소하면 값이 앉지 않아 꺼진 채로 남는다. */}
-      {compactConfirm && (
-        <AutoCompactConfirm
-          kind={compactConfirm.kind}
-          pendingLabel={compactConfirm.value === 'auto'
-            ? 'auto'
-            : compactConfirm.value ? `${Number(compactConfirm.value) / 1000}k` : ''}
-          onCancel={() => setCompactConfirm(null)}
-          onConfirm={confirmCompact}
-        />
+      {/* §4 (CLI 사양 추종) (6) — 자율 압축을 켜기 전 비용 확인. 취소하면 꺼진 채로 남는다. */}
+      {selfCompactConfirmOpen && (
+        <SelfCompactConfirm onCancel={() => setSelfCompactConfirmOpen(false)} onConfirm={confirmSelfCompact} />
       )}
     </div>,
     document.body,

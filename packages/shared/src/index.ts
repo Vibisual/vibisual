@@ -19,6 +19,8 @@ export type {
   ClaudeAuthStatus,
   ClaudeAuthProbeError,
   ClaudeAuthLoginMode,
+  ClaudeAccountSlot,
+  ClaudeAccountsState,
   UsageCollectorStatus,
   BubbleType,
   TidyBand,
@@ -91,6 +93,11 @@ export type {
   InsuranceCounts,
   InsuranceSessionCounts,
   ProjectInsuranceLedger,
+  SessionLedgerEntryKind,
+  SessionLedgerOrigin,
+  SessionLedgerEntry,
+  SessionLedgerIndex,
+  SessionLineageHop,
   CaptureMouseInput,
   CaptureKeyInput,
   CaptureInputEvent,
@@ -198,6 +205,7 @@ export type {
   ContextSourcePreview,
   SubAgent,
   SubAgentStatus,
+  PendingModelSwitch,
   SessionMemo,
   SessionMemoLink,
   SessionMemoLinkKind,
@@ -542,7 +550,6 @@ export type { ModelPricing, ModelPricingSource } from './constants.js';
 export type { LocalToolGate } from './constants.js';
 // §5.3 #12-1 — 권한 축 동결 판정의 입·출력.
 export type { AgentPermissionAxes, IngressPermissionGuardResult } from './constants.js';
-export type { CompactAfterTurnInput, AutoCompactFloorResult } from './constants.js';
 export type { NumericTokenSaverKey } from './constants.js';
 /** §3.2.3 — 보존 설정 중 숫자 축만. 스위치 축은 min/max/step 이 뜻을 갖지 않는다. */
 export type { NumericRetentionKey } from './constants.js';
@@ -560,6 +567,7 @@ export {
   WS_BATCH_BACKOFF_FACTOR,
   CHECKPOINT_BATCH_INTERVAL,
   CHECKPOINT_BATCH_INTERVAL_MAX,
+  CHECKPOINT_BATCH_BACKOFF_FACTOR,
   CHECKPOINT_QUIET_SWEEP_MS,
   BUBBLE_STYLES,
   HOOK_AGENT_STYLE,
@@ -651,15 +659,13 @@ export {
   RETENTION_LIMITS,
   normalizeRetentionSettings,
   isExpiredByDays,
-  // §5.3 #9-1 토큰 절약 (토큰 축 J~P)
-  TOKEN_SAVER_TURN_BUDGET_FLOOR,
+  // §5.3 #9-1 토큰 절약 (토큰 축 J·K·M·N·O·R)
   TOKEN_SAVER_OUTPUT_FLOOR,
   DEFAULT_TOKEN_SAVER_SETTINGS,
   TOKEN_SAVER_LIMITS,
   TOKEN_SAVER_PRESET_VALUES,
   detectTokenSaverPreset,
   normalizeTokenSaverSettings,
-  resolveEffectiveAutoCompact,
   resolveTokenSaverNumber,
   buildTokenSaverEnv,
   // §5.26 컨텍스트 보험 — 보존 축(사용자 조절 가능)
@@ -677,6 +683,13 @@ export {
   MEMORY_PRESSURE_CRITICAL_RATIO,
   MEMORY_PRESSURE_EVICT_FRACTION,
   MEMORY_PRESSURE_COOLDOWN_MS,
+  QUIET_PURGE_TICK_MS,
+  QUIET_PURGE_QUIET_MS,
+  QUIET_PURGE_USER_IDLE_MS,
+  QUIET_PURGE_REPEAT_MS,
+  QUIET_PURGE_REGROW_BYTES,
+  QUIET_PURGE_CACHE_FRACTION,
+  QUIET_PURGE_TRAIL_INTERVAL_MS,
   SESSION_KEYED_MAP_MAX,
   DEFAULT_MAX_SATELLITES,
   SATELLITE_MAX_BOUNDS,
@@ -836,6 +849,8 @@ export {
   MODEL_REGISTRY_API_TTL_MS,
   MODEL_REGISTRY_RETRY_MS,
   MODEL_REGISTRY_MANUAL_REFRESH_FLOOR_MS,
+  MODEL_REGISTRY_CLI_TTL_MS,
+  MODEL_REGISTRY_CLI_MANUAL_FLOOR_MS,
   MODEL_REGISTRY_OBSERVED_MAX,
   parseFamilyFromFullId,
   parseModelSemver,
@@ -964,26 +979,20 @@ export {
   PERMISSION_MODES_WITHOUT_PROMPT,
   PERMISSION_MODE_CLI_VALUES,
   toCliPermissionMode,
+  ENGINE_DEFAULT_PERMISSION_MODE,
+  gatePermissionMode,
   normalizeAgentDefinitionName,
   AGENT_DEFINITION_NAME_MAX,
   buildAgentsFlagJson,
   normalizePluginDirs,
   AVAILABLE_SETTING_SOURCES,
-  AVAILABLE_AUTOCOMPACT_VALUES,
-  AUTOCOMPACT_OFF,
+  CLI_AUTO_COMPACT_WINDOW_1M,
+  CLI_AUTO_COMPACT_RAISE_FLOOR,
+  CLI_AUTO_COMPACT_MIN_WINDOW,
+  CLI_CONTEXT_USAGE_SUMMARY_MIN_VERSION,
+  CLI_MODEL_AUTO_COMPACT_MIN_VERSION,
+  cliAutoCompactWindow,
   AUTOCOMPACT_COST_SAMPLE,
-  DEFAULT_AUTOCOMPACT,
-  DEFAULT_AUTOCOMPACT_TOKENS,
-  isAutoCompactOn,
-  resolveAutoCompact,
-  autoCompactThresholdTokens,
-  turnCompactTriggerTokens,
-  TURN_COMPACT_TRIGGER_RATIO,
-  COMPACT_RESTART_ALLOWANCE_TOKENS,
-  COMPACT_FLOOR_SIBLING_SCAN,
-  minAutoCompactWindowTokens,
-  applyAutoCompactFloor,
-  shouldCompactAfterTurn,
   AGENT_COMPACT_COMMAND,
   displayCommands,
   silentPreCompactHeirs,
@@ -1047,6 +1056,7 @@ export {
   AVAILABLE_EXECUTION_MODES,
   CMD_CLI_KINDS,
   resolveCmdCliKind,
+  isCodexCmdConfig,
   TERMINAL_SCROLLBACK_LINES,
   TERMINAL_SCROLLBACK_MIN,
   TERMINAL_SCROLLBACK_MAX,
@@ -1072,6 +1082,10 @@ export {
   CMD_SEND_MAX_CHARS,
   CMD_SEND_CONTROL_CHARS,
   sanitizeCmdPrefill,
+  CMD_COMPOSER_MAX_CHARS,
+  TERMINAL_OSC52_MAX_BYTES,
+  TERMINAL_LINK_SCHEMES,
+  CMD_SHELL_PROCESS_NAMES,
   CMD_PANE_RATIO_MIN,
   CMD_PANE_RATIO_MAX,
   CMD_PANE_MAX,
@@ -1340,6 +1354,31 @@ export {
   INSURANCE_SNAPSHOT_MARKERS,
   INSURANCE_SNAPSHOT_PREIMAGES,
   INSURANCE_LIST_PAGE_SIZE,
+  SESSION_LEDGER_DIR,
+  SESSION_LEDGER_DIRECTIVES_MAX,
+  SESSION_LEDGER_DECISIONS_MAX,
+  SESSION_LEDGER_ENTRY_MAX_CHARS,
+  SESSION_LEDGER_DECISION_MAX_CHARS,
+  SESSION_LEDGERS_MAX_PER_PROJECT,
+  SESSION_LEDGER_BRIEF_MAX_CHARS,
+  SESSION_LEDGER_BRIEF_ITEM_MAX_CHARS,
+  SESSION_LEDGER_CACHE_BYTE_BUDGET,
+  INSURANCE_SNAPSHOT_LEDGERS,
+  SESSION_ROLLOVER_DEFAULT_MB,
+  SESSION_ROLLOVER_MIN_MB,
+  SESSION_ROLLOVER_MAX_MB,
+  SESSION_ROLLOVER_SUMMARY_MAX_CHARS,
+  SESSION_ROLLOVER_BRIEF_MAX_CHARS,
+  SESSION_ROLLOVER_TAIL_SCAN_MAX_BYTES,
+  SESSION_LINEAGE_MAX_HOPS,
+  SESSION_RECALL_TERMS_MAX,
+  SESSION_RECALL_QUERY_MAX_CHARS,
+  SESSION_RECALL_MAX_HITS,
+  SESSION_RECALL_EXCERPT_CHARS,
+  SESSION_RECALL_TOOL_RESULT_CHARS,
+  SESSION_RECALL_REPLY_MAX_CHARS,
+  SESSION_RECALL_SCAN_BUDGET_BYTES,
+  SESSION_RECALL_TIMEOUT_MS,
   AGENT_FEEDBACK_MAX_PER_AGENT,
   AGENT_FEEDBACK_DIGEST_MAX,
   AGENT_FEEDBACK_DISTILL_MAX,
@@ -1617,6 +1656,14 @@ export {
   CLAUDE_AUTH_LOGIN_POLL_INTERVAL_MS,
   CLAUDE_AUTH_LOGIN_TERM_ID,
   CLAUDE_AUTH_TERMINAL_REVEAL_MS,
+  CLAUDE_ACCOUNT_DEFAULT_ID,
+  CLAUDE_ACCOUNTS_DIR_NAME,
+  CLAUDE_ACCOUNT_LOGIN_ENV,
+  CLAUDE_ACCOUNT_SPAWN_ENV,
+  CLAUDE_ACCOUNT_SHARED_DIRS,
+  CLAUDE_ACCOUNT_REQUIRED_DIRS,
+  CLAUDE_ACCOUNT_SHARED_FILES,
+  CLAUDE_ACCOUNT_SEED_CONFIG_KEYS,
   BUILTIN_SLASH_COMMANDS,
   slashCommandNeedsTerminal,
   PLUGIN_SUPPORTED_CONTRIBUTIONS,
@@ -1770,6 +1817,24 @@ export type { SliceScopeGroup, ScopableSliceKey, AlwaysShippedSliceKey } from '.
 export { ByteBudgetCache, approximateStringBytes, capMapSize, capSetSize } from './byteBudgetCache.js';
 // §5.3 #9-1 (P) — 조용한 선행 압축의 자리 판정(순수).
 export { planSilentPreCompact } from './silentPreCompact.js';
+// §4 (CMD ⑫·⑬) — 셸 인용 규칙과 CMD 터미널 입출력 정책(순수).
+export { buildShellCommandLine, interactiveShellFamily, quoteShellArg, type InteractiveShellFamily } from './shellQuote.js';
+export {
+  cmdShiftEnterBytes,
+  stripPasteMarkers,
+  sanitizeComposerText,
+  frameComposerInsert,
+  terminalInsertTarget,
+  quoteTerminalPath,
+  formatTerminalPathInsert,
+  inferTerminalHostPlatform,
+  parseOsc52Write,
+  terminalLinkAction,
+  resolveInsertPaneId,
+  type TerminalInsertTarget,
+  type TerminalInsertTargetInput,
+  type TerminalLinkAction,
+} from './cmdTerminalInput.js';
 export type { PreCompactQueueItem, PreCompactSlot, PreCompactPlan } from './silentPreCompact.js';
 export type {
   ByteBudgetCacheOptions,
@@ -1784,6 +1849,8 @@ export type {
   MemoryPressureLevel,
   MemoryCacheStat,
   MemoryDiagnosticsReport,
+  QuietPurgeResult,
+  QuietPurgeStat,
 } from './types.js';
 
 // §5.5 — 스트림 복원 예산 판정(서버 저장 제외 / 클라 표시 필터 공용)
@@ -1959,6 +2026,8 @@ export {
   detectUsageLimitInText,
   detectUsageLimitStop,
 } from './usageLimitStop.js';
+// §4 Claude 계정 여러 개 (G) ② — 한도가 아닌 계정 거절(결제·조직 차단·로그인 만료).
+export { isClaudeAccountRefusalLine } from './claudeAccountRefusal.js';
 
 // §5.5 #17-24 ⑥ — 스트림 한 줄이 압축의 시작·끝을 말하는가. 스트림 경로가 셋이라 판정을 한 곳에 둔다.
 export type { CompactionSignal } from './compactionSignal.js';
@@ -2380,6 +2449,7 @@ export {
   AGENT_CONFIG_COMPARED_FIELDS,
   AGENT_MAX_TURNS_UI_FALLBACK,
   resolveAgentDefaults,
+  resolveInheritedDefaults,
   resolveAgentConfig,
   findProjectEngineConfigs,
   sparsifyAgentConfig,
@@ -2387,6 +2457,8 @@ export {
   normalizeAgentFieldForCompare,
   agentFieldDiffers,
   diffAgentConfigFromDefaults,
+  RETIRED_AGENT_CONFIG_FIELDS,
+  dropRetiredAgentConfigFields,
 } from './agentConfigDiff.js';
 
 // §4 (도구 목록 템플릿) — 설정 창 "도구" 칸이 한 번에 채우는 목록과, 지금 목록이 어느 템플릿인지의 판정.
@@ -2675,6 +2747,10 @@ export {
   entrypointFromConfigHome,
 } from './sessionEntrypoint.js';
 
+// ─── §4 Claude 계정 여러 개 — 슬롯 id·링크 종류 (순수, 플랫폼은 인자) ───
+export type { ClaudeAccountLinkKind } from './claudeAccounts.js';
+export { claudeAccountLinkType, isClaudeAccountId, isClaudeAccountSlotDirName, newClaudeAccountId } from './claudeAccounts.js';
+
 // ─── §3.6 Cowork 로컬 세션 디스크 규약 (순수 경로 계산) ───
 // Cowork 는 설정 홈을 세션마다 따로 잡아 우리 `~/.claude/settings.json` 을 보지 않는다.
 // 그 세션의 홈을 계산해 같은 훅 블록을 심으면 같은 코어가 같은 훅을 쏜다.
@@ -2692,12 +2768,16 @@ export {
 export type { ProviderUsage, ProviderUsageWindow } from './providerUsage.js';
 // §5.5 #17-27 ⑮ (i) — 에이전트의 웹 페이지 판 조작(입력 정규화·판 고르기·규칙 글·주입 조각).
 export * from './previewControl.js';
+export * from './claudeAutoCompact.js';
 export * from './codexToolPolicy.js';
 export * from './localAssist.js';
 export { parseCodexTransportNotice, readCodexTransportNotice } from './codexTransport.js';
 export { isCodexModelResumeNotice, isCodexSessionNotice, readCodexSessionNotice } from './codexSessionNotice.js';
 
 export * from './agentRuleShell.js';
+// §5.26 (K)·(L)·(P) — 세션 장부 규칙 · 세션 교대 판정(순수).
+export * from './sessionLedgerRule.js';
+export * from './sessionRollover.js';
 export * from './agentCardGuides.js';
 export { VERIFICATION_AUTOMATION } from './constants.js';
 export * from './verificationAutomation.js';
@@ -2915,3 +2995,25 @@ export type {
 } from './pasteCompaction.js';
 export * from './sessionSketch.js';
 export * from './sessionTint.js';
+// §4 (CMD 2차 ⑩~⑫) — 엔진 신호(OSC)·주의 알림의 계약 타입과 상한.
+export type {
+  CmdAttentionEvent,
+  CmdAttentionKind,
+  CmdBlockedKind,
+  CmdEngineState,
+  CmdEngineStatus,
+  CmdTerminalProgress,
+  CmdUnreadAttention,
+} from './types.js';
+export {
+  CMD_ATTENTION_DEDUPE_MS,
+  CMD_ENGINE_TITLE_MAX,
+  CMD_HOOK_AUTHORITY_TTL_MS,
+  CMD_INPUT_ECHO_GRACE_MS,
+  CMD_OSC_CARRY_MAX,
+  CMD_PROGRAM_STATUS_LIMITS,
+  CMD_PROGRAM_STATUS_REPLY,
+  CMD_TURN_MARK_MAX,
+  CMD_WORKING_REPORT_MS,
+  sanitizeCmdEngineText,
+} from './constants.js';

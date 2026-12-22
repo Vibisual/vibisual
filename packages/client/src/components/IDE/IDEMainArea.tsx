@@ -41,6 +41,7 @@ import { SkillStateTag } from '../SkillStateTag.js';
 import { useSessionStop } from '../../hooks/useSessionStop.js';
 import { clearFieldText, focusWithSelection, readFieldSelection, replaceFieldSelection } from '../../hooks/textFieldActions.js';
 import { usePasteCompaction } from '../../hooks/usePasteCompaction.js';
+import { useComposingHold } from '../../hooks/useComposingHold.js';
 import { PasteCompactNotice } from './PasteCompactNotice.js';
 import { IDEContextMenu, type ContextMenuItem } from './IDEContextMenu.js';
 import { openWebSearch } from './webSearchUrl.js';
@@ -69,12 +70,15 @@ import { findTextRangeInContainer, scrollRangeIntoCenter, scrollElementIntoCente
 import { rememberStreamCopy } from './streamCopyOrigin.js';
 import { isFindableTextKind, findTextMatches } from './streamSearch.js';
 import { AskQuestionCard } from './AskQuestionCard.js';
-import { PermissionInlineDock } from '../PermissionPrompt/PermissionPromptStack.js';
+import { PermissionStreamCard } from '../PermissionPrompt/PermissionPromptStack.js';
+import { useInlinePermission } from '../PermissionPrompt/useInlinePermission.js';
+import type { InlinePermission } from '../../utils/permissionPlacement.js';
 import { AgentReportCard } from './AgentReportCard.js';
 import { AgentQuestionCard } from './AgentQuestionCard.js';
 import { AgentReviewCard } from './AgentReviewCard.js';
 import { AgentListCard } from './AgentListCard.js';
-import { UnseenCardPills, type UnseenCardMeta } from './UnseenCardPills.js';
+import { UnseenCardPills } from './UnseenCardPills.js';
+import type { UnseenCardMeta } from './unseenCardPillModel.js';
 import { IDETerminalPanes } from './IDETerminalPanes.js';
 import { SessionMemoLayer } from './SessionMemoLayer.js';
 import { SessionSketchLayer } from './SessionSketchLayer.js';
@@ -295,7 +299,7 @@ interface TerminalPlan {
 
 type TerminalItem = ((TerminalEntry & { kind?: undefined }) | TerminalGroup | TerminalThinkingLive | TerminalPlan) & { sortTimestamp?: number };
 
-/** 메인 탭 타임라인 노드 — 터미널 항목 + 카드류(작업 신고/질문/검수/목록/AskUserQuestion)의 합집합. */
+/** 메인 탭 타임라인 노드 — 터미널 항목 + 카드류(작업 신고/질문/검수/목록/AskUserQuestion/권한)의 합집합. */
 type MainTimelineNode =
   | { t: 'item'; item: TerminalItem }
   // §5.5 #17-12 — 같은 턴의 검수 요청은 별도 노드가 아니라 이 신고 카드 안쪽 구획으로 흡수된다.
@@ -304,7 +308,8 @@ type MainTimelineNode =
   | { t: 'question'; questions: AgentQuestions; live?: boolean }
   | { t: 'review'; review: AgentReview; live?: boolean }
   | { t: 'list'; list: AgentList; live?: boolean }
-  | { t: 'ask'; request: AskUserQuestionRequest };
+  | { t: 'ask'; request: AskUserQuestionRequest }
+  | { t: 'permission'; permission: InlinePermission };
 
 /** 타임라인 노드의 안정 id — Virtuoso key·앞쪽 절단 shift 카운트가 공용(중복 분기 제거). */
 function mainTimelineNodeId(n: MainTimelineNode): string {
@@ -314,8 +319,22 @@ function mainTimelineNodeId(n: MainTimelineNode): string {
     case 'list': return n.list.id;
     case 'question': return n.questions.id;
     case 'ask': return n.request.requestId;
+    case 'permission': return n.permission.request.requestId;
     case 'item': return n.item.id;
   }
+}
+
+/** §5.3 #12-1 (B) — 권한 카드를 꼬리에 끼운다: 라이브 1줄·대기 말풍선 바로 위(Sub 탭 `mergeCardsIntoItems` 와 같은 자리). */
+function withTailPermission(nodes: MainTimelineNode[], permission: InlinePermission | null): MainTimelineNode[] {
+  if (!permission) return nodes;
+  let at = nodes.length;
+  while (at > 0) {
+    const n = nodes[at - 1]!;
+    if (n.t !== 'item') break;
+    if (n.item.kind !== 'thinking-live' && (n.item.sortTimestamp ?? n.item.timestamp) !== PENDING_COMMAND_TS) break;
+    at -= 1;
+  }
+  return [...nodes.slice(0, at), { t: 'permission', permission }, ...nodes.slice(at)];
 }
 
 // ─── §5.5 #17-48: 메인 탭의 내 입력 — 타임라인의 command 줄(큐 명령 `cmd-*` · 훅 프롬프트 `evt-*`) ───
@@ -1318,6 +1337,8 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
   const sid = useMemo(() => agents.find((a) => a.id === agentId)?.path ?? null, [agents, agentId]);
   const sidRef = useRef<string | null>(sid);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // 스토어에 바로 쓰는 쪽(전송 실패 복원·스킬/경로 삽입)이 조합 중인 칸을 덮지 않게(§6). 세션 전환은 key 로 새 칸이다.
+  const heldInput = useComposingHold(textareaRef, draftKey, text, false);
   const inputOwnerRef = useRef(draftKey);
   inputOwnerRef.current = draftKey;
   const isCurrentInput = useCallback((el: HTMLTextAreaElement, owner: string): boolean =>
@@ -2317,8 +2338,8 @@ export function TerminalInput({ agentId, activeSessionId }: TerminalInputProps):
           <textarea
             key={draftKey}
             ref={textareaRef}
-            value={text}
-            onChange={(e) => { trackSlashCaret(e.target); setText(e.target.value); }}
+            value={heldInput.value}
+            onChange={(e) => { trackSlashCaret(e.target); setText(heldInput.adopt(e.target.value)); }}
             onSelect={(e) => trackSlashCaret(e.currentTarget)}
             onKeyDown={handleKeyDown}
             onInput={handleInput}
@@ -3650,6 +3671,11 @@ export const IDEMainArea = memo(function IDEMainArea({
     return matches.sort((a, b) => a.createdAt - b.createdAt);
   }, [pendingAskQuestions, agentId, activeSessionId]);
 
+  // §5.3 #12-1 (B) — 이 칸의 대화 끝에 설 권한 카드(커스텀 에이전트에만 뜬다). 대화가 화면에 없으면(지도·PTY) 팝업이 맡는다.
+  const { permission: inlinePermission, heldCount: heldPermissions } = useInlinePermission(
+    agentId, activeSessionId, !isReadOnly && !bubbleOn && !showInteractiveTerminal,
+  );
+
   // §4 — 작업 신고 카드(agentReports 는 agentId 1차 키). 메인 탭: 모든 신고, sub 탭: 그 세션 신고만.
   const agentReportsForAgent = useGraphStore((s) => s.agentReports[agentId] ?? EMPTY_REPORTS);
   const reportCards = useMemo(() => {
@@ -3686,7 +3712,7 @@ export const IDEMainArea = memo(function IDEMainArea({
     return [...matches].sort((a, b) => a.createdAt - b.createdAt);
   }, [agentListsForAgent, activeSessionId]);
 
-  // §5.5 — "놓친 카드" pill 후보(신고/질문/검수/목록). createdAt 오름차순. 새 카드 생성·소멸 때만 정체성 변경.
+  // §5.5 — "놓친 카드" pill 후보(신고/질문/검수/목록 + 답을 기다리는 권한 카드). createdAt 오름차순. 새 카드 생성·소멸 때만 정체성 변경.
   //   AskUserQuestion(ask)은 이미 강조 카드(60초 동기 hold)라 제외.
   const unseenCandidateCards = useMemo<UnseenCardMeta[]>(() => {
     const all: UnseenCardMeta[] = [
@@ -3694,9 +3720,12 @@ export const IDEMainArea = memo(function IDEMainArea({
       ...questionCards.map((q) => ({ id: q.id, kind: 'question' as const, createdAt: q.createdAt })),
       ...reviewCards.map((r) => ({ id: r.id, kind: 'review' as const, createdAt: r.createdAt })),
       ...listCards.map((l) => ({ id: l.id, kind: 'list' as const, createdAt: l.createdAt })),
+      ...(inlinePermission
+        ? [{ id: inlinePermission.request.requestId, kind: 'permission' as const, createdAt: inlinePermission.request.createdAt }]
+        : []),
     ];
     return all.sort((a, b) => a.createdAt - b.createdAt);
-  }, [reportCards, questionCards, reviewCards, listCards]);
+  }, [reportCards, questionCards, reviewCards, listCards, inlinePermission]);
 
   // §4 · §5.5 #17-18 ⑦-1 — 카드는 신고 시각(`createdAt`)에 못 박는다(StreamRenderer 와 같다). 턴 끝으로 미루지 마라(`turnEndSortTs`) — 도는 턴에선 바닥에 붙어 끝난 듯 보인다.
   const mainTimeline = useMemo(() => {
@@ -3765,8 +3794,9 @@ export const IDEMainArea = memo(function IDEMainArea({
     // §5.5 #17-39 ⑩ — 간결에서 이어 붙은 사고 자국을 주인별 한 줄로(Sub 탭과 같은 함수). 카드가 **여기서야**
     //   타임라인에 합류하므로 합치기도 이 뒤에 돌린다 — `applyMainDensity` 안에서 돌리면 카드를 사이에 둔
     //   자국까지 한 줄로 합쳐져 같은 대화가 탭에 따라 다르게 접힌다.
-    return density === 'compact' ? mergeAdjacentThinkTraces(nodes, readMainStepTrace, writeMainStepTrace) : nodes;
-  }, [items, reportCards, questionCards, reviewCards, listCards, askCards, commands, density, sessionExecuting]);
+    const settled = density === 'compact' ? mergeAdjacentThinkTraces(nodes, readMainStepTrace, writeMainStepTrace) : nodes;
+    return withTailPermission(settled, inlinePermission);
+  }, [items, reportCards, questionCards, reviewCards, listCards, askCards, inlinePermission, commands, density, sessionExecuting]);
 
   // 앞쪽 절단을 메인 Virtuoso 에 shift 로 알린다(안 하면 sizeTree 가 밀려 스크롤이 말린다). 밀도도 리셋 키로(전환을 절단으로 오인하지 않게).
   const mainFirstItemIndex = useVirtuosoFrontShift(mainTimeline, mainTimelineNodeId, density);
@@ -4311,7 +4341,7 @@ export const IDEMainArea = memo(function IDEMainArea({
             olderSessionIds={bubbleOlderSessionIds}
             title={bubbleTitle}
             running={bubbleSessionRunning}
-            pendingAsks={askCards.length}
+            pendingAsks={askCards.length + heldPermissions}
             onReturnToStream={returnFromBubbles}
             onShowStandard={showStandardFromBubbles}
           />
@@ -4457,6 +4487,7 @@ export const IDEMainArea = memo(function IDEMainArea({
               reviews={reviewCards}
               lists={listCards}
               askRequests={askCards}
+              permission={inlinePermission}
               onScrollerRef={setScrollNode}
               restoreState={restoreStateFor(sessionKey)}
               // §5.5 #17-48 — 내 입력 레일의 눈금 목록.
@@ -4487,10 +4518,12 @@ export const IDEMainArea = memo(function IDEMainArea({
                 // 앞쪽 절단 누적 수 — virtuoso 가 공식 shift 경로로 sizeTree 키 재정렬 + scrollTop 보정을 한다.
                 firstItemIndex={mainFirstItemIndex}
                 computeItemKey={(_i, n) => mainTimelineNodeId(n)}
+                // §5.5 #17-55 ⑥ — Sub 탭과 같다: 크기 측정을 그 프레임에 처리해 위로 올릴 때 한 프레임 튀었다 돌아오지 않게.
+                skipAnimationFrameInResizeObserver
                 itemContent={(_i, n) => {
                   const itemId = mainTimelineNodeId(n);
-                  // §5.5 — 놓친 카드 pill 이 관측할 앵커. 카드류(신고/질문/검수/목록)에만 표식.
-                  const isCard = n.t === 'report' || n.t === 'question' || n.t === 'review' || n.t === 'list';
+                  // §5.5 — 놓친 카드 pill 이 관측할 앵커. 카드류(신고/질문/검수/목록/권한)에만 표식.
+                  const isCard = n.t === 'report' || n.t === 'question' || n.t === 'review' || n.t === 'list' || n.t === 'permission';
                   return (
                     <div
                       data-stream-item-id={itemId}
@@ -4509,6 +4542,8 @@ export const IDEMainArea = memo(function IDEMainArea({
                           ? <AgentQuestionCard questions={n.questions} live={n.live} />
                         : n.t === 'ask'
                           ? <AskQuestionCard request={n.request} />
+                        : n.t === 'permission'
+                          ? <PermissionStreamCard permission={n.permission} />
                           : n.item.kind === 'plan'
                             ? <PlanBlock item={n.item} />
                           : n.item.kind === 'group'
@@ -4577,10 +4612,6 @@ export const IDEMainArea = memo(function IDEMainArea({
       />
 
       {/* Command input — 커스텀 에이전트만 입력 가능(§5.5 #17-29) */}
-      {/* §5.3 #12-1 (B) — 이 칸이 보고 있는 요청의 권한 카드는 입력창 바로 위에 선다(카드는 커스텀 에이전트에만 뜬다). */}
-      {!isReadOnly && (
-        <PermissionInlineDock agentId={agentId} sessionId={activeSessionId} />
-      )}
       {!isReadOnly && (
         <TerminalInput agentId={agentId} activeSessionId={activeSessionId} />
       )}

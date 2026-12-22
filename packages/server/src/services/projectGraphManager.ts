@@ -78,6 +78,7 @@ import type {
   RateLimitInfo,
   ClaudeUsageInfo,
   ClaudeAuthStatus,
+  ClaudeAccountsState,
   ClaudeSetupState,
   CodexAuthStatus,
   CodexSetupState,
@@ -86,6 +87,7 @@ import type {
   CodexInventory,
   CodexReviewRun,
   ExecutionMode,
+  CmdCliKind,
   AgentProvider,
 } from '@vibisual/shared';
 import { DEFAULT_AUDIT_BOUNDARY, DEFAULT_UI_LOCALE, EXTERNAL_TOP_BUDGET_DEFAULT, EXTERNAL_FOLDER_MERGE_DEPTH_DEFAULT, normalizeExternalFolderMergeDepth, GOAL_ACTION_MAX, ROOT_NODE_KEY_PREFIX } from '@vibisual/shared';
@@ -103,7 +105,9 @@ import {
   type SliceScopeGroup,
 } from '@vibisual/shared';
 import { ProjectGraph, resolveGitWorktreeParent, type PresentedFileOwner, type ProcessResult } from './projectGraph.js';
-import type { FreshResurrectSource } from './compactDiff.js';
+import type { FreshResurrectSource, RolloverSource } from './compactDiff.js';
+import type { SessionLedgerEntry, SessionLedgerIndex } from '@vibisual/shared';
+import type { SessionLedgerEditInput, SessionLedgerRecordInput, SessionLedgerRecordResult } from './sessionLedger.js';
 import { applyTaskEdgeStatus, type TaskEdgeStatusOptions } from './taskEdgeStatus.js';
 import { isContextSourceOn } from './contextInventory.js';
 import { CONTEXT_SOURCE_IDS } from '@vibisual/shared';
@@ -119,7 +123,7 @@ import { appStateAddOpenProject, loadAppState, publicAppState } from './appState
 import { apiCreditService, openaiCreditService } from './apiCreditService.js';
 import { diagnosticService } from './diagnosticService.js';
 import { modelRegistryService } from './modelRegistryService.js';
-import { getEngineState } from './localEngineService.js';
+import { peekEngineState } from './localEngineService.js';
 import { peekLocalHardware } from './localHardwareService.js';
 import { listDownloads, listModels } from './localModelService.js';
 import { listLoadedModels } from './localRunner.js';
@@ -426,6 +430,7 @@ export function mergeSnapshots(a: GraphSnapshot, b: GraphSnapshot): GraphSnapsho
     claudeUsage: b.claudeUsage ?? a.claudeUsage,
     // §4 — 로그인 상태도 글로벌 1건(계정은 머신 단위).
     claudeAuth: b.claudeAuth ?? a.claudeAuth,
+    claudeAccounts: b.claudeAccounts ?? a.claudeAccounts,
     // §4 API 크레딧 — 글로벌 1건(설정·장부는 머신 단위).
     apiCredits: b.apiCredits ?? a.apiCredits,
     openaiCredits: b.openaiCredits ?? a.openaiCredits,
@@ -724,6 +729,8 @@ export class ProjectGraphManager {
 
   /** §4 — Claude 계정 로그인 상태(글로벌 1건, `claude auth status`). */
   private globalClaudeAuth?: ClaudeAuthStatus;
+  /** §4 Claude 계정 여러 개 — 저장된 슬롯과 고른 슬롯(머신 단위 1건, 디스크 파생). */
+  private globalClaudeAccounts?: ClaudeAccountsState;
 
   /** §4 (첫 실행 설치 온보딩) — `claude` CLI 설치 판정 (글로벌 1건, 기기 단위). */
   private globalClaudeSetup?: ClaudeSetupState;
@@ -793,6 +800,15 @@ export class ProjectGraphManager {
 
   setOnMutated(fn: () => void): void {
     this.mutatedCallback = fn;
+  }
+
+  /** §9 (D) — 대화 기록 게이지(`messages` 면 대화 줄)가 바뀌었다. 저장할 것은 없고 화면만 다시 민다. */
+  noteTranscriptsChanged(messages = false): void {
+    for (const inst of this.instances.values()) {
+      if (messages) inst.dropAgentEventsCache();
+      else inst.dropSnapshotCache();
+    }
+    this.mutatedCallback?.();
   }
 
   /** 탭 닫기로 숨긴 프로젝트 이름 (Manager 레벨) */
@@ -1605,6 +1621,19 @@ export class ProjectGraphManager {
     return this.findSessionHolder(sessionId)?.inst.findAgentIdBySession(sessionId) ?? null;
   }
 
+  /**
+   * §9 — `getSnapshot().agents.find((a) => a.id === agentId)` 와 같은 답(같은 인스턴스 순서·같은 필터)을 스냅샷 없이.
+   * 권한 창구는 도구 호출마다 불려 Claude Code 가 그 답을 기다린다 — 버블 하나를 보려고 열린 프로젝트 전부를 짓던 것이 메인 스레드의 1/4 이었다.
+   * 스냅샷 부착값(`modelName` 등)은 없다 — `customCreated`·`label`·`path` 만 읽는 자리 전용.
+   */
+  findSnapshotAgent(agentId: string): BubbleData | null {
+    for (const inst of this.visibleInstanceList()) {
+      const agent = inst.findSnapshotAgent(agentId);
+      if (agent) return agent;
+    }
+    return null;
+  }
+
   setAgentStatus(sessionId: string, status: 'completed' | 'error'): void {
     const inst = this.getInstanceForSession(sessionId);
     if (inst) { inst.setAgentStatus(sessionId, status); return; }
@@ -1690,6 +1719,11 @@ export class ProjectGraphManager {
     return this.globalRateLimits;
   }
 
+  /** §4 Claude 계정 여러 개 (G) — 계정을 바꾸면 statusLine 이 남긴 옛 계정의 창을 비운다(새 계정 값이 오기 전까지 남의 한도를 보이지 않게). */
+  clearRateLimits(): void {
+    this.globalRateLimits = undefined;
+  }
+
   /** §4 — Claude 사용량(OAuth 직접 조회) 갱신 — 서비스가 정규화한 값 그대로. */
   setClaudeUsage(info: ClaudeUsageInfo): void {
     this.globalClaudeUsage = info;
@@ -1706,6 +1740,14 @@ export class ProjectGraphManager {
 
   getClaudeAuth(): ClaudeAuthStatus | undefined {
     return this.globalClaudeAuth;
+  }
+
+  setClaudeAccounts(state: ClaudeAccountsState): void {
+    this.globalClaudeAccounts = state;
+  }
+
+  getClaudeAccounts(): ClaudeAccountsState | undefined {
+    return this.globalClaudeAccounts;
   }
 
   /** §4 (첫 실행 설치 온보딩) — CLI 설치 판정 갱신(claudeSetupService 가 판정한 값 그대로 보관). */
@@ -1832,7 +1874,7 @@ export class ProjectGraphManager {
     label: string,
     position?: { x: number; y: number },
     projectName?: string | null,
-    options?: { executionMode?: ExecutionMode; provider?: AgentProvider },
+    options?: { executionMode?: ExecutionMode; provider?: AgentProvider; cliKind?: CmdCliKind },
   ): BubbleData | null {
     const inst = projectName
       ? (this.getInstanceByName(projectName) ?? this.primaryInstance())
@@ -3564,6 +3606,9 @@ export class ProjectGraphManager {
     if (this.globalClaudeAuth) {
       snapshot = { ...snapshot, claudeAuth: this.globalClaudeAuth };
     }
+    if (this.globalClaudeAccounts) {
+      snapshot = { ...snapshot, claudeAccounts: this.globalClaudeAccounts };
+    }
 
     // §4 (첫 실행 설치 온보딩) — CLI 설치 판정 주입. 설치도 기기 단위라 프로젝트 무관.
     if (this.globalClaudeSetup) {
@@ -3601,14 +3646,15 @@ export class ProjectGraphManager {
 
     // §5.19 — 로컬 LLM 상태 주입(엔진 설치 여부 + 받아 둔 모델 + 진행 중 내려받기).
     //   modelRegistry 와 같은 기기 전역 값이고, 진실은 디스크라 영속화하지 않는다.
+    const engine = peekEngineState(() => { this.mutatedCallback?.(); });
     snapshot = {
       ...snapshot,
       localLlm: {
-        engine: getEngineState(),
+        engine,
         models: listModels(),
         downloads: listDownloads(),
         loaded: listLoadedModels(),
-        hardware: peekLocalHardware(),
+        hardware: peekLocalHardware(engine),
       },
     };
 
@@ -4836,6 +4882,13 @@ export class ProjectGraphManager {
     return undefined;
   }
 
+  /** §9 멈춤 원인 기록 — 열린 인스턴스 전부의 일하는 버블 수(스냅샷을 짓지 않는 싼 셈). */
+  getActiveAgentCountAll(): number {
+    let count = 0;
+    for (const inst of this.instances.values()) count += inst.getActiveAgentCount();
+    return count;
+  }
+
   // ─── §5.3 #12-3 — 자물쇠 ───
 
   /** 열린 모든 프로젝트의 자물쇠(원래 이름 키) — 경로는 프로젝트를 가리지 않아 다른 탭의 자물쇠도 집행한다. stub 탭도 넣는다(`stubPathLocks`). */
@@ -4973,6 +5026,126 @@ export class ProjectGraphManager {
     return false;
   }
 
+  /** §5.26 (E) ① — 장부 조각을 실을 마커(못 박지 않는다). */
+  peekLedgerBriefing(sessionId: string): CompactMarker | undefined {
+    const inst = this.getInstanceForSession(sessionId);
+    if (inst) return inst.peekLedgerBriefing(sessionId);
+    for (const i of this.instances.values()) {
+      const marker = i.peekLedgerBriefing(sessionId);
+      if (marker) return marker;
+    }
+    return undefined;
+  }
+
+  /** §5.26 (E) ① 훅 경로 — 집으며 못 박는다. */
+  takeLedgerBriefing(sessionId: string, now: number = Date.now()): CompactMarker | undefined {
+    const inst = this.getInstanceForSession(sessionId);
+    if (inst) return inst.takeLedgerBriefing(sessionId, now);
+    for (const i of this.instances.values()) {
+      const marker = i.takeLedgerBriefing(sessionId, now);
+      if (marker) return marker;
+    }
+    return undefined;
+  }
+
+  markLedgerBriefed(projectName: string, markerId: string, now: number = Date.now()): boolean {
+    const inst = this.getInstanceByName(projectName);
+    if (inst) return inst.markLedgerBriefed(projectName, markerId, now);
+    for (const i of this.instances.values()) {
+      if (i.markLedgerBriefed(projectName, markerId, now)) return true;
+    }
+    return false;
+  }
+
+  /** §5.26 (P) — 그 CLI 세션의 최근 마커(고르기만). */
+  latestCompactMarker(sessionId: string): CompactMarker | undefined {
+    let best: CompactMarker | undefined;
+    for (const i of this.instances.values()) {
+      const m = i.latestCompactMarker(sessionId);
+      if (m && (!best || m.at > best.at)) best = m;
+    }
+    return best;
+  }
+
+  /** §5.26 (P) 조건 4 — 그 세션 최근 마커 하나만 그 자리에서 대조한다. 마커를 든 인스턴스에서 멈춘다. */
+  settleCompactOutcomeNow(sessionId: string, now?: number): CompactMarker | undefined {
+    const want = this.latestCompactMarker(sessionId);
+    if (!want) return undefined;
+    for (const i of this.instances.values()) {
+      if (i.latestCompactMarker(sessionId)?.id !== want.id) continue;
+      return i.settleCompactOutcomeNow(sessionId, now);
+    }
+    return want;
+  }
+
+  /** §5.26 (P) ③ — 새 세션 UUID 가 정해진 순간, 교대 블록이 실은 마커의 두 표식을 찍는다. */
+  markRolloverBriefed(markerId: string, now?: number): boolean {
+    for (const i of this.instances.values()) {
+      if (i.markRolloverBriefed(markerId, now)) return true;
+    }
+    return false;
+  }
+
+  /** §5.26 (P) ② — 교대 블록 재료. 마커를 든 인스턴스가 짓는다. */
+  rolloverSource(input: Parameters<ProjectGraph['rolloverSource']>[0]): RolloverSource | null {
+    for (const i of this.instances.values()) {
+      const src = i.rolloverSource(input);
+      if (src) return src;
+    }
+    return null;
+  }
+
+  /** §5.26 (P) 조건 4-b — 교대에 실을 요약 원문이 지금 원본 대화록에서 읽히나. 마커를 든 인스턴스만 읽는다. */
+  rolloverSummaryReadable(from: { markerId: string; transcriptPath?: string }): boolean {
+    for (const i of this.instances.values()) {
+      if (i.readRolloverSummary(from)) return true;
+    }
+    return false;
+  }
+
+  /** §5.26 (P) 조건 4-c — 요약 줄 뒤에 요약에 없는 대화가 있나. 요약을 읽는 인스턴스가 없으면 `dirty`. */
+  rolloverTailAfterSummary(from: { markerId: string; transcriptPath?: string }): 'clean' | 'dirty' {
+    for (const i of this.instances.values()) {
+      if (i.readRolloverSummary(from)) return i.rolloverTailAfterSummary(from);
+    }
+    return 'dirty';
+  }
+
+  /** §5.26 (L) ② — 되찾기가 읽을 계보 한 칸의 대화록(원본 → 미러). */
+  locateTranscript(projectName: string, sessionId: string, given?: string): { sessionId: string; path?: string; bytes?: number; mirrored?: boolean } {
+    return this.ledgerInstance(projectName)?.locateTranscript(projectName, sessionId, given) ?? { sessionId };
+  }
+
+  /** §5.26 (K) — 장부는 프로젝트 이름으로 임자 인스턴스를 고른다(없으면 주 인스턴스 — 훅 전용 세션도 기록이 남게). */
+  private ledgerInstance(projectName: string): ProjectGraph | null {
+    return this.getInstanceByName(projectName) ?? this.primaryInstance();
+  }
+
+  ledgerLineageForSession(projectName: string, claudeSessionId: string, subAgentIdHint?: string): string {
+    return this.ledgerInstance(projectName)?.ledgerLineageForSession(projectName, claudeSessionId, subAgentIdHint)
+      ?? claudeSessionId;
+  }
+
+  recordLedgerEntry(input: SessionLedgerRecordInput, now?: number): SessionLedgerRecordResult {
+    return this.ledgerInstance(input.projectName)?.recordLedgerEntry(input, now)
+      ?? { ok: false, id: input.id, error: 'no-dir' };
+  }
+
+  editSessionLedger(input: SessionLedgerEditInput): SessionLedgerRecordResult {
+    return this.ledgerInstance(input.projectName)?.editSessionLedger(input)
+      ?? { ok: false, id: input.id ?? '', error: 'not-found' };
+  }
+
+  getSessionLedger(projectName: string, lineageId: string): { index: SessionLedgerIndex; entries: SessionLedgerEntry[] } | null {
+    return this.ledgerInstance(projectName)?.getSessionLedger(projectName, lineageId) ?? null;
+  }
+
+  buildSessionLedgerBlock(projectName: string, lineageId: string, opts: {
+    agentId?: string; subAgentId?: string; recallLine?: string; transcriptPath?: string; mode?: 'compact' | 'carry';
+  } = {}): string {
+    return this.ledgerInstance(projectName)?.buildSessionLedgerBlock(projectName, lineageId, opts) ?? '';
+  }
+
   /** §5.26 (D) — `PostCompact` 를 그 세션 마커에 새긴다. 첫 성공에서 멈춘다 — 세션 id 는 프로젝트 사이에서 유일하지 않아 계속 돌면 남의 마커까지 건드린다. */
   notePostCompact(sessionId: string, now?: number): boolean {
     for (const inst of this.instances.values()) {
@@ -5019,10 +5192,10 @@ export class ProjectGraphManager {
   }
 
   /** §3.2.3 — 보험 보존 축 적용(전 인스턴스). */
-  applyInsuranceRetention(now: number = Date.now()): boolean {
+  async applyInsuranceRetention(now: number = Date.now()): Promise<boolean> {
     let changed = false;
-    for (const inst of this.instances.values()) {
-      if (inst.applyInsuranceRetention(now)) changed = true;
+    for (const inst of [...this.instances.values()]) {
+      if (await inst.applyInsuranceRetention(now)) changed = true;
     }
     return changed;
   }
@@ -5417,6 +5590,14 @@ export class ProjectGraphManager {
       if (moved) return moved;
     }
     return null;
+  }
+
+  /** §7.10 — 이주로 워크트리에 들어간 커스텀 에이전트를 원래 프로젝트로(spawn 직전 한 세션만). 돌려보냈으면 true. */
+  returnMigratedCustomAgentHome(sessionId: string): boolean {
+    for (const inst of this.instances.values()) {
+      if (inst.returnMigratedCustomAgentsHome(sessionId) > 0) return true;
+    }
+    return false;
   }
 
   /** §5.5 #17-28 — 그 에이전트 세션이 실제로 도는 폴더(주입원 계측이 지시 파일을 찾는 기준). */

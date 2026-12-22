@@ -8,6 +8,7 @@ import type { CommandAppTarget } from './commandApps.js';
 import type { ApiCreditPersisted, ApiCreditRoute, ApiCreditState } from './apiCredit.js';
 import type { SessionSketchStroke } from './sessionSketch.js';
 import type { SessionTextTint } from './sessionTint.js';
+import type { SessionAutoCompact } from './claudeAutoCompact.js';
 /** UI 표시 언어 — 서버 ProjectCheckpoint에 저장, 클라이언트는 서버 SSOT를 따름 */
 export type UiLocale =
   | 'ko'
@@ -39,8 +40,12 @@ export interface HookEventPayload {
   cwd?: string;
   /** Notification 이벤트의 메시지 */
   message?: string;
-  /** Notification 서브타입(permission_prompt · idle_prompt · auth_success · elicitation_dialog 등). 구버전 SDK 엔 없다 — 없으면 `message` 휴리스틱. */
+  /** Notification 서브타입(permission_prompt · idle_prompt · auth_success · elicitation_dialog 등). 없으면 `message` 휴리스틱. */
+  notification_type?: string;
+  /** 위와 같은 값의 옛 이름. */
   type?: string;
+  /** SessionStart 가 어떻게 열렸나(startup · resume · clear · compact). */
+  source?: string;
   /** §4 — PostToolUse(Failure) 도구 실행 시간(ms). 구버전 SDK 엔 없다. */
   duration_ms?: number;
   /** Stop 이벤트의 중단 사유 */
@@ -222,6 +227,24 @@ export type ClaudeAuthProbeError = 'cli-missing' | 'timeout' | 'parse';
 
 /** 로그인 방식 — `claude auth login --claudeai` (구독) / `--console` (API 과금). */
 export type ClaudeAuthLoginMode = 'claudeai' | 'console';
+
+/** §4 Claude 계정 여러 개 — 슬롯 하나(= `CLAUDE_CONFIG_DIR` 하나). 기본 슬롯은 호스트 `~/.claude`. */
+export interface ClaudeAccountSlot {
+  id: string;
+  isDefault: boolean;
+  /** 표시용 설정 홈 경로. */
+  configDir: string;
+  /** 마지막 판정. 아직 안 쟀으면 없다. 고른 슬롯은 `claudeAuth` 가 더 최신일 수 있다. */
+  status?: ClaudeAuthStatus;
+  /** 공유 파일 중 링크 대신 사본으로 맞추는 것이 있는가(Windows 개발자 모드 꺼짐). */
+  mirrored?: boolean;
+}
+
+/** §4 Claude 계정 여러 개 — 스냅샷 `claudeAccounts`. 기본 슬롯이 항상 첫 칸이다. */
+export interface ClaudeAccountsState {
+  activeId: string;
+  slots: ClaudeAccountSlot[];
+}
 
 export interface UsageCollectorStatus {
   /** Vibisual 관리 statusLine 이 걸려 있는가 */
@@ -1248,6 +1271,8 @@ export interface CompactOutcome {
   at: number;
   /** 요약 레코드 한 줄의 바이트 수. 마커 뒤 자란 총량으로 재지 마라 — `attachment`(실측 86KB) 등이 섞여 요약 유무까지 오탐한다. */
   summaryBytes: number;
+  /** 요약 레코드 줄이 시작하는 대화록 바이트 위치. §5.26 (P) 교대가 그 한 줄만 다시 읽는다. 모르면 없다. */
+  summaryOffset?: number;
   notCarried: CompactNotCarried;
   /** 요약이 실제로 실은 항목 수(전부 실렸으면 `notCarried` 가 빈다). */
   carriedCount: number;
@@ -1301,6 +1326,8 @@ export interface CompactMarker {
   outcome?: CompactOutcome;
   /** (E) 복원 브리핑을 실은 턴이 있었는가 — 두 번 싣지 않기 위한 표식. */
   briefedAt?: number;
+  /** §5.26 (E) ① 장부 조각을 실은 시각. `briefedAt` 과 따로 둔다 — 장부는 대조 결과(`outcome`)를 기다리지 않는다. */
+  ledgerBriefedAt?: number;
   /** §5.26 (D) — `PostCompact` 도착 시각(CLI 의 완료 신고). 없으면 "요약 못 읽음"과 "압축 안 됨"(`/clear` 뿐인 교착)을 성장만으로 가려야 한다. */
   postCompactAt?: number;
   /** §5.26 (G) — `--resume` 으로 되살렸고 문맥 확인 전. #43696: 성공한 얼굴로 빈 문맥을 준다 — 첫 턴 입력 크기가 죽기 전보다 한참 작은지로만 가린다. */
@@ -1433,7 +1460,71 @@ export interface ProjectInsuranceLedger {
   watch?: CompactWatchState[];
   /** (G) 부활 가능한 세션(파생, 체크포인트 ❌). ⚠ 방송 스냅샷엔 싣지 마라 — 디스크를 훑어야 해서 안 연 사용자도 매 프레임 치른다. `GET /api/insurance` 에만. */
   resurrectable?: ResurrectableSession[];
+  /** §5.26 (K-c) 세션 장부 색인 — 셋째 배열(마커·사본과 캡·수명이 달라 합치지 않는다). 줄은 디스크 jsonl 이 원장이다. 방송엔 최근 `INSURANCE_SNAPSHOT_LEDGERS` 개. */
+  sessionLedgers?: SessionLedgerIndex[];
   updatedAt: number;
+}
+
+/** §5.26 (K-a) 장부 줄의 종류 — 사람 지시 · 에이전트가 신고한 결정·금지. */
+export type SessionLedgerEntryKind = 'directive' | 'decision' | 'prohibition';
+
+/** §5.26 (K-a) 원문 위치. `offset` 은 적는 순간 그 세션 대화록의 크기(지시는 이 뒤에 붙는다). 세션 UUID 를 모르면 시각만. */
+export interface SessionLedgerOrigin {
+  sessionId?: string;
+  offset?: number;
+  at: number;
+  via: 'queue' | 'hook' | 'agent' | 'user';
+}
+
+/** §5.26 (K) 장부 한 줄 — 연산 로그를 접은 결과. 체크포인트에 넣지 않고 REST 로만 나간다. */
+export interface SessionLedgerEntry {
+  id: string;
+  lineageId: string;
+  kind: SessionLedgerEntryKind;
+  text: string;
+  at: number;
+  origin: SessionLedgerOrigin;
+  /** 늘 싣는 줄. 결정·금지는 적히는 순간 고정이다. */
+  pinned?: true;
+  editedAt?: number;
+  /** 묘비 — 이 시각부터 싣지 않는다. 보존 한 바퀴가 걷기 전까지 되살릴 수 있다. */
+  deletedAt?: number;
+  /** 줄 상한에 잘렸다(원문 위치는 그대로). */
+  truncated?: true;
+}
+
+/** §5.26 (K-c) 계보 하나의 색인(체크포인트 왕복). `file` 은 `insurance/ledger/` 아래 파일 이름. */
+export interface SessionLedgerIndex {
+  lineageId: string;
+  projectName: string;
+  agentId?: string;
+  subAgentId?: string;
+  /** 계보를 연 CLI 세션 UUID(훅 전용 세션이면 계보 키와 같다). */
+  rootSessionId?: string;
+  file: string;
+  fileBytes: number;
+  counts: { directives: number; decisions: number; prohibitions: number; pinned: number; deleted: number };
+  /** (K-d) 상한에 밀려 장부에서 빠진 수 — 사라진 것을 없던 것처럼 말하지 않는다. */
+  retired: { directives: number; decisions: number };
+  /** 디스크 쓰기에 실패해 기록하지 못한 줄 수. */
+  unrecorded?: number;
+  /** 색인은 있는데 파일이 없다(사용자가 폴더를 지움) — 싣지 않는다. */
+  missing?: true;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** §5.26 (P) ③ 계보의 지난 칸 — 탭이 거쳐 온 옛 CLI 세션. */
+export interface SessionLineageHop {
+  sessionId: string;
+  endedAt: number;
+  reason: 'rollover' | 'clear';
+  markerId?: string;
+  transcriptPath?: string;
+  transcriptBytes?: number;
+  /** 그 세션 대화록의 누적 토큰(교대 칸만) — 옛 파일은 더 자라지 않아 넘길 때 한 번 잰 값이 끝까지 맞다. */
+  inputTokens?: number;
+  outputTokens?: number;
 }
 
 // ─── Git Status (§7.6 GitStatusCard) ───
@@ -1682,7 +1773,7 @@ export interface GhostInfo {
 export interface BubbleStyleConfig {
   color: string;
   glow: string;
-  icon: 'agent' | 'folder' | 'file' | 'terminal' | 'root' | 'back' | 'ghost' | 'iframe' | 'pipeline' | 'conti' | 'auto' | 'trash' | 'video' | 'spec' | 'lab' | 'shelf' | 'globe' | 'bundle';
+  icon: 'agent' | 'folder' | 'file' | 'terminal' | 'root' | 'back' | 'ghost' | 'iframe' | 'pipeline' | 'conti' | 'auto' | 'trash' | 'video' | 'spec' | 'lab' | 'shelf' | 'globe' | 'bundle' | 'worktree';
   ringIdle: string;
   ringActive: string;
 }
@@ -2185,6 +2276,18 @@ export interface SessionMemo {
 export type SubAgentStatus = 'idle' | 'active' | 'completed' | 'error';
 
 /** SubAgent — 부모 에이전트가 소유하는 독립 실행 세션 */
+/** §4 (상태바 모델 칸 ⑥) — 다음에 실릴 모델 축과, 아직 안 실린 이유. */
+export interface PendingModelSwitch {
+  /** 실릴 모델 — 레지스트리가 아는 풀ID, 모르면 별칭 그대로. */
+  model: string;
+  /** 실릴 강도. 없으면 `--effort` 를 안 붙인다(CLI 기본). */
+  effort?: string;
+  /** 지금 떠 있는 자식이 뜰 때 받은 강도. 자식이 없거나 기본이면 없다. */
+  runningEffort?: string;
+  /** `turn` = 다음 턴부터 · `starting` = 새 모델로 떴고 첫 응답 전 · `background` = 배경 작업이 살아 있어 그 작업이 끝난 뒤의 턴부터. */
+  hold: 'turn' | 'starting' | 'background';
+}
+
 export interface SubAgent {
   /** subagent 고유 ID (예: "sub-a3f2b1c0") */
   id: string;
@@ -2209,17 +2312,16 @@ export interface SubAgent {
   totalOutputTokens?: number;
   /** 사용 모델명 (마지막 턴 기준) */
   modelName?: string;
+  /** §4 (상태바 모델 칸 ⑥) — 저장했지만 아직 안 실린 모델. 스냅샷 사본에만 싣는다(영속 ❌ — 재시작하면 다시 계산한다). */
+  pendingModel?: PendingModelSwitch;
+  /** §4 (상태바 자동 압축 칸) — 떠 있는 CLI 가 답한 자동 압축 값. 스냅샷 사본에만 싣는다(영속 ❌ — 자식이 없으면 뜻이 없다). */
+  autoCompact?: SessionAutoCompact;
   /** 마지막 턴에서 확인된 실제 추론 강도. Codex turn_context 에서 읽는 표시용 값. */
   reasoningEffort?: string;
   /** 현재 컨텍스트 사용량 (토큰) — JSONL에서 읽음, 스냅샷마다 재계산 */
   contextUsed?: number;
   /** 모델 최대 컨텍스트 (토큰) */
   contextMax?: number;
-  /**
-   * §4 (CLI 사양 추종) (5) — 시작 문맥(첫 응답 문맥 크기, 토큰). 스냅샷 조립 때 JSONL 로 다시 잰다(영속 ❌).
-   * 화면은 스폰과 같은 `applyAutoCompactFloor` 로 압축 창을 적는다.
-   */
-  contextFloor?: number;
   /** §2.4 (잠듦) — 유휴로 claude 자식을 회수한 상태. `status` 와 직교(회수돼도 `idle`). 다음 명령 스폰 때 걷히고 `--resume` 으로 잇는다. */
   dormant?: boolean;
   /** 잠든 시각(ms). `dormant` 가 false 면 의미 없다. */
@@ -2235,6 +2337,15 @@ export interface SubAgent {
   blockedReason?: string;
   /** §4 (CMD 터미널 업그레이드 ②) — PTY 전경 프로세스명. 탭 라벨 보조 표기만(rename 이 우선). */
   foregroundProcess?: string;
+  // §4 (CMD 2차 ⑩(F)) — 엔진 신호. `blocked` 와 같은 **순수 휘발** 표식이다(체크포인트 복원 때 걷고, 터미널이 끝나면 비운다).
+  /** 막힌 종류 — 엔진이 말했을 때만(화면 글자로는 알 수 없다). `blocked` 가 아니면 없다. */
+  blockedKind?: CmdBlockedKind;
+  /** 진행률. */
+  progress?: CmdTerminalProgress;
+  /** 엔진이 준 제목(씻은 글자). 라벨을 덮지 않는다 — 머리줄 칩·툴팁의 보조 표기다. */
+  terminalTitle?: string;
+  /** 보지 않은 주의(턴 끝·알림). 그 탭을 보면 서버가 지운다. */
+  attention?: CmdUnreadAttention;
   /** §4 (CMD 터미널 업그레이드 ⑤) — pane 분할 트리(undefined = 단일). 체크포인트에 실린다. */
   paneTree?: CmdPaneNode;
   /** §5.7 #23-2 — Agent View short id(`--bg` 경로일 때). */
@@ -2265,6 +2376,16 @@ export interface SubAgent {
    * 체크포인트를 왕복한다 — 되살리자마자 앱을 껐다 켜도 첫 턴에 실려야 한다.
    */
   freshBriefFrom?: string;
+  /** §5.26 (K) ① 이 탭의 장부 계보 키 — `fresh` 부활로 연 탭이 끊긴 세션의 계보를 잇는다. 없으면 탭 id(`id`)가 계보 키다. */
+  ledgerLineageId?: string;
+  /** §5.26 (P) ③ 이 탭이 거쳐 온 옛 CLI 세션(오래된 것부터). 탭 객체에 얹혀 체크포인트·archive 를 왕복한다. */
+  sessionLineage?: SessionLineageHop[];
+  /** `SESSION_LINEAGE_MAX_HOPS` 를 넘어 접힌 옛 칸 수. */
+  sessionLineageRetired?: number;
+  /** §5.26 (P) ① 교대 진행 중 — 새 세션 UUID 가 정해지면 걷는다. */
+  rolloverFrom?: { sessionId: string; markerId: string; transcriptPath: string; at: number };
+  /** §5.26 (P) ⑤ 새 세션을 못 세워 옛 세션으로 되돌린 시각(화면 한 줄용). */
+  rolloverFailedAt?: number;
 }
 
 /**
@@ -2660,6 +2781,10 @@ export interface QueuedCommand {
   runLimitsApplied?: { maxTurns?: number; maxMinutes?: number };
   /** 시간 상한에 닿아 서버가 멈춘 명령(턴 상한은 기존 `error.code === 'maxTurns'` 가 말한다). */
   runLimitHit?: 'maxMinutes';
+  /** §5.5 #17-11 — 세션 루프가 낸 회차 명령(회차 번호). 사람의 지시가 아니라 장부(§5.26 (K-a))에 적지 않는다. */
+  sessionLoopRound?: number;
+  /** §3.7 loopback 입구(에이전트·하네스)로 들어온 명령. 사람이 친 지시가 아니라 장부(§5.26 (K-a))에 적지 않는다. */
+  agentIngress?: true;
 }
 
 /** §5.5 #17-11 — `count` = `total` 회면 끝 · `infinite` = 멈출 때까지. */
@@ -3306,6 +3431,8 @@ export type WSMessageType =
   | 'model_registry_updated'
   // §4 — Options 창 글로벌 디폴트 갱신. payload = UserDefaults
   | 'user_defaults_updated'
+  // §4 상태바 자동 압축 칸 — CLI 설정 파일의 자동 압축 값을 고쳤다. 창마다 다시 읽는다. payload = null
+  | 'claude_auto_compact_updated'
   // §4 앱 테마 — 사용자 테마 폴더를 다시 읽었다(바뀐 것이 있을 때만). payload = AppThemeCatalog
   | 'app_themes_updated'
   // §5.13 (Y) 40-7 ② — 내부 앱 서버 몫의 알림(문서 판이 올랐다 등). payload = AppEventPayload. 코어는 뜻을 모르고 나른다.
@@ -3960,6 +4087,8 @@ export interface AppState {
    * 없으면 첫 부팅에 지금 깔려 있는지로 옮겨 적는다.
    */
   codexHooks?: boolean;
+  /** §4 Claude 계정 여러 개 (B) — 고른 슬롯 id. 없거나 사라진 슬롯이면 기본(`CLAUDE_ACCOUNT_DEFAULT_ID`). */
+  claudeAccount?: string;
   /** §5.23 웹 버블 묶기 — 같은 사이트 · 비슷한 종류 · 에이전트마다 최대 N개(머신 단위). 없으면 `WEB_GROUP_DEFAULTS`(켬), 종전 `webFoldPerAgent: true` 만 있으면 최대 1개. */
   webGroup?: WebGroupSettings;
   /** §5.23 「더블클릭」 — 도메인 버블 더블클릭이 마지막 주소를 여는 곳(머신 단위). 없으면 `WEB_OPEN_TARGET_DEFAULT`(바깥 브라우저). */
@@ -4042,15 +4171,8 @@ export interface TokenSaverSettings {
   maxOutputTokens: number;
   /** (K) 사고 토큰 상한 → `MAX_THINKING_TOKENS`. 0 = 끔. */
   maxThinkingTokens: number;
-  /** (L) 자동 압축 발동 점유율(%) → `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`. 0 = 끔. */
-  autoCompactPct: number;
   /** (M) 제목·요약용 비필수 배경 모델 호출을 끌지 → `DISABLE_NON_ESSENTIAL_MODEL_CALLS`. */
   disableNonEssentialModelCalls: boolean;
-  /**
-   * (Q) 자동 압축 창을 이 값까지 조인다. `''` = 미설정. 실측(2026-09-11): 200k 넘는 구간이 입력 토큰의 62% — 400k → 200k 면 입력 27%, 100k 면 59% 준다(압축 비용 별도).
-   * ⚠ 조이는 방향으로만 — 설정 창·에이전트가 더 작은 값이면 그쪽이 이긴다. 값은 `AVAILABLE_AUTOCOMPACT_VALUES` 안이어야 한다(밖이면 정규화가 `''` 로 — 잘못된 값은 스폰을 죽인다).
-   */
-  autoCompactWindow: string;
   /** (N) 동시에 턴을 처리하는 세션 수. 0 = 무제한. 넘친 명령은 버리지 않고 큐에서 기다린다. 사람이 직접 치는 CMD(PTY) 세션은 세지 않는다. */
   maxConcurrentAgents: number;
   /**
@@ -4058,8 +4180,13 @@ export interface TokenSaverSettings {
    * (실측: 서브에이전트 호출당 주 대화의 26배). `--resume` 턴은 대상이 아니다.
    */
   spawnStaggerMs: number;
-  /** (P) 한 세션이 이 턴 수를 넘기면 다음 명령 앞에 `/compact` 를 한 번 넣는다(새 세션은 강제하지 않는다). 0 = 끔. 압축 자체가 큰 요청이라 하한(`TOKEN_SAVER_LIMITS`)을 둔다. */
-  sessionTurnBudget: number;
+  /**
+   * (R) §5.26 (P) 세션 교대 — 정상 확인된 압축 직후 다음 명령을 새 CLI 세션으로. 미설정이면 키가 없다(끔 — 끈 사용자는 바이트 단위로 같다).
+   * 프리셋은 이 두 칸을 건드리지 않고 `custom` 판정에서도 뺀다.
+   */
+  sessionRollover?: boolean;
+  /** (R) 교대 임계(MB, 대화록 크기). `SESSION_ROLLOVER_MIN_MB`~`MAX_MB` 로 맞춘다. 미설정이면 키가 없다(기본 `SESSION_ROLLOVER_DEFAULT_MB`). */
+  sessionRolloverMB?: number;
 }
 
 export interface RetentionSettings {
@@ -4531,6 +4658,8 @@ export interface GraphSnapshot {
   openaiCredits?: ApiCreditState;
   /** §4 — `claude auth status` 결과(글로벌 1건, 런타임 캐시). 클라는 이것만 보고 로그인 팝업·옵션창 Account 를 정한다. */
   claudeAuth?: ClaudeAuthStatus;
+  /** §4 Claude 계정 여러 개 — 저장해 둔 슬롯과 고른 슬롯(글로벌, 디스크 파생이라 영속 ❌). */
+  claudeAccounts?: ClaudeAccountsState;
 
   /** §4 — `claude` CLI 설치 판정(글로벌, 런타임 캐시). 설치 게이트·상단 배너를 이것만 보고 정한다(로그인 팝업보다 앞 단계). */
   claudeSetup?: ClaudeSetupState;
@@ -6140,6 +6269,8 @@ export type BootProgress =
 export interface UserNotificationDefaults extends Record<string, unknown> {
   /** CMD 세션이 백그라운드에서 `blocked` 가 되면 OS 알림. undefined = 켬, false 로만 끈다. */
   cmdBlocked?: boolean;
+  /** CMD 세션의 턴 끝·주의 알림(§4 CMD 2차 ⑪(D)). undefined = 켬, false 로만 끈다. */
+  cmdAttention?: boolean;
 }
 
 /** §4 (CMD 터미널 업그레이드 ③) — 고급 기본값. 같은 이유로 인덱스 시그니처 유지. */
@@ -6335,9 +6466,10 @@ export interface ModelRegistryEntry {
   isLatestOfFamily?: boolean;
   /**
    * `seed` = 공개 문서에서 옮긴 `AVAILABLE_AGENT_MODEL_FULL_IDS`(기본) · `api` = `/v1/models` 머지(`ANTHROPIC_API_KEY` 있을 때) · `observed` = 이 PC 대화록의 실제 API 응답에 찍힌 ID(§4 상태바 모델 칸 ③(다)) — 키 없는 사용자의 api 대신, 가격을 몰라 "추정".
+   * `cli` = 설치된 엔진이 `initialize` 응답으로 알려 준 ID(§4 상태바 모델 칸 ⑦) — 역시 가격을 모른다.
    * CLI 실행본 raw scan 은 쓰지 않는다 — 약관상 역설계 소지가 있고 공개 문서 시드로 충분하다.
    */
-  source: 'seed' | 'api' | 'observed';
+  source: 'seed' | 'api' | 'cli' | 'observed';
   /** `source === 'observed'` 일 때 처음 본 시각(ms). 캐시 상한을 넘으면 오래된 것부터 버린다. */
   observedAt?: number;
 }
@@ -6368,6 +6500,8 @@ export interface ModelRegistry {
   /** §4 — 출처(시드·`/v1/models`·실행본 강도 등급)를 마지막으로 확인한 시각(ms). `updatedAt` 은 관측 한 건에도 바뀌므로 "목록 확인 N분 전"은 이 값(없으면 `updatedAt`). */
   checkedAt?: number;
   sourceMix: 'seed-only' | 'api-merged';
+  /** §4 (상태바 모델 칸 ⑦) — 엔진이 모델 목록을 마지막으로 답한 시각(ms). 없으면 답한 적이 없다 — 출처 줄이 "Claude 엔진" 을 적지 않는다. */
+  cliModelsAt?: number;
   /**
    * §4 — 설치된 `claude` 가 받는 `--effort` 값. 부팅 때 `claude --help` 의 `--effort <level> (...)` 를 파싱한다(하드코딩 ❌). `'default'` 는 넣지 않는다(UI 가 앞에 붙인다).
    * 파싱 실패면 undefined → `listEffortLevels` 가 `AVAILABLE_EFFORT_LEVELS` 로 폴백. `model_registry_updated` 로 함께 간다(별도 메시지 ❌).
@@ -6465,10 +6599,15 @@ export interface AgentConfig {  /** 사용 모델 (예: "sonnet", "opus", "haiku
    */
   executionMode?: ExecutionMode;
   /**
-   * §4 (CMD 터미널 업그레이드 ⑧) — CMD 버블이 띄울 CLI(헤드리스는 무시, undefined = `'claude'`). `'claude'` 가 아니면(`managed === false`) `--resume`·rules `--add-dir`·`VIBISUAL_OWNER_AGENT_ID` 를 걸지 않는다 —
-   * 우리 훅의 자식이 아니다(§5.5 #17-20 ④ 실행 런처와 같은 규율).
+   * §4 (CMD 터미널 업그레이드 ⑧) — CMD 버블이 띄울 CLI(헤드리스는 무시, undefined = `'claude'`). 이어하기·규칙·카드 env·훅 귀속은 `CMD_CLI_KINDS` 의 `caps` 가 켠 CLI 에만 건다 —
+   * 나머지는 우리 훅의 자식이 아니다(§5.5 #17-20 ④ 실행 런처와 같은 규율).
    */
   cliKind?: CmdCliKind;
+  /**
+   * §4 (CMD ⑭) — Codex CMD 의 코덱스 칸(모델·추론 강도·웹 검색 등). 모양은 `provider` 와 같지만 자리가 다르다 —
+   * `provider` 에 적으면 버블이 헤드리스 Codex Agent 로 읽혀 CMD 배지·색이 바뀐다.
+   */
+  cmdProvider?: AgentProvider;
   /** §5.19 — 말을 거는 상대(`executionMode` 와 직교). **undefined = claude 경로 그대로** — 서버는 이 값 하나로만 가른다. */
   provider?: AgentProvider;
   /**
@@ -6478,8 +6617,6 @@ export interface AgentConfig {  /** 사용 모델 (예: "sonnet", "opus", "haiku
   maxBudgetUsd?: number;
   /** §4 — 기본 모델이 과부하/불가일 때의 `--fallback-model`(콤마로 여럿, 순서대로 — CLI 는 매 턴 1순위부터). `--print` 전용이라 `maxBudgetUsd` 와 같은 printFlags 자리에서만 붙는다. */
   fallbackModel?: string;
-  /** §4 — `--autocompact`: `'auto'` = CLI 판단, 그 외는 토큰 수 문자열(100k~1M, 예: `'200000'`). undefined = 플래그 없음. */
-  autoCompact?: string;
   /**
    * §4 — 에이전트가 스스로 압축을 요청하게 할지. 켜면 프롬프트에 `POST /api/agent-compact` 안내가 실리고, 압축은 그 턴이 끝난 뒤 큐에서 돌아 작업이 잘리지 않는다.
    * 서버 경유인 이유: 헤드리스엔 `SlashCommand` 도구가 없어(실측 2.1.247) `/compact` 를 직접 못 부른다. 끄면 안내도 안 실린다.
@@ -6544,15 +6681,15 @@ export interface AgentConfig {  /** 사용 모델 (예: "sonnet", "opus", "haiku
    */
   maxThinkingTokens?: number;
   /**
-   * §5.3 #9-1 (L축) — 자동 압축 발동 점유율(1~100, env `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`). undefined = CLI 기본. 낮추는 쪽만 먹는다.
-   * `autoCompact`(어느 창 크기에서)와 다른 축(그 크기의 몇 %에서). 압축 자체가 큰 요청이라 너무 낮추면 손해다.
-   */
-  autoCompactPct?: number;
-  /**
    * §5.3 #9-1 (M축) — 제목 생성·요약 같은 비필수 배경 모델 호출을 끈다(env `DISABLE_NON_ESSENTIAL_MODEL_CALLS`). undefined/false = 미설정.
    * 탭 제목은 `deriveTabTitle` 이 무과금으로 뽑아 이 호출로 얻는 것이 거의 없다.
    */
   disableNonEssentialModelCalls?: boolean;
+  /**
+   * §5.3 #9-1 (R축) · §5.26 (P) 세션 교대. undefined = 전역(`TokenSaverSettings.sessionRollover`)을 따른다.
+   * 토큰 절약의 "에이전트는 조이기만" 규칙의 예외 — 전역을 켠 채 이 에이전트만 끌 수 있다. 판정 `resolveSessionRollover`.
+   */
+  sessionRollover?: boolean;
   /**
    * §4 (Fast 모드) — 같은 Opus 를 출력 속도만 빠르게(작은 모델이 아니다). Opus 계열(`supportsFastMode`) 밖에선 CLI 가 조용히 무시. undefined/false = 미설정.
    * ⚠ CLI 플래그가 아니다 — 헤드리스 스폰은 SDK 세션으로 분류돼 막히고(`sdk_opt_in_required`) 해제 창구는 `--settings` 의 `flagSettings` 층뿐이라
@@ -6606,6 +6743,57 @@ export interface CmdTerminalSignal {
   reason?: string;
   /** PTY 전경 프로세스명(②). 표본되지 않았으면 생략. */
   foregroundProcess?: string;
+  // §4 (CMD 2차 ⑩) — 엔진이 제어열로 말한 것. **없는 필드 = 바뀌지 않음, `null` = 걷음**(한 번도 안 온 것과 가른다).
+  /** OSC 7501 루트 기록. 온 적이 있으면 이 pane 의 화면 글자 판정(`state`)은 폴백 자격을 잃는다. */
+  engine?: CmdEngineStatus | null;
+  /** 진행률(OSC 7501 `progress` 또는 OSC 9;4). */
+  progress?: CmdTerminalProgress | null;
+  /** 엔진이 준 제목(OSC 7501 `title` 또는 창 제목 OSC 0/2). */
+  title?: string | null;
+  /** 주의 알림 **한 건**(턴 끝·OSC 9/777/99·BEL) — 가장자리다. */
+  attention?: CmdAttentionEvent;
+  /** 사용자가 이 터미널을 보고 있나(활성 탭 + 창 포커스). 없으면 보고 있지 않은 것으로 본다. */
+  viewing?: boolean;
+  /** 사용자가 이 pane 에서 답하는 키(Enter·Esc …)를 누른 지 몇 ms 됐나 — 그보다 먼저 선 훅의 막힘을 걷는다(거절은 훅이 오지 않는다). */
+  answeredAgoMs?: number;
+  /** 이 pane 의 PTY 가 끝났다 — 서버가 엔진 표식을 비운다. */
+  exited?: boolean;
+}
+
+/** §4 (CMD 2차 ⑩(B)) — 막힌 종류. OSC 7501 `kind` 의 값 그대로다. */
+export type CmdBlockedKind = 'permission' | 'question' | 'auth';
+
+/** §4 (CMD 2차 ⑩(B)) — 엔진이 OSC 7501 로 말한 상태(`clear` 는 기록을 지우므로 여기 없다). */
+export type CmdEngineState = 'idle' | 'working' | 'done' | 'blocked' | 'error';
+
+/** §4 (CMD 2차 ⑩(B)) — 엔진이 말한 상태 한 건. */
+export interface CmdEngineStatus {
+  state: CmdEngineState;
+  kind?: CmdBlockedKind;
+  /** OSC 7501 `msg` — 씻은 한 줄(`CMD_BLOCK_REASON_MAX`). */
+  message?: string;
+}
+
+/** §4 (CMD 2차 ⑩(B)) — 진행률. `percent` 가 없으면 도는 중이나 얼마인지 모른다. */
+export interface CmdTerminalProgress {
+  percent?: number;
+  tone: 'normal' | 'error' | 'paused';
+}
+
+/** §4 (CMD 2차 ⑪(C)) — 주의 알림의 종류. `turnEnd` = 엔진이 턴을 마쳤다, `notice` = OSC 9/777/99, `bell` = BEL, `error` = 엔진이 실패를 말했다. */
+export type CmdAttentionKind = 'turnEnd' | 'notice' | 'bell' | 'error';
+
+/** §4 (CMD 2차 ⑪(C)) — 주의 알림 한 건(클라 → 서버). */
+export interface CmdAttentionEvent {
+  kind: CmdAttentionKind;
+  /** 씻은 한 줄(`CMD_BLOCK_REASON_MAX`). 없으면 종류 문구로 대신한다. */
+  text?: string;
+}
+
+/** §4 (CMD 2차 ⑪(C)) — 아직 보지 않은 주의(서버가 세우고, 그 탭을 보면 서버가 지운다). */
+export interface CmdUnreadAttention extends CmdAttentionEvent {
+  /** 선 시각(ms). */
+  at: number;
 }
 
 /** §4 (CMD 터미널 업그레이드 ⑤) — pane 트리의 잎(터미널 1개). */
@@ -7277,6 +7465,8 @@ export interface TermCreateFrame {
   autoRun?: boolean;
   /** Same environment additions as desktop PTY launchers (login paths, optional email, etc.). */
   env?: Record<string, string>;
+  /** §4 (CMD ③) — scrollback 줄 수. 데스크톱 IPC 와 같은 값이어야 폰에서도 replay 와 검색 범위가 맞는다. */
+  scrollbackLines?: number;
 }
 /** 클라 → 서버: xterm 키 입력 → PTY stdin. */
 export interface TermWriteFrame {
@@ -7922,6 +8112,30 @@ export interface MemoryDiagnosticsReport {
   reliefFreedBytes: number;
   /** 프로세스가 뜬 뒤 지난 시간(ms) — 표본을 읽을 때의 맥락. */
   uptimeMs: number;
+  /** §3.2.4 J축 — 조용할 때 회수의 누적·마지막 결과. 구버전 서버엔 없다. */
+  quietPurge?: QuietPurgeStat;
+}
+
+/** §3.2.4 J축 — 조용할 때 회수 한 번의 결과. 바이트는 회수 전·후 표본 그대로다. */
+export interface QuietPurgeResult {
+  at: number;
+  rssBefore: number;
+  rssAfter: number;
+  heapUsedBefore: number;
+  heapUsedAfter: number;
+  heapTotalBefore: number;
+  heapTotalAfter: number;
+  /** 캐시 축출로 놓은 바이트(추정). */
+  cacheFreedBytes: number;
+  /** 메모리 축소 GC 를 실제로 돌렸는가(못 열면 false — 캐시·창 정리만 한 것). */
+  gcRan: boolean;
+  /** 회수 전체에 걸린 시간(ms) — 메인이 멈춘 길이. */
+  durationMs: number;
+}
+
+export interface QuietPurgeStat {
+  count: number;
+  last: QuietPurgeResult | null;
 }
 
 // ─── §7.11 프리뷰 조작 (판올림 번호 발급 대기) — 디바이스 폭 프리셋 + 요소 클릭 ───
