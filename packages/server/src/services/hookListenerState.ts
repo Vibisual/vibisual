@@ -32,3 +32,13 @@ export let hookHandlerPath: string | null = null;
 export function setHookHandlerPath(filePath: string): void {
   hookHandlerPath = filePath;
 }
+
+/**
+ * §5.25 (I) — 코덱스 훅 설치에 필요한 값(포트·핸들러 경로·토큰). desktop main 이 클로드 훅을
+ * 설치하는 그 자리에서 함께 주입한다. **설치는 여기서 자동으로 돌지 않는다** — 코덱스 훅은
+ * 기본 꺼짐이고 사용자가 켤 때만 REST 로 깔린다(남의 전역 설정을 말없이 건드리지 않는다).
+ */
+export let codexHookContext: { port: number; handlerPath: string; token: string } | null = null;
+export function setCodexHookContext(ctx: { port: number; handlerPath: string; token: string }): void {
+  codexHookContext = ctx;
+}

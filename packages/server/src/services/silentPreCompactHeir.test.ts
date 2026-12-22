@@ -93,7 +93,7 @@ describe('배선 — 서버가 물려받은 명령을 두 자리에서 다룬다
 
   it('압축을 끼우는 순간 뒤에 선 명령의 글을 마지막 명령으로 적는다', () => {
     const start = src.indexOf('function injectSilentPreCompact(');
-    const end = src.indexOf('function scheduleSessionLoop(');
+    const end = src.indexOf('\n  }\n', start);
     expect(start).toBeGreaterThan(0);
     expect(end).toBeGreaterThan(start);
     const body = src.slice(start, end);
