@@ -87,10 +87,10 @@ describe('POST /api/projects/open-path — 경로 계약', () => {
   });
 
   it('바깥 리스너 허용 목록에 없다', () => {
-    const desktop = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'desktop', 'src', 'main', 'index.ts'), 'utf8');
-    const listener = desktop.slice(desktop.indexOf('async function startHookListener'), desktop.indexOf('function registerIframeProxyProtocol'));
-    expect(listener.length).toBeGreaterThan(0);
-    expect(listener).not.toContain('open-path');
-    expect(listener).not.toContain('folder-context-menu');
+    // 워커 입구와 메인 폴백 리스너가 같이 쓰는 허용 표.
+    const routes = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'desktop', 'src', 'main', 'hookIngress', 'ingressRoutes.ts'), 'utf8');
+    expect(routes).toContain('export function isIngressPathAllowed');
+    expect(routes).not.toContain('open-path');
+    expect(routes).not.toContain('folder-context-menu');
   });
 });

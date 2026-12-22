@@ -178,6 +178,30 @@ describe('표식이 지워진 블록 청소 — HTTP 훅 · Windows 인코딩 �
     expect(arr[0]?.['_vibisualManaged']).toBe(true);
   });
 
+  it('표식이 떨어진 승인 게이트·프롬프트 주입 HTTP 블록도 우리 것으로 알아보고 한 장으로 줄이며, 끌 때도 걷힌다', () => {
+    const withoutMarker = (ev: 'PreToolUse' | 'UserPromptSubmit') => buildVibisualBlocks(ev, PORT, HANDLER, TOKEN, 'http').map((b) => {
+      const copy = { ...b } as Record<string, unknown>;
+      delete copy['_vibisualManaged'];
+      return copy;
+    });
+    writeSettings({
+      hooks: {
+        PreToolUse: [...withoutMarker('PreToolUse'), foreignBlock(), ...withoutMarker('PreToolUse')],
+        UserPromptSubmit: [...withoutMarker('UserPromptSubmit'), ...withoutMarker('UserPromptSubmit')],
+      },
+    });
+
+    const r = ensureClaudeHooksInstalled(PORT, HANDLER, TOKEN, { transport: 'http', cliVersion: '2.1.300' });
+
+    expect(r).toMatchObject({ transport: 'http', prunedLegacy: 4 });
+    expect(blocksOf('PreToolUse')).toEqual([foreignBlock(), ...buildVibisualBlocks('PreToolUse', PORT, HANDLER, TOKEN, 'http')]);
+    expect(blocksOf('UserPromptSubmit')).toEqual(buildVibisualBlocks('UserPromptSubmit', PORT, HANDLER, TOKEN, 'http'));
+
+    removeClaudeHooks({ port: PORT });
+    expect(blocksOf('PreToolUse')).toEqual([foreignBlock()]);
+    expect(blocksOf('UserPromptSubmit')).toEqual([]);
+  });
+
   it('남의 HTTP 훅은 남긴다 — 주소가 다르거나 우리 토큰 헤더가 없으면 우리 것이 아니다', () => {
     const foreignUrl = { hooks: [{ type: 'http', url: 'http://127.0.0.1:9000/hooks', headers: { 'x-vibisual-hook-token': 'x' } }] };
     const foreignHeader = { hooks: [{ type: 'http', url: `http://127.0.0.1:${PORT}/api/hook-event`, headers: { authorization: 'Bearer y' } }] };

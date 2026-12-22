@@ -94,17 +94,16 @@ export const HOOK_EVENTS = [
 export type HookEvent = (typeof HOOK_EVENTS)[number];
 
 /**
- * §3.6 — handler.mjs 가 꼭 필요한 넷(나머지는 HTTP 훅으로 CLI 가 직접 POST): `PreToolUse`(승인 게이트 §5.3 #12-1·질문 카드 #12-2 — 동기 결정 JSON) ·
- * `UserPromptSubmit`(집행 블록 §5.11) · `Stop`(다음 명령을 `claude --resume`) · `PostToolUse`(기억 카드 경고 §5.10, `Edit`/`Write`).
+ * §3.6 — HTTP 전송에서도 handler.mjs 자식으로 남는 이벤트(나머지는 CLI 가 직접 POST): `Stop`(대기열 pop + `claude --resume`).
+ * `PreToolUse`(승인 게이트·질문 카드)·`UserPromptSubmit`(집행 블록 §5.11)은 입구가 판정해 같은 응답으로 돌려준다(「왕복 한 번」).
+ * command 전송에서는 전 이벤트가 handler.mjs 다.
  */
-export const HANDLER_EVENTS: ReadonlySet<string> = new Set<HookEvent>([
-  'PreToolUse', 'UserPromptSubmit', 'Stop', 'PostToolUse',
-]);
+export const HANDLER_EVENTS: ReadonlySet<string> = new Set<HookEvent>(['Stop']);
 
 /** §5.3 #12-1 — 승인 게이트는 최대 60초 기다린다. 훅 타임아웃은 그보다 조금 길고(짧으면 CLI 가 먼저 포기) CLI 기본 600초보다 훨씬 짧게(서버가 멎으면 CLI 가 10분 언다). */
 const SYNC_GATE_TIMEOUT_SEC = 70;
 
-/** 프롬프트 집행 주입 — handler 가 스스로 1초로 끊으므로 그 위에 얇게 얹는다. */
+/** 프롬프트 집행 주입 — command 는 handler 가 스스로 1초로 끊어 그 위에 얇게 얹고, http 는 서버가 멎어도 턴이 이보다 오래 묶이지 않게 하는 상한이다. */
 const PROMPT_HOOK_TIMEOUT_SEC = 5;
 
 /** 턴 종료 — 대기열 pop + `--resume` 스폰까지 포함해도 넉넉한 값. */
@@ -119,6 +118,9 @@ const EVENT_TIMEOUT_SEC: Partial<Record<HookEvent, number>> = {
 };
 /** §3.6 — HTTP 훅을 실측 확인한 최저 판(2.1.251 번들 스키마 — 공식 문서엔 없다). 낮으면 command 로. **추측으로 내리지 마라** — 모르는 `type` 에 옛 CLI 가 훅을 버리면 이벤트 0건이다. */
 export const HTTP_HOOK_MIN_CLI_VERSION = '2.1.251';
+
+/** 승인 게이트가 사람을 기다리는 동안 CLI 에 보이는 문구 — 두 전송 경로가 같아야 한다. */
+const APPROVAL_WAIT_STATUS = 'Vibisual — waiting for your approval';
 
 /** 훅 전송 경로. `http` = CLI 가 우리 서버로 직접 POST, `command` = handler.mjs 자식 프로세스. */
 export type HookTransport = 'http' | 'command';
@@ -142,6 +144,8 @@ interface HookHttpEntry {
   allowedEnvVars?: string[];
   if?: string;
   timeout?: number;
+  /** 기다리는 동안 CLI 가 띄우는 문구 — 모든 훅 타입의 공통 칸. */
+  statusMessage?: string;
 }
 
 type HookEntry = HookCommandEntry | HookHttpEntry;
@@ -247,11 +251,14 @@ function buildHandlerEntry(
   return entry;
 }
 
+/** §3.6 「왕복 한 번」 — 입구가 판정과 추적을 한 요청으로 묶는 이벤트 표시(`x-vibisual-hook-gate`). */
+type HookGate = 'pre-tool-use';
+
 /**
- * §3.6 — CLI 가 직접 POST 하는 HTTP 훅 엔트리(순수 전달 이벤트마다 Node 를 띄우지 않는다).
+ * §3.6 — CLI 가 직접 POST 하는 HTTP 훅 엔트리(이벤트마다 Node 를 띄우지 않는다).
  * 본문을 못 고쳐 `VIBISUAL_OWNER_AGENT_ID`(CMD 귀속, §4)는 헤더 `$VAR` 로 보내고 서버가 본문으로 되돌린다. `allowedEnvVars` 밖 변수는 빈 문자열 = 없음.
  */
-function buildHttpEntry(port: number, token: string, opts: { if?: string; timeout: number }): HookHttpEntry {
+function buildHttpEntry(port: number, token: string, opts: { if?: string; timeout: number; gate?: HookGate; statusMessage?: string }): HookHttpEntry {
   const entry: HookHttpEntry = {
     type: 'http',
     url: hookEventUrl(port),
@@ -263,10 +270,16 @@ function buildHttpEntry(port: number, token: string, opts: { if?: string; timeou
       'x-vibisual-usage-probe': '$VIBISUAL_USAGE_PROBE',
       // §5.1 #1-1 (D) — 이 이벤트를 낸 우리 sub(앱 작업 귀속의 명시 상관 id). 우리가 띄우지 않은 세션은 빈 값이다.
       'x-vibisual-subagent-id': '$VIBISUAL_SUBAGENT_ID',
+      // §3.6 — 부모 버블 id. handler.mjs 가 판정 요청 본문 `parentAgentId` 로 싣던 값이다.
+      'x-vibisual-parent-agent-id': '$VIBISUAL_PARENT_AGENT_ID',
+      ...(opts.gate ? { 'x-vibisual-hook-gate': opts.gate } : {}),
     },
-    allowedEnvVars: ['VIBISUAL_OWNER_AGENT_ID', 'VIBISUAL_OWNER_TERM_ID', 'VIBISUAL_USAGE_PROBE', 'VIBISUAL_SUBAGENT_ID'],
+    allowedEnvVars: [
+      'VIBISUAL_OWNER_AGENT_ID', 'VIBISUAL_OWNER_TERM_ID', 'VIBISUAL_USAGE_PROBE', 'VIBISUAL_SUBAGENT_ID', 'VIBISUAL_PARENT_AGENT_ID',
+    ],
   };
   if (opts.if) entry.if = opts.if;
+  if (opts.statusMessage) entry.statusMessage = opts.statusMessage;
   return entry;
 }
 
@@ -285,15 +298,23 @@ export function buildVibisualBlocks(
 ): HookMatcherBlock[] {
   const wrap = (entries: HookEntry[]): HookMatcherBlock[] => [{ [MARKER]: true, hooks: entries }];
 
-  // ── handler.mjs 가 동기 결정을 돌려주는 셋 — 전송 경로와 무관하게 항상 자식 프로세스다. ──
+  // ── 동기 결정 셋 — command 에선 handler.mjs 자식이다. http 에선 앞의 둘을 입구가 판정해 응답으로 돌려주고
+  //    (§3.6 「왕복 한 번」) `Stop` 만 자식으로 남는다(`HANDLER_EVENTS`). ──
   if (event === 'PreToolUse') {
+    // 도구 필터(`if`)를 걸지 않는다 — 승인 게이트는 모든 도구 호출을 거쳐야 한다.
+    if (transport === 'http') {
+      return wrap([buildHttpEntry(port, token, { timeout: SYNC_GATE_TIMEOUT_SEC, gate: 'pre-tool-use', statusMessage: APPROVAL_WAIT_STATUS })]);
+    }
     return wrap([buildHandlerEntry(port, handlerPath, token, {
       sync: true,
       timeout: SYNC_GATE_TIMEOUT_SEC,
-      statusMessage: 'Vibisual — waiting for your approval',
+      statusMessage: APPROVAL_WAIT_STATUS,
     })]);
   }
   if (event === 'UserPromptSubmit') {
+    if (transport === 'http') {
+      return wrap([buildHttpEntry(port, token, { timeout: PROMPT_HOOK_TIMEOUT_SEC })]);
+    }
     return wrap([buildHandlerEntry(port, handlerPath, token, {
       sync: true,
       timeout: PROMPT_HOOK_TIMEOUT_SEC,

@@ -173,10 +173,14 @@ describe('Vibi3D route and broker integration', () => {
   it('keeps the application mounted lazily under the existing authenticated app loopback boundary', () => {
     const appHost = readFileSync(new URL('./appHost.ts', import.meta.url), 'utf8');
     const index = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
-    const desktop = readFileSync(new URL('../../../desktop/src/main/index.ts', import.meta.url), 'utf8');
+    const routes = readFileSync(new URL('../../../desktop/src/main/hookIngress/ingressRoutes.ts', import.meta.url), 'utf8');
+    const workerListener = readFileSync(new URL('../../../desktop/src/main/hookIngress/ingressServer.ts', import.meta.url), 'utf8');
+    const mainListener = readFileSync(new URL('../../../desktop/src/main/hookIngress/mainListener.ts', import.meta.url), 'utf8');
     expect(appHost).toContain("import('./vibi3dRoutes.js')");
-    expect(desktop).toContain("path.startsWith('/api/app/')");
-    expect(desktop).toContain("!isValidHookToken(req.headers['x-vibisual-hook-token'])");
+    expect(routes).toContain("path.startsWith('/api/app/')");
+    // 두 리스너(워커 입구·메인 폴백) 모두 `/health` 밖은 토큰을 요구한다.
+    expect(workerListener).toContain("!isValidToken(req.headers['x-vibisual-hook-token'])");
+    expect(mainListener).toContain("!deps.isTokenValid(req.headers['x-vibisual-hook-token'])");
     expect(index.indexOf("app.use('/api/app/vibi3d', express.json({ limit: '8mb' }))")).toBeLessThan(index.indexOf('app.use(express.json())'));
   });
   it('reaches the real lazy appHost route with the same public prefix the renderer uses', async () => {

@@ -106,10 +106,19 @@ describe('followOuterDisconnect', () => {
     expect(outer.listenerCount('close')).toBe(0);
   });
 
-  it('is wired into the loopback listener for hold paths only, and the listener does not write to a caller that already left', () => {
-    const main = readFileSync(fileURLToPath(new URL('./index.ts', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
-    expect(main).toContain('const dispatchFn = (isHoldPath(path) ? followOuterDisconnect(res, target) : target) as unknown as DispatchFunc;');
-    expect(main).toContain('await inject(dispatchFn, {');
-    expect(main).toContain('if (res.writableEnded || res.destroyed) return;');
+  it('is wired into both loopback listeners for hold paths only, and neither writes to a caller that already left', () => {
+    const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
+    const injector = read('./hookIngress/injector.ts');
+    const mainListener = read('./hookIngress/mainListener.ts');
+    const worker = read('./hookIngress/ingressServer.ts');
+    const host = read('./hookIngress/ingressHost.ts');
+    expect(injector).toContain('const dispatchFn = (req.outer ? followOuterDisconnect(req.outer, target) : target) as unknown as DispatchFunc;');
+    expect(mainListener).toContain('outer: isHoldPath(path) ? res : undefined,');
+    expect(mainListener).toContain('if (res.writableEnded || res.destroyed) return;');
+    // 워커 입구: 바깥이 끊기면 메인에 abort 를 보내고, 메인은 그 요청의 대리 바깥 응답에 close 를 낸다.
+    expect(worker).toContain('const hold = isHoldPath(path);');
+    expect(worker).toContain("if (hold && !res.writableFinished) channel.post({ type: 'abort', id });");
+    expect(host).toContain('const outer = msg.hold ? new DetachedOuter() : undefined;');
+    expect(host).toContain("case 'abort': aborts.get(msg.id)?.emit('close'); return;");
   });
 });

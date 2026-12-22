@@ -54,13 +54,16 @@ function readJsonObject(file: string): Record<string, unknown> | null {
   }
 }
 
-/** 관리자 설정의 플랫폼별 위치(없으면 없음). 플랫폼·환경변수를 인자로 받아 세 OS 를 한 대에서 시험한다. */
+/**
+ * 관리자 설정의 플랫폼별 위치(없으면 없음). 플랫폼·환경변수를 인자로 받아 세 OS 를 한 대에서 시험한다.
+ * Windows 는 `Program Files` 다(공식 managed-settings) — 누구나 쓸 수 있는 `ProgramData` 는 CLI 가 읽지 않는다.
+ */
 export function managedSettingsPath(
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   if (platform === 'win32') {
-    return path.join(env['PROGRAMDATA'] ?? 'C:\\ProgramData', 'ClaudeCode', 'managed-settings.json');
+    return path.join(env['ProgramFiles'] ?? 'C:\\Program Files', 'ClaudeCode', 'managed-settings.json');
   }
   if (platform === 'darwin') {
     return '/Library/Application Support/ClaudeCode/managed-settings.json';

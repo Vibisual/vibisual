@@ -252,8 +252,8 @@ describe('§5.3 #10-2 — 위임 결과 복구 배선', () => {
   });
 
   it('lets external processes reach the new routes through the loopback listener', () => {
-    const desktop = readFileSync(new URL('../../../desktop/src/main/index.ts', import.meta.url), 'utf8');
-    expect(desktop).toContain("!path.startsWith('/api/task-edges/dispatch/') &&");
+    const routes = readFileSync(new URL('../../../desktop/src/main/hookIngress/ingressRoutes.ts', import.meta.url), 'utf8');
+    expect(routes).toContain("if (path.startsWith('/api/task-edges/dispatch/')) return true;");
   });
 });
 

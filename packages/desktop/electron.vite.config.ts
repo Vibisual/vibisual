@@ -34,6 +34,8 @@ function copyHookHandlerPlugin() {
     { from: resolve(REPO_ROOT, 'hooks/codex-edges.mjs'), to: resolve(__dirname, 'out/hooks/codex-edges.mjs') },
     { from: resolve(REPO_ROOT, 'hooks/verification-tools.mjs'), to: resolve(__dirname, 'out/hooks/verification-tools.mjs') },
     { from: resolve(REPO_ROOT, 'hooks/lib/serverUrl.mjs'), to: resolve(__dirname, 'out/hooks/lib/serverUrl.mjs') },
+    // §3.6 — handler.mjs 가 읽는 권한 답 → 훅 출력 변환(훅 입구와 같이 쓰는 한 곳). 없으면 승인 게이트가 비켜 선다.
+    { from: resolve(REPO_ROOT, 'hooks/lib/hookGate.mjs'), to: resolve(__dirname, 'out/hooks/lib/hookGate.mjs') },
     // SCENARIO §4 엔진 다리 — 우리가 띄우는 claude 세션에 `--plugin-dir` 로 싣는 Claude Code 모드.
     //   매니페스트는 점 폴더(`.claude-plugin/`)에서 꺼내 **평평하게**(`plugin.json`) 싣는다 — 패키징이 점 폴더를
     //   빠뜨리면 모드가 통째로 안 실린다. 서버(`services/engineBridge.ts`)가 `~/.vibisual/mods/` 에 제 모양으로 세운다.

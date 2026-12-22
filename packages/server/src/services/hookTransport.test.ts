@@ -1,6 +1,7 @@
 /**
  * §3.6 — 전송 경로·엔트리 옵션 시험: ① 판·`allowedHttpHookUrls` 중 하나라도 어긋나면 command ② `args` exec 형식(공백 경로도 셸 파서 ❌)
- * ③ `if` — 기억 카드 주입은 `Edit`/`Write` 만(없으면 도구마다 Node) ④ `SessionEnd` 짧은 상한.
+ * ③ `if` — 기억 카드 주입은 `Edit`/`Write` 만(없으면 도구마다 Node) ④ `SessionEnd` 짧은 상한
+ * ⑤ 「왕복 한 번」 — http 면 승인 게이트·프롬프트 주입도 HTTP(`Stop` 만 handler.mjs), command 는 종전 그대로.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
@@ -144,30 +145,39 @@ describe('§3.6 — 전송 경로 판정', () => {
 // ─────────────────────────────────────────────────────────────
 describe('§3.6 — 훅 엔트리 모양', () => {
   it('handler 엔트리는 exec 형식(args)이라 공백 든 경로가 안전하다', () => {
-    const [entry] = entriesOf('PreToolUse', 'http');
-    expect(entry?.type).toBe('command');
-    expect(entry?.args?.[0]).toBe(HANDLER);
-    expect(entry?.args).toEqual([HANDLER, '--server', `http://127.0.0.1:${PORT}`, '--token', TOKEN]);
-    // 경로가 command 문자열에 이어 붙으면 셸 파서를 타게 된다 — 그 회귀를 막는다.
-    expect(entry?.command).not.toContain(HANDLER);
-  });
-
-  it('동기 판정이 필요한 훅은 전송 경로와 무관하게 항상 자식 프로세스다', () => {
-    for (const ev of ['PreToolUse', 'UserPromptSubmit', 'Stop'] as const) {
-      for (const t of ['http', 'command'] as const) {
-        const [entry] = entriesOf(ev, t);
-        expect(entry?.type, `${ev}/${t}`).toBe('command');
-        expect(entry?.async, `${ev}/${t}`).toBeUndefined();
-      }
+    for (const [ev, t] of [['PreToolUse', 'command'], ['Stop', 'http']] as const) {
+      const [entry] = entriesOf(ev, t);
+      expect(entry?.type, `${ev}/${t}`).toBe('command');
+      expect(entry?.args?.[0], `${ev}/${t}`).toBe(HANDLER);
+      expect(entry?.args, `${ev}/${t}`).toEqual([HANDLER, '--server', `http://127.0.0.1:${PORT}`, '--token', TOKEN]);
+      // 경로가 command 문자열에 이어 붙으면 셸 파서를 타게 된다 — 그 회귀를 막는다.
+      expect(entry?.command, `${ev}/${t}`).not.toContain(HANDLER);
     }
   });
 
-  it('PreToolUse 승인 게이트만 사용자에게 상태 문구를 보여 준다', () => {
-    const raw = buildVibisualBlocks('PreToolUse', PORT, HANDLER, TOKEN, 'http');
+  it('command 전송에서 동기 판정 셋은 자식 프로세스이고 턴을 붙잡는다(async 없음)', () => {
+    for (const ev of ['PreToolUse', 'UserPromptSubmit', 'Stop'] as const) {
+      const [entry] = entriesOf(ev, 'command');
+      expect(entry?.type, ev).toBe('command');
+      expect(entry?.async, ev).toBeUndefined();
+    }
+  });
+
+  it('http 전송에서 handler.mjs 로 남는 것은 HANDLER_EVENTS(Stop) 뿐이다', () => {
+    expect([...HANDLER_EVENTS]).toEqual(['Stop']);
+    for (const ev of HOOK_EVENTS) {
+      const usesHandler = entriesOf(ev, 'http').some((e) => e.type === 'command');
+      expect(usesHandler, ev).toBe(HANDLER_EVENTS.has(ev));
+    }
+    expect(entriesOf('Stop', 'http')[0]?.async).toBeUndefined();
+  });
+
+  it('PreToolUse 승인 게이트만 command 경로에서 사용자에게 상태 문구를 보여 준다', () => {
+    const raw = buildVibisualBlocks('PreToolUse', PORT, HANDLER, TOKEN, 'command');
     expect(JSON.stringify(raw)).toContain('waiting for your approval');
   });
 
-  it('순수 전달 이벤트는 http 에서 프로세스를 아예 띄우지 않는다', () => {
+  it('http 전송에서 HANDLER_EVENTS 밖 이벤트는 프로세스를 아예 띄우지 않는다', () => {
     for (const ev of HOOK_EVENTS) {
       if (HANDLER_EVENTS.has(ev)) continue;
       const entries = entriesOf(ev, 'http');
@@ -233,6 +243,72 @@ describe('§3.6 / §5.10 — PostToolUse 는 전송 한 장', () => {
 });
 
 // ─────────────────────────────────────────────────────────────
+describe('§3.6 「왕복 한 번」 — 승인 게이트·프롬프트 주입도 HTTP 로', () => {
+  const commonHeaders = {
+    'x-vibisual-hook-token': TOKEN,
+    'x-vibisual-owner-agent-id': '$VIBISUAL_OWNER_AGENT_ID',
+    'x-vibisual-owner-term-id': '$VIBISUAL_OWNER_TERM_ID',
+    'x-vibisual-usage-probe': '$VIBISUAL_USAGE_PROBE',
+    'x-vibisual-subagent-id': '$VIBISUAL_SUBAGENT_ID',
+    'x-vibisual-parent-agent-id': '$VIBISUAL_PARENT_AGENT_ID',
+  };
+  const allowedEnvVars = [
+    'VIBISUAL_OWNER_AGENT_ID', 'VIBISUAL_OWNER_TERM_ID', 'VIBISUAL_USAGE_PROBE', 'VIBISUAL_SUBAGENT_ID', 'VIBISUAL_PARENT_AGENT_ID',
+  ];
+
+  it('http: PreToolUse 는 /api/hook-event 한 장 — 게이트 표시 헤더, 제한 70초, 승인 대기 문구, 도구 필터·async 없음', () => {
+    expect(entriesOf('PreToolUse', 'http')).toStrictEqual([{
+      type: 'http',
+      url: hookEventUrl(PORT),
+      timeout: 70,
+      headers: { ...commonHeaders, 'x-vibisual-hook-gate': 'pre-tool-use' },
+      allowedEnvVars,
+      // command 경로와 같은 문구 — 전송 경로가 바뀌어도 기다리는 동안 보이는 말은 같다.
+      statusMessage: 'Vibisual — waiting for your approval',
+    }]);
+    // 모든 도구가 게이트를 거쳐야 한다 — 블록에도 matcher 가 없다.
+    expect(buildVibisualBlocks('PreToolUse', PORT, HANDLER, TOKEN, 'http')[0]?.matcher).toBeUndefined();
+  });
+
+  it('http: UserPromptSubmit 는 한 장 — 제한 5초, 게이트 표시 없음', () => {
+    expect(entriesOf('UserPromptSubmit', 'http')).toStrictEqual([{
+      type: 'http',
+      url: hookEventUrl(PORT),
+      timeout: 5,
+      headers: commonHeaders,
+      allowedEnvVars,
+    }]);
+  });
+
+  it('모든 http 엔트리가 부모 버블 id 를 싣고, 게이트 표시는 PreToolUse 에만 붙는다', () => {
+    for (const ev of HOOK_EVENTS) {
+      for (const e of entriesOf(ev, 'http')) {
+        if (e.type !== 'http') continue;
+        expect(e.headers?.['x-vibisual-parent-agent-id'], ev).toBe('$VIBISUAL_PARENT_AGENT_ID');
+        expect(e.allowedEnvVars, ev).toContain('VIBISUAL_PARENT_AGENT_ID');
+        expect(e.headers?.['x-vibisual-hook-gate'], ev).toBe(ev === 'PreToolUse' ? 'pre-tool-use' : undefined);
+      }
+    }
+  });
+
+  it('command 전송은 종전 모양 그대로 — 동기 셋은 handler.mjs 자식이고 http 엔트리는 하나도 없다', () => {
+    const args = [HANDLER, '--server', `http://127.0.0.1:${PORT}`, '--token', TOKEN];
+    expect(entriesOf('PreToolUse', 'command')).toStrictEqual([
+      { type: 'command', command: expect.any(String), args, timeout: 70, statusMessage: 'Vibisual — waiting for your approval' },
+    ]);
+    expect(entriesOf('UserPromptSubmit', 'command')).toStrictEqual([
+      { type: 'command', command: expect.any(String), args, timeout: 5 },
+    ]);
+    expect(entriesOf('Stop', 'command')).toStrictEqual([
+      { type: 'command', command: expect.any(String), args, timeout: 20 },
+    ]);
+    for (const ev of HOOK_EVENTS) {
+      expect(entriesOf(ev, 'command').every((e) => e.type === 'command' && e.headers === undefined), ev).toBe(true);
+    }
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
 describe('§3.6 — 설치 결과(승격·폴백)', () => {
   beforeEach(() => {
     fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibi-hooktrans-'));
@@ -248,6 +324,19 @@ describe('§3.6 — 설치 결과(승격·폴백)', () => {
       fs.readFileSync(path.join(fakeHome, '.claude', 'settings.json'), 'utf-8'),
     ) as { hooks: Record<string, { hooks: Entry[] }[]> };
     return parsed.hooks;
+  }
+
+  function settingsFile(): string {
+    return path.join(fakeHome, '.claude', 'settings.json');
+  }
+
+  function writeSettingsJson(obj: unknown): void {
+    fs.mkdirSync(path.join(fakeHome, '.claude'), { recursive: true });
+    fs.writeFileSync(settingsFile(), JSON.stringify(obj, null, 2), 'utf-8');
+  }
+
+  function backupsOf(): string[] {
+    return fs.readdirSync(path.join(fakeHome, '.claude')).filter((f) => f.includes('.bak-vibisual-')).sort();
   }
 
   it('옵션이 없으면 부팅 최초 설치답게 command 로 깔린다', () => {
@@ -267,8 +356,23 @@ describe('§3.6 — 설치 결과(승격·폴백)', () => {
     expect(r.installed).toBe(true);
     expect(r.transportFallbackReason).toBeUndefined();
     expect(readHooks()['FileChanged']?.[0]?.hooks[0]?.type).toBe('http');
-    // 동기 훅은 승격 뒤에도 자식 프로세스 그대로.
+    // 승인 게이트·프롬프트 주입도 함께 오르고 Stop 만 자식 프로세스로 남는다.
+    expect(readHooks()['PreToolUse']?.[0]?.hooks[0]?.type).toBe('http');
+    expect(readHooks()['UserPromptSubmit']?.[0]?.hooks[0]?.type).toBe('http');
+    expect(readHooks()['Stop']?.[0]?.hooks[0]?.type).toBe('command');
+  });
+
+  it('판올림이 하한 미만이면 승인 게이트·프롬프트 주입도 종전 command 그대로 — 처음 설치와 한 글자도 다르지 않다', () => {
+    ensureClaudeHooksInstalled(PORT, HANDLER, TOKEN);
+    const asCommand = fs.readFileSync(settingsFile(), 'utf-8');
+
+    const r = ensureClaudeHooksInstalled(PORT, HANDLER, TOKEN, { transport: 'http', cliVersion: '2.1.250' });
+
+    expect(r).toMatchObject({ transport: 'command', installed: false, alreadyPresent: true });
+    expect(r.transportFallbackReason).toContain(HTTP_HOOK_MIN_CLI_VERSION);
+    expect(fs.readFileSync(settingsFile(), 'utf-8')).toBe(asCommand);
     expect(readHooks()['PreToolUse']?.[0]?.hooks[0]?.type).toBe('command');
+    expect(readHooks()['UserPromptSubmit']?.[0]?.hooks[0]?.type).toBe('command');
   });
 
   it('사용자가 허용목록으로 막아 두면 조용히 command 로 깔린다', () => {
@@ -287,6 +391,9 @@ describe('§3.6 — 설치 결과(승격·폴백)', () => {
     expect(r.transport).toBe('command');
     expect(r.transportFallbackReason).toContain('allowedHttpHookUrls');
     expect(r.error).toBeUndefined();
+    // 승인 게이트도 막힌 주소로 올리지 않는다 — 못 도는 HTTP 게이트는 승인 팝업이 아예 안 뜬다.
+    expect(readHooks()['PreToolUse']?.[0]?.hooks[0]?.type).toBe('command');
+    expect(readHooks()['UserPromptSubmit']?.[0]?.hooks[0]?.type).toBe('command');
     // 사용자 설정은 그대로 남아야 한다.
     const parsed = JSON.parse(
       fs.readFileSync(path.join(fakeHome, '.claude', 'settings.json'), 'utf-8'),
@@ -302,6 +409,23 @@ describe('§3.6 — 설치 결과(승격·폴백)', () => {
     expect(second.installed).toBe(false);
   });
 
+  it('http 승격 상태에서 같은 입력으로 다시 부르면 파일도 백업도 쓰지 않는다', () => {
+    writeSettingsJson({ theme: 'dark', hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'python C:/tools/guard.py' }] }] } });
+    const opts = { transport: 'http' as const, cliVersion: HTTP_HOOK_MIN_CLI_VERSION };
+    expect(ensureClaudeHooksInstalled(PORT, HANDLER, TOKEN, opts).installed).toBe(true);
+    const text = fs.readFileSync(settingsFile(), 'utf-8');
+    const mtime = fs.statSync(settingsFile()).mtimeMs;
+    const backups = backupsOf();
+
+    const again = ensureClaudeHooksInstalled(PORT, HANDLER, TOKEN, opts);
+
+    expect(again).toMatchObject({ installed: false, alreadyPresent: true, transport: 'http', prunedLegacy: 0 });
+    expect(again.backupPath).toBeUndefined();
+    expect(fs.readFileSync(settingsFile(), 'utf-8')).toBe(text);
+    expect(fs.statSync(settingsFile()).mtimeMs).toBe(mtime);
+    expect(backupsOf()).toEqual(backups);
+  });
+
   it('승격했다가 되돌려도 블록이 겹쳐 쌓이지 않는다', () => {
     ensureClaudeHooksInstalled(PORT, HANDLER, TOKEN, { transport: 'http', cliVersion: HTTP_HOOK_MIN_CLI_VERSION });
     ensureClaudeHooksInstalled(PORT, HANDLER, TOKEN);
@@ -309,5 +433,34 @@ describe('§3.6 — 설치 결과(승격·폴백)', () => {
     for (const ev of HOOK_EVENTS) {
       expect(readHooks()[ev], ev).toHaveLength(1);
     }
+  });
+
+  it('command → http → command 전환은 우리 블록만 제자리에서 바꾼다 — 겹치지 않고 사용자 훅은 그대로', () => {
+    const userBefore = { matcher: 'Bash', hooks: [{ type: 'command', command: 'python C:/tools/guard.py' }] };
+    const userAfter = { hooks: [{ type: 'http', url: 'http://127.0.0.1:9000/audit', headers: { authorization: 'Bearer user' } }] };
+    // 우리 블록이 사용자 훅 사이에 있다 — 전환 뒤에도 그 자리에 있어야 한다.
+    const stale = { _vibisualManaged: true, hooks: [{ type: 'command', command: 'old' }] };
+    writeSettingsJson({
+      hooks: { PreToolUse: [userBefore, stale, userAfter], UserPromptSubmit: [userBefore, stale, userAfter] },
+    });
+    const http = { transport: 'http' as const, cliVersion: HTTP_HOOK_MIN_CLI_VERSION };
+
+    ensureClaudeHooksInstalled(PORT, HANDLER, TOKEN);
+    const asCommand = fs.readFileSync(settingsFile(), 'utf-8');
+
+    const up = ensureClaudeHooksInstalled(PORT, HANDLER, TOKEN, http);
+    expect(up).toMatchObject({ transport: 'http', installed: true, prunedLegacy: 0 });
+    for (const ev of ['PreToolUse', 'UserPromptSubmit'] as const) {
+      const blocks = readHooks()[ev] ?? [];
+      expect(blocks, ev).toHaveLength(3);
+      expect(blocks[0], ev).toEqual(userBefore);
+      expect(blocks[1]?.hooks.map((h) => h.type), ev).toEqual(['http']);
+      expect(blocks[2], ev).toEqual(userAfter);
+    }
+
+    const down = ensureClaudeHooksInstalled(PORT, HANDLER, TOKEN);
+    expect(down).toMatchObject({ transport: 'command', installed: true, prunedLegacy: 0 });
+    // 되돌린 결과는 처음 command 설치와 바이트까지 같다.
+    expect(fs.readFileSync(settingsFile(), 'utf-8')).toBe(asCommand);
   });
 });

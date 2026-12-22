@@ -97,7 +97,8 @@ describe('Claude hooks on a fresh machine without system Node', () => {
     const handler = fileURLToPath(new URL('../../../../hooks/handler.mjs', import.meta.url));
     try {
       for (const event of ['PreToolUse', 'UserPromptSubmit', 'Stop'] as const) {
-        const entry = buildVibisualBlocks(event, address.port, handler, 'fixture-token', 'http')[0]!.hooks[0]!;
+        // http 전송이면 앞의 둘은 HTTP 엔트리라 handler.mjs 를 거치지 않는다 — 셋 다 자식인 command 경로로 본다.
+        const entry = buildVibisualBlocks(event, address.port, handler, 'fixture-token', 'command')[0]!.hooks[0]!;
         if (entry.type !== 'command') throw new Error('synchronous hook missing');
         const result = await new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve, reject) => {
           const child = spawn(entry.command, entry.args, { windowsHide: true,

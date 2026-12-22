@@ -43,9 +43,14 @@ describe('authenticated loopback response bytes', () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ ok: false, error: '장면 변경' });
   });
-  it('uses the binary forwarder on the actual hook listener response path', () => {
-    const main = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
-    expect(main).toContain('forwardLoopbackResponse(res, injected)');
-    expect(main).not.toContain('res.end(injected.payload)');
+  it('uses the binary forwarder on both hook listener response paths', () => {
+    const mainListener = readFileSync(new URL('./hookIngress/mainListener.ts', import.meta.url), 'utf8');
+    expect(mainListener).toContain('forwardLoopbackResponse(res, injected)');
+    expect(mainListener).not.toContain('res.end(injected.payload)');
+    // 워커 입구는 메인이 받은 바이트를 그대로 넘겨받는다 — 문자열 payload 는 이미지 바이트를 깨뜨린다.
+    const host = readFileSync(new URL('./hookIngress/ingressHost.ts', import.meta.url), 'utf8');
+    expect(host).toContain('body: res.rawPayload');
+    expect(host).not.toContain('body: res.payload');
+    expect(host).toContain('LOOPBACK_RESPONSE_HEADERS');
   });
 });

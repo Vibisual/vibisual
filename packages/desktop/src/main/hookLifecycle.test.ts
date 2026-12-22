@@ -70,7 +70,7 @@ describe('본체 배선 — 깐 뒤에만 표시, 끌 때는 리스너보다 먼
     const retire = body.indexOf("hookRetirement.retire('quit');");
     expect(retire).toBeGreaterThan(-1);
     expect(retire).toBeLessThan(body.indexOf('closeAllVerificationTargets()'));
-    expect(retire).toBeLessThan(body.indexOf('hookListener!.close('));
+    expect(retire).toBeLessThan(body.indexOf('hookIngress.close()'));
   });
 
   it('OS 종료 — Windows 는 본체 창 session-end, mac·linux 는 powerMonitor shutdown', () => {

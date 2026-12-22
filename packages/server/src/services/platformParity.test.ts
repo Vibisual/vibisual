@@ -185,16 +185,16 @@ describe('claude 자동 설치 — 세 OS 지원 여부와 명령', () => {
 // ④ 홈·설정 디렉터리 — 세 OS 의 managed-settings 위치가 전부 다르다.
 // ─────────────────────────────────────────────────────────────────────────────
 describe('managedSettingsPath — 관리자 설정의 플랫폼별 고정 위치', () => {
-  it('Windows 는 PROGRAMDATA 아래', () => {
-    const got = managedSettingsPath('win32', { PROGRAMDATA: 'D:\\ProgramData' });
+  it('Windows 는 Program Files 아래 — ProgramData 는 CLI 가 읽지 않는다', () => {
+    const got = managedSettingsPath('win32', { ProgramFiles: 'D:\\Program Files', PROGRAMDATA: 'E:\\ProgramData' });
     expect(got).toContain('ClaudeCode');
     expect(got).toContain('managed-settings.json');
     expect(got.startsWith('D:')).toBe(true);
   });
 
-  it('Windows 에서 PROGRAMDATA 가 없으면 기본 위치로 떨어진다', () => {
+  it('Windows 에서 ProgramFiles 변수가 없으면 기본 위치로 떨어진다', () => {
     const got = managedSettingsPath('win32', {});
-    expect(got).toContain('ProgramData');
+    expect(got).toContain('Program Files');
     expect(got).toContain('managed-settings.json');
   });
 
@@ -209,7 +209,7 @@ describe('managedSettingsPath — 관리자 설정의 플랫폼별 고정 위치
   });
 
   it('세 OS 의 경로가 서로 겹치지 않는다', () => {
-    const paths = THREE_OS.map((p) => managedSettingsPath(p, { PROGRAMDATA: 'C:/ProgramData' }));
+    const paths = THREE_OS.map((p) => managedSettingsPath(p, { ProgramFiles: 'C:/Program Files' }));
     expect(new Set(paths).size).toBe(3);
   });
 });
