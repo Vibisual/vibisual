@@ -6,6 +6,7 @@ import { LOOPBACK_INGRESS_HEADER, LOOPBACK_INGRESS_VALUE, VIBI3D_API_PREFIX, VIB
   validateVibi3DCommand, validateVibi3DCommandRequest, validateVibi3DSnapshot, type Vibi3DSnapshot } from '@vibisual/shared';
 import { Vibi3DBroker } from './vibi3dBroker.js';
 import { mountVibi3DRoutes } from './vibi3dRoutes.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 vi.mock('./projectGraphManager.js', () => ({ graphManager: {
   getProjectByName: (name: string) => name === 'fixture' ? { path: '/fixture' } : undefined,
   getProjects: () => ({ fixture: { path: '/fixture' } }),
@@ -172,7 +173,7 @@ describe('Vibi3D route and broker integration', () => {
   });
   it('keeps the application mounted lazily under the existing authenticated app loopback boundary', () => {
     const appHost = readFileSync(new URL('./appHost.ts', import.meta.url), 'utf8');
-    const index = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+    const index = readServerSource();
     const routes = readFileSync(new URL('../../../desktop/src/main/hookIngress/ingressRoutes.ts', import.meta.url), 'utf8');
     const workerListener = readFileSync(new URL('../../../desktop/src/main/hookIngress/ingressServer.ts', import.meta.url), 'utf8');
     const mainListener = readFileSync(new URL('../../../desktop/src/main/hookIngress/mainListener.ts', import.meta.url), 'utf8');

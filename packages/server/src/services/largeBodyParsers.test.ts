@@ -7,6 +7,7 @@ import type { Server } from 'node:http';
 import { WORKSPACE_FILE_MAX_BYTES } from '@vibisual/shared';
 import { LARGE_JSON_BODY_LIMITS, mountLargeBodyParsers } from './largeBodyParsers.js';
 import { writeWorkspaceFile } from './workspaceFile.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 /** 편집창은 2MB 까지 고칠 수 있는데 저장은 100KB 에서 막히면 안 된다 — 실제 파서 순서로 앱을 세워 HTTP 로 잰다. */
 let server: Server;
@@ -91,7 +92,7 @@ describe('사람이 쓴 긴 글이 실리는 다른 경로', () => {
 });
 
 it('서버가 전역 파서보다 앞에 건다', () => {
-  const source = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+  const source = readServerSource();
   const mounted = source.indexOf('mountLargeBodyParsers(app);');
   expect(mounted).toBeGreaterThan(-1);
   expect(mounted).toBeLessThan(source.indexOf('app.use(express.json());'));

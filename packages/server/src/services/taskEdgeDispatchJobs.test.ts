@@ -20,6 +20,7 @@ import {
   toDispatchJobView,
   undeliveredDispatchResultInstructions,
 } from './taskEdgeDispatchJobs.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 const base = { edgeId: 'edge-a', sourceAgentId: 'agent-src', targetAgentId: 'agent-dst' };
 
@@ -216,7 +217,7 @@ describe('taskEdgeDispatchJobs — access, request parsing, waiters, outcomes', 
 
 /* 끝 상태를 적는 자리는 index.ts 클로저라 못 부른다 — 배선이 빠지면 작업이 영영 진행 중이니 소스로 고정한다(§5.3 #9-1 과 같은 수법). */
 describe('§5.3 #10-2 — 위임 결과 복구 배선', () => {
-  const server = (): string => readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+  const server = (): string => readServerSource();
 
   it('opens the status and cancel routes next to dispatch', () => {
     const s = server();
@@ -407,7 +408,7 @@ describe('§5.3 #10-2 — 위임 조회(명시적 위임 관계·작업 범위)'
 });
 
 describe('§5.3 #10-2 — 위임 조회 배선', () => {
-  const server = (): string => readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+  const server = (): string => readServerSource();
 
   it('checks the grant list against the edge source before creating the target session or the job', () => {
     const s = server();
@@ -600,7 +601,7 @@ describe('§5.3 #10-2 — 결과 미수신(받음 표식·이어 받기·중복 
 });
 
 describe('§5.3 #10-2 — 결과 미수신 배선', () => {
-  const server = (): string => readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+  const server = (): string => readServerSource();
   const dispatchHandler = (s: string): string =>
     s.slice(s.indexOf("app.post('/api/task-edges/dispatch', (req, res) => {"), s.indexOf("app.get('/api/task-edges/dispatch/:cmdId'"));
 

@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 /**
  * §5.26 (P) — index.ts 배선. 끈 세션(기본)은 조립·스폰 인자·체크포인트가 종전과 같아야 한다:
  * 판정은 스위치를 맨 먼저 보고 돌아가며(파일·마커를 읽지 않는다), 교대 블록은 교대 중 표식이 있는 탭에만 실린다.
  */
-const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const source = readServerSource();
 
 function fnBody(name: string): string {
   const start = source.indexOf(`function ${name}(`);

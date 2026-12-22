@@ -12,6 +12,7 @@ import {
   TOKEN_SAVER_OUTPUT_FLOOR,
   type TokenSaverSettings,
 } from '@vibisual/shared';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 describe('§5.3 #9-1 (J·K·M) — 스폰 env 조립', () => {
   it('전 축이 꺼져 있으면 env 키를 하나도 만들지 않는다 (무변경 근거)', () => {
@@ -125,7 +126,7 @@ describe('§5.3 #9-1 — 설정 정규화', () => {
 
 /* N·O 는 index.ts 클로저라 배선을 소스로 고정한다 — 빠져도 화면에 표시가 없다. */
 describe('§5.3 #9-1 (N·O) — dispatch 게이트 배선', () => {
-  const source = (): string => readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+  const source = (): string => readServerSource();
 
   it('dispatch 직전에 게이트를 통과한다', () => {
     expect(source()).toContain('if (!tokenSaverAdmits(next, sessionId)) continue;');

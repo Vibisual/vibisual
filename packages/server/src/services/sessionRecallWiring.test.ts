@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { SESSION_RECALL_ENDPOINT, buildSessionLedgerRule, buildSessionRecallLine } from '@vibisual/shared';
 import type { SessionLedgerEntry } from '@vibisual/shared';
 import { buildLedgerBrief } from './sessionLedgerBrief.js';
 import { buildRolloverBlock } from './compactDiff.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 /** §5.26 (L) ③ — 창구를 받는 세션(우리 헤드리스 Claude)만 창구를 안다. CMD·훅·코덱스는 기록 위치만 받는다. */
-const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const source = readServerSource();
 
 function fnBody(name: string): string {
   const start = source.indexOf(`function ${name}(`);

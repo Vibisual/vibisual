@@ -6,6 +6,7 @@ import { AutoGoalSentLists, buildAutoGoalTurnParts, dropsConversationHistory } f
 import { buildAutoGoalAgentProtocol } from './autoGoalAgentProtocol.js';
 import { validAutoGoalCapability } from './autoGoalActorAuth.js';
 import { AUTO_GOAL_LIST_RULE_LINES, buildAutoGoalPromptBlock, dropAutoGoalCache } from './autoGoalService.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 let root: string;
 const ON = { enabledProject: true };
@@ -184,7 +185,7 @@ describe('commands that drop the conversation history', () => {
  * 줄 모양을 본다: 아래 정규식에 걸리는 대입문은 한 줄로 유지한다.
  */
 describe('dispatch wiring', () => {
-  const source = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+  const source = readServerSource();
 
   it('sends the static halves through the appended system prompt', () => {
     expect(source).toMatch(/const systemRulesBlock =[^\n]*compactSelfRule[^\n]*autoGoalParts\.system/);

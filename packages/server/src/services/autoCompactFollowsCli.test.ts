@@ -8,6 +8,7 @@ import {
   cliAutoCompactWindow,
   dropRetiredAgentConfigFields,
 } from '@vibisual/shared';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 /**
  * §4 (CLI 사양 추종) (5) — 자동 압축 시점은 CLI 가 정하고 우리 설정은 없다.
@@ -88,7 +89,7 @@ describe('dropRetiredAgentConfigFields — 옛 저장값 걷기', () => {
 
 /* 판정이 index.ts 클로저 안이라 배선을 소스로 고정한다. */
 describe('턴이 끝난 자리 — 에이전트의 요청만 압축을 예약한다', () => {
-  const source = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const source = readServerSource();
   const start = source.indexOf('  function maybeCompactAfterTurn(');
   const body = source.slice(start, source.indexOf('\n  }\n', start));
 

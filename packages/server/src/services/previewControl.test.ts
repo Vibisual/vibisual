@@ -1,5 +1,4 @@
 import { describe, it, expect, vi } from 'vitest';
-import fs from 'node:fs';
 import {
   PREVIEW_CONTROL_PATH,
   PREVIEW_CONTROL_PRESENCE_TTL_MS,
@@ -22,6 +21,7 @@ import {
 
 import { PreviewControlBroker } from './previewControlBroker.js';
 import { buildPreviewInjectionTail } from './previewPicker.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 /** §5.5 #17-27 ⑮ (i) — 웹 페이지 판 조작. 순수 조각 + 중계 + 주입 조각을 실제로 실행해 본다(문자열 대조만으론 "안 도는 코드"를 못 잡는다). */
 
@@ -125,7 +125,7 @@ describe('buildPreviewControlRule', () => {
 
 /** 배선 — 조립은 `runServer` 안이라 직접 못 부른다. 줄 모양으로 본다(아래 정규식에 걸리는 대입문은 한 줄로 유지). */
 describe('발송 배선 — 기본 0토큰 · 규칙은 대화에 한 번', () => {
-  const source = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+  const source = readServerSource();
 
   it('규칙은 시스템 프롬프트에 싣지 않는다(켜고 끌 때마다 캐시 접두가 깨지지 않게)', () => {
     const line = /const systemRulesBlock =[^\n]*/.exec(source)?.[0] ?? '';

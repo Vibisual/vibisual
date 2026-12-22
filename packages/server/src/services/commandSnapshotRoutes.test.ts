@@ -14,6 +14,7 @@ import { isLiveFollowUpLocked } from './liveFollowUp.js';
 import { ProjectGraph } from './projectGraph.js';
 import { ProjectGraphManager } from './projectGraphManager.js';
 import { pathKey } from './pathKey.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 vi.mock('./appState.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./appState.js')>();
@@ -23,7 +24,7 @@ vi.mock('./appState.js', async (importOriginal) => {
 // Exercise production callbacks with the real graph cache, without starting the
 // HTTP server or a model process. The cache stays warm throughout each test.
 const ts = createRequire(import.meta.url)('typescript') as typeof import('typescript');
-const source = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+const source = readServerSource();
 const tree = ts.createSourceFile('index.ts', source, ts.ScriptTarget.ES2022, true);
 function extract(predicate: (node: import('typescript').Node) => boolean): import('typescript').Node {
   let match: import('typescript').Node | undefined;

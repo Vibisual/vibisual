@@ -7,6 +7,7 @@ import { ProjectGraph } from './projectGraph.js';
 import { ProjectGraphManager } from './projectGraphManager.js';
 import { SaveScheduler } from './statePersistence.js';
 import { enableAsyncDiskWrites, getDiskWriteQueueStats, shutdownDiskWriteQueue } from './diskWriteQueue.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 vi.mock('./appState.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('./appState.js')>(),
@@ -14,7 +15,7 @@ vi.mock('./appState.js', async (importOriginal) => ({
 }));
 
 const ts = createRequire(import.meta.url)('typescript') as typeof import('typescript');
-const source = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+const source = readServerSource();
 const tree = ts.createSourceFile('index.ts', source, ts.ScriptTarget.ES2022, true);
 function productionFunction(name: string): string {
   let found: import('typescript').FunctionDeclaration | undefined;

@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
@@ -6,11 +5,12 @@ import { normalizeAppNodeIds, type QueuedCommand } from '@vibisual/shared';
 import { findReferencedCommandAttachment, resolveCommandAttachments } from './commandAttachmentOwnership.js';
 import { normalizeRunLimits } from './commandRunLimits.js';
 import { normalizeExecutionRequirements } from './commandExecutionRequirements.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 // Importing index.ts starts the app. Compile its actual route callback instead,
 // keeping files, agent creation and dispatch inert and observable in this test.
 const ts = createRequire(import.meta.url)('typescript') as typeof import('typescript');
-const source = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+const source = readServerSource();
 const tree = ts.createSourceFile('index.ts', source, ts.ScriptTarget.ES2022, true);
 let callback: string | undefined;
 function find(node: import('typescript').Node): void {

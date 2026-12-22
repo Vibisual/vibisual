@@ -7,10 +7,11 @@ import { normalizeAppNodeIds, type QueuedCommand } from '@vibisual/shared';
 import { findReferencedCommandAttachment, resolveCommandAttachments } from './commandAttachmentOwnership.js';
 import { normalizeRunLimits } from './commandRunLimits.js';
 import { normalizeExecutionRequirements } from './commandExecutionRequirements.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 // Execute the actual production callbacks without booting index.ts or a model.
 const ts = createRequire(import.meta.url)('typescript') as typeof import('typescript');
-const source = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+const source = readServerSource();
 const tree = ts.createSourceFile('index.ts', source, ts.ScriptTarget.ES2022, true);
 function route(method: string, url: string): string {
   let callback: string | undefined;

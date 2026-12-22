@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserDefaults } from '@vibisual/shared';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 // 실제 ~/.vibisual/user-defaults.json 을 건드리지 않게 저장소를 메모리로 바꾼다.
 const store = vi.hoisted(() => {
@@ -55,7 +56,7 @@ describe('폴더 우클릭 메뉴 — 서버가 main 에 넘기는 바람', () =
 });
 
 describe('POST /api/projects/open-path — 경로 계약', () => {
-  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.ts'), 'utf8');
+  const src = readServerSource();
   const at = src.indexOf("app.post('/api/projects/open-path'");
   const body = src.slice(at, src.indexOf('app.get(', at));
 

@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -9,11 +8,12 @@ import { normalizeRunLimits } from './commandRunLimits.js';
 import { normalizeExecutionRequirements } from './commandExecutionRequirements.js';
 import { prioritizeImmediateFollowUp } from './immediateFollowUpQueue.js';
 import { isLiveFollowUpLocked } from './liveFollowUp.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 // Run the production route callbacks and their interruption helper without
 // starting the server or contacting a model, as in commandAttachmentOwnership.
 const ts = createRequire(import.meta.url)('typescript') as typeof import('typescript');
-const source = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+const source = readServerSource();
 const tree = ts.createSourceFile('index.ts', source, ts.ScriptTarget.ES2022, true);
 function extract(predicate: (node: import('typescript').Node) => boolean): import('typescript').Node {
   let match: import('typescript').Node | undefined;

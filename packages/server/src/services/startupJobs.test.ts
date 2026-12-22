@@ -1,5 +1,4 @@
 /** §3.7 · §9 ② — 부팅 한 번짜리 확인은 창이 보인 뒤 한 칸씩 돈다(한꺼번에 터지면 메인 스레드가 막혀 창·탭이 안 끌린다) — 줄 규칙과 `runServer` 배선을 고정한다. */
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   STARTUP_JOB_GAP_MS,
@@ -16,6 +15,7 @@ import {
   releaseStartupJobs,
 } from './startupJobs.js';
 import { reportBootProgress, setBootProgressSink } from './bootProgress.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 describe('줄의 계획 — 원래 순서 그대로 한 칸씩', () => {
   it('종전 지연 순서를 지키고, 첫 작업은 settle 뒤 · 그다음은 gap 씩 띄운다', () => {
@@ -185,7 +185,7 @@ describe('부팅 진척 — 표시 전용 창구', () => {
 });
 
 describe('runServer 배선', () => {
-  const src = readFileSync(new URL('../index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const src = readServerSource();
 
   it('부팅 한 번짜리 확인 다섯이 줄에 선다', () => {
     for (const label of ['claude-setup', 'claude-auth', 'claude-usage', 'codex-setup', 'hook-transport']) {

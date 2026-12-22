@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { AgentConfig, AgentProvider, BubbleData, ProjectCheckpoint, UserDefaults } from '@vibisual/shared';
 import { AGENT_TOOLS_BACKFILL_GEN, AVAILABLE_AGENT_TOOLS, AVAILABLE_PERMISSION_MODES, CMD_AGENT_COLOR, DEFAULT_AGENT_CONFIG, ENGINE_DEFAULT_PERMISSION_MODE } from '@vibisual/shared';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 /**
  * §4 (설정 3층) — 에이전트 설정이 에이전트 → 설정 창 → 내장 순으로 풀리는지 고정한다. 넷 다 화면엔 정상으로 보이며 깨진다:
@@ -679,7 +679,7 @@ describe('§4 개별 저장은 개별로 남는다', () => {
 describe('§4 설정 3층 — PUT 이 비교 대상 축을 하나도 빠뜨리지 않는다', () => {
   /** PUT 핸들러가 짓는 `AgentConfig` 조립 블록만 잘라 온다. */
   function putConfigBlock(): string {
-    const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+    const source = readServerSource();
     const start = source.indexOf("app.put('/api/agent-config/:agentId'");
     expect(start).toBeGreaterThan(-1);
     const bodyStart = source.indexOf('const config: AgentConfig = {', start);

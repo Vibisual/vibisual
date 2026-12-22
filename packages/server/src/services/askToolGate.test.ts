@@ -2,10 +2,10 @@
  * §5.3 #12-1-A — 도구별 확인 목록은 순서가 전부다: 모드 단축(`bypassPermissions`·`auto`·`acceptEdits` 편집 통과)보다 앞, 안전한 답을 낸 자리(`plan`·`dontAsk`)보다 뒤.
  * 훅 경로와 로컬 경로의 순서가 같아야 한다 — 어긋나면 한쪽만 묻는다. 두 경로의 판정을 함께 고정한다.
  */
-import fs from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { shouldAskForTool, canPromptForPermission, resolveLocalToolGate, applyIngressPermissionGuard } from '@vibisual/shared';
 import type { AgentPermissionAxes } from '@vibisual/shared';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 describe('shouldAskForTool — 사용자가 지목한 도구만 잡는다', () => {
   it('목록이 없거나 비면 종전과 완전히 동일(아무것도 안 잡는다)', () => {
@@ -205,7 +205,7 @@ describe('applyIngressPermissionGuard — 감시받는 쪽은 게이트를 못 �
 /** §5.3 #12-1-A — PUT 핸들러가 재구축 객체에 `askTools` 를 싣는가. `setAgentConfig` 는 병합 없이 갈아치워, 빠지면 매 저장마다 조용히 비워진다(판정 시험은 초록인 채). */
 describe('agent-config 저장 배선 — askTools 가 재구축 객체에 실려 있다', () => {
   it('PUT 핸들러가 askTools 를 저장한다', () => {
-    const src = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+    const src = readServerSource();
     const start = src.indexOf("app.put('/api/agent-config/:agentId'");
     expect(start).toBeGreaterThan(-1);
     // 다음 라우트 선언까지가 이 핸들러의 몸통이다.

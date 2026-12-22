@@ -13,7 +13,7 @@ import {
   type DelegationEdgeInput,
 } from './taskEdgeDelegation.js';
 import { TASK_EDGE_DEFAULTS } from '@vibisual/shared';
-import fs from 'node:fs';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 /** 사용자의 실제 설정: 양쪽 모두 전체 도구. 목록 길이는 중요하지 않고 **완전히 겹친다**는 점이 중요하다. */
 const ALL_TOOLS = ['Bash', 'Read', 'Write', 'Edit', 'Grep', 'Glob', 'WebSearch', 'Task'];
@@ -212,7 +212,7 @@ describe('결함 3 — REST 로 만든 신규 엣지는 commandMode 가 undefine
   });
 
   it('POST /api/task-edges 가 기본값을 박아 createTaskEdge 로 넘긴다', () => {
-    const src = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+    const src = readServerSource();
     expect(src).toContain('const resolvedCommandMode = commandMode ?? TASK_EDGE_DEFAULTS.commandMode;');
     expect(src).toContain('commandMode: resolvedCommandMode');
   });

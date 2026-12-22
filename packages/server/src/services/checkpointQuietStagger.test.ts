@@ -3,11 +3,11 @@
  * 같이 연 탭들은 기한이 같은 순간에 와 한 저장이 전부 재구축·직렬화했다. 실제 `saveCheckpoint` 본문을 떼어 돌린다.
  */
 import { describe, expect, it } from 'vitest';
-import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 const ts = createRequire(import.meta.url)('typescript') as typeof import('typescript');
-const source = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+const source = readServerSource();
 const tree = ts.createSourceFile('index.ts', source, ts.ScriptTarget.ES2022, true);
 function productionFunction(name: string): string {
   let found: import('typescript').FunctionDeclaration | undefined;

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   DISPATCH_STATUS_WAIT_MAX_MS,
@@ -8,6 +7,7 @@ import {
   waitForDispatchStatus,
   type DispatchJob,
 } from './taskEdgeDispatchJobs.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 const base = { edgeId: 'edge-a', sourceAgentId: 'agent-src', targetAgentId: 'agent-dst' };
 
@@ -144,7 +144,7 @@ describe('§5.3 #10-2 ⑨ — 상태 조회 대기(waitForDispatchStatus)', () =
 
 describe('§5.3 #10-2 ⑨ — 조회 대기 배선', () => {
   it('wires the status route through the bounded wait and releases it on close', () => {
-    const s = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+    const s = readServerSource();
     const start = s.indexOf("app.get('/api/task-edges/dispatch/:cmdId', (req, res) => {");
     const end = s.indexOf("app.post('/api/task-edges/dispatch/:cmdId/cancel', (req, res) => {");
     expect(start).toBeGreaterThan(-1);

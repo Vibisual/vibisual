@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { readServerSource } from './serverSource.testHelpers.js';
 
 /**
  * 배포 산출물이 Windows 밖에서도 도는지 기계가 지킨다 — 전부 "CI 는 초록인데 연 사람만 아는" 실패 부류다. 되돌아가면 여기서 넘어진다.
@@ -180,7 +181,7 @@ describe('release packaging — mac/linux', () => {
   });
 
   it('폴더 열기는 mac/Linux 에도 길이 있다', () => {
-    const src = read('packages/server/src/index.ts');
+    const src = readServerSource();
     const start = src.indexOf("app.post('/api/projects/open-folder'");
     expect(start).toBeGreaterThan(-1);
     // Windows 경로(IFileDialog COM)가 유일한 구현이면 mac/Linux 에서는 powershell 이 없어

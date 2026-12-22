@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { DEFAULT_AGENT_CONFIG } from '@vibisual/shared';
 import type { AgentConfig, QueuedCommand, SubAgent } from '@vibisual/shared';
 import { SubAgentManager } from './subAgentManager.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 /**
  * §5.3 #9-1 (P)(b) — 압축을 물려받은 명령은 실행 중 명령과 구별되지 않아야 한다(화면은 클라 `sessionRunTruth.test.ts`).
@@ -89,7 +89,7 @@ describe('① "마지막 명령"은 압축이 아니라 사용자가 넣은 명�
 /** 끼우는 자리·두 [중지]는 `index.ts` 클로저 안이라 배선을 소스로 고정한다(규칙 값은 `silentPreCompact.test.ts`). */
 describe('배선 — 서버가 물려받은 명령을 두 자리에서 다룬다', () => {
   // 줄끝은 체크아웃마다 다를 수 있다(CRLF/LF) — 여러 줄 모양을 재기 전에 하나로 맞춘다.
-  const src = readFileSync(new URL('../index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const src = readServerSource();
 
   it('압축을 끼우는 순간 뒤에 선 명령의 글을 마지막 명령으로 적는다', () => {
     const start = src.indexOf('function injectSilentPreCompact(');

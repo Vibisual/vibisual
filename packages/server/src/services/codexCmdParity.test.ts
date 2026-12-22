@@ -20,6 +20,7 @@ vi.mock('node:os', async (importOriginal) => {
 
 import { getCmdResumeSession, getCmdSessionIds, prepareCodexCmdInstructions, recordCmdTermSession } from './subAgentManager.js';
 import { buildCmdIdentityEnv, normalizeCmdProvider, noteCmdTermKind, resolveCmdHookKind } from './cmdLaunchEnv.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 beforeAll(() => {
   fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibi-codex-cmd-'));
@@ -186,7 +187,7 @@ describe('설정 3층 — Codex CMD 는 코덱스 기본을 물려받는다', ()
 });
 
 describe('배선 — 훅 입구와 저장 창구', () => {
-  const src = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const src = readServerSource();
 
   it('대화 id 를 CLI 별로 적고, 빈 코덱스 대화창이 열린 것은 활동으로 세지 않는다', () => {
     expect(src).toContain('recordCmdTermSession(cmdTermId, claudeSessionId, cmdHookKind)');

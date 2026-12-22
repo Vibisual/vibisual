@@ -1,13 +1,13 @@
-import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueuedCommand } from '@vibisual/shared';
 import { isLiveFollowUpLocked, trySendLiveFollowUp } from './liveFollowUp.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 // Exercise the production server wrapper and real delivery state machine without
 // importing index.ts, which would start the HTTP server and engine processes.
 const ts = createRequire(import.meta.url)('typescript') as typeof import('typescript');
-const source = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+const source = readServerSource();
 const tree = ts.createSourceFile('index.ts', source, ts.ScriptTarget.ES2022, true);
 let wrapper: import('typescript').FunctionDeclaration | undefined;
 function visit(node: import('typescript').Node): void {

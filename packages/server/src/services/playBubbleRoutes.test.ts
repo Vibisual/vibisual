@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -8,13 +7,14 @@ import {
 import type { PlayLaunch } from './playProcess.js';
 import { createPlayRunner, type PlayRunner } from './playRunner.js';
 import { ProjectGraph } from './projectGraph.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 /**
  * §5.14 — 끄기·삭제·스윕 라우트가 실행기와 맞물려 남의 서버를 살리는가. `index.ts` 의 콜백 원문을 꺼내
  * 진짜 `ProjectGraph` 와 가짜 포트 위에서 돌린다(HTTP 서버·프로세스는 띄우지 않는다).
  */
 const ts = createRequire(import.meta.url)('typescript') as typeof import('typescript');
-const source = fs.readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+const source = readServerSource();
 const tree = ts.createSourceFile('index.ts', source, ts.ScriptTarget.ES2022, true);
 
 /** `<callee>('<첫 인자>', 콜백)` 의 콜백 원문. */

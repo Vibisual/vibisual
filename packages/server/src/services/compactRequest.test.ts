@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AGENT_COMPACT_COMMAND, planSilentPreCompact } from '@vibisual/shared';
 import { canSendCompactTo, isCompactPending, scheduleUserCompact } from './compactRequest.js';
+import { readServerSource } from '../serverSource.testHelpers.js';
 
 const tables = () => ({ afterTurn: new Set<string>(), beforeNext: new Set<string>() });
 const queued = (id: string) => ({ id, text: 'go', status: 'queued' as const, subAgentId: 'sub' });
@@ -51,7 +51,7 @@ describe('when the compaction runs', () => {
 
 /* 라우트는 index.ts 클로저 안이라 배선을 소스로 고정한다. */
 describe('POST /api/insurance/compact', () => {
-  const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const source = readServerSource();
   const start = source.indexOf("app.post('/api/insurance/compact'");
   const route = source.slice(start, source.indexOf('\n  });\n', start));
 
