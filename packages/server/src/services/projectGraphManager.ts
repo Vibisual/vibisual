@@ -949,6 +949,22 @@ export class ProjectGraphManager {
   }
 
   /**
+   * §4 — 저장된 언어가 없을 때의 씨앗(OS 언어). 정해진 것으로 치지 않으므로 뒤에 복원되는 체크포인트의 저장값이 이긴다.
+   * 이미 정해졌으면(설정 파일·사용자 선택) 아무 일도 하지 않는다.
+   */
+  seedUiLocale(locale: UiLocale): void {
+    if (this.uiLocaleSettled) return;
+    this.uiLocale = locale;
+    for (const inst of this.instances.values()) inst.setUiLocale(locale);
+  }
+
+  /** 부팅 복원이 끝났다 — 화면에 이미 선 언어를 굳힌다. 안 굳히면 나중에 여는 옛 프로젝트의 체크포인트 언어가 쓰던 화면을 뒤집는다. */
+  settleUiLocale(): void {
+    this.uiLocale = this.getUiLocale();
+    this.uiLocaleSettled = true;
+  }
+
+  /**
    * 복원 직후 — 체크포인트의 옛 언어가 앱 언어를 이기지 않게 맞춘다. 정해진 언어가 없으면(설정 파일에 언어가 없는 옛 저장분)
    * 처음 복원한 프로젝트의 값을 앱 언어로 삼는다 — 그 뒤 복원되는 프로젝트의 다른 옛 값이 탭에 따라 화면을 뒤집지 않게.
    */

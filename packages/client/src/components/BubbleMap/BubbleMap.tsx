@@ -97,6 +97,8 @@ import { useConstellationAppHubs } from '../../hooks/useConstellationAppHubs.js'
 import { openFileBubble } from './fileBubbleOpen.js';
 import { useTrashedAgents } from '../../hooks/useTrashedAgents.js';
 import { CanvasContextMenu } from './CanvasContextMenu.js';
+import { useCanvasCreateMenu, type CanvasMenuAnchor } from './canvasCreateMenu.js';
+import { CanvasStartGuide } from './CanvasStartGuide.js';
 import { canCreateMainViewBubble, isMainCanvasView } from './canvasScope.js';
 import { shouldDismissOnOpen } from './agentDismiss.js';
 import { DebugOverlay } from './DebugOverlay.js';
@@ -406,8 +408,6 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
     viewKey, ready: canvasDataReady, mobileZoom: isMobileCanvas, flow: rfRef, nodes: flowNodesRef, container: rfContainerRef,
   });
 
-  const isEmpty = agents.length === 0 && filteredFolders.length === 0;
-
   // Task Edge (에이전트 간 작업 흐름)
   const storeTaskEdges = useGraphStore((s) => s.taskEdges);
   // §5.1 #3-4 (A) — 세션 간 메시지(서버가 `live` 를 찍는다). 같은 내용이면 스토어가 참조를 지켜 아래 sync 를 다시 돌리지 않는다.
@@ -576,7 +576,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
   }, []);
 
   // 캔버스 우클릭 컨텍스트 메뉴
-  const [ctxMenu, setCtxMenu] = useState<{ screenX: number; screenY: number; canvasX: number; canvasY: number } | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<CanvasMenuAnchor | null>(null);
   const createCustomAgent = useGraphStore((s) => s.createCustomAgent);
   const createCmdAgent = useGraphStore((s) => s.createCmdAgent);
   const createAutoAgent = useGraphStore((s) => s.createAutoAgent);
@@ -1287,6 +1287,15 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
     useGraphStore.getState().selectNode(null);
   }, []);
 
+  // §5.4 #13 — 조작 줄 버튼 · 첫 사용 안내 · 단축키가 여는 같은 메뉴(캔버스 가운데).
+  const openCreateMenuAtCenter = useCanvasCreateMenu({
+    containerRef: rfContainerRef, flowRef: rfRef, interior: interiorView !== null,
+    onOpen: useCallback((anchor: CanvasMenuAnchor) => {
+      setCtxMenu(anchor);
+      useGraphStore.getState().selectNode(null);
+    }, []),
+  });
+
   const handlePaneContextMenu = useCallback((e: MouseEvent | React.MouseEvent) => {
     // 버블 위·캔버스 조작 패널 위, 그리고 캔버스를 덮고 선 창 안이면 여기서 손을 뗀다.
     //   막지 못하면 그 창의 자기 메뉴 대신 캔버스 생성 메뉴가 뜬다(preventDefault 도 하지 않는다).
@@ -1298,8 +1307,8 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
   // §4 — 터치엔 우클릭이 없어 생성 메뉴는 롱프레스. 컨테이너 전체에서 받으므로 캔버스인지는 `openCanvasMenuAt` 이 가린다(IDE 글자를 꾹 눌러도 안 열리게).
   const canvasLongPress = useLongPress(openCanvasMenuAt);
   // §5.4 #34 — 버블·노드 위 길게 누르기 = 그 버블의 우클릭 메뉴(iOS 처럼 길게 눌러도 contextmenu 가 없는 브라우저).
-  //   노드 래퍼의 d3-drag 가 버블 단계 터치를 삼키므로 **캡처 단계**로 받는다 — 빈 곳 길은 위 `canvasLongPress` 그대로.
-  const nodeLongPress = useNodeLongPressMenu();
+  //   노드 래퍼의 d3-drag 가 버블 단계 터치를 삼키므로 **캡처 단계**로 받는다. 빈 곳 길(`canvasLongPress`)도 d3-zoom 이 같은 식으로 삼켜 함께 넘긴다.
+  const nodeLongPress = useNodeLongPressMenu(canvasLongPress);
 
   const handleCtxClose = useCallback(() => {
     setCtxMenu(null);
@@ -3710,10 +3719,6 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
       onPointerMoveCapture={handleShiftMoveCapture}
       onPointerUpCapture={handleShiftReleaseCapture}
       onPointerCancelCapture={handleShiftReleaseCapture}
-      onTouchStart={canvasLongPress.onTouchStart}
-      onTouchMove={canvasLongPress.onTouchMove}
-      onTouchEnd={canvasLongPress.onTouchEnd}
-      onTouchCancel={canvasLongPress.onTouchCancel}
       {...nodeLongPress}
     >
       {/* §5.4 #31 (K) — 선택 초점은 이 래퍼가 구독한다. 본체가 구독하면 클릭마다 캔버스 전체가 다시 돈다. */}
@@ -3776,9 +3781,19 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
         <LinkFocusHint />
         {interiorView?.kind === 'bundle' && (bundleFiles.loading || bundleFiles.failed) && <div role={bundleFiles.failed ? 'alert' : 'status'} className="absolute left-1/2 top-4 z-30 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded bg-gray-900/95 px-3 py-2 text-[12px] text-gray-300">{bundleFiles.failed ? <button type="button" onClick={bundleFiles.retry}>{t('panel.folderList.retry')}</button> : t('panel.folderList.loadingMore', { loaded: bundleFiles.members.length, total: bundleFiles.total })}</div>}
         {interiorView?.kind === 'bundle' && <BundlePageControls page={bundlePage} count={bundleFiles.total} onChange={(page) => setBundlePageState({ id: bundleViewId, page })} />}
+        {/* §2.1 (A) — 캔버스 안에 둔다: 덮이면 함께 숨고, 안내 위의 우클릭도 캔버스의 것이다. */}
+        <CanvasStartGuide
+          dataReady={canvasDataReady}
+          agentCount={agents.length}
+          hasPlacedNodes={storeNodeIdKey !== ''}
+          menuOpen={ctxMenu !== null}
+          onCreate={openCreateMenuAtCenter}
+        />
         <CanvasControls
           activityBubblesVisible={activityBubblesVisible}
           onToggleActivityBubbles={toggleActivityBubbles}
+          onCreateAgent={openCreateMenuAtCenter}
+          createDisabled={interiorView !== null}
           onTidy={handleTidy}
           tidyBusy={tidying}
           tidyDisabled={interiorView !== null}
@@ -3792,6 +3807,7 @@ export const BubbleMap = memo(function BubbleMap(): React.JSX.Element {
           y={ctxMenu.screenY}
           canvasX={ctxMenu.canvasX}
           canvasY={ctxMenu.canvasY}
+          focusFirst={ctxMenu.focusFirst}
           onCreateCustomAgent={createCustomAgent}
           onCreateCmdAgent={createCmdAgent}
           onCreateAutoAgent={createAutoAgent}

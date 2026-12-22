@@ -14,10 +14,10 @@ export const CANVAS_ROOT_SELECTOR = '.react-flow';
 
 /**
  * 캔버스 안이지만 메뉴 자리가 아닌 것 — 노드·조작 패널(`.react-flow__panel`). §5.4 #34 — `.react-flow__nodesselection`(`pointer-events: all`)이 빠지면
- * 묶음 우클릭이 만들기 메뉴로 샌다(묶음 메뉴는 `onSelectionContextMenu`).
+ * 묶음 우클릭이 만들기 메뉴로 샌다(묶음 메뉴는 `onSelectionContextMenu`). 첫 사용 안내(§2.1)는 버튼만 뺀다 — 안내 글 위는 캔버스다.
  */
 export const CANVAS_CHROME_SELECTOR =
-  '.react-flow__node, .react-flow__nodesselection, .react-flow__controls, .react-flow__minimap, .react-flow__panel, .react-flow__attribution';
+  '.react-flow__node, .react-flow__nodesselection, .react-flow__controls, .react-flow__minimap, .react-flow__panel, .react-flow__attribution, [data-canvas-start-button]';
 
 /** 남의 판(IDE 세션 버블 지도 §5.5 #17-50)의 뿌리 표식 — 그 판도 `.react-flow` 라 표식이 없으면 지도 빈 곳 우클릭이 캔버스 만들기 메뉴를 연다. */
 export const FOREIGN_FLOW_ATTR = 'data-foreign-flow';

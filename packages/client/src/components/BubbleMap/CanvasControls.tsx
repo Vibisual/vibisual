@@ -23,6 +23,7 @@ import {
   Glyph,
   CtrlButton,
   CtrlPanel,
+  PlusIcon,
 } from './canvasControlKit.js';
 
 const ActivityBubblesIcon = (): React.JSX.Element => (
@@ -372,6 +373,10 @@ function TidySortPanel({ disabled, onPick }: {
 interface CanvasControlsProps {
   activityBubblesVisible: boolean;
   onToggleActivityBubbles: () => void;
+  /** §5.4 #13 — 우클릭 만들기 메뉴를 캔버스 가운데에 연다. */
+  onCreateAgent: () => void;
+  /** 만든 에이전트가 보이지 않는 자리(휴지통·묶음 안). */
+  createDisabled: boolean;
   /** §5.4 #33 — 버블 정리. 계산·이동은 캔버스(`BubbleMap`)가 쥐고 여기는 손잡이만 낸다((I) 기준을 함께 넘긴다). */
   onTidy: (sort: TidySort) => void;
   /** 정리 이동이 가는 중 — 연달아 눌러 애니메이션이 겹치지 않게 잠근다. */
@@ -385,7 +390,7 @@ interface CanvasControlsProps {
  * React Flow 기본 <Controls> 를 대체 — 프로젝트 디자인(다크 + blue 액센트)에 맞춘
  * 고대비 플로팅 패널. 상호작용 토글은 공식 Controls 와 동일하게 store 를 갱신한다.
  */
-export function CanvasControls({ activityBubblesVisible, onToggleActivityBubbles, onTidy, tidyBusy, tidyDisabled }: CanvasControlsProps): React.JSX.Element {
+export function CanvasControls({ activityBubblesVisible, onToggleActivityBubbles, onCreateAgent, createDisabled, onTidy, tidyBusy, tidyDisabled }: CanvasControlsProps): React.JSX.Element {
   const { t } = useTranslation();
   const store = useStoreApi();
   const isNarrow = useIsNarrowViewport();
@@ -398,6 +403,8 @@ export function CanvasControls({ activityBubblesVisible, onToggleActivityBubbles
   const toggleImmersion = useProjectImmersionStore((s) => s.toggle);
   const immersionLabel = t(immersive ? 'canvas.controls.exitImmersiveMode' : 'canvas.controls.immersiveMode');
   const immersionTitle = useTitleWithBinding(immersionLabel, 'global.projectImmersion');
+  const createLabel = t('canvas.controls.createAgent');
+  const createTitle = useTitleWithBinding(createLabel, 'canvas.createAgent');
   const isHydrating = useGraphStore((s) => (activeProject ? !!s.hydratingProjects[activeProject] : false));
   // §5.24 — 히트맵. 캔버스를 **보는 방식**을 바꾸는 것이라 줌·핏·잠금과 같은 줄에 선다.
   //   어느 축(읽기/쓰기)을 보는지는 범례가 말하므로 여기 버튼 이름은 축 중립이다.
@@ -465,6 +472,9 @@ export function CanvasControls({ activityBubblesVisible, onToggleActivityBubbles
       )}
       <div className="flex min-h-0 flex-col overflow-y-auto overscroll-contain rounded-lg">
       <CtrlPanel>
+        <CtrlButton label={createLabel} title={createTitle} onClick={onCreateAgent} disabled={createDisabled}>
+          <PlusIcon />
+        </CtrlButton>
         <CtrlButton
           label={t(activityBubblesVisible ? 'canvas.bubbleMenu.hideBubbles' : 'canvas.bubbleMenu.showBubbles')}
           onClick={onToggleActivityBubbles}

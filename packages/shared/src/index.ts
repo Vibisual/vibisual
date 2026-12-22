@@ -1051,9 +1051,7 @@ export {
   CAPTURE_BUBBLE_DEFAULTS,
   CAPTURE_SNAP,
   CAPTURE_PLAYTEST,
-  SUPPORTED_UI_LOCALES,
   LOCALE_META,
-  DEFAULT_UI_LOCALE,
   AVAILABLE_CUSTOM_MODES,
   AVAILABLE_EXECUTION_MODES,
   CMD_CLI_KINDS,
@@ -1770,6 +1768,9 @@ export type { PreviewCompareWidth } from './constants.js';
 export type { ShelfImportDraftItem, ShelfImportResult } from './constants.js';
 /** §5.5 #17-17 ⑪(a)(i) — 카드 씨앗·시작 카드가 공유하는 모양. */
 export type { VisualKindPreset, VisualSceneTemplate, GoalFlowTemplate, GoalFlowTemplateStep, SceneTemplateMerge } from './constants.js';
+
+// ─── §4 UI 언어 — 지원 목록 · OS 언어 기본값 ───
+export { SUPPORTED_UI_LOCALES, DEFAULT_UI_LOCALE, resolveOsUiLocale } from './uiLocale.js';
 
 // ─── §5.5 #17-17 ⑪(l) 무대 블록 — 코드블록처럼 끼워 넣는 진행 신고 ───
 // 서버가 스트림에서 수확할 때와 클라가 대화에 그릴 때가 **같은 답**을 내야 하므로 파서는 여기 한 벌뿐이다.

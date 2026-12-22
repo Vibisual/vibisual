@@ -11,22 +11,6 @@ import { AGENT_AUTH_POSIX, agentPowershellRequest, type AgentRuleShell } from '.
 
 // ─── UI 다국어 (i18n) ───
 
-/** 지원 UI 로케일 목록 — 메뉴 표시 순서와 동일 (Claude 공식 언어 스위처 기준) */
-export const SUPPORTED_UI_LOCALES: readonly UiLocale[] = [
-  'en',
-  'fr',
-  'de',
-  'hi',
-  'id',
-  'it',
-  'ja',
-  'ko',
-  'pt-BR',
-  'es-419',
-  'es',
-  'zh-CN',
-] as const;
-
 /** 로케일별 메타데이터 */
 export const LOCALE_META: Record<UiLocale, { nativeName: string }> = {
   en: { nativeName: 'English' },
@@ -42,9 +26,6 @@ export const LOCALE_META: Record<UiLocale, { nativeName: string }> = {
   es: { nativeName: 'Español' },
   'zh-CN': { nativeName: '中文' },
 };
-
-/** 기본 UI 언어 (미설정 체크포인트·첫 페인트 기준 — 영어 고정) */
-export const DEFAULT_UI_LOCALE: UiLocale = 'en';
 
 // ─── 네트워크 ───
 

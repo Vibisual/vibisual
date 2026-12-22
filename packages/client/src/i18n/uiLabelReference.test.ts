@@ -41,6 +41,12 @@ interface LabelReference {
 
 const LABEL_REFERENCES: readonly LabelReference[] = [
   {
+    // §5.4 #13 — 가이드의 Agents 칸. 캔버스 조작 줄의 [에이전트 만들기] 버튼을 가리키므로 버튼 라벨에서 받아 적는다.
+    key: 'panel.guide.agents.customD',
+    slots: { create: 'canvas.controls.createAgent' },
+    forbidden: ['Create agent'],
+  },
+  {
     // §5.4 #36 (I) — 앱 작업 보기의 접힌 개수 점 툴팁. 모두 보이게 하는 메뉴 줄([작업 파일 위주로 보기])을 가리키는데,
     // 그 메뉴 이름도 로케일마다 번역되므로 메뉴 라벨에서 받아 적는다.
     key: 'canvas.appWork.foldedHint',

@@ -32,6 +32,11 @@ describe('isCanvasSurfaceTarget — 캔버스에서 시작한 손짓만', () => 
       expect(isCanvasSurfaceTarget(targetInside(chrome, 'react-flow'))).toBe(false);
     }
   });
+
+  it('첫 사용 안내는 버튼만 자기 것이다 — 오래 눌러도 메뉴가 두 번 열리지 않는다', () => {
+    expect(isCanvasSurfaceTarget(targetInside('[data-canvas-start-button]', 'react-flow'))).toBe(false);
+    expect(isCanvasSurfaceTarget(targetInside('[data-canvas-start-guide]', 'react-flow'))).toBe(true);
+  });
 });
 
 describe('isCanvasSurfaceTarget — 캔버스를 덮고 선 창들', () => {

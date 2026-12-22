@@ -62,6 +62,15 @@ describe('시작 진입점은 가볍다', () => {
     }
   });
 
+  it('값으로 가져오는 shared 는 언어 판정 한 장뿐이고, 그 파일은 다른 모듈을 끌고 오지 않는다', () => {
+    const leaves = [...closure.values()].flatMap((src) => staticImports(src))
+      .filter((imp) => imp.from.startsWith('@vibisual/shared') && !imp.typeOnly)
+      .map((imp) => imp.from);
+    expect([...new Set(leaves)]).toEqual(['@vibisual/shared/uiLocale']);
+    const leaf = code(resolve(MAIN_DIR, '../../../shared/src/uiLocale.ts'));
+    expect(staticImports(leaf).filter((imp) => !imp.typeOnly)).toEqual([]);
+  });
+
   it('본체는 동적으로만 읽는다', () => {
     expect(bootstrap).toContain("await import('./index')");
     expect(staticImports(bootstrap).some((i) => i.from === './index' && !i.typeOnly)).toBe(false);
@@ -70,7 +79,7 @@ describe('시작 진입점은 가볍다', () => {
   it('닿는 모듈이 예상한 범위다(새 의존이 끼면 이 목록부터 본다)', () => {
     const names = [...closure.keys()].map((f) => f.slice(MAIN_DIR.length + 1).replace(/\\/g, '/')).sort();
     expect(names).toEqual([
-      'appMessageBox.ts', 'appMessagePage.ts', 'bootErrors.ts', 'bootstrap.ts', 'consentStrings.ts', 'crashLog.ts', 'folderOpenArgs.ts', 'hookLifecycle.ts',
+      'appMessageBox.ts', 'appMessagePage.ts', 'bootErrors.ts', 'bootstrap.ts', 'crashLog.ts', 'folderOpenArgs.ts', 'hookLifecycle.ts',
       'mainStallLog.ts', 'splashCache.ts', 'splashPage.ts', 'splashPolicy.ts', 'splashStrings.ts', 'splashWindow.ts', 'windowCloak.ts',
     ]);
   });
@@ -185,6 +194,9 @@ describe('본체 쪽 배선', () => {
   it('부팅 진척을 스플래시로 흘리고, 서버 코어가 끝나면 창구를 걷는다', () => {
     expect(mainIndex).toContain('setBootProgressSink((progress) => bootSplash?.boot(progress));');
     const run = mainIndex.indexOf('const handle = await runServer();');
+    // 서버가 저장된 언어를 살피기 전에 OS 언어가 들어가 있어야 한다(없으면 본체만 영어로 뜬다).
+    expect(mainIndex.indexOf('setOsUiLocale(app.getLocale());')).toBeGreaterThan(-1);
+    expect(mainIndex.indexOf('setOsUiLocale(app.getLocale());')).toBeLessThan(run);
     expect(mainIndex.slice(run, run + 200)).toContain('setBootProgressSink(null);');
   });
 

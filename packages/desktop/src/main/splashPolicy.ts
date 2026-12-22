@@ -1,11 +1,11 @@
 // SCENARIO.md §3.7 · §9 「시작 화면(스플래시)」 — 판정만 든 순수 모듈. 시작 진입점이 스플래시를 먼저 띄우고 본체 창은 숨긴 채 준비가 끝나면 보인다
 // (실측: 시작 뒤 약 10초간 아무것도 안 보이다 창이 뜬 뒤 첫 3초에 0.2~2.9초 멈췄다).
 // electron 을 부르지 않는다(타입만) — 세 OS 가지와 공개 판정을 개발기에서 단위 시험한다. 창 만들기·메시지는 `splashWindow.ts`·`mainReveal.ts`.
-// `@vibisual/shared` 도 타입만 가져온다 — 이 파일은 시작 진입점 청크에 실린다(`splashStrings.ts` 머리 주석).
+// `@vibisual/shared` 도 타입만 가져온다(값은 언어 판정 한 장 `/uiLocale` 뿐) — 이 파일은 시작 진입점 청크에 실린다(`splashStrings.ts` 머리 주석).
 
 import type { BrowserWindowConstructorOptions } from 'electron';
 import type { AppThemeKind, BootProgress } from '@vibisual/shared';
-import { consentLocale } from './consentStrings';
+import { resolveOsUiLocale } from '@vibisual/shared/uiLocale';
 import { fillSplash, isSplashLocale, type SplashLocale, type SplashStrings } from './splashStrings';
 
 /** 창 크기(DIP). 가운데 한 장 — 본체 창(1440×900)보다 한참 작아 본체가 뜨면 그 뒤에 가린다. */
@@ -124,11 +124,10 @@ export function splashDoneView(strings: SplashStrings): SplashView {
 
 // ─── 언어 · 색 ──────────────────────────────────────────────────────────────
 
-/** 지난 실행이 남긴 UI 언어가 있으면 그것, 없으면 OS 언어(동의 창과 같은 판정 — `consentLocale`). */
+/** 지난 실행이 남긴 UI 언어가 있으면 그것, 없으면 OS 언어(동의 창·본체와 같은 판정 — `resolveOsUiLocale`). */
 export function resolveSplashLocale(cached: string | null | undefined, osLocale: string): SplashLocale {
   if (isSplashLocale(cached)) return cached;
-  const fromOs = consentLocale(osLocale);
-  return isSplashLocale(fromOs) ? fromOs : 'en';
+  return resolveOsUiLocale(osLocale);
 }
 
 /** 스플래시를 칠할 색. 바탕은 테마의 창 바탕(본체 창과 같은 값), 글자는 테마의 밝기 계열에서. */

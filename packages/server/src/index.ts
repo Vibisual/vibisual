@@ -12,7 +12,7 @@ import { computeDelegationStrip, applyDelegationStrip, resolveEdgeCommandMode, r
 import { randomUUID } from 'node:crypto';
 import { exec, execFile, spawn, type ChildProcess } from 'node:child_process';
 import multer from 'multer';
-import { DEFAULT_PORT, SESSION_SCAN_INTERVAL, FILE_EXISTENCE_CHECK_INTERVAL, SATELLITE_TYPES, IFRAME_PROXY_PATH, AGENT_IDLE_THRESHOLD_MS, AGENT_IDLE_SWEEP_INTERVAL_MS, INTERRUPT_RECONCILE_INTERVAL_MS, ZOMBIE_EXECUTING_GRACE_MS, SUBAGENT_DORMANT_IDLE_MS, SESSION_PROBE_INTERVAL_MS, TASK_EDGE_DISPATCH_DEFAULT_TIMEOUT_MS, TASK_EDGE_CRITIQUE_MAX_REWORK_LIMIT, TASK_EDGE_DEFAULTS, TASK_EDGE_AUTO_REWORK_COMMAND_LABEL, SUPPORTED_UI_LOCALES, CONTI_AGENT_RULES, RULES_HISTORY_MAX, CANVAS_CLIPBOARD_SCHEMA_VERSION, AGENT_CARD_ENV_BASE, AGENT_CARD_ENV_TOKEN, buildAgentFeedbackBlock, AGENT_FEEDBACK_SUMMARY_ITEM_MAX, CLAUDE_USAGE_POLL_INTERVAL_MS, CLAUDE_AUTH_POLL_INTERVAL_MS, CLAUDE_ACCOUNT_DEFAULT_ID, isClaudeAccountId, isClaudeAccountSlotDirName, CLAUDE_AUTO_UPDATE_BOOT_DELAY_MS, HOOK_TRANSPORT_REFRESH_DELAY_MS, SESSION_GOAL_TEXT_MAX, SESSION_GOAL_STEP_SKILLS_MAX, buildSessionGoalRules, buildSessionGoalState, buildSessionGoalProtocol, CONTEXT_SOURCE_IDS, CONTEXT_PLUGIN_ID_PREFIX, CONTEXT_PREVIEW_MAX_CHARS, CONTEXT_SCOPE_LEVELS, estimateTokens, VERIFICATION_VERDICT_SCHEMA_GUIDE, COST_MAP_SWEEP_INTERVAL_MS, normalizeTodoStatus, BUILTIN_SLASH_COMMANDS,
+import { DEFAULT_PORT, SESSION_SCAN_INTERVAL, FILE_EXISTENCE_CHECK_INTERVAL, SATELLITE_TYPES, IFRAME_PROXY_PATH, AGENT_IDLE_THRESHOLD_MS, AGENT_IDLE_SWEEP_INTERVAL_MS, INTERRUPT_RECONCILE_INTERVAL_MS, ZOMBIE_EXECUTING_GRACE_MS, SUBAGENT_DORMANT_IDLE_MS, SESSION_PROBE_INTERVAL_MS, TASK_EDGE_DISPATCH_DEFAULT_TIMEOUT_MS, TASK_EDGE_CRITIQUE_MAX_REWORK_LIMIT, TASK_EDGE_DEFAULTS, TASK_EDGE_AUTO_REWORK_COMMAND_LABEL, SUPPORTED_UI_LOCALES, resolveOsUiLocale, CONTI_AGENT_RULES, RULES_HISTORY_MAX, CANVAS_CLIPBOARD_SCHEMA_VERSION, AGENT_CARD_ENV_BASE, AGENT_CARD_ENV_TOKEN, buildAgentFeedbackBlock, AGENT_FEEDBACK_SUMMARY_ITEM_MAX, CLAUDE_USAGE_POLL_INTERVAL_MS, CLAUDE_AUTH_POLL_INTERVAL_MS, CLAUDE_ACCOUNT_DEFAULT_ID, isClaudeAccountId, isClaudeAccountSlotDirName, CLAUDE_AUTO_UPDATE_BOOT_DELAY_MS, HOOK_TRANSPORT_REFRESH_DELAY_MS, SESSION_GOAL_TEXT_MAX, SESSION_GOAL_STEP_SKILLS_MAX, buildSessionGoalRules, buildSessionGoalState, buildSessionGoalProtocol, CONTEXT_SOURCE_IDS, CONTEXT_PLUGIN_ID_PREFIX, CONTEXT_PREVIEW_MAX_CHARS, CONTEXT_SCOPE_LEVELS, estimateTokens, VERIFICATION_VERDICT_SCHEMA_GUIDE, COST_MAP_SWEEP_INTERVAL_MS, normalizeTodoStatus, BUILTIN_SLASH_COMMANDS,
 } from '@vibisual/shared';
 import type { HookEventPayload, WSMessage, SubAgentStreamEvent, QueuedCommand, SessionTokenData, PipelineType, AgentConfig, TaskEdge, TaskEdgeForwardMode, TaskEdgeKind, TaskEdgeMessageFormat, TaskEdgeReturnFormat, TaskEdgePriority, TaskEdgeCritiqueTiming, TaskEdgeCritiqueAuthority, TaskEdgeCommandMode, SubAgentHistoryItem, UiLocale, PermissionDecision, RulesHistoryEntry, Conti, CanvasClipboardPayload, CanvasPasteResponse, AskUserQuestionDecision, AskUserQuestionAnswer, AskUserQuestionOption, AskUserQuestionItem, AskUserQuestionToolInput, AgentReport, AgentQuestions, AgentQuestionItem, AgentReview, AgentList, AgentFeedback, AgentFeedbackTargetType, AgentFeedbackVerdict, ClaudeUsageInfo, ClaudeAuthStatus, ClaudeAccountsState, VerificationVerdict, VerificationKind, VerificationAttempt, EscalationReason, AutoAgentRun, ShelfItemKind, ChatCommandTarget, ChatCommandSession } from '@vibisual/shared';
 import { LOCAL_MODEL_CATALOG_SORTS } from '@vibisual/shared';
@@ -572,6 +572,11 @@ const previewControlBroker = new PreviewControlBroker(broadcast);
 /** desktop main 이 직접 띄우는 네이티브 대화상자·OS 알림의 언어. main 에서는 i18next 를 못 쓰므로 언어만 읽어 `main/strings.ts` 표에서 문구를 고른다. */
 export function getUiLocale(): UiLocale {
   return graphManager.getUiLocale();
+}
+/** §4 언어 기본값 — desktop main 이 `runServer()` 앞에서 넣는 OS 언어. 저장된 언어가 없을 때만 쓴다(넣지 않으면 영어 씨앗). */
+let osUiLocale: UiLocale | null = null;
+export function setOsUiLocale(osLocale: string): void {
+  osUiLocale = resolveOsUiLocale(osLocale);
 }
 /** §4 폴더 우클릭으로 프로젝트 열기 — desktop main 이 OS 메뉴를 적고(바람), 적은 결과를 돌려준다(상태 → 옵션창). */
 const folderContextMenu = new FolderContextMenuService(() => graphManager.getUiLocale());
@@ -19187,6 +19192,7 @@ export async function runServer(): Promise<RunServerHandle> {
   {
     const savedUiLocale = userDefaultsService.get().appearance?.uiLocale;
     if (savedUiLocale && SUPPORTED_UI_LOCALES.includes(savedUiLocale)) graphManager.setUiLocale(savedUiLocale);
+    else if (osUiLocale) graphManager.seedUiLocale(osUiLocale); // 저장된 언어가 없다 — OS 언어가 씨앗이다
   }
 
   // Lazy boot: project.json 메타만 읽어 stub 등록, 체크포인트 본문은 hydrate 때까지 안 읽는다.
@@ -19261,6 +19267,7 @@ export async function runServer(): Promise<RunServerHandle> {
     if (hydratedCount > 0 && !userDefaultsService.get().appearance?.uiLocale) {
       void userDefaultsService.update({ appearance: { uiLocale: graphManager.getUiLocale() } }).catch(() => {});
     }
+    if (osUiLocale) graphManager.settleUiLocale();
     // meta 가 없는데 openProjects 에만 남은 경로 청소(정규화 경로 매칭).
     // §3.2.1-4 손실방지 — 메타를 못 읽어도 경로가 실재하면 크래시로 project.json 이 반파됐을 수 있어 지우지 않고 다음 부팅에 재시도한다. 경로 자체가 사라진 것만 영구 청소한다(무조건 지우면 멀쩡한 프로젝트가 목록에서 영영 빠진다).
     const metaKeys = new Set(metas.map((m) => np(m.project.path)));

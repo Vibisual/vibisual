@@ -13,7 +13,7 @@ import { startHookIngress, type HookIngressHandle } from './hookIngress/ingressH
 import { createInjector } from './hookIngress/injector';
 // §3.7 — 훅 입구 워커. electron-vite 가 별도 청크로 묶어 같은 프로세스의 스레드로 띄운다(child spawn 아님).
 import createHookIngressWorker from './hookIngress/ingressWorker?nodeWorker';
-import { releaseStartupJobs, unloadAllLocalModels, runServer, resolveAppMediaFile, resolveWorkspaceMediaStreamFile, shutdownDiskWriteQueue, flushPendingDiskWritesSync, getDiskWriteQueueStats, flushPendingStreamWrites, flushPendingCheckpointSave, hasPendingCheckpointSave, setBroadcastSink, setHookListenerPort, setHookListenerToken, setHookListenerIdentityFile, setHookHandlerPath, setEngineBridgeSourceDir, setCodexHookContext, setDebugLogDir, ensureHooksInstalledEverywhere, syncUsageCollectorAtBoot, syncCodexHooksAtBoot, retireVibisualHooks, recordDiagnostic, subAgentManager, stopAllPlays, closeStaticHost, setCmdTerminalController, setCmdBlockedNotifier, setWorkspaceTrash, setMicSettingsOpener, getUiLocale, getHookPolicyState, subscribeHookPolicy, summarizeMainTasks, getMainLoadContext } from '@vibisual/server';
+import { releaseStartupJobs, unloadAllLocalModels, runServer, resolveAppMediaFile, resolveWorkspaceMediaStreamFile, shutdownDiskWriteQueue, flushPendingDiskWritesSync, getDiskWriteQueueStats, flushPendingStreamWrites, flushPendingCheckpointSave, hasPendingCheckpointSave, setBroadcastSink, setHookListenerPort, setHookListenerToken, setHookListenerIdentityFile, setHookHandlerPath, setEngineBridgeSourceDir, setCodexHookContext, setDebugLogDir, ensureHooksInstalledEverywhere, syncUsageCollectorAtBoot, syncCodexHooksAtBoot, retireVibisualHooks, recordDiagnostic, subAgentManager, stopAllPlays, closeStaticHost, setCmdTerminalController, setCmdBlockedNotifier, setWorkspaceTrash, setMicSettingsOpener, getUiLocale, setOsUiLocale, getHookPolicyState, subscribeHookPolicy, summarizeMainTasks, getMainLoadContext } from '@vibisual/server';
 import { IFRAME_PROXY_PATH, WORKSPACE_SITE_PATH, WORKSPACE_MEDIA_PATH, appIdOfMediaPath, isAppContentPath, isAppMediaPath, workspaceMediaMime } from '@vibisual/shared';
 import { setupIpc, type IpcHub } from './ipc';
 import { startBackendBeforeWindow } from './backendStartup';
@@ -583,6 +583,8 @@ async function bootBackend(): Promise<void> {
       };
     },
   });
+  // §4 — 저장된 UI 언어가 없으면 본체도 동의 창·시작 화면처럼 OS 언어로 뜬다.
+  setOsUiLocale(app.getLocale());
   // server 코어를 in-process 구동 — HTTP listen / ws 없이 Express app 만 받는다.
   const handle = await runServer();
   // §9 「시작 화면(스플래시)」 — 서버 코어의 복원은 끝났다. 진척 창구를 걷고, 바깥 에이전트가 닿을 길(훅 리스너·설치)을 연다.

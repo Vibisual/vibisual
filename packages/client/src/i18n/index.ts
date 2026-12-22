@@ -1,7 +1,7 @@
 import i18n from 'i18next';
 import type { BackendModule } from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import { DEFAULT_UI_LOCALE, SUPPORTED_UI_LOCALES } from '@vibisual/shared';
+import { DEFAULT_UI_LOCALE, SUPPORTED_UI_LOCALES, resolveOsUiLocale } from '@vibisual/shared';
 import type { UiLocale } from '@vibisual/shared';
 import { pluginLocaleResources } from '@vibisual/plugins/locales';
 import en from './locales/en.json';
@@ -79,12 +79,16 @@ function rememberLocale(locale: string): void {
   try { globalThis.localStorage?.setItem(LAST_LOCALE_KEY, locale); } catch { /* 저장소가 막힌 창 — 다음에 영어로 시작할 뿐이다 */ }
 }
 
-/** 첫 렌더 전에 부른다 — 지난번 언어를 읽어 두면 영어가 한 번 비쳤다 바뀌지 않는다. 못 읽으면 영어로 시작한다. */
-export async function restoreUiLocale(): Promise<void> {
+/**
+ * 첫 렌더 전에 부른다 — 지난번 언어를 읽어 두면 영어가 한 번 비쳤다 바뀌지 않는다. 못 읽으면 영어로 시작한다.
+ * 지난번이 없으면(첫 실행) OS 언어다(§4) — 서버의 기본값·동의 창·시작 화면과 같은 함수라 스냅샷이 와도 뒤집히지 않는다.
+ */
+export async function restoreUiLocale(osLocale: string | undefined = globalThis.navigator?.language): Promise<void> {
   let last: string | null = null;
   try { last = globalThis.localStorage?.getItem(LAST_LOCALE_KEY) ?? null; } catch { /* 위와 같다 */ }
-  if (last === null || last === i18n.language || !(SUPPORTED_UI_LOCALES as readonly string[]).includes(last)) return;
-  try { await i18n.changeLanguage(last); } catch { /* 영어로 시작한다 */ }
+  const start = (SUPPORTED_UI_LOCALES as readonly string[]).includes(last ?? '') ? last! : resolveOsUiLocale(osLocale);
+  if (start === i18n.language) return;
+  try { await i18n.changeLanguage(start); } catch { /* 영어로 시작한다 */ }
 }
 
 /**

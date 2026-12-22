@@ -40,6 +40,12 @@ export function toggleSubmenuPin(state: SubmenuState, key: SubmenuKey): SubmenuS
   return { open: key, pinned: true };
 }
 
+/** 키로 폈다 — 마우스가 지나가도 닫히지 않게 고정으로 연다. 이미 열려 있으면 고정만 한다. */
+export function openSubmenuByKey(state: SubmenuState, key: SubmenuKey): SubmenuState {
+  if (state.open === key && state.pinned) return state;
+  return { open: key, pinned: true };
+}
+
 /** 서브메뉴 없는 항목 위 → 고정도 푼다. 고정 칸은 `mouseleave` 로 안 닫히므로 이 손잡이가 맡는다. */
 export function hoverPlainItem(state: SubmenuState): SubmenuState {
   if (state.open === null && !state.pinned) return state;

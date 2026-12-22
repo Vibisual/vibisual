@@ -79,3 +79,50 @@ describe('§4 UI 언어 — 재시작 뒤 프로젝트의 옛 언어가 앱 언�
     expect(manager.getBroadcastSnapshot().uiLocale).toBe('ko');
   });
 });
+
+describe('§4 UI 언어 — 저장된 언어가 없으면 OS 언어', () => {
+  it('첫 실행은 OS 언어로 서고, 처음 여는 폴더도 그 언어를 물려받는다', () => {
+    const manager = new ProjectGraphManager();
+    manager.seedUiLocale('ko');
+    manager.settleUiLocale();
+    expect(manager.getSnapshot().uiLocale).toBe('ko');
+
+    const info = manager.registerProject(tmpProject('os-first'));
+    expect(manager.getSnapshot().uiLocale).toBe('ko');
+    expect(manager.toProjectCheckpoint(info.name).uiLocale).toBe('ko');
+  });
+
+  it('저장된 값이 늘 이긴다 — 고른 언어도, 부팅 때 복원한 프로젝트의 언어도', () => {
+    const chosen = new ProjectGraphManager();
+    chosen.setUiLocale('en');
+    chosen.seedUiLocale('ko');
+    expect(chosen.getUiLocale()).toBe('en');
+
+    const cp = savedCheckpoint('os-saved', 'en');
+    const restored = new ProjectGraphManager();
+    restored.seedUiLocale('ko');
+    restored.restoreFromCheckpoint(cp);
+    restored.settleUiLocale();
+    expect(restored.getUiLocale()).toBe('en');
+    expect(restored.getSnapshot().uiLocale).toBe('en');
+  });
+
+  it('부팅이 끝난 뒤 여는 옛 프로젝트의 언어는 쓰던 화면을 뒤집지 않는다', () => {
+    const cp = savedCheckpoint('os-late', 'en');
+    const manager = new ProjectGraphManager();
+    manager.seedUiLocale('ko');
+    manager.settleUiLocale();
+    manager.restoreFromCheckpoint(cp);
+    expect(manager.getUiLocale()).toBe('ko');
+    expect(manager.getSnapshot().uiLocale).toBe('ko');
+  });
+
+  it('OS 언어로 선 뒤 고른 언어가 그것을 이긴다', () => {
+    const manager = new ProjectGraphManager();
+    manager.seedUiLocale('ko');
+    manager.settleUiLocale();
+    expect(manager.setUiLocale('ja')).toBe(true);
+    manager.seedUiLocale('ko');
+    expect(manager.getUiLocale()).toBe('ja');
+  });
+});

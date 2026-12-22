@@ -371,6 +371,12 @@ export const COMMANDS = {
     defaultBinding: 'Ctrl+V',
     labelKey: 'common.shortcuts.cmd.canvas.paste',
   },
+  // §5.4 #13 — 우클릭 만들기 메뉴를 화면 가운데에 연다(새 만들기 경로 ❌).
+  'canvas.createAgent': {
+    scope: 'canvas',
+    defaultBinding: 'Ctrl+Shift+A',
+    labelKey: 'common.shortcuts.cmd.canvas.createAgent',
+  },
   // §5.4 #34 — 고른 것을 지운다(`Backspace` 는 일부러 없다). window 리스너로 받지 마라 — 스코프·IME 판정이 없어 IDE 창·팝업 안의
   //   지우기가 캔버스 버블을 지운다(실측 2026-09-11). 이 표로는 `canvas` 밖·입력칸·`Ctrl+Delete` 에서 울리지 않는다.
   'canvas.deleteSelection': {

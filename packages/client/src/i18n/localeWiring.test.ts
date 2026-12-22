@@ -90,16 +90,26 @@ describe('언어 바꾸기', () => {
     expect(remembered).toBe('ko');
     await i18n.changeLanguage('en');
     kept.set('vibisual.uiLocale', remembered ?? '');
-    await restoreUiLocale();
+    await restoreUiLocale('ja-JP');
     expect(i18n.language).toBe('ko');
     expect(i18n.t('common.close')).toBe(korean);
   });
 
-  it('기억한 언어가 없거나 모르는 언어면 영어로 시작한다', async () => {
-    await restoreUiLocale();
+  it('영어를 쓰던 사람은 OS 언어가 달라도 영어로 시작한다', async () => {
+    kept.set('vibisual.uiLocale', 'en');
+    await restoreUiLocale('ko-KR');
     expect(i18n.language).toBe('en');
+  });
+
+  it('기억한 언어가 없거나 모르는 언어면 OS 언어로, 지원하지 않는 OS 언어면 영어로 시작한다', async () => {
+    await restoreUiLocale('sw-KE');
+    expect(i18n.language).toBe('en');
+    await restoreUiLocale('');
+    expect(i18n.language).toBe('en');
+    await restoreUiLocale('pt-PT');
+    expect(i18n.language).toBe('pt-BR');
     kept.set('vibisual.uiLocale', 'xx');
-    await restoreUiLocale();
-    expect(i18n.language).toBe('en');
+    await restoreUiLocale('ko-KR');
+    expect(i18n.language).toBe('ko');
   });
 });

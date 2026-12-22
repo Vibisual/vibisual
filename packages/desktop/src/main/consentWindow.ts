@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { app, BrowserWindow } from 'electron';
 import { showAppMessageBox } from './appMessageBox';
 import { consentDocuments, type ConsentDocuments } from './consentDocuments';
-import { consentLocale, consentStrings, CONSENT_LANGUAGES } from './consentStrings';
+import { resolveOsUiLocale } from '@vibisual/shared';
+import { consentStrings, CONSENT_LANGUAGES } from './consentStrings';
 import { consentRecordPaths, restoreCurrentConsent, saveConsent } from './consentRecord';
 import { CONSENT_ACTION_ORIGIN, CONSENT_WINDOW, consentPage } from './consentPage';
 import { coverFirstShow } from './windowCloak';
@@ -82,7 +83,7 @@ function askConsent(documents: ConsentDocuments, recordPath: string, initialLoca
  */
 export async function ensureDesktopConsent(options: { onPrompt?: () => void } = {}): Promise<boolean> {
   if (!app.isPackaged) return true;
-  const locale = consentLocale(app.getLocale());
+  const locale = resolveOsUiLocale(app.getLocale());
   const prompting = (): void => {
     try { options.onPrompt?.(); } catch (error) { console.error('[consent] onPrompt failed:', error); }
   };

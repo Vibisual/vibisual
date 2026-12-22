@@ -12,6 +12,7 @@ export const COMMAND_LABEL_EN: Record<CommandId, string> = {
   'global.reopenClosedTab': 'Reopen closed tab',
   'canvas.copy': 'Copy selection',
   'canvas.paste': 'Paste',
+  'canvas.createAgent': 'Create agent',
   'canvas.deleteSelection': 'Delete selection',
   'bookmark.assign': 'Assign bookmark slot',
   'bookmark.jump': 'Jump to bookmark slot',

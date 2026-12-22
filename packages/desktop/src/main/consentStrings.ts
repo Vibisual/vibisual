@@ -1,5 +1,6 @@
 // The consent window opens before the renderer and its i18n instance are ready.
 // Keep its strings local to the main process, just like main/strings.ts.
+import { resolveOsUiLocale, type UiLocale } from '@vibisual/shared';
 
 export interface ConsentStrings {
   title: string;
@@ -34,8 +35,6 @@ export const CONSENT_LANGUAGES = [
   { locale: 'id', name: 'Bahasa Indonesia', file: 'license_id_ID.txt' },
   { locale: 'hi', name: 'हिन्दी', file: 'license_hi_IN.txt' },
 ] as const;
-
-type ConsentLocale = (typeof CONSENT_LANGUAGES)[number]['locale'];
 
 const en: ConsentStrings = {
   title: 'Welcome to Vibisual',
@@ -253,33 +252,10 @@ const hi: ConsentStrings = {
   version: 'अंतिम उपयोगकर्ता लाइसेंस अनुबंध {version}',
 };
 
-const TABLE: Record<ConsentLocale, ConsentStrings> = {
+const TABLE: Record<UiLocale, ConsentStrings> = {
   en, ko, ja, 'zh-CN': zhCN, de, fr, es, 'es-419': es419, 'pt-BR': ptBR, it, id, hi,
 };
 
-const LATIN_AMERICAN_SPANISH_REGIONS = new Set([
-  '419', 'ar', 'bo', 'br', 'bz', 'cl', 'co', 'cr', 'cu', 'do', 'ec', 'gt',
-  'hn', 'mx', 'ni', 'pa', 'pe', 'pr', 'py', 'sv', 'us', 'uy', 've',
-]);
-
-/** Select the closest supported language from an OS locale; fall back to English. */
-export function consentLocale(locale: string): string {
-  const normalized = locale.trim().replace(/_/g, '-').replace(/[.@].*$/, '').toLowerCase();
-  const exact = CONSENT_LANGUAGES.find(({ locale: supported }) => supported.toLowerCase() === normalized);
-  if (exact) return exact.locale;
-
-  const [language, ...subtags] = normalized.split('-');
-  if (language === 'zh') return 'zh-CN';
-  if (language === 'pt') return 'pt-BR';
-  if (language === 'es') {
-    // A script subtag can precede the region (for example es-Latn-MX).
-    const region = subtags.find((subtag) => /^[a-z]{2}$|^\d{3}$/.test(subtag));
-    return region && LATIN_AMERICAN_SPANISH_REGIONS.has(region) ? 'es-419' : 'es';
-  }
-
-  return CONSENT_LANGUAGES.find(({ locale: supported }) => supported === language)?.locale ?? 'en';
-}
-
 export function consentStrings(locale: string): ConsentStrings {
-  return TABLE[consentLocale(locale) as ConsentLocale];
+  return TABLE[resolveOsUiLocale(locale)];
 }

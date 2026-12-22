@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useLongPress } from '../../hooks/useIsMobile.js';
+import { useLongPress, type LongPressHandlers } from '../../hooks/useIsMobile.js';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { useRefLinkDragStore } from '../../stores/refLinkDrag.js';
-import type { ClosestTarget } from './canvasSurface.js';
+import { isCanvasSurfaceTarget, type ClosestTarget } from './canvasSurface.js';
 
 /**
  * §4 · §5.4 #34 — 버블·노드 위 길게 누르기 = 우클릭 메뉴(터치에만 — iOS Safari 는 길게 눌러도 `contextmenu` 를 주지 않는다).
@@ -66,7 +66,7 @@ interface TouchSession {
   /** 누른 자리(화면 좌표) — 흉내 이벤트를 삼킬 자리. */
   x: number;
   y: number;
-  /** 길게 누르기가 노드 위에서 다 찼다(우리가 쐈거나, 브라우저가 이미 줬다). */
+  /** 길게 누르기가 노드나 빈 캔버스 위에서 다 찼다(우리가 쐈거나, 브라우저가 이미 줬다). */
   fired: boolean;
   /** 브라우저가 스스로 `contextmenu` 를 줬다(안드로이드). */
   native: boolean;
@@ -74,14 +74,20 @@ interface TouchSession {
 
 const IDLE_SESSION: TouchSession = { active: false, x: 0, y: 0, fired: false, native: false };
 
-/** 캔버스 컨테이너에 그대로 펼쳐 넣는 **캡처 단계** 터치 핸들러 묶음. */
-export function useNodeLongPressMenu(): NodeLongPressCaptureHandlers {
+/**
+ * 캔버스 컨테이너에 그대로 펼쳐 넣는 **캡처 단계** 터치 핸들러 묶음. `blankCanvas` 는 빈 곳을 길게 누르는 손잡이다 —
+ * 빈 곳의 d3-zoom 도 버블 단계 `touchstart` 를 끊어, 여기서 함께 받지 않으면 contextmenu 를 주지 않는 브라우저(iOS)에서 메뉴가 안 열린다.
+ */
+export function useNodeLongPressMenu(blankCanvas: LongPressHandlers): NodeLongPressCaptureHandlers {
   const session = useRef<TouchSession>({ ...IDLE_SESSION });
   const guard = useRef<NodeLongPressGhostGuard | null>(null);
 
   const openAt = useCallback((x: number, y: number, target: EventTarget | null): void => {
     const s = session.current;
-    if (!s.active || !isNodeLongPressTarget(target)) return;
+    if (!s.active) return;
+    // 빈 곳의 메뉴는 `blankCanvas` 가 연다 — 여기서는 뗄 때의 흉내 누름이 그 메뉴를 도로 닫지 않게 표시만 한다.
+    if (isCanvasSurfaceTarget(target)) { s.fired = true; return; }
+    if (!isNodeLongPressTarget(target)) return;
     // ③ 연결선을 끄는 중이면 그 손짓의 몫이다.
     if (useGraphStore.getState().taskEdgeDrag || useRefLinkDragStore.getState().drag) return;
     s.fired = true;
@@ -99,6 +105,7 @@ export function useNodeLongPressMenu(): NodeLongPressCaptureHandlers {
   }, []);
   // 넷 다 `useCallback` 으로 굳은 손잡이다(묶음 객체는 그리기마다 새로 오므로 낱개로 받는다).
   const { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel } = useLongPress(openAt);
+  const { onTouchStart: blankStart, onTouchMove: blankMove, onTouchEnd: blankEnd, onTouchCancel: blankCancel } = blankCanvas;
 
   useEffect(() => {
     // ① 브라우저가 주는 메뉴 요청 — 먼저 오면 표시만 하고(그 요청이 메뉴를 연다), 우리가 쏜 뒤에 오면 삼킨다.
@@ -149,16 +156,22 @@ export function useNodeLongPressMenu(): NodeLongPressCaptureHandlers {
           ? { active: true, x: touch.clientX, y: touch.clientY, fired: false, native: false }
           : { ...IDLE_SESSION };
         onTouchStart(e);
+        blankStart(e);
       },
-      onTouchMoveCapture: onTouchMove,
+      onTouchMoveCapture: (e: React.TouchEvent): void => {
+        onTouchMove(e);
+        blankMove(e);
+      },
       onTouchEndCapture: (e: React.TouchEvent): void => {
         finish();
         onTouchEnd(e);
+        blankEnd(e);
       },
       onTouchCancelCapture: (e: React.TouchEvent): void => {
         finish();
         onTouchCancel(e);
+        blankCancel(e);
       },
     };
-  }, [onTouchStart, onTouchMove, onTouchEnd, onTouchCancel]);
+  }, [onTouchStart, onTouchMove, onTouchEnd, onTouchCancel, blankStart, blankMove, blankEnd, blankCancel]);
 }

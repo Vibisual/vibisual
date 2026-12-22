@@ -13,12 +13,14 @@ import {
   hoverSubmenu,
   isSubmenuOpen,
   leaveSubmenu,
+  openSubmenuByKey,
   toggleSubmenuPin,
   type SubmenuKey,
   type SubmenuState,
 } from './contextMenuSubmenu.js';
 import { EngineIcon } from '../Engine/engineIcons.js';
 import { useCanvasMenuPlacement } from './useCanvasMenuPlacement.js';
+import { useCanvasMenuKeys } from './canvasMenuKeys.js';
 import { WorktreeGlyph } from './WorktreeGlyph.js';
 
 interface CanvasContextMenuProps {
@@ -46,6 +48,8 @@ interface CanvasContextMenuProps {
   /** §5.20 — 스크립트 선반(자주 쓰는 명령·프롬프트 한 장) 생성. */
   onCreateShelf: (canvasX: number, canvasY: number) => void;
   onClose: () => void;
+  /** §5.4 #13 — 버튼·단축키로 연 메뉴는 첫 항목에 포커스를 두고, 닫히면 누르기 전 자리로 돌려준다. */
+  focusFirst?: boolean;
 }
 
 const PIPELINE_TYPES: PipelineType[] = ['pipeline-subagent', 'pipeline-teams', 'pipeline-hybrid'];
@@ -85,6 +89,7 @@ export const CanvasContextMenu = memo(function CanvasContextMenu({
   onCreateLab,
   onCreateShelf,
   onClose,
+  focusFirst = false,
 }: CanvasContextMenuProps): React.JSX.Element {
   const { t } = useTranslation();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -106,6 +111,10 @@ export const CanvasContextMenu = memo(function CanvasContextMenu({
   const pinSubmenu = useCallback((key: SubmenuKey) => setSubmenu((s) => toggleSubmenuPin(s, key)), []);
   /** 서브메뉴가 없는 항목 위로 마우스가 왔다 — 고정도 푼다(고정된 칸은 `mouseleave` 로 안 닫힌다). */
   const releaseSubmenu = useCallback(() => setSubmenu(hoverPlainItem), []);
+  const openByKey = useCallback((key: SubmenuKey) => setSubmenu((s) => openSubmenuByKey(s, key)), []);
+  const handleMenuKeyDown = useCanvasMenuKeys({
+    menuRef, submenuRef, triggerRef, open: submenu.open, focusFirst, onOpenSubmenu: openByKey, onCloseSubmenu: releaseSubmenu,
+  });
   // §5.13 (N) — 설치도 여기서 한다(별도 창 ❌ — 이 메뉴와 캔버스 버블이 유일한 관리 지점이라 무엇이 깔렸는지 캔버스에서 보인다).
   const createLocalAgent = useGraphStore((st) => st.createLocalAgent);
   const createCodexAgent = useGraphStore((st) => st.createCodexAgent);
@@ -219,6 +228,7 @@ export const CanvasContextMenu = memo(function CanvasContextMenu({
       style={{ left: x, top: y, maxWidth: 'calc(100vw - 16px)' }}
       onMouseDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
+      onKeyDown={handleMenuKeyDown}
     >
       {/* 메뉴 목록 */}
       <div ref={listRef} className="overflow-y-auto overscroll-contain rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl shadow-black/40" style={{ maxHeight: 'calc(100dvh - 16px)' }}>
@@ -233,6 +243,7 @@ export const CanvasContextMenu = memo(function CanvasContextMenu({
             ref={isSubmenuOpen(submenu, 'claude') ? triggerRef : undefined}
             className={isSubmenuOpen(submenu, 'claude') ? MENU_ROW_OPEN_CLASS : MENU_ROW_CLASS}
             onClick={() => pinSubmenu('claude')}
+            data-submenu="claude"
             aria-haspopup="menu"
             aria-expanded={isSubmenuOpen(submenu, 'claude')}
           >
@@ -318,6 +329,7 @@ export const CanvasContextMenu = memo(function CanvasContextMenu({
             ref={isSubmenuOpen(submenu, 'codex') ? triggerRef : undefined}
             className={isSubmenuOpen(submenu, 'codex') ? MENU_ROW_OPEN_CLASS : MENU_ROW_CLASS}
             onClick={() => pinSubmenu('codex')}
+            data-submenu="codex"
             aria-haspopup="menu"
             aria-expanded={isSubmenuOpen(submenu, 'codex')}
           >
@@ -535,6 +547,7 @@ export const CanvasContextMenu = memo(function CanvasContextMenu({
             ref={isSubmenuOpen(submenu, 'apps') ? triggerRef : undefined}
             className={isSubmenuOpen(submenu, 'apps') ? MENU_ROW_OPEN_CLASS : MENU_ROW_CLASS}
             onClick={() => pinSubmenu('apps')}
+            data-submenu="apps"
             aria-haspopup="menu"
             aria-expanded={isSubmenuOpen(submenu, 'apps')}
           >

@@ -113,7 +113,7 @@ export function GuideWindow({ open, onClose, initialCategory }: GuideWindowProps
     agents: {
       intro: t('panel.guide.agents.intro', { defaultValue: 'Beyond passive tracking, you can create and orchestrate your own agents from the canvas.' }),
       entries: [
-        { title: t('panel.guide.agents.customT', { defaultValue: 'Custom Agent' }), desc: t('panel.guide.agents.customD', { defaultValue: 'Right-click the canvas to spawn your own agent bubble and give it a command.' }) },
+        { title: t('panel.guide.agents.customT', { defaultValue: 'Custom Agent' }), desc: t('panel.guide.agents.customD', { create: t('canvas.controls.createAgent'), defaultValue: 'Press [{{create}}] at the bottom left of the canvas, or right-click the canvas, to add your own agent bubble and give it a command.' }) },
         { title: t('panel.guide.agents.autoT', { defaultValue: 'Auto Agent' }), desc: t('panel.guide.agents.autoD', { defaultValue: 'Describe what you want in plain language; a builder agent designs and wires up a whole team for you.' }) },
         { title: t('panel.guide.agents.configT', { defaultValue: 'Agent settings' }), desc: t('panel.guide.agents.configD', { defaultValue: 'Click a bubble to set its model, tools, permission mode, effort, isolation and color.' }) },
         { title: t('panel.guide.agents.pipelineT', { defaultValue: 'Sub-agents & Pipelines' }), desc: t('panel.guide.agents.pipelineD', { defaultValue: 'Run independent sessions and chain agents together with pipeline, teams or hybrid strategies.' }) },

@@ -35,7 +35,7 @@ const hydrateProject = vi.fn().mockResolvedValue(undefined);
 let renderer: ReactTestRenderer | undefined;
 
 function render(): void {
-  act(() => { renderer = create(<CanvasControls activityBubblesVisible={false} onToggleActivityBubbles={onToggleActivityBubbles} onTidy={onTidy} tidyBusy={false} tidyDisabled={false} />); });
+  act(() => { renderer = create(<CanvasControls activityBubblesVisible={false} onToggleActivityBubbles={onToggleActivityBubbles} onTidy={onTidy} onCreateAgent={vi.fn()} createDisabled={false} tidyBusy={false} tidyDisabled={false} />); });
 }
 
 function button(label: string): ReactTestInstance {
