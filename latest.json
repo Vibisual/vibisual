@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repository": "Vibisual/vibisual",
-  "collectionStartedAt": "2026-12-22T10:20:15.415Z",
-  "observedAt": "2026-12-22T10:20:16.804Z",
+  "collectionStartedAt": "2026-12-23T10:11:57.557Z",
+  "observedAt": "2026-12-23T10:11:59.051Z",
   "source": {
     "provider": "GitHub REST API",
     "apiVersion": "2022-11-28",
@@ -27,19 +27,147 @@
     "openIssues": 0
   },
   "totals": {
-    "publicReleases": 35,
-    "allAssetDownloads": 2131,
-    "packageDownloads": 433,
+    "publicReleases": 36,
+    "allAssetDownloads": 2199,
+    "packageDownloads": 456,
     "packagesByPlatform": {
-      "windows": 147,
-      "macos": 157,
-      "linux": 129
+      "windows": 151,
+      "macos": 167,
+      "linux": 138
     },
-    "updateMetadataDownloads": 1501,
-    "blockmapDownloads": 172,
-    "otherAssetDownloads": 25
+    "updateMetadataDownloads": 1531,
+    "blockmapDownloads": 183,
+    "otherAssetDownloads": 29
   },
   "releases": [
+    {
+      "id": 494105027,
+      "tag_name": "v0.2.10",
+      "prerelease": false,
+      "created_at": "2026-12-23T06:15:20Z",
+      "published_at": "2026-12-23T08:15:15Z",
+      "assets": [
+        {
+          "id": 926216694,
+          "name": "latest-linux.yml",
+          "download_count": 2,
+          "created_at": "2026-12-23T06:23:20Z",
+          "updated_at": "2026-12-23T06:23:21Z"
+        },
+        {
+          "id": 926391135,
+          "name": "latest-mac.yml",
+          "download_count": 2,
+          "created_at": "2026-12-23T07:02:37Z",
+          "updated_at": "2026-12-23T07:02:37Z"
+        },
+        {
+          "id": 926209854,
+          "name": "latest.yml",
+          "download_count": 3,
+          "created_at": "2026-12-23T06:22:05Z",
+          "updated_at": "2026-12-23T06:22:05Z"
+        },
+        {
+          "id": 926534567,
+          "name": "SHA256SUMS.txt",
+          "download_count": 2,
+          "created_at": "2026-12-23T07:35:14Z",
+          "updated_at": "2026-12-23T07:35:14Z"
+        },
+        {
+          "id": 926389715,
+          "name": "Vibisual-0.2.10-arm64-mac.zip",
+          "download_count": 1,
+          "created_at": "2026-12-23T07:02:19Z",
+          "updated_at": "2026-12-23T07:02:35Z"
+        },
+        {
+          "id": 926389722,
+          "name": "Vibisual-0.2.10-arm64-mac.zip.blockmap",
+          "download_count": 1,
+          "created_at": "2026-12-23T07:02:19Z",
+          "updated_at": "2026-12-23T07:02:19Z"
+        },
+        {
+          "id": 926387636,
+          "name": "Vibisual-0.2.10-arm64.dmg",
+          "download_count": 2,
+          "created_at": "2026-12-23T07:01:44Z",
+          "updated_at": "2026-12-23T07:02:04Z"
+        },
+        {
+          "id": 926387633,
+          "name": "Vibisual-0.2.10-arm64.dmg.blockmap",
+          "download_count": 1,
+          "created_at": "2026-12-23T07:01:44Z",
+          "updated_at": "2026-12-23T07:01:45Z"
+        },
+        {
+          "id": 926246893,
+          "name": "Vibisual-0.2.10-mac.zip",
+          "download_count": 1,
+          "created_at": "2026-12-23T06:29:36Z",
+          "updated_at": "2026-12-23T06:30:17Z"
+        },
+        {
+          "id": 926246890,
+          "name": "Vibisual-0.2.10-mac.zip.blockmap",
+          "download_count": 1,
+          "created_at": "2026-12-23T06:29:36Z",
+          "updated_at": "2026-12-23T06:29:36Z"
+        },
+        {
+          "id": 926209177,
+          "name": "Vibisual-0.2.10-setup.exe",
+          "download_count": 3,
+          "created_at": "2026-12-23T06:21:56Z",
+          "updated_at": "2026-12-23T06:22:04Z"
+        },
+        {
+          "id": 926209174,
+          "name": "Vibisual-0.2.10-setup.exe.blockmap",
+          "download_count": 2,
+          "created_at": "2026-12-23T06:21:56Z",
+          "updated_at": "2026-12-23T06:21:56Z"
+        },
+        {
+          "id": 926193070,
+          "name": "Vibisual-0.2.10.AppImage",
+          "download_count": 2,
+          "created_at": "2026-12-23T06:18:16Z",
+          "updated_at": "2026-12-23T06:18:23Z"
+        },
+        {
+          "id": 926259252,
+          "name": "Vibisual-0.2.10.dmg",
+          "download_count": 2,
+          "created_at": "2026-12-23T06:32:07Z",
+          "updated_at": "2026-12-23T06:32:17Z"
+        },
+        {
+          "id": 926259248,
+          "name": "Vibisual-0.2.10.dmg.blockmap",
+          "download_count": 1,
+          "created_at": "2026-12-23T06:32:07Z",
+          "updated_at": "2026-12-23T06:32:07Z"
+        },
+        {
+          "id": 926216086,
+          "name": "vibisual-0.2.10.x86_64.rpm",
+          "download_count": 2,
+          "created_at": "2026-12-23T06:23:14Z",
+          "updated_at": "2026-12-23T06:23:20Z"
+        },
+        {
+          "id": 926204441,
+          "name": "vibisual_0.2.10_amd64.deb",
+          "download_count": 2,
+          "created_at": "2026-12-23T06:20:49Z",
+          "updated_at": "2026-12-23T06:20:55Z"
+        }
+      ]
+    },
     {
       "id": 471050867,
       "tag_name": "v0.2.9",
@@ -50,119 +178,119 @@
         {
           "id": 840298497,
           "name": "latest-linux.yml",
-          "download_count": 1,
+          "download_count": 8,
           "created_at": "2026-12-06T09:30:36Z",
           "updated_at": "2026-12-06T09:30:36Z"
         },
         {
           "id": 840330535,
           "name": "latest-mac.yml",
-          "download_count": 1,
+          "download_count": 7,
           "created_at": "2026-12-06T09:41:01Z",
           "updated_at": "2026-12-06T09:41:01Z"
         },
         {
           "id": 840291318,
           "name": "latest.yml",
-          "download_count": 111,
+          "download_count": 121,
           "created_at": "2026-12-06T09:28:11Z",
           "updated_at": "2026-12-06T09:28:11Z"
         },
         {
           "id": 840336339,
           "name": "SHA256SUMS.txt",
-          "download_count": 1,
+          "download_count": 2,
           "created_at": "2026-12-06T09:43:06Z",
           "updated_at": "2026-12-06T09:43:07Z"
         },
         {
           "id": 840298523,
           "name": "Vibisual-0.2.9-arm64-mac.zip",
-          "download_count": 0,
+          "download_count": 1,
           "created_at": "2026-12-06T09:30:36Z",
           "updated_at": "2026-12-06T09:30:46Z"
         },
         {
           "id": 840298524,
           "name": "Vibisual-0.2.9-arm64-mac.zip.blockmap",
-          "download_count": 1,
+          "download_count": 2,
           "created_at": "2026-12-06T09:30:36Z",
           "updated_at": "2026-12-06T09:30:37Z"
         },
         {
           "id": 840299781,
           "name": "Vibisual-0.2.9-arm64.dmg",
-          "download_count": 0,
+          "download_count": 1,
           "created_at": "2026-12-06T09:30:57Z",
           "updated_at": "2026-12-06T09:31:11Z"
         },
         {
           "id": 840299778,
           "name": "Vibisual-0.2.9-arm64.dmg.blockmap",
-          "download_count": 1,
+          "download_count": 2,
           "created_at": "2026-12-06T09:30:57Z",
           "updated_at": "2026-12-06T09:30:58Z"
         },
         {
           "id": 840308113,
           "name": "Vibisual-0.2.9-mac.zip",
-          "download_count": 0,
+          "download_count": 1,
           "created_at": "2026-12-06T09:33:36Z",
           "updated_at": "2026-12-06T09:33:52Z"
         },
         {
           "id": 840308109,
           "name": "Vibisual-0.2.9-mac.zip.blockmap",
-          "download_count": 1,
+          "download_count": 2,
           "created_at": "2026-12-06T09:33:36Z",
           "updated_at": "2026-12-06T09:33:36Z"
         },
         {
           "id": 840290796,
           "name": "Vibisual-0.2.9-setup.exe",
-          "download_count": 3,
+          "download_count": 4,
           "created_at": "2026-12-06T09:28:01Z",
           "updated_at": "2026-12-06T09:28:10Z"
         },
         {
           "id": 840290783,
           "name": "Vibisual-0.2.9-setup.exe.blockmap",
-          "download_count": 2,
+          "download_count": 3,
           "created_at": "2026-12-06T09:28:01Z",
           "updated_at": "2026-12-06T09:28:01Z"
         },
         {
           "id": 840283134,
           "name": "Vibisual-0.2.9.AppImage",
-          "download_count": 0,
+          "download_count": 1,
           "created_at": "2026-12-06T09:25:34Z",
           "updated_at": "2026-12-06T09:25:38Z"
         },
         {
           "id": 840329970,
           "name": "Vibisual-0.2.9.dmg",
-          "download_count": 0,
+          "download_count": 1,
           "created_at": "2026-12-06T09:40:50Z",
           "updated_at": "2026-12-06T09:40:59Z"
         },
         {
           "id": 840329960,
           "name": "Vibisual-0.2.9.dmg.blockmap",
-          "download_count": 1,
+          "download_count": 2,
           "created_at": "2026-12-06T09:40:50Z",
           "updated_at": "2026-12-06T09:40:50Z"
         },
         {
           "id": 840298203,
           "name": "vibisual-0.2.9.x86_64.rpm",
-          "download_count": 0,
+          "download_count": 1,
           "created_at": "2026-12-06T09:30:31Z",
           "updated_at": "2026-12-06T09:30:36Z"
         },
         {
           "id": 840290793,
           "name": "vibisual_0.2.9_amd64.deb",
-          "download_count": 0,
+          "download_count": 1,
           "created_at": "2026-12-06T09:28:01Z",
           "updated_at": "2026-12-06T09:28:05Z"
         }
@@ -290,7 +418,7 @@
         {
           "id": 759420039,
           "name": "vibisual-walkthrough.mp4",
-          "download_count": 5,
+          "download_count": 6,
           "created_at": "2026-11-17T14:41:30Z",
           "updated_at": "2026-11-17T14:41:33Z"
         },
