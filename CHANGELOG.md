@@ -45,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The macOS update download no longer hangs forever when the connection stalls, and it is refused if it cannot be checked against a published checksum.
 - Files over 100 KB can be saved in the built-in editor, up to its 2 MB limit.
 - A refused loop start or rules save keeps your input and shows the reason.
-- Files read or written through `~`, `$HOME`, grouped commands or commands after a heredoc now appear as bubbles.
+- Files read or written through `~`, `$HOME`, paths containing `..`, grouped commands or commands after a heredoc now appear as bubbles.
 - Starting Vibisual from VS Code or another Claude session no longer makes its agents look like part of that session.
 - Memo formatting applies to the dragged range, and links open only when their text is clicked.
 - The conversation no longer jitters when scrolling over a remote desktop, and page previews without an `<html>` tag keep their layout.

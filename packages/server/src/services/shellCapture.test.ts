@@ -266,6 +266,19 @@ describe('(F) 홈으로 적은 경로', () => {
     }
   });
 
+  it('홈을 거슬러 오른 절대 경로도 .. 를 접는다 — 홈 밖에 있는 프로젝트의 파일도 그 파일이다', () => {
+    for (const { platform, home } of homes) {
+      const opts = { platform, home };
+      const top = home.startsWith('C:') ? 'C:' : '';
+      expect(extractBashWritePaths('echo x > "$HOME/../../srv/proj/a.txt"', 4, opts)).toEqual([`${top}/srv/proj/a.txt`]);
+      expect(extractBashReadPaths('cat ~/../../srv/proj/a.txt', 4, { ...posixRead, home })).toEqual([`${top}/srv/proj/a.txt`]);
+      expect(extractBashReadPaths('cd ~/../../srv/proj && cat a.txt', 4, { ...posixRead, home })).toEqual([`${top}/srv/proj/a.txt`]);
+    }
+    expect(extractBashWritePaths('touch /srv/proj/../proj/./a.txt', 4, linux)).toEqual(['/srv/proj/a.txt']);
+    expect(extractBashWritePaths('touch /c/work/../proj/a.txt', 4, win)).toEqual(['c:/proj/a.txt']);
+    expect(extractBashWritePaths('touch /srv/a..b/c.txt', 4, linux)).toEqual(['/srv/a..b/c.txt']);
+  });
+
   it('PowerShell 의 $env:USERPROFILE · cmd 의 %USERPROFILE%', () => {
     const { platform, home } = homes[0]!;
     expect(extractBashReadPaths('Get-Content $env:USERPROFILE\\a.txt', 4, { ...posixRead, dialect: 'powershell', home })).toEqual([`${home}\\a.txt`]);

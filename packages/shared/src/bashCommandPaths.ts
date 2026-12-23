@@ -367,15 +367,20 @@ function collapseDotSegments(p: string): string {
   return root.endsWith('/') ? `${root}${body}` : `${root}/${body}`;
 }
 
+/** 접을 조각이 있을 때만 접는다 — 없으면 구분자까지 원문 그대로다. */
+function foldDotSegments(p: string): string {
+  return /(^|[\\/])\.\.?([\\/]|$)/.test(p) ? collapseDotSegments(p) : p;
+}
+
 /**
- * 기준 폴더에 경로를 잇는다 — 절대경로거나 기준이 없으면 원문 그대로(정규화·소문자화는 호출부 `normalize()` 한 곳).
- * 이었으면 `.`·`..` 를 글자로 접는다(남기면 노드 열쇠에 `..` 가 남는다).
+ * 기준 폴더에 경로를 잇는다 — 절대경로는 잇지 않고, 기준이 없으면 원문 그대로(정규화·소문자화는 호출부 `normalize()` 한 곳).
+ * 이었거나 절대경로면 `.`·`..` 를 글자로 접는다 — 남기면 노드 열쇠에 `..` 가 남고 `/tmp/../srv/p/x` 가 `/srv/p` 의 파일로 안 보인다.
  */
 export function joinShellPath(base: string | null, raw: string): string {
+  if (isAbsoluteShellPath(raw)) return foldDotSegments(raw);
   // 못 푼 홈 경로를 기준에 이으면 `a/~/b` 라는 없는 자리가 된다.
-  if (isAbsoluteShellPath(raw) || !base || /^~(?=$|[\\/])/.test(raw)) return raw;
-  const joined = `${base.replace(/[\\/]+$/, '')}/${raw}`;
-  return /(^|[\\/])\.\.?([\\/]|$)/.test(joined) ? collapseDotSegments(joined) : joined;
+  if (!base || /^~(?=$|[\\/])/.test(raw)) return raw;
+  return foldDotSegments(`${base.replace(/[\\/]+$/, '')}/${raw}`);
 }
 
 /** `cd` 대상을 지금 기준에 잇는다 — `cd a && cd b` 는 `a/b` 다(종전엔 뒤의 `b` 만 남았다). */
