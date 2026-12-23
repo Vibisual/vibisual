@@ -11,6 +11,10 @@ import {
   shellDialectOfTool,
   readShellInvocation,
   tokenizeShellCommand,
+  forEachShellSegment,
+  expandShellHome,
+  homeDirOfPath,
+  shellCommandIndex,
 } from '@vibisual/shared';
 import { extractBashReadPaths, extractBashReadTargets } from './bashReadPaths.js';
 
@@ -233,5 +237,148 @@ describe('세 OS — 같은 명령은 같은 구조로 읽힌다(다른 것은 �
     expect(extractBashWritePaths('echo x > /c/work/a.txt', 4, win)).toEqual(['c:/work/a.txt']);
     expect(extractBashWritePaths('echo x > /c/work/a.txt', 4, darwin)).toEqual(['/c/work/a.txt']);
     expect(extractBashWritePaths('echo x > /c/work/a.txt', 4, linux)).toEqual(['/c/work/a.txt']);
+  });
+});
+
+/** 걷기가 방문한 세그먼트 — 명령 낱말과 그때의 기준 폴더. */
+function walked(command: string, opts?: Parameters<typeof forEachShellSegment>[2]): string[] {
+  const seen: string[] = [];
+  forEachShellSegment(command, (segment, ctx) => { seen.push(ctx.base ? `${segment.join(' ')} @${ctx.base}` : segment.join(' ')); }, opts);
+  return seen;
+}
+
+describe('(F) 홈으로 적은 경로', () => {
+  const homes = [
+    { ...win, home: 'C:/Users/dev' }, // privacy-ok — 가상 이름
+    { ...darwin, home: '/Users/dev' }, // privacy-ok — 가상 이름
+    { ...linux, home: '/home/dev' }, // privacy-ok — 가상 이름
+  ];
+
+  it('~ · $HOME 은 세 OS 모두 그 홈의 절대 경로가 된다 — 읽기·쓰기·cd·훑기가 같은 답', () => {
+    for (const { platform, home } of homes) {
+      const opts = { platform, home };
+      expect(extractBashReadPaths('cat ~/work/a.ts', 4, { ...posixRead, home })).toEqual([`${home}/work/a.ts`]);
+      expect(extractBashReadPaths('cd ~/work && cat a.ts', 4, { ...posixRead, home })).toEqual([`${home}/work/a.ts`]);
+      expect(extractBashWritePaths('echo x > ~/out.txt', 4, opts)).toEqual([`${home}/out.txt`]);
+      expect(extractBashWritePaths('echo x >~/out.txt', 4, opts)).toEqual([`${home}/out.txt`]);
+      expect(extractBashWritePaths('touch "$HOME/a.txt" ${HOME}/b.txt', 4, opts)).toEqual([`${home}/a.txt`, `${home}/b.txt`]);
+      expect(extractBashScanAnchors('cd ~/work && python gen.py', 8, opts)).toContain(`${home}/work`);
+    }
+  });
+
+  it('PowerShell 의 $env:USERPROFILE · cmd 의 %USERPROFILE%', () => {
+    const { platform, home } = homes[0]!;
+    expect(extractBashReadPaths('Get-Content $env:USERPROFILE\\a.txt', 4, { ...posixRead, dialect: 'powershell', home })).toEqual([`${home}\\a.txt`]);
+    expect(extractBashWritePaths('echo x > %USERPROFILE%\\a.txt', 4, { platform, dialect: 'cmd', home })).toEqual([`${home}\\a.txt`]);
+  });
+
+  it('남의 홈(~user) · cmd 의 ~ · 이름만 닮은 변수 · 모르는 홈은 풀지 않는다', () => {
+    const home = '/home/dev'; // privacy-ok — 가상 이름
+    expect(expandShellHome('~bob/a', home)).toBe('~bob/a');
+    expect(expandShellHome('~/a', home, 'cmd')).toBe('~/a');
+    expect(expandShellHome('$HOMEBREW/a', home)).toBe('$HOMEBREW/a');
+    expect(expandShellHome('a/~/b', home)).toBe('a/~/b');
+    expect(expandShellHome('~/a', undefined)).toBe('~/a');
+    expect(expandShellHome('~', `${home}/`)).toBe(home);
+  });
+
+  it('홈을 모르면 기준 폴더에 이어 없는 자리를 만들지 않는다', () => {
+    expect(extractBashReadPaths('cd sub && cat ~/a.ts', 4, posixRead)).toEqual(['~/a.ts']);
+  });
+
+  it('homeDirOfPath — 경로가 놓인 홈만 답하고 공용 폴더와 홈 밖은 모른다', () => {
+    expect(homeDirOfPath('C:\\Users\\dev\\proj')).toBe('C:/Users/dev'); // privacy-ok — 가상 이름
+    expect(homeDirOfPath('/Users/dev/proj')).toBe('/Users/dev'); // privacy-ok — 가상 이름
+    expect(homeDirOfPath('/home/dev')).toBe('/home/dev'); // privacy-ok — 가상 이름
+    for (const p of ['/Users/Shared/proj', 'C:/Users/Public/proj', 'D:/work/proj', '/srv/home/dev/x', '', null]) { // privacy-ok — 가상 경로
+      expect(homeDirOfPath(p)).toBeUndefined();
+    }
+  });
+});
+
+describe('(G) 묶음과 앞말', () => {
+  it('( … ) 안의 cd 는 밖으로 새지 않고 { … } 안의 cd 는 남는다', () => {
+    expect(walked('(cd a && cat x); cat y')).toEqual(['cat x @a', 'cat y']);
+    expect(walked('{ cd a && cat x; }; cat y')).toEqual(['cat x @a', 'cat y @a']);
+    expect(walked('cd r && (cd a && (cd b; cat x); cat y); cat z')).toEqual(['cat x @r/a/b', 'cat y @r/a', 'cat z @r']);
+  });
+
+  it('묶음 전체의 리다이렉트도 쓰기다', () => {
+    expect(extractBashWritePaths('{ echo a; echo b; } > out.log', 4, linux)).toEqual(['out.log']);
+    expect(extractBashWritePaths('(echo a; echo b) > out.log', 4, linux)).toEqual(['out.log']);
+  });
+
+  it('제어 낱말 뒤의 명령을 본다 — 인자나 따옴표 속의 같은 낱말은 그대로다', () => {
+    expect(walked('for f in a b; do cat x; done')).toContain('cat x');
+    expect(extractBashReadPaths('if true; then cat a.txt; else cat b.txt; fi', 4, posixRead)).toEqual(['a.txt', 'b.txt']);
+    expect(walked('echo then do')).toEqual(['echo then do']);
+    expect(walked('"if" x')).toEqual(['if x']);
+  });
+
+  it('낱말 안의 괄호는 묶음이 아니다 — $(…) · $((…)) · PowerShell 인자 블록', () => {
+    expect(walked('echo $(date) end')).toEqual(['echo $(date) end']);
+    expect(walked('echo $((1 + 2)) end')).toEqual(['echo $((1 + 2)) end']);
+    expect(walked('Get-ChildItem | ForEach-Object { $_.Name }', { dialect: 'powershell' })).toEqual(['Get-ChildItem', 'ForEach-Object { $_.Name }']);
+  });
+
+  it('앞말을 건너뛴다 — 값 플래그와 시간 인자까지', () => {
+    const at = (command: string): string | undefined => {
+      const tokens = tokenizeShellCommand(command);
+      return tokens[shellCommandIndex(tokens)];
+    };
+    for (const head of ['timeout 600', 'timeout -k 5 1.5m', 'gtimeout 10s', 'time -p', 'nice -n 5', 'stdbuf -oL', 'stdbuf -o L',
+      'setsid', 'winpty', 'caffeinate -i', 'sudo -u root', 'env -u X A=1', 'nohup', 'exec -a me', 'time timeout 60']) {
+      expect(at(`${head} node build.js`), head).toBe('node');
+    }
+    expect(at('timeout /t 5')).toBe('timeout');
+    expect(shellCommandIndex(['command', '-v', 'node'])).toBe(-1);
+    expect(at('command node build.js')).toBe('node');
+    expect(extractBashReadPaths('timeout 5 cat a.txt', 4, posixRead)).toEqual(['a.txt']);
+  });
+});
+
+describe('(H) heredoc 본문은 읽지 않는다', () => {
+  it('본문의 홀수 따옴표·괄호가 뒤에 오는 명령을 삼키지 않는다', () => {
+    const body = "it's a ( { \" test\nsed -n 1,5p secret.key";
+    expect(extractBashWritePaths(`cat > a.md <<'EOF'\n${body}\nEOF\ntouch b.txt`, 4, linux)).toEqual(['a.md', 'b.txt']);
+    expect(extractBashReadPaths(`cat > a.md <<'EOF'\n${body}\nEOF\ncat c.txt`, 4, posixRead)).toEqual(['c.txt']);
+  });
+
+  it('붙여 쓴 표식 · <<- 의 탭 · 한 줄에 둘 · CRLF · 닫히지 않은 본문', () => {
+    expect(walked("cat<<EOF\nit's\nEOF\ntouch b")).toEqual(['cat <<EOF', 'touch b']);
+    expect(walked("cat <<-EOF\n\tit's\n\tEOF\ntouch b")).toEqual(['cat <<-EOF', 'touch b']);
+    expect(walked("cat <<A <<B\nit's\nA\nit's\nB\ntouch b")).toEqual(['cat <<A <<B', 'touch b']);
+    expect(walked("cat << EOF\r\nit's\r\nEOF\r\ntouch b")).toEqual(['cat << EOF', 'touch b']);
+    expect(walked("cat <<EOF\nit's\ntouch b")).toEqual(['cat <<EOF']);
+  });
+
+  it('<<< 와 시프트 연산과 따옴표 속 << 는 heredoc 이 아니다', () => {
+    expect(walked('wc -l <<< hi\ntouch b')).toEqual(['wc -l <<< hi', 'touch b']);
+    expect(walked('echo $(( 1 << 3 ))\ntouch b')).toEqual(['echo $(( 1 << 3 ))', 'touch b']);
+    expect(walked('echo "<<EOF"\ntouch b')).toEqual(['echo <<EOF', 'touch b']);
+  });
+
+  it('토크나이저 기본 동작은 그대로다 — 경로 자물쇠가 본문까지 본다', () => {
+    expect(tokenizeShellCommand('cat <<EOF\nrm secret.key\nEOF')).toEqual(['cat', '<<EOF', ';', 'rm', 'secret.key', ';', 'EOF']);
+    expect(tokenizeShellCommand('(cd a; { ls; })')).toEqual(['(cd', 'a', ';', '{', 'ls', ';', '})']);
+  });
+});
+
+describe('(I) 해석 결과를 나눠 써도 답이 섞이지 않는다', () => {
+  it('같은 글자라도 말씨·홈이 다르면 따로 해석한다', () => {
+    const command = 'cat ~/a.txt';
+    const ask = (home?: string): string[] => extractBashReadPaths(command, 4, { ...posixRead, ...(home ? { home } : {}) });
+    expect([ask('/h/a'), ask('/h/b'), ask(), ask('/h/a')]).toEqual([['/h/a/a.txt'], ['/h/b/a.txt'], ['~/a.txt'], ['/h/a/a.txt']]);
+    const quoted = "echo 'a;b'";
+    expect(walked(quoted, { dialect: 'cmd' })).toEqual(["echo 'a;b'"]);
+    expect(walked(quoted)).toEqual(['echo a;b']);
+  });
+
+  it('기준 폴더는 물을 때마다 새로 잇고, 밀려난 뒤에도 같은 답이다', () => {
+    const command = 'cd a && cat x';
+    expect(walked(command)).toEqual(['cat x @a']);
+    expect(walked(command, { base: '/r' })).toEqual(['cat x @/r/a']);
+    for (let i = 0; i < 40; i++) walked(`cat f${i}`);
+    expect(walked(command)).toEqual(['cat x @a']);
   });
 });

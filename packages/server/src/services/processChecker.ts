@@ -752,12 +752,10 @@ export function extractPortFromScriptFile(cmd: string, cwd?: string): number | u
 export function extractPortFromInlineEval(cmd: string): number | undefined {
   // runner + -e/--eval/-p/--print 플래그 + 따옴표 또는 일반 토큰
   // 매칭 우선순위: 큰따옴표 > 작은따옴표 > 따옴표 없는 토큰(공백 없는 짧은 코드)
-  const evalFlagRe = /\b(?:node|tsx|ts-node|bun)\s+(?:[^-]\S*\s+)*(?:-e|--eval|-p|--print)\s+/;
-  const flagPos = cmd.search(evalFlagRe);
-  if (flagPos === -1) return undefined;
-  const m = cmd.match(evalFlagRe);
+  // 토큰 첫 글자에서 공백을 빼야 한다(`[^-\s]`) — `[^-]` 면 `\s+` 와 겹쳐 들여쓴 heredoc 에서 역추적이 줄마다 곱절로 늘고, 메인 스레드라 앱이 통째로 멈춘다.
+  const m = /\b(?:node|tsx|ts-node|bun)\s+(?:[^-\s]\S*\s+)*(?:-e|--eval|-p|--print)\s+/.exec(cmd);
   if (!m) return undefined;
-  const after = cmd.slice(flagPos + m[0].length);
+  const after = cmd.slice(m.index + m[0].length);
 
   // 따옴표 추출 — escape 처리(`\\.` = 모든 이스케이프 시퀀스 1회 소비)
   let code: string | undefined;

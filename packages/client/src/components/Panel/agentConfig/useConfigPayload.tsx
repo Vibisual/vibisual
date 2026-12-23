@@ -1,7 +1,8 @@
 import { useState, useCallback, useMemo } from 'react';
 import { type CmdCliKind } from '@vibisual/shared';
-import type { AgentConfig, AgentDefinition, AgentProvider } from '@vibisual/shared';
+import type { AgentAutoCompact, AgentConfig, AgentDefinition, AgentProvider } from '@vibisual/shared';
 import {
+  readAgentAutoCompact,
   normalizeAgentMemoryScope,
   normalizeSubagentDepth,
   canPromptForPermission,
@@ -19,6 +20,7 @@ import { applyLocalProviderDraft } from '../localProviderPayload.js';
 import { useGraphStore } from '../../../stores/graphStore.js';
 import { normalizeRecentUseRingCount } from '@vibisual/shared';
 import { clientPathPlatform } from '../../../utils/platform.js';
+import { autoCompactWindowLabel } from '../../IDE/autoCompactView.js';
 import { agentRolloverValueOf, type AgentRolloverChoice } from '../agentRolloverChoice.js';
 import { DiffMark, bashSecToMs } from './agentConfigParts.js';
 import type { UserDefaults, CodexToolDecision } from '@vibisual/shared';
@@ -61,6 +63,7 @@ interface ConfigPayloadDeps {
   readonly settingSources: string[];
   readonly safeMode: boolean;
   readonly agentCanCompact: boolean;
+  readonly autoCompactOwn: AgentAutoCompact | undefined;
   readonly fastMode: boolean;
   readonly fastModeSupported: boolean;
   readonly thinking: boolean;
@@ -98,7 +101,7 @@ export function useConfigPayload({
   agentId, provider, localContext, localTemperature, retryToolSupport, model, tools, permissionMode, skills, color,
   maxTurns, recentUseRings, maxBudgetUsd, isolation, memory, subagentDepth, effortEnabled, effort, disallowedTools,
   askTools, rules, permissionTimeoutPolicy, customMode, isOpus, contextWindow, presetId, modelVersion, cliKind, base,
-  mcpServers, fallbackModel, excludeDynamicSections, settingSources, safeMode, agentCanCompact, fastMode,
+  mcpServers, fallbackModel, excludeDynamicSections, settingSources, safeMode, agentCanCompact, autoCompactOwn, fastMode,
   fastModeSupported, thinking, forwardSubagentText, replayUserMessages, promptSuggestions, includeHookEvents,
   agentDefinitions, pluginDirs, betas, bashDefaultTimeoutSec, bashMaxTimeoutSec, bashMaxOutputChars, mcpMaxOutputTokens,
   maxOutputTokens, maxThinkingTokens, disableNonEssentialModelCalls, sessionRolloverChoice, isLocal, isCodex, isCodexCmd,
@@ -157,6 +160,7 @@ export function useConfigPayload({
     settingSources,
     safeMode,
     agentCanCompact,
+    autoCompactOwn,
     // §4 — Fast 는 지원 모델일 때만. 값이 남으면 그 모델로 돌아갔을 때 켠 적 없는 Fast 가 살아난다.
     fastMode: fastMode && fastModeSupported,
     // §4 — Thinking 은 켬이 기본이라 위층이 끈 것을 켜려면 명시 `true` 가 건너가야 한다.
@@ -199,7 +203,7 @@ export function useConfigPayload({
     memory, subagentDepth,
     isOpus, effortEnabled, disallowedTools, askTools, rules, customMode,
     contextWindow, presetId, modelVersion, mcpServers,
-    fallbackModel, agentCanCompact, excludeDynamicSections, settingSources, safeMode, fastMode, fastModeSupported, thinking, forwardSubagentText, replayUserMessages, promptSuggestions, includeHookEvents, betas, agentDefinitions, pluginDirs,
+    fallbackModel, agentCanCompact, autoCompactOwn, excludeDynamicSections, settingSources, safeMode, fastMode, fastModeSupported, thinking, forwardSubagentText, replayUserMessages, promptSuggestions, includeHookEvents, betas, agentDefinitions, pluginDirs,
     bashDefaultTimeoutSec, bashMaxTimeoutSec,
     bashMaxOutputChars, mcpMaxOutputTokens, maxOutputTokens, maxThinkingTokens, disableNonEssentialModelCalls,
     sessionRolloverChoice,
@@ -235,7 +239,7 @@ export function useConfigPayload({
       hidden.push(
         'model', 'modelVersion', 'contextWindow', 'fastMode', 'customMode', 'tools', 'disallowedTools', 'askTools',
         'maxTurns', 'isolation', 'effort', 'memory', 'subagentDepth', 'maxBudgetUsd', 'thinking', 'fallbackModel',
-        'agentCanCompact', 'settingSources',
+        'agentCanCompact', 'autoCompactOwn', 'settingSources',
         'excludeDynamicSystemPromptSections', 'safeMode', 'forwardSubagentText', 'replayUserMessages',
         'promptSuggestions', 'includeHookEvents', 'betas', 'agentDefinitions', 'pluginDirs',
         'bashDefaultTimeoutMs', 'bashMaxTimeoutMs', 'skills',
@@ -245,7 +249,7 @@ export function useConfigPayload({
     }
     // 교대는 우리가 띄운 헤드리스 클로드에만 선다(§5.26 (P) 조건 2) — CMD 에는 칸이 없다.
     else if (isCmdAgent) hidden.push('sessionRollover');
-    if (isShellOnly) hidden.push('model', 'modelVersion', 'contextWindow', 'fastMode');
+    if (isShellOnly) hidden.push('model', 'modelVersion', 'contextWindow', 'fastMode', 'autoCompactOwn');
     if (!timeoutPolicyVisible) hidden.push('permissionTimeoutPolicy');
     return hidden;
   }, [isProviderAgent, isCmdAgent, isShellOnly, timeoutPolicyVisible]);
@@ -276,6 +280,7 @@ export function useConfigPayload({
     thinking: t('panel.agentConfig.thinking.label'),
     fallbackModel: t('panel.agentConfig.fallbackModel.label'),
     agentCanCompact: t('panel.agentConfig.agentCanCompact.label'),
+    autoCompactOwn: t('ide.statusBar.autoCompact.label'),
     settingSources: t('panel.agentConfig.settingSources.label'),
     excludeDynamicSystemPromptSections: t('panel.agentConfig.excludeDynamicSections.label'),
     safeMode: t('panel.agentConfig.safeMode.label'),
@@ -314,6 +319,11 @@ export function useConfigPayload({
       case 'permissionTimeoutPolicy': return raw === 'deny' ? 'deny' : 'allow';
       case 'forwardSubagentText':
       case 'thinking': return raw === false ? off : on;
+      case 'autoCompactOwn': {
+        const own = readAgentAutoCompact(raw);
+        if (own === undefined) return t('ide.statusBar.autoCompact.scope.common');
+        return own === 'off' ? off : autoCompactWindowLabel(own, 'auto');
+      }
       case 'maxTurns': return String(typeof raw === 'number' && raw > 0 ? raw : AGENT_MAX_TURNS_UI_FALLBACK);
       // §5.25 (G-2) — 비어 있으면 CLI 가 쓰는 값을 적는다("미설정"은 무엇이 적용되는지 말하지 않는다).
       case 'bashDefaultTimeoutMs':

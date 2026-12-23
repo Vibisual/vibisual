@@ -2,7 +2,7 @@ import { CLI_CONTEXT_USAGE_SUMMARY_MIN_VERSION, compareVersions } from '@vibisua
 import type { SessionAutoCompact } from '@vibisual/shared';
 
 /**
- * §4 상태바 자동 압축 칸 (B)① — 떠 있는 CLI 에 지금 자동 압축 값을 묻는 순수 판정부. 쓰고 읽는 것은 `subAgentManager` 몫이다.
+ * §4 상태바 자동 압축 칸 (D) — 떠 있는 CLI 에 지금 자동 압축 값을 묻는 순수 판정부. 쓰고 읽는 것은 `subAgentManager` 몫이다.
  * 근거: 공개 Agent SDK 문서의 `getContextUsage()`·`SDKControlGetContextUsageResponse`(code.claude.com/docs/en/agent-sdk/typescript).
  */
 
@@ -36,7 +36,7 @@ export function isContextUsageResponse(obj: Record<string, unknown>): boolean {
 }
 
 /** 답 → 자동 압축 값. 거절·모르는 모양이면 `null`(앞서 받은 값을 지킨다). */
-export function readContextUsageResponse(obj: Record<string, unknown>): { model?: string; contextUsed?: number; autoCompact: SessionAutoCompact } | null {
+export function readContextUsageResponse(obj: Record<string, unknown>): SessionAutoCompact | null {
   const envelope = asRecord(obj['response']);
   const usage = envelope?.['subtype'] === 'success' ? asRecord(envelope['response']) : null;
   if (!usage) return null;
@@ -45,12 +45,8 @@ export function readContextUsageResponse(obj: Record<string, unknown>): { model?
   if (typeof window !== 'number' || !Number.isFinite(window) || window <= 0 || typeof enabled !== 'boolean') return null;
   const startsAt = usage['autoCompactThreshold'];
   return {
-    ...(typeof usage['model'] === 'string' ? { model: usage['model'] } : {}),
-    ...(typeof usage['totalTokens'] === 'number' ? { contextUsed: usage['totalTokens'] } : {}),
-    autoCompact: {
-      enabled,
-      window,
-      ...(enabled && typeof startsAt === 'number' && Number.isFinite(startsAt) && startsAt > 0 ? { startsAt } : {}),
-    },
+    enabled,
+    window,
+    ...(enabled && typeof startsAt === 'number' && Number.isFinite(startsAt) && startsAt > 0 ? { startsAt } : {}),
   };
 }

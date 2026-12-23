@@ -219,7 +219,7 @@ export const EXTERNAL_ROUTE_GROUPS: readonly ExternalRouteGroup[] = [
       // 이미 등록한 계정 사이의 전환 — 한도가 찼을 때 밖에서 이어 가는 길이다.
       'POST /api/claude-accounts/:id/select',
       'POST /api/codex-auth/refresh', 'POST /api/claude-setup/refresh', 'POST /api/codex-setup/refresh', 'POST /api/claude-usage/refresh',
-      'POST /api/claude-version/dismiss-session', 'POST /api/codex-inventory/refresh', 'POST /api/codex-models/refresh', 'POST /api/models/refresh',
+      'POST /api/codex-inventory/refresh', 'POST /api/codex-models/refresh', 'POST /api/models/refresh',
       'PUT /api/api-credits/settings', 'POST /api/api-credits/verify', 'POST /api/api-credits/console/refresh', 'POST /api/api-credits/retry',
       'PUT /api/openai-credits/settings', 'POST /api/openai-credits/verify', 'POST /api/openai-credits/console/refresh', 'POST /api/openai-credits/retry',
     ],

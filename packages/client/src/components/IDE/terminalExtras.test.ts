@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Terminal } from '@xterm/xterm';
 import { attachTerminalExtras, type TerminalExtrasOptions } from './terminalExtras.js';
 
@@ -31,8 +31,6 @@ const clipboard = (text: string, files: Array<{ type: string }> = []) => ({
   clipboardData: { getData: () => text, files }, preventDefault: vi.fn(), stopPropagation: vi.fn(),
 });
 
-afterEach(() => vi.useRealTimers());
-
 describe('붙여넣기', () => {
   it('글은 xterm 의 붙여넣기로 한 번만 가고 브라우저·xterm 처리기는 멈춘다', () => {
     const h = setup();
@@ -53,13 +51,10 @@ describe('붙여넣기', () => {
 });
 
 describe('Shift+Enter', () => {
-  it('한 박자 뒤 줄바꿈 하나만 보내고 뒤따르는 keypress 도 막는다', () => {
-    vi.useFakeTimers();
+  it('줄바꿈 하나만 바로 보내고 뒤따르는 keypress 도 막는다', () => {
     const h = setup();
     expect(h.press(enter())).toBe(false);
     expect(h.press(enter({ type: 'keypress' }))).toBe(false);
-    expect(h.term.input).not.toHaveBeenCalled();
-    vi.runAllTimers();
     expect(h.term.input).toHaveBeenCalledExactlyOnceWith('\n');
   });
 

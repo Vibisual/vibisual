@@ -14,6 +14,7 @@ import { IDETerminalCardRail } from './IDETerminalCardRail.js';
 import { TerminalComposer } from './TerminalComposer.js';
 import { TerminalOverlay, type TerminalOverlayState } from './TerminalOverlay.js';
 import { TerminalSearchBar } from './TerminalSearchBar.js';
+import { attachTerminalComposition } from './terminalComposition.js';
 import { attachTerminalExtras, pasteTerminalText, readClipboardImages, uploadTerminalImage } from './terminalExtras.js';
 import { insertPathsIntoTerminal, noteTerminalFocus, noteTerminalProcess, writeIntoTerminal } from './terminalPaneRegistry.js';
 import {
@@ -434,6 +435,7 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
     };
 
     term.open(host);
+    const detachComposition = attachTerminalComposition(term, host);
     const detachExtras = attachTerminalExtras(term, host, {
       cliKind: () => configRef.current?.cliKind,
       openLink,
@@ -631,6 +633,7 @@ export function IDETerminalView({ agentId, sessionId, paneId = '0', onSplit, onC
     return () => {
       // §4 — 여기서 PTY 를 kill 하지 않는다(닫기·탭 전환은 unmount 만, 다시 열면 replay). 종료는 탭 명시 닫기(`IDETabBar`)와 앱 종료(main)뿐.
       disposed = true; // 이후 도착하는 write/resize/fit 콜백이 dispose 된 터미널을 건드리지 않게.
+      detachComposition(); // `onDataDisposable` 보다 먼저 — 탭을 옮기는 순간 조합 중이던 음절을 PTY 로 보낸다.
       clearInterval(stateTimer);
       trackerRef.current = null;
       scheduleSizeSyncRef.current = null;

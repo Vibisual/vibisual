@@ -36,10 +36,8 @@ export function LoginWindow(): React.JSX.Element | null {
   const forced = useGraphStore((s) => s.loginGateForced);
   const setLoginGate = useGraphStore((s) => s.setLoginGate);
   const refreshAuth = useGraphStore((s) => s.refreshClaudeAuth);
-  // 앱이 실제로 쓰는 바이너리로 로그인해야 자격증명이 같은 곳에 남는다(VS Code 확장 번들 등 PATH 밖 설치 — §5.7 #23-1 resolveClaudeBin).
-  // 이름(`claude`)만 주면 이미 뜬 앱의 PATH 에 새 설치가 없어 PTY 가 못 찾는다 — 설치 판정이 든 절대 경로를 쓴다.
+  // 앱이 실제로 쓰는 앱 전용 실행본의 절대 경로로 로그인한다 — 이름(`claude`)만 주면 PATH 의 다른 설치본이 뜬다.
   const claudeBinPath = useGraphStore((s) => s.claudeSetup?.binPath);
-  const installCommand = useGraphStore((s) => s.claudeSetup?.installCommand);
   const engineChoice = useGraphStore((s) => s.userDefaults?.engineChoice);
   // §4 Claude 계정 여러 개 — 로그인 대상 슬롯. 지정이 없으면 고른 계정(종전 동작). 지정이 있으면 "계정 추가".
   const claudeAccounts = useGraphStore((s) => s.claudeAccounts);
@@ -152,16 +150,15 @@ export function LoginWindow(): React.JSX.Element | null {
     }
     setCode('');
     setShowTerminal(false);
-    const bin = claudeBinPath && claudeBinPath.length > 0 ? claudeBinPath : 'claude';
     let launch: ReturnType<typeof buildClaudeLoginCommand>;
     try {
-      launch = buildClaudeLoginCommand(bin, mode, email, claudeLoginPlatform(bin, installCommand), targetAccountId);
+      launch = buildClaudeLoginCommand(claudeBinPath ?? '', mode, email, claudeLoginPlatform(claudeBinPath ?? ''), targetAccountId);
     } catch {
       setInputError('path');
       return;
     }
     await start(launch);
-  }, [start, mode, email, claudeBinPath, installCommand, targetAccountId]);
+  }, [start, mode, email, claudeBinPath, targetAccountId]);
 
   const handleSendCode = useCallback(() => {
     const value = code.trim();

@@ -10,18 +10,17 @@ import { getLocalHardware, invalidateLocalHardware } from '../services/localHard
 import { cancelDownload, deleteModel, downloadModel, listDownloads, listModels, listRepoFiles, searchCatalog, setModelDownloadedHook } from '../services/localModelService.js';
 import { listLoadedModels, verifyModelOutput } from '../services/localRunner.js';
 import { getLocalSampling } from '../services/localSamplingService.js';
-import { getClaudeVersionInfo, getClaudeInstallsInfo, installLatestClaude, getInflightInstall, invalidateLatestCache } from '../services/claudeVersionService.js';
+import { getClaudeVersionInfo, getClaudeInstallsInfo, installLatestClaude, getInflightInstall } from '../services/claudeVersionService.js';
 import { logger } from '../logger.js';
 import type { RouteContext } from './routeContext.js';
 
 type EngineRoutesDeps = Pick<RouteContext, 'broadcastSnapshot'>;
 
 export function registerEngineRoutes(app: Express, { broadcastSnapshot }: EngineRoutesDeps): void {
-  /** §5.7 #23-1 — GET /api/claude-version — 지금 쓰는 `claude` 버전 + npm registry latest 비교. latest 는 5분 TTL 캐시(`?refresh=1` 로 무효화). */
-  app.get('/api/claude-version', async (req, res) => {
+  /** §5.7 #23-1 — GET /api/claude-version — 지금 쓰는 `claude` 버전 + 공식 배포처 최신(마지막 확인 값) 비교. */
+  app.get('/api/claude-version', async (_req, res) => {
     try {
-      const force = req.query['refresh'] === '1';
-      const info = await getClaudeVersionInfo(force);
+      const info = await getClaudeVersionInfo();
       res.json({ ok: true, info });
     } catch (err) {
       logger.error('GET /api/claude-version failed', err);
@@ -30,8 +29,8 @@ export function registerEngineRoutes(app: Express, { broadcastSnapshot }: Engine
   });
 
   /**
-   * §4 — GET /api/claude-installs — 옵션창 Version 탭: PC 의 모든 claude 설치본 + 현재 활성/선택 + 앱·런타임 메타 + npm latest.
-   * `?refresh=1` 로 registry 캐시 무효화. 선택 저장은 기존 `PUT /api/user-defaults {claudeBinPath}`.
+   * §4 — GET /api/claude-installs — 옵션창 Version 탭: 지금 쓰는 앱 전용 실행본 + 공식 배포처 최신 + 앱·런타임 메타.
+   * `?refresh=1` 이면 최신 판을 다시 확인한다.
    */
   app.get('/api/claude-installs', async (req, res) => {
     try {
@@ -58,7 +57,7 @@ export function registerEngineRoutes(app: Express, { broadcastSnapshot }: Engine
     }
   });
 
-  /** §5.7 #23-1 — POST /api/claude-version/install — `npm install -g @anthropic-ai/claude-code` 1회. 단일 in-flight 락(동시 호출은 같은 installId). 진행은 WS `claude_install_progress`. */
+  /** §5.7 #23-1 — POST /api/claude-version/install — 앱 전용 Claude 를 최신으로 1회. 단일 in-flight 락(동시 호출은 같은 installId). 진행은 WS `claude_install_progress`. */
   app.post('/api/claude-version/install', (_req, res) => {
     try {
       const progress = installLatestClaude();
@@ -72,12 +71,6 @@ export function registerEngineRoutes(app: Express, { broadcastSnapshot }: Engine
   /** §5.7 #23-1 — GET /api/claude-version/install — 진행 중 설치 상태(WS 재연결/새로고침 복구용). */
   app.get('/api/claude-version/install', (_req, res) => {
     res.json({ ok: true, progress: getInflightInstall() });
-  });
-
-  /** §5.7 #23-1 — POST /api/claude-version/dismiss-session — "이번 세션 건너뛰기"/"이 버전 계속 쓰기". registry 캐시를 비워 다음 세션(새로고침)에 신선한 결과를 받게 한다. */
-  app.post('/api/claude-version/dismiss-session', (_req, res) => {
-    invalidateLatestCache();
-    res.json({ ok: true });
   });
 
   // §5.19 All Model — 로컬 LLM(엔진 설치 · 모델 카탈로그 · 내려받기). 그래프 상태는 건드리지 않고, 목록이 바뀌는 조작(설치·내려받기·삭제) 뒤에는 스냅샷을 한 번 민다.

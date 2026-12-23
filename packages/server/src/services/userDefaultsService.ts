@@ -76,8 +76,10 @@ export function mergeInternalAppSettings(previous: UserDefaults['internalAppSett
   return next;
 }
 
-/** §4 CLI 사양 추종 (5) — 없앤 칸을 저장본의 세 자리(활성·엔진별·프로젝트별)에서 걷는다. 메모리에서만 — 디스크엔 다음 저장 때 적힌다. */
-export function dropRetiredFromUserDefaults(defaults: UserDefaults): UserDefaults {
+/** §4 CLI 사양 추종 (5) — 없앤 칸을 저장본에서 걷는다(에이전트 설정은 활성·엔진별·프로젝트별 세 자리). 메모리에서만 — 디스크엔 다음 저장 때 적힌다. */
+export function dropRetiredFromUserDefaults(saved: UserDefaults): UserDefaults {
+  // §4 (앱 전용 엔진) ④ — Claude 실행본 직접 선택은 없앴다. 옛 저장본에 남은 경로를 계속 들고 다니지 않는다.
+  const { claudeBinPath: _retired, ...defaults } = saved as UserDefaults & { claudeBinPath?: unknown };
   const cleanEngines = (configs: NonNullable<UserDefaults['engineConfigs']>): NonNullable<UserDefaults['engineConfigs']> =>
     Object.fromEntries(Object.entries(configs).map(([engine, config]) => [engine, config ? dropRetiredAgentConfigFields(config) : config]));
   return {

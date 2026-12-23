@@ -16,6 +16,8 @@ const ACTIVITY_BUBBLE_TYPES: ReadonlySet<BubbleType> = new Set([
   'internal_folder', 'external_folder', 'file', 'domain', 'bash', 'ghost', 'iframe', 'conti', 'auto',
   // §5.1 #2-1 (B) — 묶음 버블은 구성 파일의 자리다. 빠지면 부모 폴더가 숨을 때 묶음과 그 구성만 남고, 구성으로 가는 소유 사슬도 끊긴다.
   'bundle',
+  // §5.7 #26 — 드릴다운 입구지만 폴더와 같은 활동 버블이다(탐색 골격은 root·back 뿐).
+  'worktree',
 ]);
 const NO_HIDDEN_BUBBLES: ReadonlySet<string> = new Set();
 const NO_IDS: readonly string[] = [];

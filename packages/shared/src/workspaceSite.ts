@@ -219,8 +219,11 @@ export function injectWorkspaceSiteAgents(html: string): string {
   return script + html + tail;
 }
 
-/** 문서 맨 앞의 BOM·공백·주석 뒤 doctype 까지. 이보다 앞에 무엇이든 서면 표준 모드를 잃는다. */
-const WORKSPACE_SITE_DOCTYPE_PROLOG = /^\uFEFF?(?:\s|<!--[\s\S]*?-->)*<!doctype\b[^>]*>/i;
+/**
+ * 문서 맨 앞의 BOM·공백·주석 뒤 doctype 까지. 이보다 앞에 무엇이든 서면 표준 모드를 잃는다.
+ * 주석은 첫 `-->` 에서만 닫는다 — 더 늘려 읽을 수 있으면 주석이 여럿이고 doctype 이 없는 문서에서 역추적이 폭주한다.
+ */
+const WORKSPACE_SITE_DOCTYPE_PROLOG = /^\uFEFF?(?:\s|<!--(?:(?!-->)[\s\S])*-->)*<!doctype\b[^>]*>/i;
 
 // ⑮ (i) 페이지 안 요소를 Alt 로 집는다 — 패키지 앱에서 이 iframe 은 오리진이 달라 인스펙터가 `contentDocument` 를 못 읽고 `IDEHtmlPreview` 만 잡는다.
 // ① `annotateWorkspaceSiteSource` 가 시작 태그마다 원본 줄:칸을 적고(우리 파일이라 추측할 이유가 없다)

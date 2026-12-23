@@ -285,7 +285,7 @@ function classifyPatchRisk(ops: readonly AuditPatchFileOp[], options?: AuditRisk
 export function summarizeToolCall(
   toolName: string,
   toolInput?: Record<string, unknown> | null,
-  options?: { platform?: PlatformName },
+  options?: { platform?: PlatformName; homeDir?: string },
 ): { summary: string; target?: string } {
   const input = toolInput ?? {};
   const patch = auditPatchText(toolName, input);
@@ -307,7 +307,9 @@ export function summarizeToolCall(
     // §2.1 #3 쓰기 축 — 셸로 고친 줄은 명령만 있고 **어느 파일인지가 비어 있었다**.
     // 그래프가 쓰기 화살표를 세우는 것과 같은 추출기로 그 칸을 채운다(첫 경로 하나면 족하다).
     // §5.1 #1-1 — PowerShell 도구의 명령은 PowerShell 말씨로 자른다(따옴표·here-string·주석 규칙이 다르다).
-    const written = extractBashWritePaths(command, 1, { platform: options?.platform, dialect: shellDialectOfTool(toolName) })[0];
+    const written = extractBashWritePaths(command, 1, {
+      platform: options?.platform, dialect: shellDialectOfTool(toolName), home: options?.homeDir?.replace(/\\/g, '/'),
+    })[0];
     const target = urls?.[0] ?? filePath ?? written;
     return {
       summary: auditClip(command, AUDIT_SUMMARY_MAX_CHARS),

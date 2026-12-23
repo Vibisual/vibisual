@@ -192,6 +192,7 @@ export class AuditLogService {
     // `/c/…` 가 이 호스트에서 맞는 모양으로 온다(shared 는 `process.platform` 을 읽지 않는다).
     const { summary, target } = summarizeToolCall(input.toolName, input.toolInput ?? undefined, {
       platform: HOST_PLATFORM,
+      homeDir: AUDIT_HOME_DIR,
     });
 
     const key = pendingKey(input, summary);

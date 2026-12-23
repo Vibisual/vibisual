@@ -14,7 +14,7 @@ const MAX_LOG_BYTES = 2 * 1024 * 1024; // 2MB
  * 로그 디렉토리 경로. app.getPath('userData') 는 app ready 전에도 대체로 동작하지만,
  * 초기 크래시(ready 전)에서 throw 할 수 있어 방어적으로 감싼다.
  */
-function logDir(): string {
+export function logDir(): string {
   let base: string;
   try {
     base = app.getPath('userData');
@@ -92,9 +92,17 @@ export function logAppStart(): void {
   appendCrashLine('app', 'info', `=== app start v${version} (pid ${process.pid}) ===`);
 }
 
+let cleanExitMark: (() => void) | null = null;
+
+/** §9 「끝나지 않는 멈춤」 (E) — 정상 종료 때 함께 부를 것(살아 있음 기록의 종료 표시). */
+export function onCleanExit(mark: () => void): void {
+  cleanExitMark = mark;
+}
+
 /** 정상 종료 마커. before-quit 정리 경로에서 호출 — 크래시와 정상 종료를 구분하는 신호. */
 export function logCleanExit(): void {
   appendCrashLine('app', 'info', '=== clean exit ===');
+  try { cleanExitMark?.(); } catch { /* 표시 실패가 종료를 막으면 안 된다 */ }
 }
 
 /**

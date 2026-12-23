@@ -69,6 +69,9 @@ interface SettingsBody {
   fastMode?: boolean;
   /** §4 (Thinking on/off) — 확장 사고를 끄는 유일한 창구. 키가 없거나 true 면 지원 모델에서 자동으로 켜지므로(설치본 스키마) 끌 때만 `false` 를 적는다. */
   alwaysThinkingEnabled?: boolean;
+  /** §4 상태바 자동 압축 칸 (B)②·(C) — 이 에이전트만의 켬/끔과, 확정한 압축 창(토큰 수). */
+  autoCompactEnabled?: boolean;
+  autoCompactWindow?: number;
 }
 
 export interface AgentSettingsInput {
@@ -78,6 +81,8 @@ export interface AgentSettingsInput {
   fastMode?: boolean;
   /** `AgentConfig.thinking` — **false 일 때만** 키가 실린다(undefined/true = 켬 = 무개입). */
   thinking?: boolean;
+  /** `claudeAutoCompactService.spawnPlan().pin` — 있는 키만 실린다. */
+  autoCompact?: Pick<SettingsBody, 'autoCompactEnabled' | 'autoCompactWindow'>;
   /** 기억 폴더 이름이 될 에이전트 식별자. */
   agentName: string;
   /** 프로젝트 루트(= 스폰 cwd). `'project'`/`'local'` 범위에서만 쓰인다. */
@@ -86,7 +91,7 @@ export interface AgentSettingsInput {
 
 /** `null` 이면 아무것도 붙이지 않는다. 파일을 못 써도 `null` — 설정 파일 실패가 스폰을 막으면 안 된다. */
 export function prepareAgentSettings(input: AgentSettingsInput): AgentSettingsPlan | null {
-  const { memory, fastMode, thinking, agentName, projectRoot } = input;
+  const { memory, fastMode, thinking, autoCompact, agentName, projectRoot } = input;
   const body: SettingsBody = {};
   const env: Record<string, string> = {};
 
@@ -105,6 +110,8 @@ export function prepareAgentSettings(input: AgentSettingsInput): AgentSettingsPl
   //   켬일 때 `true` 를 써 넣으면 사용자가 자기 `~/.claude/settings.json` 에서 꺼 둔 것을
   //   우리가 조용히 되켜는 셈이 된다(그쪽이 우리 화면에는 보이지 않는 층이라 더 나쁘다).
   if (thinking === false) body.alwaysThinkingEnabled = false;
+
+  if (autoCompact) Object.assign(body, autoCompact);
 
   const hasEnv = Object.keys(env).length > 0;
   if (Object.keys(body).length === 0) return hasEnv ? { env } : null;

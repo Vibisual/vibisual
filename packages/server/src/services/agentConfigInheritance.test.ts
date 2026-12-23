@@ -719,11 +719,33 @@ describe('§4 설정 3층 — PUT 이 비교 대상 축을 하나도 빠뜨리�
 
     // `&& body.X.trim()` 을 덧붙이면 빈 문자열이 undefined 로 접혀 위층을 못 지운다.
     expect(block).toMatch(/fallbackModel: typeof body\.fallbackModel === 'string' \? body\.fallbackModel\.trim\(\) : undefined/);
-    // §4 CLI 사양 추종 (5) — 압축 시점은 CLI 가 정한다. 옛 창이 보내도 받는 칸이 없다.
-    expect(block).not.toMatch(/autoCompact/);
+    // §4 CLI 사양 추종 (5) — 없앤 칸은 옛 창이 보내도 받지 않는다.
+    expect(block).not.toMatch(/autoCompact(Pct)?\b/);
     // 빈 목록을 undefined 로 접으면 위층이 고른 목록을 비울 수 없다.
     expect(block).not.toMatch(/picked\.length > 0 \? picked : undefined/);
     expect(block).toMatch(/^\s*rules: nextRules,/m);
+  });
+
+  // §4 상태바 자동 압축 칸 (B)② — 이 칸을 모르는 창이 저장해도 값이 남고, null 이면 공통으로 돌아간다.
+  it('이 에이전트만의 자동 압축은 키가 없으면 이전 값, null 이면 공통을 따른다', () => {
+    expect(putConfigBlock()).toMatch(/autoCompactOwn: 'autoCompactOwn' in body \? readAgentAutoCompact\(body\.autoCompactOwn\) : prev\?\.autoCompactOwn/);
+    const graph = new ProjectGraph();
+    setGlobalDefaults({});
+    const project = graph.registerProject(process.cwd());
+    const agent = graph.createCustomAgent('OwnCompact', undefined, project.name);
+    const save = (own: AgentConfig['autoCompactOwn']): void => {
+      graph.setAgentConfig(agent.id, { ...(graph.getAgentConfig(agent.id) ?? DEFAULT_AGENT_CONFIG), autoCompactOwn: own });
+    };
+    for (const own of ['off', 'auto', 700_000] as const) {
+      save(own);
+      const reopened = new ProjectGraph();
+      reopened.restoreFromCheckpoint(graph.toProjectCheckpoint(project.name)!);
+      expect(reopened.getAgentConfig(agent.id)?.autoCompactOwn).toBe(own);
+    }
+    save(undefined);
+    const cleared = new ProjectGraph();
+    cleared.restoreFromCheckpoint(JSON.parse(JSON.stringify(graph.toProjectCheckpoint(project.name)!)));
+    expect(cleared.getAgentConfig(agent.id)?.autoCompactOwn).toBeUndefined();
   });
 
   // §5.26 (P) — 교대 스위치는 설정 창이 아직 그리지 않는 칸이다. 키 없이 저장하면 이전 값을 지켜야 한다(다른 칸 저장이 지우면 안 된다).

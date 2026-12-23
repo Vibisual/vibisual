@@ -27,6 +27,7 @@ import { broadcast } from '../broadcastBus.js';
 import { graphManager } from '../services/projectGraphManager.js';
 import { userDefaultsService } from '../services/userDefaultsService.js';
 import { externalAgentConfigChanges, isExternalIngress } from '../services/externalIngress.js';
+import { readAgentAutoCompact } from '@vibisual/shared';
 import { prepareLocalModelSelection } from '../services/localModelConfig.js';
 import { normalizeCmdProvider } from '../services/cmdLaunchEnv.js';
 import { createEmptyConti } from '../services/contiManager.js';
@@ -244,6 +245,8 @@ export function registerAgentConfigRoutes(app: Express, { broadcastSnapshot, sav
         sessionRollover: typeof body.sessionRollover === 'boolean'
           ? body.sessionRollover
           : ('sessionRollover' in body ? undefined : prev?.sessionRollover),
+        // §4 상태바 자동 압축 칸 (B)② — 같은 규칙: 키가 없으면 유지, `null` 이면 공통을 따른다.
+        autoCompactOwn: 'autoCompactOwn' in body ? readAgentAutoCompact(body.autoCompactOwn) : prev?.autoCompactOwn,
         // §5.1 #3-5 — 최근 사용 링 개수(0 = 끔). 캔버스 표시 축이라 스폰 인자에는 안 닿는다.
         recentUseRings: typeof body.recentUseRings === 'number' ? normalizeRecentUseRingCount(body.recentUseRings) : undefined,
         betas: Array.isArray(body.betas)

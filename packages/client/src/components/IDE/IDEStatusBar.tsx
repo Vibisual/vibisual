@@ -378,13 +378,15 @@ export const IDEStatusBar = memo(function IDEStatusBar({
         {t('ide.statusBar.tokens', { in: formatTokenCount(inputTokens), out: formatTokenCount(outputTokens) })}
       </span>
 
-      {/* §4 상태바 자동 압축 칸 — Claude CLI 가 실제로 쓰는 기준 창. 이 설정을 읽지 않는 엔진에는 뜨지 않는다. */}
+      {/* §4 상태바 자동 압축 칸 — 이 설정을 읽지 않는 엔진에는 뜨지 않는다.
+          key 는 아래 두 카드와 달라야 한다 — 겹치면 다시 그릴 때마다 옛 칸이 화면에 남는다. */}
       {showsAutoCompact({ providerKind, executionMode, cliKind }) && (
         <AutoCompactChip
-          key={agent.id}
+          key={`auto-compact:${agent.id}`}
           agentId={agent.id}
           model={model}
           measured={activeSession?.autoCompact}
+          canOwn={isCustom}
           terminal={!isCustom || executionMode === 'interactive-terminal'}
           refresh={runState}
         />
@@ -416,7 +418,7 @@ export const IDEStatusBar = memo(function IDEStatusBar({
           버블이 바뀌면 새로 짓는다 — 설정창은 연 순간의 값으로 칸을 채우기 때문이다. */}
       {modelSwitchOpen && modelSwitch && (
         <StatusBarModelSwitch
-          key={agent.id}
+          key={`model-switch:${agent.id}`}
           agent={agent}
           anchorRect={modelSwitch.anchor}
           onClose={closeModelSwitch}
@@ -437,7 +439,7 @@ export const IDEStatusBar = memo(function IDEStatusBar({
         document.body,
       )}
       {agentSettingsOpen && (
-        <StatusBarAgentSettings key={agent.id} agent={agent} onClose={() => setAgentSettingsOpen(false)} />
+        <StatusBarAgentSettings key={`agent-settings:${agent.id}`} agent={agent} onClose={() => setAgentSettingsOpen(false)} />
       )}
     </div>
   );

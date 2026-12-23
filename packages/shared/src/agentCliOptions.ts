@@ -143,7 +143,7 @@ export const AVAILABLE_SETTING_SOURCES: readonly string[] = ['user', 'project', 
 
 /**
  * §4 CLI 사양 추종 (5) — 네이티브 1M 모델에서 CLI 기본(`auto`) 자동 압축 창. 2.1.334 부터 1M → 400K 이고 실제로는 약 367K 에서 접는다(공식 model-config).
- * 관측용이다 — 스폰에 싣지 않는다. 압축 시점은 CLI 가 정한다.
+ * CLI 가 답한 창이 없을 때의 기본이다. 답은 `claudeAutoCompactService.autoWindow` 가 받는다(상태바 자동 압축 칸 (C)).
  */
 export const CLI_AUTO_COMPACT_WINDOW_1M = 400_000;
 

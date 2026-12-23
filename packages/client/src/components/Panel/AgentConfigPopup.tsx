@@ -134,16 +134,16 @@ export function AgentConfigPopup({
     maxTurns, setMaxTurns, recentUseRings, setRecentUseRings, maxBudgetUsd, setMaxBudgetUsd, isolation, setIsolation,
     memory, setMemory, subagentDepth, setSubagentDepth, setEffort, effort, fallbackModel, setFallbackModel, fallbackCustom,
     setFallbackCustom, excludeDynamicSections, setExcludeDynamicSections, settingSources, setSettingSources, safeMode,
-    setSafeMode, agentCanCompact, setAgentCanCompact, fastMode, setFastMode, thinking, setThinking, forwardSubagentText,
-    setForwardSubagentText, replayUserMessages, setReplayUserMessages, promptSuggestions, setPromptSuggestions,
-    includeHookEvents, setIncludeHookEvents, betas, setBetas, agentDefinitions, setAgentDefinitions, pluginDirs,
-    setPluginDirs, bashDefaultTimeoutSec, setBashDefaultTimeoutSec, bashMaxTimeoutSec, setBashMaxTimeoutSec,
-    bashMaxOutputChars, setBashMaxOutputChars, mcpMaxOutputTokens, setMcpMaxOutputTokens, maxOutputTokens,
-    setMaxOutputTokens, maxThinkingTokens, setMaxThinkingTokens, disableNonEssentialModelCalls,
+    setSafeMode, agentCanCompact, setAgentCanCompact, autoCompactOwn, setAutoCompactOwn, autoCompact, fastMode, setFastMode,
+    thinking, setThinking, forwardSubagentText, setForwardSubagentText, replayUserMessages, setReplayUserMessages,
+    promptSuggestions, setPromptSuggestions, includeHookEvents, setIncludeHookEvents, betas, setBetas, agentDefinitions,
+    setAgentDefinitions, pluginDirs, setPluginDirs, bashDefaultTimeoutSec, setBashDefaultTimeoutSec, bashMaxTimeoutSec,
+    setBashMaxTimeoutSec, bashMaxOutputChars, setBashMaxOutputChars, mcpMaxOutputTokens, setMcpMaxOutputTokens,
+    maxOutputTokens, setMaxOutputTokens, maxThinkingTokens, setMaxThinkingTokens, disableNonEssentialModelCalls,
     setDisableNonEssentialModelCalls, sessionRolloverChoice, setSessionRolloverChoice, disallowedTools, setDisallowedTools,
     setAskTools, askTools, toggleAskTool, contextWindow, setContextWindow, oneMillionEnabled, presetId, rules, setRules,
     localContext, setLocalContext, localTemperature, setLocalTemperature, localTempHint, localContextHint,
-  } = useAgentConfigForm({ base, currentColor, modelRegistry, isLocal, provider, t });
+  } = useAgentConfigForm({ base, currentColor, modelRegistry, isProviderAgent, isShellOnly, view, agentId, isLocal, provider, t });
   // §5.19 (H) — 도구 강등(`toolSupport='none'`)은 **판정**이지 사용자가 정한 값이 아니다.
   //   잘못 박히면 그 버블은 영영 파일을 못 보므로 되돌릴 손잡이가 화면에 있어야 한다.
   const [retryToolSupport, setRetryToolSupport] = useState(false);
@@ -327,7 +327,7 @@ export function AgentConfigPopup({
     agentId, provider, localContext, localTemperature, retryToolSupport, model, tools, permissionMode, skills, color,
     maxTurns, recentUseRings, maxBudgetUsd, isolation, memory, subagentDepth, effortEnabled, effort, disallowedTools,
     askTools, rules, permissionTimeoutPolicy, customMode, isOpus, contextWindow, presetId, modelVersion, cliKind, base,
-    mcpServers, fallbackModel, excludeDynamicSections, settingSources, safeMode, agentCanCompact, fastMode,
+    mcpServers, fallbackModel, excludeDynamicSections, settingSources, safeMode, agentCanCompact, autoCompactOwn, fastMode,
     fastModeSupported, thinking, forwardSubagentText, replayUserMessages, promptSuggestions, includeHookEvents,
     agentDefinitions, pluginDirs, betas, bashDefaultTimeoutSec, bashMaxTimeoutSec, bashMaxOutputChars, mcpMaxOutputTokens,
     maxOutputTokens, maxThinkingTokens, disableNonEssentialModelCalls, sessionRolloverChoice, isLocal, isCodex, isCodexCmd,
@@ -340,12 +340,14 @@ export function AgentConfigPopup({
     setSaving(true);
     setSaveFailed(null);
     const result = await requestJson(
-      `${API_BASE}/api/agent-config/${agentId}`, 'PUT', withAgentRolloverPayload(buildPayload(), sessionRolloverChoice),
+      `${API_BASE}/api/agent-config/${agentId}`, 'PUT',
+      // 키가 없으면 서버가 이전 값을 지키므로, 공통으로 되돌릴 때도 `null` 을 명시한다.
+      { ...withAgentRolloverPayload(buildPayload(), sessionRolloverChoice), autoCompactOwn: autoCompactOwn ?? null },
     );
     setSaving(false);
     if (result.ok) close();
     else setSaveFailed(result.reason);
-  }, [agentId, buildPayload, sessionRolloverChoice]);
+  }, [agentId, buildPayload, sessionRolloverChoice, autoCompactOwn]);
   const handleSave = useCallback(() => saveConfig(onClose), [saveConfig, onClose]);
   const handleSaveRules = useCallback(() => saveConfig(closeRulesEditor), [saveConfig, closeRulesEditor]);
 
@@ -609,17 +611,19 @@ export function AgentConfigPopup({
               isProviderAgent={isProviderAgent} t={t} diffDot={diffDot} effectiveFallbackValue={effectiveFallbackValue}
               handleFallbackChange={handleFallbackChange} FALLBACK_MODEL_OPTIONS={FALLBACK_MODEL_OPTIONS} fallbackCustom={fallbackCustom}
               fallbackModel={fallbackModel} setFallbackModel={setFallbackModel} agentCanCompact={agentCanCompact}
-              requestAgentCanCompact={requestAgentCanCompact} settingSources={settingSources} setSettingSources={setSettingSources}
-              excludeDynamicSections={excludeDynamicSections} setExcludeDynamicSections={setExcludeDynamicSections} safeMode={safeMode}
-              setSafeMode={setSafeMode} forwardSubagentText={forwardSubagentText} setForwardSubagentText={setForwardSubagentText}
-              replayUserMessages={replayUserMessages} setReplayUserMessages={setReplayUserMessages} promptSuggestions={promptSuggestions}
-              setPromptSuggestions={setPromptSuggestions} includeHookEvents={includeHookEvents} setIncludeHookEvents={setIncludeHookEvents}
-              betas={betas} setBetas={setBetas} agentDefinitions={agentDefinitions} tools={tools} setAgentDefinitions={setAgentDefinitions}
-              pluginDirs={pluginDirs} setPluginDirs={setPluginDirs} bashDefaultTimeoutSec={bashDefaultTimeoutSec}
-              setBashDefaultTimeoutSec={setBashDefaultTimeoutSec} bashMaxTimeoutSec={bashMaxTimeoutSec}
-              setBashMaxTimeoutSec={setBashMaxTimeoutSec} bashMaxOutputChars={bashMaxOutputChars} setBashMaxOutputChars={setBashMaxOutputChars}
-              mcpMaxOutputTokens={mcpMaxOutputTokens} setMcpMaxOutputTokens={setMcpMaxOutputTokens} maxOutputTokens={maxOutputTokens}
-              setMaxOutputTokens={setMaxOutputTokens} maxThinkingTokens={maxThinkingTokens} setMaxThinkingTokens={setMaxThinkingTokens}
+              requestAgentCanCompact={requestAgentCanCompact} isShellOnly={isShellOnly} autoCompact={autoCompact}
+              autoCompactOwn={autoCompactOwn} setAutoCompactOwn={setAutoCompactOwn} settingSources={settingSources}
+              setSettingSources={setSettingSources} excludeDynamicSections={excludeDynamicSections}
+              setExcludeDynamicSections={setExcludeDynamicSections} safeMode={safeMode} setSafeMode={setSafeMode}
+              forwardSubagentText={forwardSubagentText} setForwardSubagentText={setForwardSubagentText} replayUserMessages={replayUserMessages}
+              setReplayUserMessages={setReplayUserMessages} promptSuggestions={promptSuggestions} setPromptSuggestions={setPromptSuggestions}
+              includeHookEvents={includeHookEvents} setIncludeHookEvents={setIncludeHookEvents} betas={betas} setBetas={setBetas}
+              agentDefinitions={agentDefinitions} tools={tools} setAgentDefinitions={setAgentDefinitions} pluginDirs={pluginDirs}
+              setPluginDirs={setPluginDirs} bashDefaultTimeoutSec={bashDefaultTimeoutSec} setBashDefaultTimeoutSec={setBashDefaultTimeoutSec}
+              bashMaxTimeoutSec={bashMaxTimeoutSec} setBashMaxTimeoutSec={setBashMaxTimeoutSec} bashMaxOutputChars={bashMaxOutputChars}
+              setBashMaxOutputChars={setBashMaxOutputChars} mcpMaxOutputTokens={mcpMaxOutputTokens}
+              setMcpMaxOutputTokens={setMcpMaxOutputTokens} maxOutputTokens={maxOutputTokens} setMaxOutputTokens={setMaxOutputTokens}
+              maxThinkingTokens={maxThinkingTokens} setMaxThinkingTokens={setMaxThinkingTokens}
               disableNonEssentialModelCalls={disableNonEssentialModelCalls} setDisableNonEssentialModelCalls={setDisableNonEssentialModelCalls}
               isCmdAgent={isCmdAgent} sessionRolloverChoice={sessionRolloverChoice} setSessionRolloverChoice={setSessionRolloverChoice}
             />

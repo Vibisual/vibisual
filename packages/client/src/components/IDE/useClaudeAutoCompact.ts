@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { create } from 'zustand';
-import type { AutoCompactWindow, ClaudeAutoCompactState } from '@vibisual/shared';
+import type { AgentAutoCompact, AutoCompactWindow, ClaudeAutoCompactState } from '@vibisual/shared';
 
 /** §4 상태바 자동 압축 칸 — 어느 창에서든 설정이 바뀌면 올라가고, 떠 있는 칸이 다시 읽는다. */
 export const useClaudeAutoCompactRev = create<{ rev: number; bump: () => void }>((set) => ({
@@ -10,10 +10,10 @@ export const useClaudeAutoCompactRev = create<{ rev: number; bump: () => void }>
 
 export type AutoCompactSaveError = 'settings-unreadable' | 'write-failed';
 
-export interface AutoCompactChange {
-  window?: AutoCompactWindow;
-  enabled?: boolean;
-}
+/** `own` 은 이 에이전트만의 값(`null` = 공통을 따름), 나머지는 공통이다. */
+export type AutoCompactChange =
+  | { window?: AutoCompactWindow; enabled?: boolean; own?: undefined }
+  | { own: AgentAutoCompact | null };
 
 export interface ClaudeAutoCompactHandle {
   /** 묻는 중 `null`, 실패 `'failed'` — 실패를 CLI 기본값으로 채우면 설정 파일을 덮은 거짓말이 된다. */
@@ -27,7 +27,7 @@ function isState(data: unknown): data is ClaudeAutoCompactState {
 }
 
 /**
- * 그 모델에 걸리는 CLI 자동 압축 설정(`GET·PUT /api/claude-auto-compact`). `refresh` 가 바뀌면 값을 남겨 둔 채 다시 읽는다
+ * 그 모델에 걸리는 자동 압축 설정(`GET·PUT /api/claude-auto-compact`). `refresh` 가 바뀌면 값을 남겨 둔 채 다시 읽는다
  * — 터미널에서 친 `/autocompact` 는 우리에게 알려 오지 않는다.
  */
 export function useClaudeAutoCompact(input: {

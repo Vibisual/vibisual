@@ -60,11 +60,17 @@ const LABEL_REFERENCES: readonly LabelReference[] = [
     slots: { updateNow: 'panel.options.version.claudeAutoUpdate.updateNow' },
     forbidden: ['Update now'],
   })),
-  {
-    // §4 (앱 전용 엔진) ⑨ — 앱 관리형 사본을 받지 못했을 때의 안내. 아래 업데이트 칸의 [지금 업데이트]를 가리킨다.
-    key: 'panel.options.version.pending.tryNow',
+  // §4 (앱 전용 엔진) ⑨ — 앱 관리형 사본이 준비되지 않았을 때의 안내 둘. 아래 업데이트 칸의 [지금 업데이트]를 가리킨다.
+  ...(['tryNow', 'waitingOnly'] as const).map((notice): LabelReference => ({
+    key: `panel.options.version.pending.${notice}`,
     slots: { updateNow: 'panel.options.version.claudeAutoUpdate.updateNow' },
     forbidden: ['Update now'],
+  })),
+  {
+    // §4 (첫 실행 설치 온보딩) — 받기가 실패했을 때의 안내. 창 아래 [다시 시도]를 가리킨다.
+    key: 'panel.setup.failed',
+    slots: { retry: 'panel.setup.retry' },
+    forbidden: ['Try again'],
   },
   // §5.13 (AA) 42-5 — 대기열의 멈춘 줄 안내 셋. 누를 단추([지금 시작])의 이름도 로케일마다 번역되므로 그 라벨에서 받아 적는다.
   ...(['held_user', 'held_missed', 'held_interrupted'] as const).map((held): LabelReference => ({

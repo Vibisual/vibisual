@@ -11,7 +11,7 @@ import {
 import { readServerSource } from '../serverSource.testHelpers.js';
 
 /**
- * §4 (CLI 사양 추종) (5) — 자동 압축 시점은 CLI 가 정하고 우리 설정은 없다.
+ * §4 (CLI 사양 추종) (5) — 접는 일은 CLI 가 하고, 옛 `autoCompact` 칸은 되살아나지 않는다.
  * 지킬 것 셋: 옛 저장값이 읽는 자리에서 걷힌다 · 턴 끝에는 에이전트의 요청만 압축을 예약한다 · 관측용 창이 CLI 기본과 맞는다.
  */
 

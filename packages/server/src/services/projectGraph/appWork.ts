@@ -8,7 +8,7 @@ import { fileFaceKindOf, previewLaneOf, projectRelativePath, withWorkPreview, ty
 import { shellDialectOfTool } from '@vibisual/shared';
 import { logger } from '../../logger.js';
 import { normalize, resolveRelative, isAbsoluteNormalized } from '../projectLocation.js';
-import { BASH_WRITE_TOOL_NAME } from '../toolPayload.js';
+import { BASH_WRITE_TOOL_NAME, EXTERNAL_PLACE_CTX } from '../toolPayload.js';
 import type { ProjectGraph } from '../projectGraph.js';
 
 /**
@@ -153,6 +153,7 @@ export class AppWork {
       anchors = extractBashScanAnchors(command, APP_WORK.scanCommandPathMax, {
         platform: HOST_PLATFORM,
         dialect: shellDialectOfTool(payload.tool_name),
+        home: EXTERNAL_PLACE_CTX.home,
       });
     } catch {
       anchors = [];

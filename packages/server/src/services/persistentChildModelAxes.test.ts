@@ -111,7 +111,7 @@ type Innards = {
   persistentSpawnVerificationKey: Map<string, string>;
   spawnAccountKey: Map<string, string>;
   index: Map<string, SubAgent>;
-  spawnAutoCompact: Map<string, { model: string; cwd: string; window: string }>;
+  spawnAutoCompact: Map<string, { agentId: string; model: string; cwd: string; key: string; pinned: boolean }>;
   autoCompactSeen: Map<string, SessionAutoCompact>;
   autoCompactAskable: WeakSet<object>;
   getAutoCompact: (subId: string) => SessionAutoCompact | undefined;
@@ -481,14 +481,15 @@ describe('getPendingModel — 실제 자식 장부에서 읽는다', () => {
   });
 });
 
-describe('재사용 경로 — CLI 설정의 압축 창이 바뀌었으면 갈아 끼운다 (§4 상태바 자동 압축 칸 (D))', () => {
+describe('재사용 경로 — 실릴 압축 창이 바뀌었으면 갈아 끼운다 (§4 상태바 자동 압축 칸 (F))', () => {
   const run = (priv: Innards, cmd: QueuedCommand): void => priv._executeViaLegacy(cmd, sub(), 'C:\\tmp', '다음 턴', OPUS_ARGS, 0);
   const fullSub: SubAgent = { id: SUB, sessionId: 's', label: 'x', parentAgentId: AGENT, status: 'active', createdAt: 1, lastActivityAt: 1 };
-  const spawned = (priv: Innards, window: string): void => { priv.spawnAutoCompact.set(SUB, { model: 'opus', cwd: 'C:\\tmp', window }); };
-  const settingsSay = (window: number | 'auto'): void => {
-    vi.spyOn(claudeAutoCompactService, 'resolve').mockReturnValue({
-      userWindow: window, userEnabled: true, window, windowFrom: 'user', enabled: true, enabledFrom: 'default',
-    });
+  const spawned = (priv: Innards, window: number, pinned = false): void => {
+    priv.spawnAutoCompact.set(SUB, { agentId: AGENT, model: 'opus', cwd: 'C:\\tmp', key: `|${window}`, pinned });
+  };
+  /** 지금 다시 띄우면 실릴 값. */
+  const settingsSay = (window: number, enabled = true): void => {
+    vi.spyOn(claudeAutoCompactService, 'spawnPlan').mockReturnValue({ pin: {}, window, enabled, key: `${enabled ? '' : 'false'}|${window}` });
   };
   const answer = (window: number): Record<string, unknown> => ({
     type: 'control_response',
@@ -502,7 +503,7 @@ describe('재사용 경로 — CLI 설정의 압축 창이 바뀌었으면 갈�
   it('창이 바뀌었으면 큐로 되돌리고 자식을 의도된 종료로 내린다', () => {
     settingsSay(500_000);
     const { priv, child } = setup(OPUS_ARGS);
-    spawned(priv, 'auto');
+    spawned(priv, 400_000);
     const cmd = dispatchedCmd();
     run(priv, cmd);
     expect(child.stdin.writes).toHaveLength(0);
@@ -515,7 +516,7 @@ describe('재사용 경로 — CLI 설정의 압축 창이 바뀌었으면 갈�
   it('창이 그대로거나 뜰 때의 창을 모르면 재사용한다', () => {
     settingsSay(500_000);
     const same = setup(OPUS_ARGS);
-    spawned(same.priv, '500000');
+    spawned(same.priv, 500_000);
     run(same.priv, dispatchedCmd());
     expect(same.child.stdin.writes).toHaveLength(1);
     const unknown = setup(OPUS_ARGS);
@@ -526,22 +527,28 @@ describe('재사용 경로 — CLI 설정의 압축 창이 바뀌었으면 갈�
   it('배경 작업이 살아 있으면 이번 턴은 옛 창으로 보낸다', () => {
     settingsSay(500_000);
     const { priv, child } = setup(OPUS_ARGS);
-    spawned(priv, 'auto');
+    spawned(priv, 400_000);
     priv.bgPromotedSubs.add(SUB);
     run(priv, dispatchedCmd());
     expect(child.stdin.writes).toHaveLength(1);
     expect(child.killed).toHaveLength(0);
   });
 
-  it('CLI 가 답한 창을 칸에 싣고, 저장했지만 안 실린 창은 따로 적는다', () => {
-    settingsSay('auto');
+  it('CLI 가 답한 창을 칸에 싣고, 저장했지만 안 실린 값은 따로 적는다', () => {
+    settingsSay(400_000);
     const { priv } = setup(OPUS_ARGS);
-    spawned(priv, 'auto');
+    spawned(priv, 400_000);
     expect(priv.getAutoCompact(SUB)).toBeUndefined();
     expect(priv.takeAutoCompactAnswer(fullSub, answer(400_000))).toBe(true);
     expect(priv.getAutoCompact(SUB)).toEqual({ enabled: true, window: 400_000, startsAt: 367_000 });
     settingsSay(1_000_000);
     expect(priv.getAutoCompact(SUB)).toMatchObject({ window: 400_000, next: 1_000_000, hold: 'turn' });
+    settingsSay(400_000, false);
+    expect(priv.getAutoCompact(SUB)).toMatchObject({ window: 400_000, next: 'off' });
+    // 실릴 인자만 다르고 값이 같으면(공통과 같은 값을 따로 고름) 바뀐다고 적지 않는다.
+    vi.spyOn(claudeAutoCompactService, 'spawnPlan').mockReturnValue({ pin: { autoCompactEnabled: true }, window: 400_000, enabled: true, key: 'true|400000' });
+    expect(priv.getAutoCompact(SUB)).not.toHaveProperty('next');
+    settingsSay(1_000_000);
     // 놀고 있는데 배경 작업만 남았으면 그 작업이 끝나야 갈아 끼운다.
     priv.index.set(SUB, { ...fullSub, status: 'idle' });
     priv.dispatchingSubs.delete(SUB);
@@ -553,7 +560,7 @@ describe('재사용 경로 — CLI 설정의 압축 창이 바뀌었으면 갈�
   });
 
   it('뜬 직후와 턴 끝에 묻고, 모르는 판에는 묻지 않는다', () => {
-    settingsSay('auto');
+    settingsSay(400_000);
     const { priv, child } = setup(OPUS_ARGS);
     const init = (version: string): Record<string, unknown> => ({ type: 'system', subtype: 'init', claude_code_version: version });
     priv.followAutoCompact(fullSub, init('2.1.200'), child);
@@ -566,12 +573,24 @@ describe('재사용 경로 — CLI 설정의 압축 창이 바뀌었으면 갈�
     expect(child.stdin.writes.every((w) => w.includes('get_context_usage'))).toBe(true);
   });
 
-  it('세션 안에서 친 /autocompact 는 이미 실린 것이라 헛되이 갈아 끼우지 않는다', () => {
+  it('세션 안에서 친 /autocompact 는 이미 실린 것이라 헛되이 갈아 끼우지 않는다 — 우리가 창을 실은 자식은 가려지므로 갈아 끼운다', () => {
     settingsSay(500_000);
-    const { priv, child } = setup(OPUS_ARGS);
-    spawned(priv, 'auto');
-    priv.persistentInFlightCmd.set(SUB, { cmd: { id: 'c', text: '/autocompact 500k' } as unknown as { id: string } });
-    priv.followAutoCompact(fullSub, { type: 'result' }, child);
-    expect(priv.spawnAutoCompact.get(SUB)?.window).toBe('500000');
+    for (const pinned of [false, true]) {
+      const { priv, child } = setup(OPUS_ARGS);
+      spawned(priv, 400_000, pinned);
+      priv.persistentInFlightCmd.set(SUB, { cmd: { id: 'c', text: '/autocompact 500k' } as unknown as { id: string } });
+      priv.followAutoCompact(fullSub, { type: 'result' }, child);
+      expect(priv.spawnAutoCompact.get(SUB)?.key).toBe(pinned ? '|400000' : '|500000');
+    }
+  });
+
+  it('이 에이전트만의 값으로 다시 띄울 값을 정한다', () => {
+    const plan = vi.spyOn(claudeAutoCompactService, 'spawnPlan');
+    const { priv } = setup(OPUS_ARGS);
+    (priv as unknown as SubAgentManager).setAgentConfigResolver((id) => (id === AGENT ? { ...DEFAULT_AGENT_CONFIG, autoCompactOwn: 700_000 } : undefined));
+    spawned(priv, 400_000);
+    priv.takeAutoCompactAnswer(fullSub, answer(400_000));
+    expect(priv.getAutoCompact(SUB)?.next).toBe(700_000);
+    expect(plan).toHaveBeenLastCalledWith('opus', 'C:\\tmp', 700_000);
   });
 });

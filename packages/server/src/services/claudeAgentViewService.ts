@@ -91,7 +91,7 @@ export async function isAgentViewEnabled(forceRefresh = false): Promise<{ enable
 
   let version: string | null = null;
   try {
-    const info = await getClaudeVersionInfo(false);
+    const info = await getClaudeVersionInfo();
     version = info.current;
   } catch (err) {
     const reason = `version check failed: ${err instanceof Error ? err.message : String(err)}`;

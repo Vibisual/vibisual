@@ -177,3 +177,36 @@ describe('(E) 폴더 검색 · 폴더 목적지', () => {
     expect(nodeAt(checkpoint(graph), 'out/a.txt')?.writeCount).toBe(1);
   });
 });
+
+describe('(F)(H) 홈으로 적은 경로 · heredoc 뒤의 명령', () => {
+  /** 시험 폴더를 홈에서 셈한 자리 — 임시 폴더가 홈 밖(리눅스 /tmp)이면 $HOME 뒤를 .. 로 거슬러 오른다. */
+  const fromHome = (head: string): string => `${head}/${path.relative(os.homedir(), projRoot).replace(/\\/g, '/')}`;
+
+  it('cd ~/… 뒤에 읽은 파일도 그 프로젝트의 버블이 된다', () => {
+    const graph = makeGraph();
+    openSessionAtRoot(graph);
+    write('src/h.txt', 'h\n');
+    runShell(graph, { command: `cd ${fromHome('~')} && cat src/h.txt`, uid: 'toolu-home-1' });
+    expect(nodeAt(checkpoint(graph), 'src/h.txt')?.readCount ?? 0).toBeGreaterThan(0);
+  });
+
+  it('$HOME 으로 적은 쓰기도 버블과 수정 이력을 남긴다', () => {
+    const graph = makeGraph();
+    openSessionAtRoot(graph);
+    write('src/w.txt', 'old\n');
+    runShell(graph, { command: `echo new > "${fromHome('$HOME')}/src/w.txt"`, uid: 'toolu-home-2' }, () => {
+      fs.writeFileSync(path.join(projRoot, 'src', 'w.txt'), 'new\n', 'utf8');
+    });
+    expect(nodeAt(checkpoint(graph), 'src/w.txt')?.writeCount).toBe(1);
+    expect(editsFor(graph, 'src/w.txt')).toHaveLength(1);
+  });
+
+  it('본문에 홀수 따옴표가 든 heredoc 뒤에서 읽은 파일을 놓치지 않는다', () => {
+    const graph = makeGraph();
+    openSessionAtRoot(graph);
+    write('src/after.txt', 'a\n');
+    runShell(graph, { command: "cat > note.md <<'EOF'\nit's\nEOF\ncat src/after.txt", uid: 'toolu-heredoc-1' }, () => { write('note.md', "it's\n"); });
+    expect(nodeAt(checkpoint(graph), 'src/after.txt')?.readCount ?? 0).toBeGreaterThan(0);
+    expect(nodeAt(checkpoint(graph), 'note.md')?.writeCount).toBe(1);
+  });
+});

@@ -14,6 +14,7 @@ import {
   isPathWithin,
   isPreviewBundleFile,
   isShellToolName,
+  homeDirOfPath,
   joinShellPath,
   normalizePathShape,
   pathKey,
@@ -280,11 +281,13 @@ function parseCall(evt: SubAgentStreamEvent, rootPath: string | null, platform: 
     const command = input ? str(input, 'command') : (evt.content.trim() || null);
     if (!command) return EMPTY_CALL;
     const dialect = shellDialectOfTool(tool);
-    for (const t of extractBashReadTargets(command, BASH_READ_PATH_LIMIT, { platform, dialect })) {
+    const home = homeDirOfPath(rootPath);
+    const shell = { platform, dialect, ...(home ? { home } : {}) };
+    for (const t of extractBashReadTargets(command, BASH_READ_PATH_LIMIT, shell)) {
       touch(t.path, t.search && !looksLikeFilePath(t.path) ? 'folder' : 'file', 'read', t.search);
     }
-    for (const p of extractBashWritePaths(command, BASH_WRITE_PATH_LIMIT, { platform, dialect })) touch(p, 'file', 'write');
-    const apps = detectCommandApps(command, { ...(rootPath ? { cwd: rootPath } : {}), platform });
+    for (const p of extractBashWritePaths(command, BASH_WRITE_PATH_LIMIT, shell)) touch(p, 'file', 'write');
+    const apps = detectCommandApps(command, { ...(rootPath ? { cwd: rootPath } : {}), platform, ...(home ? { home } : {}) });
     return { touches, web: null, apps, command, task: null };
   }
   if (tool === 'WebFetch') {

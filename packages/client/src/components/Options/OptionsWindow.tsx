@@ -5,7 +5,7 @@ import { TERMINAL_SCROLLBACK_LINES, TERMINAL_SCROLLBACK_MIN, TERMINAL_SCROLLBACK
 import { useBackdropDismiss } from '../../hooks/usePopupDismiss.js';
 import { ScrollFade } from '../ScrollFade.js';
 import { WINDOW_NAV_BODY, WINDOW_NAV_LIST, WINDOW_NAV_PANE, windowNavItemClass } from '../Layout/windowNav.js';
-import type { AgentConfig, AgentEngineKind, UserDefaults, UserDefaultsPatch, ClaudeInstallsInfo, ClaudeInstall, CodexInstallsInfo, CodexSetupState, ManagedEngineStatus, UiLocale } from '@vibisual/shared';
+import type { AgentConfig, AgentEngineKind, UserDefaults, UserDefaultsPatch, ClaudeInstallsInfo, CodexInstallsInfo, CodexSetupState, ManagedEngineStatus, UiLocale } from '@vibisual/shared';
 import {
   AVAILABLE_AGENT_TOOLS,
   DEFAULT_AGENT_CONFIG,
@@ -31,6 +31,7 @@ import { setCanvasCover } from '../../stores/canvasVisibility.js';
 import { ProviderTabs } from '../Engine/ProviderTabs.js';
 import { ProviderDefaults, type ProviderDefaultsHandle } from './ProviderDefaults.js';
 import { claudeModelOptions } from '../Panel/claudeModelOptions.js';
+import { AutoCompactCommonSection } from '../IDE/AutoCompactFields.js';
 import { MainProviderSelect } from './MainProviderSelect.js';
 import { AccountTab } from './AccountTab.js';
 import { StorageTab } from './StorageTab.js';
@@ -67,7 +68,6 @@ const BASH_TIMEOUT_STEP_SEC = 10;
 
 export type CategoryKey = 'account' | 'credits' | 'project' | 'agent' | 'appearance' | 'theme' | 'keyboard' | 'storage' | 'notifications' | 'advanced' | 'version';
 
-const MARKETPLACE_URL = 'https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code';
 const REPO_URL = 'https://github.com/Vibisual/vibisual';
 
 // §4 · §5.25 (C) — 버전 칸 엔진 탭은 실행본이 있는 둘뿐(올모델 §5.19 는 CLI 가 아니다).
@@ -206,12 +206,10 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
   // §4 — 저장 없이 나가려 할 때 뜨는 우리 디자인 확인 팝업(종전 `window.confirm` 대체).
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
-  // §4 — Version 탭 상태(dirty 흐름과 독립 — 선택은 즉시 저장).
+  // §4 — Version 탭 상태(dirty 흐름과 독립).
   const [installs, setInstalls] = useState<ClaudeInstallsInfo | null>(null);
   const [installsLoading, setInstallsLoading] = useState(false);
   const [installsError, setInstallsError] = useState<string | null>(null);
-  const [savingBin, setSavingBin] = useState(false);
-  const [binChanged, setBinChanged] = useState(false);
 
   const loadInstalls = useCallback(async (refresh = false) => {
     setInstallsLoading(true);
@@ -240,17 +238,6 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
     if (category !== 'version') return;
     if (claudeInstallStatus === 'done' || claudeInstallStatus === 'error') void loadInstalls(false);
   }, [category, claudeInstallStatus, loadInstalls]);
-
-  // 바이너리 선택 저장 — `claudeBinPath` 를 글로벌 user-defaults 에 PUT. ''=Auto(override 해제).
-  const selectBin = useCallback(async (binPath: string | null) => {
-    setSavingBin(true);
-    const saved = await requestNotify(`${API_BASE}/api/user-defaults`, 'PUT', { claudeBinPath: binPath ?? '' } satisfies Partial<UserDefaults>);
-    if (saved.ok) {
-      setBinChanged(true);
-      await loadInstalls(false);
-    }
-    setSavingBin(false);
-  }, [loadInstalls]);
 
   // userDefaults 가 외부에서 갱신되면 폼 재시드 (단, dirty 일 땐 사용자 작업 보호)
   useEffect(() => {
@@ -758,7 +745,7 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                         />
                       )}
                     </div>
-                    {/* §4 (CLI 사양 추종) (5)·(6) — 자동 압축 시점은 CLI 가 정한다(우리 칸 ❌). 여기 있는 것은 에이전트가 스스로 요청하는 축뿐이다. */}
+                    {/* §4 (CLI 사양 추종) (6) — 에이전트가 스스로 압축을 요청하는 축. 언제 접는가는 아래 자동 압축 칸이다. */}
                     <div className="flex flex-1 flex-col md:pt-5">
                       <label className="flex items-start gap-2 text-[12px] text-gray-400 pointer-coarse:py-1.5">
                         <input
@@ -774,6 +761,8 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                       </label>
                     </div>
                   </div>
+                  {/* §4 상태바 자동 압축 칸 (B)① — 공통 값. 상태바 카드의 「공통」 과 같은 설정 파일을 고친다. */}
+                  <AutoCompactCommonSection model={model} />
                   <div className="flex flex-col gap-1">
                     <label className="text-[12px] font-medium text-gray-500">{t('panel.agentConfig.settingSources.label')}</label>
                     <div className="flex flex-wrap gap-1.5">
@@ -1043,9 +1032,6 @@ export function OptionsWindow({ open, onClose, initialCategory }: OptionsWindowP
                       info={installs}
                       loading={installsLoading}
                       error={installsError}
-                      savingBin={savingBin}
-                      binChanged={binChanged}
-                      onSelect={selectBin}
                       onRefresh={() => void loadInstalls(true)}
                     />
                   )}
@@ -1215,17 +1201,13 @@ function semverLt(a: string | null, b: string | null): boolean {
 }
 
 /**
- * §4 — Claude Code CLI 자동 업데이트 토글. SSOT `UserDefaults.claudeAutoUpdate.enabled`(미설정 = 켬): 켜면 서버가 부팅 때 `isOutdated` 면 `installLatestClaude()`,
- * 끄면 [지금 업데이트]로만. ⚠ 앱 업데이트(electron-updater, 헤더 버튼)와 다른 축 — CLI 에만 걸린다.
+ * §4 — 앱 전용 Claude Code 자동 업데이트 토글. SSOT `UserDefaults.claudeAutoUpdate.enabled`(미설정 = 켬), 끄면 [지금 업데이트]로만.
+ * ⚠ 앱 업데이트(electron-updater, 헤더 버튼)와 다른 축 — CLI 에만 걸린다.
  */
-function ClaudeAutoUpdateSection({ source, outdated, onRefresh, managed, usesManaged }: {
-  source: ClaudeInstall['source'] | undefined;
-  outdated: boolean;
+function ClaudeAutoUpdateSection({ onRefresh, managed }: {
   onRefresh: () => void;
   /** §4 (앱 전용 엔진) — 앱 전용 사본의 상태(서버가 폴더를 훑어 만든 그대로). */
   managed?: ManagedEngineStatus;
-  /** 갱신 대상이 앱 전용 사본인가(사용자가 자기 설치본을 골라 두지 않았다). */
-  usesManaged: boolean;
 }): React.JSX.Element {
   const { t } = useTranslation();
   const userDefaults = useGraphStore((s) => s.userDefaults);
@@ -1234,10 +1216,8 @@ function ClaudeAutoUpdateSection({ source, outdated, onRefresh, managed, usesMan
   const [saving, setSaving] = useState(false);
 
   const enabled = userDefaults?.claudeAutoUpdate?.enabled !== false;
-  // 앱 전용 사본은 앱이 판을 바꾼다 — 아직 안 받았어도 [지금 업데이트]가 받는다.
-  // 사용자가 고른 확장 번들은 마켓플레이스 밖에서 갱신할 수 없다 — 그 사실을 밝힌다.
-  const canUpdate = usesManaged || (source !== 'vscode-extension' && source !== 'unknown');
-  const managedOutdated = managed?.active && managed.latest ? semverLt(managed.active.version, managed.latest) : !managed?.active;
+  // 아직 안 받았으면 [지금 업데이트]가 받는다 — 그래서 "업데이트 가능"이다.
+  const outdated = managed?.active && managed.latest ? semverLt(managed.active.version, managed.latest) : !managed?.active;
   const running = progress != null && (progress.status === 'starting' || progress.status === 'running');
 
   const toggle = useCallback(async () => {
@@ -1268,28 +1248,18 @@ function ClaudeAutoUpdateSection({ source, outdated, onRefresh, managed, usesMan
             <span className="text-[12px] text-gray-500">
               {!enabled
                 ? t('panel.options.version.claudeAutoUpdate.offHint', { updateNow: t('panel.options.version.claudeAutoUpdate.updateNow', { defaultValue: 'Update now' }), defaultValue: 'Automatic updates are off. Use "{{updateNow}}" to update the CLI yourself.' })
-                : usesManaged
-                  ? t('panel.options.version.managed.hint', { engine: 'Claude Code', defaultValue: 'Vibisual downloads new {{engine}} releases from the official source, checks that each one accepts every option Vibisual uses, then switches over — at launch and every 6 hours. Your login and settings stay shared.' })
-                  : t('panel.options.version.claudeAutoUpdate.onHint', { defaultValue: 'Vibisual updates the CLI to the latest version each time you launch the app.' })}
+                : t('panel.options.version.managed.hint', { engine: 'Claude Code', defaultValue: 'Vibisual downloads new {{engine}} releases from the official source, checks that each one accepts every option Vibisual uses, then switches over — at launch and every 6 hours. Your login and settings stay shared.' })}
             </span>
           </span>
         </label>
 
-        {usesManaged && managed && <ManagedEngineInfo status={managed} engineName="Claude Code" onChanged={onRefresh} />}
-
-        {source === 'vscode-extension' && !usesManaged && (
-          <div className="rounded border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-[12px] text-amber-200">
-            {t('panel.options.version.claudeAutoUpdate.vscodeNotice', {
-              defaultValue: 'The active binary comes from the VS Code extension, which only the Marketplace can update. Pick a different installation above to let Vibisual manage updates.',
-            })}
-          </div>
-        )}
+        {managed && <ManagedEngineInfo status={managed} engineName="Claude Code" onChanged={onRefresh} />}
 
         <div className="flex flex-wrap items-center gap-2 border-t border-gray-800 pt-2 text-[12px]">
           <button
             type="button"
             onClick={() => { void install().then(onRefresh); }}
-            disabled={!canUpdate || running}
+            disabled={running}
             className="rounded border border-gray-700 bg-gray-800 px-2 py-1 text-gray-300 hover:bg-gray-700 disabled:opacity-40"
           >
             {running
@@ -1301,7 +1271,7 @@ function ClaudeAutoUpdateSection({ source, outdated, onRefresh, managed, usesMan
               ? (progress.error ?? t('panel.options.version.claudeAutoUpdate.updateFailed', { defaultValue: 'Update failed' }))
               : progress?.status === 'done'
                 ? t('panel.options.version.claudeAutoUpdate.updated', { defaultValue: 'Updated to {{version}}', version: progress.newVersion ?? '?' })
-                : (usesManaged ? managedOutdated : outdated)
+                : outdated
                   ? t('panel.options.version.updateAvailable', { defaultValue: 'Update available' })
                   : t('panel.options.version.upToDate', { defaultValue: 'Up to date' })}
           </span>
@@ -1502,52 +1472,21 @@ function CodexAutoUpdateSection({ setup, managed, userSelected }: {
   );
 }
 
-function SourceBadge({ source }: { source: ClaudeInstall['source'] }): React.JSX.Element {
-  const { t } = useTranslation();
-  // §4 (앱 전용 엔진) — 'managed' 는 앱이 받아 깔고 판을 맡는 사본이라 자동 선택 1순위다.
-  // §4 (첫 실행 설치 온보딩) — 'native' 는 공식 인스톨러 위치다.
-  const cls = source === 'managed'
-    ? 'bg-indigo-500/20 text-indigo-300'
-    : source === 'native'
-      ? 'bg-emerald-500/20 text-emerald-300'
-      : source === 'vscode-extension'
-        ? 'bg-blue-500/20 text-blue-300'
-        : source === 'unknown'
-          ? 'bg-red-500/20 text-red-300'
-          : 'bg-gray-700 text-gray-300';
-  return (
-    <span className={`rounded px-1.5 py-0.5 text-[12px] font-semibold uppercase tracking-wider ${cls}`}>
-      {source === 'managed' ? t('panel.options.version.sourceManaged', { defaultValue: 'App-managed' }) : source}
-    </span>
-  );
-}
-
 interface VersionTabProps {
   info: ClaudeInstallsInfo | null;
   loading: boolean;
   error: string | null;
-  savingBin: boolean;
-  binChanged: boolean;
-  onSelect: (binPath: string | null) => void;
   onRefresh: () => void;
 }
 
-function VersionTab({ info, loading, error, savingBin, binChanged, onSelect, onRefresh }: VersionTabProps): React.JSX.Element {
+/** §4 (앱 전용 엔진) ④⑨ — Claude 는 앱 전용 하나뿐이라 고르는 목록이 없다. 아직 못 받았으면 대신 쓰는 것이 없다는 것까지 적는다. */
+function VersionTab({ info, loading, error, onRefresh }: VersionTabProps): React.JSX.Element {
   const { t } = useTranslation();
   const progress = useGraphStore((s) => s.claudeInstallProgress);
-  const active = info?.installs.find((i) => i.active) ?? null;
-  const isAuto = info != null && (info.overridePath == null || info.overridePath.length === 0);
-  // §4 (앱 전용 엔진) ④⑨ — 기본은 앱 전용이다. 사용자가 다른 설치본을 골라 두지 않았으면(또는 앱 전용 판을 가리키면)
-  //   갱신 대상도 최신 칸의 출처도 앱 전용(공식 배포처)이다. 앱 전용이 아직이면 지금 쓰는 것은 "임시"다.
-  const usesManaged = isAuto || active?.source === 'managed';
+  const active = info?.active ?? null;
   const managed = info?.managed;
-  const onManaged = active?.source === 'managed';
-  const pending = usesManaged && !onManaged;
-  const temporary = pending && active != null;
-  const latest = usesManaged ? (managed?.latest ?? null) : (info?.latest ?? null);
-  const outdated = usesManaged
-    ? (onManaged && managed?.active ? semverLt(managed.active.version, managed.latest) : false)
-    : semverLt(active?.version ?? null, info?.latest ?? null);
+  const latest = managed?.latest ?? null;
+  const outdated = semverLt(managed?.active?.version ?? null, latest);
   const installRunning = progress != null && (progress.status === 'starting' || progress.status === 'running');
   const lastProgressLine = progress?.stdout?.trim().split(/\r?\n/).filter(Boolean).pop();
 
@@ -1560,7 +1499,7 @@ function VersionTab({ info, loading, error, savingBin, binChanged, onSelect, onR
       />
 
       {loading && !info && (
-        <div className="py-8 text-center text-xs text-gray-500">{t('panel.options.version.scanning', { defaultValue: 'Scanning installations…' })}</div>
+        <div className="py-8 text-center text-xs text-gray-500">{t('panel.setup.rechecking', { defaultValue: 'Checking…' })}</div>
       )}
       {error && (
         <div className="rounded border border-red-500/40 bg-red-500/5 px-3 py-2 text-[12px] text-red-300">{error}</div>
@@ -1578,67 +1517,33 @@ function VersionTab({ info, loading, error, savingBin, binChanged, onSelect, onR
               </div>
               <div className={`flex flex-col gap-1 rounded border px-3 py-2 ${outdated ? 'border-amber-500/40 bg-amber-500/5' : 'border-emerald-500/40 bg-emerald-500/5'}`}>
                 <span className={`text-[12px] uppercase tracking-wider ${outdated ? 'text-amber-400' : 'text-emerald-400'}`}>
-                  {usesManaged
-                    ? t('panel.options.version.managed.latest', { defaultValue: 'Latest (official)' })
-                    : t('panel.options.version.latest', { defaultValue: 'Latest (npm)' })}
+                  {t('panel.options.version.managed.latest', { defaultValue: 'Latest (official)' })}
                 </span>
                 <span className={`font-mono text-base ${outdated ? 'text-amber-300' : 'text-emerald-300'}`}>{latest ?? '?'}</span>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-[12px] text-gray-400">
-              {active && <SourceBadge source={active.source} />}
-              {onManaged && <DefaultChip />}
-              {temporary && <TemporaryChip />}
-              {!temporary && (outdated
+              {active && <SourceBadge source="managed" />}
+              {active && (outdated
                 ? <span className="text-amber-300">{t('panel.options.version.updateAvailable', { defaultValue: 'Update available' })}</span>
-                : active?.version && latest
+                : active.version && latest
                   ? <span className="text-emerald-300">{t('panel.options.version.upToDate', { defaultValue: 'Up to date' })}</span>
                   : null)}
-              {!usesManaged && info.registryError && !info.latest && (
-                <span className="text-gray-600">{t('panel.options.version.registryError', { defaultValue: 'npm check failed' })}: {info.registryError}</span>
-              )}
             </div>
             {active && <div className="break-all font-mono text-[12px] text-gray-600">{active.binPath}</div>}
-            {pending && (
-              <ManagedPendingNotice managed={managed} running={installRunning} lastLine={lastProgressLine} engineName="Claude Code" />
+            {active?.detectError && <div className="break-words text-[12px] text-red-400/80">{active.detectError}</div>}
+            {!active && (
+              <ManagedPendingNotice managed={managed} running={installRunning} lastLine={lastProgressLine} engineName="Claude Code" noSubstitute />
             )}
             {/* §4 (CLI 사양 추종) (7)(8) — 이 판의 도구·출력 중 Vibisual 이 아직 못 따라간 것. 비면 안 그린다. */}
             <ClaudeCompatNotice toolCheck={managed?.toolCheck} streamDrift={info.streamDrift} />
           </div>
 
-          {/* Section 2 — 어느 실행본을 쓰나: 기본 = Vibisual 전용, 나머지 = 보조(§4 앱 전용 엔진 ④⑨) */}
-          <div className="flex flex-col gap-2">
-            <EngineBinPicker
-              managed={managed}
-              isDefault={usesManaged}
-              rows={info.installs}
-              saving={savingBin}
-              onSelect={onSelect}
-              renderSource={(source) => <SourceBadge source={source as ClaudeInstall['source']} />}
-            />
-            {binChanged && (
-              <div className="flex items-center gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/5 px-2.5 py-1.5 text-[12px] text-emerald-200">
-                <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-                {/* §4 — 실행본 해석이 지연 캐시라 재시작 없이 새 에이전트에 적용된다. */}
-                {t('panel.options.version.selectionApplied', { defaultValue: 'Selection saved and applied — newly spawned agents use it right away.' })}
-              </div>
-            )}
-          </div>
-
-          {/* Section 2-1 — Claude Code CLI 자동 업데이트 (§4). 앱 업데이트(헤더 버튼)와는 별개 축. */}
-          <ClaudeAutoUpdateSection
-            source={active?.source}
-            outdated={outdated}
-            onRefresh={onRefresh}
-            managed={info.managed}
-            usesManaged={usesManaged}
-          />
+          {/* Section 2 — 앱 전용 Claude Code 자동 업데이트 (§4). 앱 업데이트(헤더 버튼)와는 별개 축. */}
+          <ClaudeAutoUpdateSection onRefresh={onRefresh} managed={info.managed} />
 
           {/* Section 3 — About */}
-          <AboutSection
-            info={info}
-            engineLink={{ href: MARKETPLACE_URL, label: t('panel.options.version.marketplace', { defaultValue: 'Claude Code on VS Code Marketplace' }) }}
-          />
+          <AboutSection info={info} engineLink={null} />
         </>
       )}
     </div>
@@ -1670,7 +1575,7 @@ function VersionHeader({ intro, loading, onRefresh }: { intro: string; loading: 
 
 /**
  * About — 앱 자체의 버전·런타임이라 두 엔진 탭이 같은 것을 보인다. 끝의 링크 하나만 그 탭 엔진의 것이다
- * (Claude Code = VS Code Marketplace · Codex = 공식 설치 안내).
+ * (Codex = 공식 설치 안내 · Claude Code 는 앱 전용만 쓰므로 바깥 설치로 보내지 않는다).
  */
 function AboutSection({ info, engineLink }: { info: ClaudeInstallsInfo; engineLink: { href: string; label: string } | null }): React.JSX.Element {
   const { t } = useTranslation();
@@ -1702,10 +1607,10 @@ function AboutSection({ info, engineLink }: { info: ClaudeInstallsInfo; engineLi
 
 /**
  * §4 · §5.25 (D) — Codex 탭: 클로드 탭과 같은 자리(현재 · 최신)를 `codexSetup` 과 앱 전용 칸의 공식 배포처 최신으로 채운다. `codexSetup.managed` 로 자동 업데이트 칸이 서고,
- * 설치본 고르기도 Claude 탭과 같다(기본 = 앱 전용, 다른 설치본은 보조 `UserDefaults.codexBinPath`). 탭에 들어올 때·[다시 검색] 때 다시 판정한다(앱 밖 설치·삭제).
+ * 설치본 고르기는 여기에만 있다(기본 = 앱 전용, 다른 설치본은 보조 `UserDefaults.codexBinPath`). 탭에 들어올 때·[다시 검색] 때 다시 판정한다(앱 밖 설치·삭제).
  */
-/** 코덱스 실행본 출처 배지 — Claude 의 `SourceBadge` 와 같은 꼴(앱 전용 = 인디고 · 공식 독립 설치 = 초록 · PATH = 회색). */
-function CodexSourceBadge({ source }: { source: string }): React.JSX.Element {
+/** 실행본 출처 배지(앱 전용 = 인디고 · 코덱스 공식 독립 설치 = 초록 · PATH = 회색). */
+function SourceBadge({ source }: { source: string }): React.JSX.Element {
   const { t } = useTranslation();
   const cls = source === 'managed'
     ? 'bg-indigo-500/20 text-indigo-300'
@@ -1735,7 +1640,7 @@ function CodexVersionTab({ about }: { about: ClaudeInstallsInfo | null }): React
   const progress = useGraphStore((s) => s.codexSetupProgress);
   // 들어오자마자 판정이 돌므로 처음부터 "확인 중"이다.
   const [checking, setChecking] = useState(true);
-  // §4 (앱 전용 엔진) ④ — 고르기 목록(기본 = 앱 전용 · 나머지 = 보조). Claude 탭과 같은 꼴이다.
+  // §4 (앱 전용 엔진) ④ — 고르기 목록(기본 = 앱 전용 · 나머지 = 보조). Claude 에는 없다.
   const [installs, setInstalls] = useState<CodexInstallsInfo | null>(null);
   const [saving, setSaving] = useState(false);
   const [changed, setChanged] = useState(false);
@@ -1828,7 +1733,7 @@ function CodexVersionTab({ about }: { about: ClaudeInstallsInfo | null }): React
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[12px] text-gray-400">
-            {activeRow && <CodexSourceBadge source={activeRow.source} />}
+            {activeRow && <SourceBadge source={activeRow.source} />}
             {onManaged && <DefaultChip />}
             {temporary && <TemporaryChip />}
             {phaseNotice
@@ -1858,7 +1763,7 @@ function CodexVersionTab({ about }: { about: ClaudeInstallsInfo | null }): React
             rows={installs.installs}
             saving={saving}
             onSelect={(binPath) => { void selectBin(binPath); }}
-            renderSource={(source) => <CodexSourceBadge source={source} />}
+            renderSource={(source) => <SourceBadge source={source} />}
           />
           {changed && (
             <div className="flex items-center gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/5 px-2.5 py-1.5 text-[12px] text-emerald-200">

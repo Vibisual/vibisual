@@ -279,3 +279,39 @@ describe('one bubble per app name', () => {
     expect(detectCommandApps('"./My Tools/run.exe"', windows)[0]?.name).toBe('run');
   });
 });
+
+describe('groups, launchers and home paths', () => {
+  it.each([
+    ['{ cd build && cmake --build .; }', ['CMake']],
+    ['( cd build && cargo test ) && node after.js', ['Cargo', 'Node.js']],
+    ['time { node a.js; }', ['Node.js']],
+    ['time ( node a.js )', ['Node.js']],
+    ['timeout 600 python train.py', ['Python']],
+    ['time timeout -k 5 60 node a.js', ['Node.js']],
+    ['for f in a b; do node $f; done', ['Node.js']],
+    ['if git diff --quiet; then node a.js; else python b.py; fi', ['Git', 'Node.js', 'Python']],
+    ['sudo -u root python a.py', ['Python']],
+  ])('sees through groups, control words and launchers: %s', (command, names) => {
+    for (const options of [windows, linux]) expect(detectCommandApps(command, options).map((target) => target.name)).toEqual(names);
+  });
+
+  it.each([
+    'command -v node', 'echo $(node a.js)', 'build() { node a.js; }', 'echo "{ node a.js; }"', 'echo { node a.js; }',
+  ])('keeps non-executed text out: %s', (command) => {
+    expect(detectCommandApps(command, linux).map((target) => target.name)).not.toContain('Node.js');
+  });
+
+  it('scopes cd to a subshell but keeps it after a brace group', () => {
+    const projectOf = (command: string) => detectCommandApps(command, linux).at(-1)?.projectPath;
+    expect(projectOf('( cd sub && ls ); UnrealEditor Game.uproject')).toBe('/work/game/Game.uproject');
+    expect(projectOf('{ cd sub && UnrealEditor Game.uproject; }')).toBe('/work/game/sub/Game.uproject');
+    expect(projectOf('{ cd sub; } && UnrealEditor Game.uproject')).toBe('/work/game/sub/Game.uproject');
+  });
+
+  it('expands home in the executable and in cd only when the home is known', () => {
+    const home = '/home/dev'; // privacy-ok — fictional name
+    expect(detectCommandApps('~/apps/blender -b scene.blend', { ...linux, home })[0]?.executable).toBe(`${home}/apps/blender`);
+    expect(detectCommandApps('cd ~/game && UnrealEditor Game.uproject', { ...linux, home })[0]?.projectPath).toBe(`${home}/game/Game.uproject`);
+    expect(detectCommandApps('cd ~/game && UnrealEditor Game.uproject', linux)[0]?.projectPath).toBeUndefined();
+  });
+});

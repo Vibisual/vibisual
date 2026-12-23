@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { validatePathWithinRoot } from './pathValidator.js';
 // 경로 대소문자 정책 SSOT — win32/darwin 만 접고 linux 는 접지 않는다(`shared/pathCase.ts`).
 import { HOST_PLATFORM, pathKey, samePath } from './pathKey.js';
+import { networkPathGate } from './networkPaths.js';
 // §5.1 #2-1 — 작업물 별자리(위성 상한의 "묶음은 자리 하나")와 내용 언급(비동기로 읽어 스냅샷 사본에만 싣는다).
 import { CONSTELLATION, createMentionResolver, isPreviewBundleFile, isMentionScannablePath, keepSatelliteSeats, type KindBundleKind, type MentionCandidate } from '@vibisual/shared';
 // §5.1 #2-1 (F) — 앱 작업물: 어느 앱 노드의 작업인가(명령 → 꼬리표) · 작업 폴더 훑기의 기준 자리.
@@ -229,6 +230,7 @@ import {
   isPostToolPhase,
   DIRECTORY_PATH_TOOLS,
   extractFilePath,
+  EXTERNAL_PLACE_CTX,
   BASH_READ_TOOL_NAME,
   BASH_WRITE_TOOL_NAME,
   BASH_SEARCH_TOOL_NAME,
@@ -2661,6 +2663,7 @@ export class ProjectGraph {
       candidates = extractBashReadTargets(cmd, undefined, {
         windowsDrivePaths: HOST_PLATFORM === 'win32',
         dialect: shellDialectOfTool(payload.tool_name),
+        home: EXTERNAL_PLACE_CTX.home,
       });
     } catch (err) {
       logger.debug('extractBashReadTargets failed', err);
@@ -2671,7 +2674,8 @@ export class ProjectGraph {
       // The tool's cwd may differ from the in-process server's working directory.
       const norm = normalize(target.path);
       const resolved = isAbsoluteNormalized(norm) ? norm : cwd ? resolveRelative(cwd, norm) : null;
-      if (!resolved) continue;
+      // §9 「끝나지 않는 멈춤」 (G) — 명령 속 `// 주석` 이 다른 컴퓨터의 경로로 읽힌다.
+      if (!resolved || !networkPathGate.canAskNow(resolved, cwd)) continue;
       let stat: fs.Stats | null = null;
       try {
         stat = fs.statSync(resolved);
@@ -2719,7 +2723,7 @@ export class ProjectGraph {
     for (const raw of paths) {
       const norm = normalize(raw);
       const resolved = isAbsoluteNormalized(norm) ? norm : cwd ? resolveRelative(cwd, norm) : null;
-      if (!resolved || !isPreviewBundleFile(resolved)) continue;
+      if (!resolved || !isPreviewBundleFile(resolved) || !networkPathGate.canAskNow(resolved, cwd)) continue;
       if (turn?.has(this.fileHistory.canonicalFileKey(resolved, sessionCwd))) continue;
       let isFile = false;
       try {
@@ -2751,6 +2755,7 @@ export class ProjectGraph {
   private routeBashWritePaths(agent: BubbleData, payload: HookEventPayload, appWork?: AppWorkContext | null): void {
     if (!isPostToolPhase(payload)) return;
     for (const absPath of this.bashWritePathsFor(payload)) {
+      if (!networkPathGate.canAskNow(absPath, this.shellStartCwdFor(payload))) continue;
       let isFile = false;
       try {
         isFile = fs.statSync(absPath).isFile();
@@ -2775,6 +2780,7 @@ export class ProjectGraph {
       targets = extractBashWriteTargets(cmd, BASH_WRITE_PATH_LIMIT, {
         platform: HOST_PLATFORM,
         dialect: shellDialectOfTool(payload.tool_name),
+        home: EXTERNAL_PLACE_CTX.home,
       });
     } catch (err) {
       logger.debug('extractBashWriteTargets failed', err);
@@ -2790,7 +2796,7 @@ export class ProjectGraph {
       else if (cwd) abs = resolveRelative(cwd, norm);
       else continue;
       // `cp a.ts out` — 목적지가 그 시점에 **있는 폴더**면 실제로 쓰인 것은 그 안의 같은 이름 파일이다(GNU coreutils).
-      if (t.intoName) {
+      if (t.intoName && networkPathGate.canAskNow(abs, cwd)) {
         try {
           if (fs.statSync(abs).isDirectory()) abs = normalize(`${abs.replace(/\/+$/, '')}/${t.intoName}`);
         } catch {

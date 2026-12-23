@@ -13,9 +13,7 @@ import { validatePathWithinRoot } from './pathValidator.js';
 import { resolveWorkspacePath } from './workspaceExplorer.js';
 import { aliveClaudePidsCommand, parseAliveClaudePids } from './sessionDiscovery.js';
 import { unrealBuildPlatform } from './runConfigScanner.js';
-import { npmCommand } from './claudeVersionService.js';
 import { managedSettingsPath } from './hookInventoryService.js';
-import { isAutoInstallSupported, buildSetupInstallCommand } from './claudeSetupService.js';
 
 const THREE_OS = ['win32', 'darwin', 'linux'] as const;
 
@@ -149,35 +147,6 @@ describe('unrealBuildPlatform — UBT 가 받는 타깃 이름', () => {
 
   it('모르는 플랫폼은 Linux 로 떨어진다 — UBT 어휘에 없는 문자열을 넘기지 않는다', () => {
     expect(unrealBuildPlatform('freebsd' as NodeJS.Platform)).toBe('Linux');
-  });
-});
-
-describe('npmCommand', () => {
-  it('Windows 만 .cmd shim, POSIX 는 npm', () => {
-    expect(npmCommand('win32')).toBe('npm.cmd');
-    expect(npmCommand('darwin')).toBe('npm');
-    expect(npmCommand('linux')).toBe('npm');
-  });
-});
-
-describe('claude 자동 설치 — 세 OS 지원 여부와 명령', () => {
-  it('세 OS 모두 자동 설치를 시도할 수 있다', () => {
-    for (const platform of THREE_OS) {
-      expect(isAutoInstallSupported(platform)).toBe(true);
-    }
-  });
-
-  it('그 밖의 OS 는 자동 설치를 시도하지 않는다 — 수동 명령만 안내한다', () => {
-    expect(isAutoInstallSupported('aix' as NodeJS.Platform)).toBe(false);
-  });
-
-  it('설치 명령이 win 과 POSIX 로 갈리고, mac/linux 는 같은 것을 쓴다', () => {
-    const win = buildSetupInstallCommand('win32');
-    const mac = buildSetupInstallCommand('darwin');
-    const linux = buildSetupInstallCommand('linux');
-    expect(win).not.toBe(mac);
-    expect(mac).toBe(linux);
-    for (const cmd of [win, mac, linux]) expect(cmd.length).toBeGreaterThan(0);
   });
 });
 

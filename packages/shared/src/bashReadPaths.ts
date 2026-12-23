@@ -195,11 +195,12 @@ function targetsFromSegment(segment: readonly string[], name: string): BashReadT
  * @param opts.platform 중복 제거 키·`/c/...` 변환 기본값(생략 = `FALLBACK_PLATFORM`)
  * @param opts.windowsDrivePaths `/c/...` → `c:/...`(생략 = win32)
  * @param opts.dialect PowerShell 도구면 `'powershell'`
+ * @param opts.home 홈 폴더 — 주면 `~`·`$HOME` 을 푼다(§5.1 #1-1 (F))
  */
 export function extractBashReadTargets(
   command: string,
   limit: number = BASH_READ_PATH_LIMIT,
-  opts?: { platform?: PlatformName; windowsDrivePaths?: boolean; dialect?: ShellDialect },
+  opts?: { platform?: PlatformName; windowsDrivePaths?: boolean; dialect?: ShellDialect; home?: string },
 ): BashReadTarget[] {
   if (!command || typeof command !== 'string' || limit <= 0) return [];
   const platform = opts?.platform ?? FALLBACK_PLATFORM;
@@ -228,7 +229,7 @@ export function extractBashReadTargets(
       if (out.length >= limit) return true;
     }
     return false;
-  }, opts?.dialect ? { dialect: opts.dialect } : undefined);
+  }, { ...(opts?.dialect ? { dialect: opts.dialect } : {}), ...(opts?.home ? { home: opts.home } : {}) });
 
   return out;
 }
@@ -240,7 +241,7 @@ export function extractBashReadTargets(
 export function extractBashReadPaths(
   command: string,
   limit: number = BASH_READ_PATH_LIMIT,
-  opts?: { platform?: PlatformName; windowsDrivePaths?: boolean; dialect?: ShellDialect },
+  opts?: { platform?: PlatformName; windowsDrivePaths?: boolean; dialect?: ShellDialect; home?: string },
 ): string[] {
   return extractBashReadTargets(command, limit, opts).map((t) => t.path);
 }

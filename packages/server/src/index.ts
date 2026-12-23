@@ -162,7 +162,7 @@ import { mountHookIngressBodyParser } from './services/hookIngressBody.js';
 import { sessionMemoBodyParser } from './services/sessionMemoBodyParser.js';
 import { mountLargeBodyParsers } from './services/largeBodyParsers.js';
 import { isPortAlive, killByPort, respawn } from './services/processChecker.js';
-import { estimateLabCostUsd, getModelPricing } from '@vibisual/shared';
+import { estimateLabCostUsd, getModelPricing, DEFAULT_AGENT_CONFIG } from '@vibisual/shared';
 import { captureLabCompletion } from './services/labVariant.js';
 import { PLAY_ALIVE_SWEEP_MS } from '@vibisual/shared';
 import { checkPlay, stopAllPlays } from './services/playRunner.js';
@@ -222,7 +222,8 @@ import {
   syncAllClaudeAccountSlots,
 } from './services/claudeAccounts.js';
 import { AUTO_COMPACT_RECHECK_MS, claudeAutoCompactService } from './services/claudeAutoCompactService.js';
-import { isAutoCompactModelName, readAutoCompactWindowValue } from '@vibisual/shared';
+import { isAutoCompactModelName, readAgentAutoCompact, readAutoCompactWindowValue } from '@vibisual/shared';
+import type { ClaudeAutoCompactState } from '@vibisual/shared';
 import { AccountReconnectWatch, authIdentity } from './services/accountReconnect.js';
 import { claudeSetupService } from './services/claudeSetupService.js';
 import { codexAuthService } from './services/codexAuthService.js';
@@ -235,7 +236,8 @@ import { readCodexEffectiveConfigFor } from './services/codexConfigService.js';
 import { codexReviewService } from './services/codexReviewService.js';
 import type { CodexReviewMode } from '@vibisual/shared';
 import { getCodexHookState } from './services/codexHookInstaller.js';
-import { invalidateClaudeBinCache, setClaudeBinOverrideWriter } from './services/claudeBin.js';
+import { setClaudeBinMissingListener } from './services/claudeBin.js';
+import { stripInheritedClaudeSessionEnv } from './services/inheritedSessionEnv.js';
 import { isAgentViewEnabled, reconcileOnBoot as agentViewReconcileOnBoot } from './services/claudeAgentViewService.js';
 import { toLocalHookPayload } from './services/localHookPayload.js';
 import { getClaudeVersionInfo, autoUpdateClaudeIfEnabled, onClaudeInstallSettled } from './services/claudeVersionService.js';
@@ -531,6 +533,8 @@ export interface RunServerHandle { app: import('express').Express; }
 export async function runServer(): Promise<RunServerHandle> {
   const bootStage = bootStageMarker(); // §9 (E) — 부팅이 멈추면 어느 단계인지 멈춤 줄에 남는다
   bootStage('routes');
+  // 자식을 하나라도 띄우기 전에 — 헤드리스·Agent View·CMD 셸이 모두 이 `process.env` 를 펼친다.
+  stripInheritedClaudeSessionEnv(process.env, process.platform);
   const port = Number(process.env['PORT']) || DEFAULT_PORT;
   // 크래시(before-quit 미발동)로 지난 런의 claude 트리가 고아로 남았으면 부팅 시 회수(§ 프로세스 트리 누수).
   void reapOrphanedPidsFromPreviousRun();
@@ -538,12 +542,8 @@ export async function runServer(): Promise<RunServerHandle> {
   // §9 "디스크 쓰기는 워커 스레드로" — 실제 구동 경로에서만 켠다(테스트·도구는 동기 그대로).
   enableAsyncDiskWrites();
 
-  // §4 (실행본 자가 복구) — 확장 자동 갱신으로 override 가 낡았을 때 `claudeBin` 이 이어받은 새 경로를
-  //   사용자 설정에 되쓰는 창구. `claudeBin` 은 초기화 순서 때문에 서비스를 import 하지 않으므로
-  //   여기서 배선한다(미배선이어도 승계 자체는 동작 — 되쓰기만 생략된다).
-  setClaudeBinOverrideWriter((nextPath) => {
-    void userDefaultsService.update({ claudeBinPath: nextPath }).catch(() => {});
-  });
+  // §4 (실행본이 사라지면 다시 찾는다) ③ — 쓸 앱 전용 판이 하나도 안 남았으면 다시 판정해 설치 창을 띄운다.
+  setClaudeBinMissingListener(() => { void claudeSetupService.refresh().catch(() => {}); });
 
   /** cwd에서 위로 올라가며 pnpm-workspace.yaml 있는 디렉토리 = 프로젝트 루트 */
   function findProjectRoot(start: string): string {
@@ -714,12 +714,7 @@ export async function runServer(): Promise<RunServerHandle> {
         return;
       }
       const next = await userDefaultsService.update(patch);
-      // §4 — 실행본 override 가 바뀌면 캐시된 해석 결과를 버린다(해석이 지연 캐시라 즉시 반영된다).
-      if ('claudeBinPath' in patch) {
-        invalidateClaudeBinCache();
-        void claudeSetupService.refresh().catch(() => {});
-      }
-      // §4 (앱 전용 엔진) ④ — 코덱스 보조 선택도 같은 규칙: 저장 즉시 다음 스폰부터 그 실행본(재시작 불필요).
+      // §4 (앱 전용 엔진) ④ — 코덱스 보조 선택은 저장 즉시 다음 스폰부터 그 실행본이다(재시작 불필요).
       if ('codexBinPath' in patch) {
         invalidateCodexBinCache();
         void codexSetupService.refresh().catch(() => {});
@@ -2105,7 +2100,7 @@ export async function runServer(): Promise<RunServerHandle> {
   });
 
   /**
-   * 게이트의 [설치하기]. 공식 네이티브 인스톨러를 서버가 spawn 하고, 진행은 WS
+   * 게이트의 [설치하기]. 서버가 앱 전용 사본을 받고, 진행은 WS
    * `claude_setup_progress` 로 밀어 준다(REST 는 즉시 현재 진행 상태만 돌려준다).
    * 여러 창에서 눌러도 in-flight 세션 하나를 공유한다.
    */
@@ -2269,15 +2264,26 @@ export async function runServer(): Promise<RunServerHandle> {
     }
   });
 
-  /** §4 상태바 자동 압축 칸 — 그 모델에 걸리는 CLI 자동 압축 설정. `agentId` 가 있으면 그 버블의 프로젝트 설정까지 겹쳐 본다. */
-  const autoCompactCwd = (agentId: unknown): string | null =>
-    typeof agentId === 'string' && agentId ? graphManager.getProjectPathForAgent(agentId) ?? null : null;
+  /** §4 상태바 자동 압축 칸 — 그 모델에 걸리는 자동 압축 값. `agentId` 가 있으면 그 버블의 프로젝트 설정과 개별 값까지 겹쳐 본다. */
+  const autoCompactStateFor = (model: string, agentId: unknown): Promise<ClaudeAutoCompactState> => {
+    const id = typeof agentId === 'string' ? agentId : '';
+    return claudeAutoCompactService.state(
+      model,
+      id ? graphManager.getProjectPathForAgent(id) ?? null : null,
+      id ? graphManager.getAgentConfig(id)?.autoCompactOwn : undefined,
+    );
+  };
+  const broadcastAutoCompact = (): void => {
+    broadcast({ type: 'claude_auto_compact_updated', timestamp: Date.now(), payload: null });
+    broadcastSnapshot();
+  };
+  claudeAutoCompactService.followCliAutoWindow(broadcastAutoCompact);
 
   app.get('/api/claude-auto-compact', async (req, res) => {
     try {
       const model = req.query['model'];
       if (!isAutoCompactModelName(model)) { res.status(400).json({ error: 'model required' }); return; }
-      res.json(await claudeAutoCompactService.state(model, autoCompactCwd(req.query['agentId'])));
+      res.json(await autoCompactStateFor(model, req.query['agentId']));
     } catch (err) {
       logger.error('GET /api/claude-auto-compact failed', err);
       res.status(500).json({ error: 'Internal server error' });
@@ -2285,12 +2291,25 @@ export async function runServer(): Promise<RunServerHandle> {
   });
 
   /**
-   * §4 상태바 자동 압축 칸 (C) — 사용자의 CLI 설정 파일을 고친다. 창은 모델별, 켬/끔은 전체다.
-   * 창은 도는 세션에 다음 턴부터 실리고(갈아 끼움), 켬/끔은 CLI 가 파일을 보고 바로 따르므로 잠시 뒤 다시 묻는다.
+   * §4 상태바 자동 압축 칸 (B) — `own` 이 있으면 그 에이전트만의 값(`null` = 공통을 따름), 없으면 공통(사용자의 CLI 설정 파일)이다.
+   * 창과 개별 값은 도는 세션에 다음 턴부터 실리고(갈아 끼움), 공통 켬/끔은 CLI 가 파일을 보고 바로 따르므로 잠시 뒤 다시 묻는다.
    */
   app.put('/api/claude-auto-compact', async (req, res) => {
     try {
-      const body = (req.body ?? {}) as { model?: unknown; agentId?: unknown; window?: unknown; enabled?: unknown };
+      const body = (req.body ?? {}) as { model?: unknown; agentId?: unknown; own?: unknown; window?: unknown; enabled?: unknown };
+      if (body.own !== undefined) {
+        const own = body.own === null ? undefined : readAgentAutoCompact(body.own);
+        if (!isAutoCompactModelName(body.model) || typeof body.agentId !== 'string' || (body.own !== null && own === undefined)) {
+          res.status(400).json({ error: 'invalid-request' });
+          return;
+        }
+        if (!graphManager.findSnapshotAgent(body.agentId)?.customCreated) { res.status(404).json({ error: 'agent-not-found' }); return; }
+        graphManager.setAgentConfig(body.agentId, { ...(graphManager.getAgentConfig(body.agentId) ?? DEFAULT_AGENT_CONFIG), autoCompactOwn: own });
+        saveCheckpoint();
+        broadcastAutoCompact();
+        res.json(await autoCompactStateFor(body.model, body.agentId));
+        return;
+      }
       const window = body.window === undefined ? undefined : readAutoCompactWindowValue(body.window);
       const enabled = typeof body.enabled === 'boolean' ? body.enabled : undefined;
       if (!isAutoCompactModelName(body.model)
@@ -2299,15 +2318,14 @@ export async function runServer(): Promise<RunServerHandle> {
         res.status(400).json({ error: 'invalid-request' });
         return;
       }
-      const written = claudeAutoCompactService.write(body.model, {
+      const written = claudeAutoCompactService.write({
         ...(window !== undefined ? { window } : {}),
         ...(enabled !== undefined ? { enabled } : {}),
       });
       if (!written.ok) { res.status(409).json({ error: written.error }); return; }
       if (enabled !== undefined) setTimeout(() => subAgentManager.refreshAutoCompact(), AUTO_COMPACT_RECHECK_MS).unref();
-      broadcast({ type: 'claude_auto_compact_updated', timestamp: Date.now(), payload: null });
-      broadcastSnapshot();
-      res.json(await claudeAutoCompactService.state(body.model, autoCompactCwd(body.agentId)));
+      broadcastAutoCompact();
+      res.json(await autoCompactStateFor(body.model, body.agentId));
     } catch (err) {
       logger.error('PUT /api/claude-auto-compact failed', err);
       res.status(500).json({ error: 'Internal server error' });
@@ -2519,7 +2537,12 @@ export async function runServer(): Promise<RunServerHandle> {
   // 앱 전용 판이 바뀌거나(받기 끝 · 되돌리기) 받기가 시작 · 끝나면, 그 엔진의 판정을 다시 돌려 화면 상태
   //   (`codexSetup.managed` · `claudeSetup` 의 판)를 맞춘다. 받는 도중에는 다시 묻지 않는다(판은 아직 그대로다).
   managedEngineService.onChange((engine) => {
-    if (managedEngineService.status(engine).updating) return;
+    const status = managedEngineService.status(engine);
+    if (status.updating) {
+      // 쓸 Claude 가 아직 없으면 저절로 시작한 받기도 설치 창에 보인다 — 도는 받기에 합류할 뿐 새로 받지 않는다.
+      if (engine === 'claude' && !status.active) claudeSetupService.startInstall();
+      return;
+    }
     if (engine === 'codex') void codexSetupService.refresh().catch(() => {});
     else void claudeSetupService.refresh().catch(() => {});
   });

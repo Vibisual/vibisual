@@ -51,7 +51,8 @@ import {
   type ProbeOutcome,
   type ProbeRunOptions,
 } from './managedEngineProbe.js';
-import { discoverAllClaudeBins, invalidateClaudeBinCache } from './claudeBin.js';
+import { invalidateClaudeBinCache } from './claudeBin.js';
+import { claudeConfigJsonPaths } from './claudeUsageProbe.js';
 import { codexStandaloneCandidatesIn, invalidateCodexBinCache } from './codexCli.js';
 import { resolveBinary } from './binLocator.js';
 import { userDefaultsService } from './userDefaultsService.js';
@@ -328,7 +329,7 @@ export class ManagedEngineService {
 
   /**
    * 자동 업데이트를 돌려도 되는가. **그 엔진을 쓰지 않는 PC 에는 받지 않는다** — 앱 전용 사본이 이미 있거나,
-   * 다른 실행본이 하나라도 있을 때만(= 쓰는 사람이다). 아니면 사용자가 설치 창에서 [설치]를 누를 때 받는다.
+   * 그 엔진을 써 본 흔적이 있을 때만. 아니면 사용자가 설치 창에서 [설치]를 누를 때 받는다.
    */
   autoGate(engine: ManagedEngineId): ManagedAutoGate {
     const r = this.rt(engine);
@@ -370,7 +371,7 @@ export class ManagedEngineService {
   }
 
   /**
-   * Version 탭 표시용 — 배포처만 확인한다(받지 않는다). 자동 업데이트가 돌지 않는 경우(스위치 끔 · 다른 설치본 선택 ·
+   * Version 탭 표시용 — 배포처만 확인한다(받지 않는다). 자동 업데이트가 돌지 않는 경우(스위치 끔 · 코덱스에서 다른 설치본 선택 ·
    * 안 쓰는 PC)에도 최신 칸이 비지 않게 한다. `maxAgeMs` 안에 확인했으면 다시 묻지 않는다.
    */
   async refreshLatestForDisplay(engine: ManagedEngineId, maxAgeMs: number = MANAGED_ENGINE_LATEST_DISPLAY_TTL_MS): Promise<void> {
@@ -870,7 +871,8 @@ export const managedEngineService = new ManagedEngineService({
   tmpDir: () => os.tmpdir(),
   isInUse: (engine) => {
     try {
-      if (engine === 'claude') return discoverAllClaudeBins().some((c) => c.source !== 'managed');
+      // Claude 는 CLI 가 처음 켤 때 만드는 `.claude.json` 으로 안다 — 앱이 쓰지 않는 실행본을 뒤지지 않는다(§4 ⑥).
+      if (engine === 'claude') return claudeConfigJsonPaths(os.homedir(), process.env['CLAUDE_CONFIG_DIR']).some((f) => fs.existsSync(f));
       return resolveBinary('codex', codexStandaloneCandidatesIn(process.platform, process.env, os.homedir())) !== null;
     } catch {
       return false;

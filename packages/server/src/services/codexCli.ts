@@ -74,7 +74,7 @@ export function codexStandaloneCandidatesIn(
 
 /**
  * §4 (앱 전용 엔진) ④ — 사용자가 Version 탭 코덱스 칸에서 **보조로 고른** 경로(`UserDefaults.codexBinPath`).
- * `claudeBin.readClaudeBinOverride` 와 같은 이유로 글로벌 설정 파일을 동기로 직접 읽는다(서비스 import ❌).
+ * 글로벌 설정 파일을 동기로 직접 읽는다 — 서비스를 import 하면 top-level 로드 순서가 꼬인다. Claude 에는 이 선택이 없다(앱 전용만 쓴다).
  */
 const USER_DEFAULTS_FILE = path.join(os.homedir(), '.vibisual', 'user-defaults.json');
 
@@ -106,7 +106,7 @@ export function codexBinOverride(raw: string | null = readCodexBinOverride()): s
 
 /**
  * 실행본 경로. 못 찾으면 null. 결과는 캐시하고 설치 후 `invalidateCodexBinCache()` 로 지운다. 캐시된 경로가 사라졌으면(판 정리·폴더 삭제) 그 자리에서 다시 찾는다.
- * §4 (앱 전용 엔진) — 순서: Version 탭에서 **보조로 고른** 설치본(Claude `claudeBinPath` 와 같은 규칙) → **앱 전용 사본**(`~/.vibisual/cli-engines/codex/versions/<판>` — 판을 바꾸는 권한이 앱에 있다) → 사용자 PATH 의 npm·독립 설치본(첫 받기 전·오프라인일 때만).
+ * §4 (앱 전용 엔진) — 순서: Version 탭에서 **보조로 고른** 설치본 → **앱 전용 사본**(`~/.vibisual/cli-engines/codex/versions/<판>` — 판을 바꾸는 권한이 앱에 있다) → 사용자 PATH 의 npm·독립 설치본(첫 받기 전·오프라인일 때만).
  */
 export function getCodexBin(): string | null {
   if (cachedBin !== undefined && (cachedBin === null || fs.existsSync(cachedBin))) return cachedBin;

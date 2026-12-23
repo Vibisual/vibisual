@@ -1,8 +1,9 @@
 import { useState, useCallback } from 'react';
-import type { AgentConfig, AgentDefinition, AgentProvider } from '@vibisual/shared';
-import { LOCAL_DEFAULT_CONTEXT_SIZE, isForwardSubagentTextEnabled, isThinkingEnabled, listModelFamilies } from '@vibisual/shared';
+import type { AgentAutoCompact, AgentConfig, AgentDefinition, AgentProvider } from '@vibisual/shared';
+import { readAgentAutoCompact, LOCAL_DEFAULT_CONTEXT_SIZE, isForwardSubagentTextEnabled, isThinkingEnabled, listModelFamilies } from '@vibisual/shared';
 import { localContextPlaceholder, localTemperaturePlaceholder, useLocalSampling } from '../../LocalModel/localEffective.js';
 import { normalizeRecentUseRingCount } from '@vibisual/shared';
+import { useClaudeAutoCompact } from '../../IDE/useClaudeAutoCompact.js';
 import { agentRolloverChoiceOf, type AgentRolloverChoice } from '../agentRolloverChoice.js';
 import { bashMsToSec } from './agentConfigParts.js';
 import type { ModelRegistry } from '@vibisual/shared';
@@ -12,13 +13,17 @@ interface AgentConfigFormDeps {
   readonly base: AgentConfig;
   readonly currentColor: string;
   readonly modelRegistry: ModelRegistry | null;
+  readonly isProviderAgent: boolean;
+  readonly isShellOnly: boolean;
+  readonly view: "model" | "full";
+  readonly agentId: string;
   readonly isLocal: boolean;
   readonly provider: AgentProvider | undefined;
   readonly t: TFunction<"translation", undefined>;
 }
 
 /** 설정창 폼의 값들 — 저장된 설정을 첫 값으로 읽고, 손댄 값은 저장하기 전까지 여기 있다. */
-export function useAgentConfigForm({ base, currentColor, modelRegistry, isLocal, provider, t }: AgentConfigFormDeps) {
+export function useAgentConfigForm({ base, currentColor, modelRegistry, isProviderAgent, isShellOnly, view, agentId, isLocal, provider, t }: AgentConfigFormDeps) {
   const [model, setModel] = useState(base.model);
   // §4 — 특정 풀ID 핀. undefined = alias=latest 모드.
   const [modelVersion, setModelVersion] = useState<string | undefined>(base.modelVersion);
@@ -59,6 +64,9 @@ export function useAgentConfigForm({ base, currentColor, modelRegistry, isLocal,
   const [settingSources, setSettingSources] = useState<string[]>([...(base.settingSources ?? [])]);
   const [safeMode, setSafeMode] = useState(base.safeMode === true);
   const [agentCanCompact, setAgentCanCompact] = useState(base.agentCanCompact === true);
+  // §4 상태바 자동 압축 칸 (B)② — 이 에이전트만의 값. 없으면 공통을 따른다.
+  const [autoCompactOwn, setAutoCompactOwn] = useState<AgentAutoCompact | undefined>(readAgentAutoCompact(base.autoCompactOwn));
+  const autoCompact = useClaudeAutoCompact({ enabled: !isProviderAgent && !isShellOnly && view === 'full', agentId, model, refresh: '' });
   // §4 (Fast 모드) — 같은 Opus 를 출력 속도만 빠르게. 플래그가 아니라 settings 키라 서버가
   //   `--settings` 파일 한 장에 실어 보낸다. 미설정(false) 이면 그 키 자체가 안 생긴다.
   const [fastMode, setFastMode] = useState(base.fastMode === true);
@@ -128,12 +136,12 @@ export function useAgentConfigForm({ base, currentColor, modelRegistry, isLocal,
     maxTurns, setMaxTurns, recentUseRings, setRecentUseRings, maxBudgetUsd, setMaxBudgetUsd, isolation, setIsolation,
     memory, setMemory, subagentDepth, setSubagentDepth, setEffort, effort, fallbackModel, setFallbackModel, fallbackCustom,
     setFallbackCustom, excludeDynamicSections, setExcludeDynamicSections, settingSources, setSettingSources, safeMode,
-    setSafeMode, agentCanCompact, setAgentCanCompact, fastMode, setFastMode, thinking, setThinking, forwardSubagentText,
-    setForwardSubagentText, replayUserMessages, setReplayUserMessages, promptSuggestions, setPromptSuggestions,
-    includeHookEvents, setIncludeHookEvents, betas, setBetas, agentDefinitions, setAgentDefinitions, pluginDirs,
-    setPluginDirs, bashDefaultTimeoutSec, setBashDefaultTimeoutSec, bashMaxTimeoutSec, setBashMaxTimeoutSec,
-    bashMaxOutputChars, setBashMaxOutputChars, mcpMaxOutputTokens, setMcpMaxOutputTokens, maxOutputTokens,
-    setMaxOutputTokens, maxThinkingTokens, setMaxThinkingTokens, disableNonEssentialModelCalls,
+    setSafeMode, agentCanCompact, setAgentCanCompact, autoCompactOwn, setAutoCompactOwn, autoCompact, fastMode, setFastMode,
+    thinking, setThinking, forwardSubagentText, setForwardSubagentText, replayUserMessages, setReplayUserMessages,
+    promptSuggestions, setPromptSuggestions, includeHookEvents, setIncludeHookEvents, betas, setBetas, agentDefinitions,
+    setAgentDefinitions, pluginDirs, setPluginDirs, bashDefaultTimeoutSec, setBashDefaultTimeoutSec, bashMaxTimeoutSec,
+    setBashMaxTimeoutSec, bashMaxOutputChars, setBashMaxOutputChars, mcpMaxOutputTokens, setMcpMaxOutputTokens,
+    maxOutputTokens, setMaxOutputTokens, maxThinkingTokens, setMaxThinkingTokens, disableNonEssentialModelCalls,
     setDisableNonEssentialModelCalls, sessionRolloverChoice, setSessionRolloverChoice, disallowedTools, setDisallowedTools,
     setAskTools, askTools, toggleAskTool, contextWindow, setContextWindow, oneMillionEnabled, presetId, rules, setRules,
     localContext, setLocalContext, localTemperature, setLocalTemperature, localTempHint, localContextHint,

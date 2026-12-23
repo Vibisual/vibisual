@@ -63,10 +63,13 @@ function resolveBinary(base: string): string | null {
   return locateBinary(binName(base), knownLocations(base));
 }
 
+/** 답하지 않는 실행본이 메인 스레드를 붙잡지 않게. */
+const VERSION_TIMEOUT_MS = 5000;
+
 /** `ffmpeg -version` 첫 줄에서 판올림만 뽑는다. 실패하면 null(있다는 사실은 경로가 이미 말했다). */
 function readVersion(bin: string): string | null {
   try {
-    const out = execFileSync(bin, ['-version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = execFileSync(bin, ['-version'], { encoding: 'utf8', timeout: VERSION_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'ignore'] });
     const first = out.split(/\r?\n/)[0] ?? '';
     const m = /ffmpeg version (\S+)/i.exec(first);
     return m?.[1] ?? (first.slice(0, 60) || null);

@@ -60,6 +60,7 @@ export const AGENT_CONFIG_COMPARED_FIELDS = [
   'thinking',
   'fallbackModel',
   'agentCanCompact',
+  'autoCompactOwn',
   'settingSources',
   'excludeDynamicSystemPromptSections',
   'safeMode',
@@ -90,7 +91,7 @@ export type AgentConfigComparedField = (typeof AGENT_CONFIG_COMPARED_FIELDS)[num
 /** `maxTurns` 입력칸(`min=1`)이 0(미설정) 대신 보이는 수 — 저장분 0 과 칸의 3000 은 같은 뜻이다(안 접으면 새 에이전트에 표식이 붙는다). `AgentConfigPopup` 초기값과 같아야 한다. */
 export const AGENT_MAX_TURNS_UI_FALLBACK = 3000;
 
-/** §4 CLI 사양 추종 (5) — 없앤 칸(압축 시점은 CLI 가 정한다). 옛 저장본에는 남아 있다. */
+/** §4 CLI 사양 추종 (5) — 없앤 칸. 옛 저장본에는 남아 있다(지금 칸은 `autoCompactOwn`). */
 export const RETIRED_AGENT_CONFIG_FIELDS: readonly string[] = ['autoCompact', 'autoCompactPct'];
 
 /** 저장본을 읽는 자리에서 없앤 칸을 걷는다 — 안 걷으면 보이지 않는 값이 되저장되며 영영 따라다닌다. 걷을 것이 없으면 받은 참조 그대로다. */

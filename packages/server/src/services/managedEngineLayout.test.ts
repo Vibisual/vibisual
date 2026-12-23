@@ -134,7 +134,7 @@ describe('폴더를 훑어 지금 판 · 앞 판을 고른다', () => {
     expect(previous?.version).toBe('2.1.300');
   });
 
-  it('깔린 판이 전부 되돌려졌으면 가장 새것을 쓴다 — 앱 전용을 두고 사용자 설치본으로 조용히 넘어가지 않는다', () => {
+  it('깔린 판이 전부 되돌려졌으면 가장 새것을 쓴다 — 멀쩡한 판을 두고 "실행본 없음"이 되지 않는다', () => {
     plant('claude', '2.1.310', { rolledBack: true });
     expect(pickManagedVersions(scanManagedVersions('claude', { home })).active?.version).toBe('2.1.310');
   });
@@ -148,7 +148,15 @@ describe('폴더를 훑어 지금 판 · 앞 판을 고른다', () => {
     expect(entries.map((e) => e.version)).toEqual(['0.164.0', '0.163.0']);
   });
 
-  it('비어 있으면 아무것도 쓰지 않는다(종전 탐색으로 떨어진다)', () => {
+  it('Windows 의 claude.cmd(시험용 자리)는 배포본 .exe 가 있으면 쓰지 않는다', () => {
+    const exe = plant('claude', '2.1.310', { platform: 'win32' });
+    const cmd = plant('claude', '2.1.310', { platform: 'win32', nested: false });
+    expect(findManagedBin('claude', { home, platform: 'win32' })).toBe(exe);
+    fs.rmSync(exe);
+    expect(findManagedBin('claude', { home, platform: 'win32' })).toBe(cmd);
+  });
+
+  it('비어 있으면 아무것도 쓰지 않는다', () => {
     expect(findManagedBin('claude', { home })).toBeNull();
     expect(scanManagedVersions('codex', { home })).toEqual([]);
   });

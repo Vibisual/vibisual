@@ -4,6 +4,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { cmdShiftEnterBytes, parseOsc52Write, stripPasteMarkers, terminalLinkAction } from '@vibisual/shared';
 import { useGraphStore } from '../../stores/graphStore.js';
 import { isImeConsumedKey } from '../../utils/inputComposition.js';
+import { settleTerminalComposition } from './terminalComposition.js';
 
 const OSC_CLIPBOARD = 52;
 const UNICODE_VERSION = '11';
@@ -54,8 +55,10 @@ export async function readClipboardImages(): Promise<File[]> {
   return out;
 }
 
-/** 글 붙여넣기의 한 길 — 프로그램이 bracketed paste 를 켰으면 xterm 이 괄호로 싸 줄마다 전송되지 않는다. PTY 에 원문을 바로 쓰지 마라. */
+/** 글 붙여넣기의 한 길 — 프로그램이 bracketed paste 를 켰으면 xterm 이 괄호로 싸 줄마다 전송되지 않는다. PTY 에 원문을 바로 쓰지 마라.
+ * xterm 은 붙여넣으며 입력칸을 비우므로 안 보낸 조합 글을 먼저 보낸다. */
 export function pasteTerminalText(term: Pick<Terminal, 'paste'>, text: string): void {
+  settleTerminalComposition(term);
   term.paste(stripPasteMarkers(text));
 }
 
@@ -64,14 +67,17 @@ export function attachTerminalExtras(term: Terminal, host: HTMLElement, opts: Te
   term.loadAddon(new Unicode11Addon());
   term.unicode.activeVersion = UNICODE_VERSION;
 
-  // 조합 중인 Enter 는 입력기의 것이다. 조합이 끝난 글자는 xterm 이 다음 작업에서 보내므로 줄바꿈도 한 박자 미룬다 — 바로 보내면 마지막 음절보다 앞선다.
+  // 조합 중인 Enter 는 입력기의 것이다. 막 확정된 음절은 아직 안 갔을 수 있어 먼저 보낸다 — 줄바꿈을 타이머로 미루면 빨리 친 다음 음절이 앞지른다.
   term.attachCustomKeyEventHandler((e) => {
     if (e.key !== 'Enter' || !e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || isImeConsumedKey(e)) return true;
     const bytes = cmdShiftEnterBytes(opts.cliKind());
     if (!bytes) return true;
     // keydown 만 막으면 뒤따르는 keypress 가 Enter 를 보낸다.
     e.preventDefault();
-    if (e.type === 'keydown') setTimeout(() => { if (host.isConnected) term.input(bytes); }, 0);
+    if (e.type === 'keydown') {
+      settleTerminalComposition(term);
+      term.input(bytes);
+    }
     return false;
   });
 

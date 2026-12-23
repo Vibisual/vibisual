@@ -52,14 +52,91 @@ export const SHELL_SEGMENT_SEPARATORS: ReadonlySet<string> = new Set(['&&', '||'
  */
 export function tokenizeShellCommand(command: string, dialect: ShellDialect = 'posix'): string[] {
   const tokens: string[] = [];
+  const add = (token: string): void => { tokens.push(token); };
+  scanShell(command, dialect, { word: add, separator: add });
+  return tokens;
+}
+
+/** 스캐너가 읽은 것을 받는 쪽. `group` 을 주면 걷기용 구조를 함께 읽는다(§5.1 #1-1 (G)(H)). */
+interface ShellScanSink {
+  word(token: string): void;
+  separator(op: string): void;
+  /** 명령 자리의 `( … )` 를 열고 닫는다. `{ … }` 는 cd 가 밖에 남으므로 알리지 않는다. */
+  group?(edge: 'open' | 'close'): void;
+}
+
+/** 뒤에 진짜 명령이 오는 제어 낱말 — 명령 자리에 따옴표 없이 섰을 때만. `{`·`}` 는 POSIX 에서 홀로 선 낱말이다. */
+const CONTROL_WORDS: ReadonlySet<string> = new Set([
+  'do', 'then', 'else', 'elif', 'elseif', 'if', 'while', 'until', '!', '{', '}', 'try', 'catch', 'finally',
+]);
+
+/** 제어 낱말인가 — 앱 감지(`commandApps.ts`)도 같은 표를 본다. */
+export function isShellControlWord(word: string): boolean {
+  return CONTROL_WORDS.has(word) || CONTROL_WORDS.has(word.toLowerCase());
+}
+
+interface PendingHeredoc { delimiter: string; tabs: boolean }
+
+/** 여는 줄의 개행(`at`)부터 표식 줄까지 건너뛴 자리. 표식이 없으면 글 끝이다(bash 와 같다). */
+function skipHeredocBodies(command: string, at: number, docs: readonly PendingHeredoc[]): number {
+  let i = at;
+  for (const doc of docs) {
+    for (;;) {
+      const start = i + 1;
+      if (start >= command.length) return command.length;
+      const eol = command.indexOf('\n', start);
+      i = eol < 0 ? command.length : eol;
+      let line = command.slice(start, i);
+      if (line.endsWith('\r')) line = line.slice(0, -1);
+      if (doc.tabs) line = line.replace(/^\t+/, '');
+      if (line === doc.delimiter) break;
+    }
+  }
+  return i;
+}
+
+function scanShell(command: string, dialect: ShellDialect, sink: ShellScanSink): void {
+  const structured = sink.group !== undefined;
   let cur = '';
   let quote: '"' | "'" | null = null;
   let hasContent = false;
+  /** 지금 낱말이 따옴표로 시작했나 — `"if"`·`"<<EOF"` 는 제어 낱말도 heredoc 도 아니다. */
+  let quotedWord = false;
+  /** 다음 낱말이 명령 자리인가. */
+  let atCommand = true;
+  /** 열린 괄호마다 묶음이면 true, 낱말의 글자면 false. */
+  const brackets: boolean[] = [];
+  let heredocs: PendingHeredoc[] = [];
+  let heredocOpener: string | null = null;
 
+  const emit = (token: string, quoted: boolean): void => {
+    if (structured) {
+      if (dialect === 'posix') {
+        if (heredocOpener !== null) {
+          // 숫자는 표식이 아니라 시프트 연산(`$(( 1 << 3 ))`)이다.
+          if (!/^\d+$/.test(token)) heredocs.push({ delimiter: token, tabs: heredocOpener === '<<-' });
+          heredocOpener = null;
+        } else if (!quoted && token.startsWith('<<')) {
+          if (token === '<<' || token === '<<-') heredocOpener = token;
+          else if (token[2] !== '<') heredocs.push({ delimiter: token.replace(/^<<-?/, ''), tabs: token[2] === '-' });
+        }
+      }
+      if (atCommand && !quoted && isShellControlWord(token)) return;
+      atCommand = atCommand && token === 'time';
+    }
+    sink.word(token);
+  };
   const push = (): void => {
-    if (hasContent) tokens.push(cur);
+    if (hasContent) emit(cur, quotedWord);
     cur = '';
     hasContent = false;
+    quotedWord = false;
+  };
+  const separate = (op: string): void => {
+    push();
+    atCommand = true;
+    heredocOpener = null;
+    sink.separator(op);
   };
 
   for (let i = 0; i < command.length; i++) {
@@ -107,6 +184,7 @@ export function tokenizeShellCommand(command: string, dialect: ShellDialect = 'p
     }
     if (ch === '"' || ch === "'") {
       if (dialect === 'cmd' && ch === "'") { cur += ch; hasContent = true; continue; }
+      if (!hasContent) quotedWord = true;
       quote = ch;
       hasContent = true;
       continue;
@@ -117,28 +195,52 @@ export function tokenizeShellCommand(command: string, dialect: ShellDialect = 'p
       continue;
     }
     if (ch === ' ' || ch === '\t' || ch === '\r') { push(); continue; }
-    if (ch === '\n' || (ch === ';' && dialect !== 'cmd')) { push(); tokens.push(';'); continue; }
+    if (ch === '\n' || (ch === ';' && dialect !== 'cmd')) {
+      separate(';');
+      if (ch === '\n' && heredocs.length > 0) {
+        i = skipHeredocBodies(command, i, heredocs);
+        heredocs = [];
+      }
+      continue;
+    }
+    if (structured) {
+      const opens = ch === '(' || (ch === '{' && dialect === 'powershell');
+      if (opens) {
+        const group = !hasContent && atCommand;
+        brackets.push(group);
+        if (group) {
+          if (ch === '(') { separate(';'); sink.group?.('open'); }
+          continue;
+        }
+      } else if (ch === ')' || (ch === '}' && dialect === 'powershell')) {
+        if (brackets.pop()) {
+          separate(';');
+          if (ch === ')') sink.group?.('close');
+          continue;
+        }
+      } else if (ch === '<' && next === '<' && hasContent && dialect === 'posix' && !/^(\d+|<+)$/.test(cur)) {
+        push(); // `cat<<EOF`
+      }
+    }
     if (ch === '&') {
-      if (next === '&') { push(); tokens.push('&&'); i++; continue; }
+      if (next === '&') { separate('&&'); i++; continue; }
       // `2>&1`·`>&2`·`<&3` — 다른 fd 를 가리키는 리다이렉트다(구분자 ❌).
       if (/^(\d*|\*)>>?$/.test(cur) || /^\d*<$/.test(cur)) { cur += ch; hasContent = true; continue; }
       // `&>file`·`&>>file` — 표준 출력·오류를 함께 보내는 리다이렉트(bash).
       if (next === '>') { push(); cur = '&'; hasContent = true; continue; }
-      push();
-      tokens.push('&');
+      separate('&');
       continue;
     }
     // `>|` 는 noclobber 무시 리다이렉트다 — 여기서 끊으면 대상이 사라지고 파일 이름이 다음 명령이 된다(`redirectTargets` 의 `'|'` 갈래가 이 토큰을 기대한다).
     if (ch === '|' && /^(\d*|&|\*)>>?$/.test(cur)) { cur += ch; hasContent = true; continue; }
-    if (ch === '|' && next === '|') { push(); tokens.push('||'); i++; continue; }
-    if (ch === '|') { push(); tokens.push('|'); continue; }
+    if (ch === '|' && next === '|') { separate('||'); i++; continue; }
+    if (ch === '|') { separate('|'); continue; }
     // 낱말 중간의 `>` 는 리다이렉트의 시작이다. fd 표기(숫자뿐·`&`·`*`)와 `>>` 의 둘째 `>` 는 붙여 둔다.
     if (ch === '>' && hasContent && !/^(\d+|&|\*)$/.test(cur) && !cur.endsWith('>')) push();
     cur += ch;
     hasContent = true;
   }
   push();
-  return tokens;
 }
 
 /** 토큰 목록을 세그먼트(`&&` `||` `;` `|` `&` 개행 기준)로 자른다. 빈 세그먼트는 버린다. */
@@ -154,9 +256,9 @@ export function splitShellSegments(tokens: readonly string[]): string[][] {
 }
 
 /** heredoc 시작(`<<EOF` · `<<-EOF`). 토크나이저가 따옴표를 벗기므로 `<<'EOF'` 도 이 모양으로 온다. */
-const HEREDOC_PATTERN = /^<<-?(.+)$/;
+const HEREDOC_PATTERN = /^<<-?([^<].*)$/;
 
-/** heredoc 종료 표식(없으면 `null`). `<< EOF` 처럼 떨어진 모양을 먼저 본다 — `<<-` 가 `HEREDOC_PATTERN` 에 걸려 `-` 를 표식으로 읽으면 명령 끝까지 삼킨다. */
+/** heredoc 종료 표식(없으면 `null`). `<< EOF` 처럼 떨어진 모양을 먼저 본다 — `<<-` 가 `HEREDOC_PATTERN` 에 걸려 `-` 가 표식이 된다. `<<<` 는 here-string 이라 표식이 없다. */
 export function readHeredocDelimiter(segment: readonly string[]): string | null {
   for (let i = 0; i < segment.length; i++) {
     const tok = segment[i]!;
@@ -169,24 +271,6 @@ export function readHeredocDelimiter(segment: readonly string[]): string | null 
     if (h?.[1]) return h[1];
   }
   return null;
-}
-
-/**
- * heredoc 본문을 걷는다(읽기·쓰기가 같은 답을 보는 한 곳) — 본문의 예시 `sed -n '1,5p' secrets/key.pem` 이 읽기 화살표를 세웠다(실측).
- * 여는 세그먼트는 남긴다(`cat > f <<'EOF'` 의 `f` 는 진짜 쓰기). 표식만 선 세그먼트에서 끝나고, 못 만나면 명령 끝까지다.
- */
-export function stripHeredocBodies(segments: readonly (readonly string[])[]): string[][] {
-  const out: string[][] = [];
-  let delimiter: string | null = null;
-  for (const segment of segments) {
-    if (delimiter !== null) {
-      if (segment.length === 1 && segment[0] === delimiter) delimiter = null;
-      continue;
-    }
-    out.push([...segment]);
-    delimiter = readHeredocDelimiter(segment);
-  }
-  return out;
 }
 
 /** `/usr/bin/cat` · `cat.exe` → `cat` */
@@ -220,6 +304,29 @@ export function isAbsoluteShellPath(p: string): boolean {
 export function toNativeDriveShellPath(p: string): string {
   const m = p.match(/^\/([A-Za-z])\/(.*)$/);
   return m ? `${m[1]}:/${m[2]}` : p;
+}
+
+/** 홈으로 시작하는 낱말의 머리(앞에 붙은 리다이렉트 포함). `~user` 는 남의 홈이라 걸리지 않는다. */
+const HOME_HEAD_PATTERN = /^((?:\d*|&|\*)>>?\|?|\d*<)?(~|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|\$\{env:(?:USERPROFILE|HOME)\}|%USERPROFILE%)(?=$|[\\/])/i;
+const HOME_HINT_PATTERN = /~|HOME|USERPROFILE/i;
+
+/**
+ * §5.1 #1-1 (F) — 홈으로 적은 낱말(`~/a`·`$HOME/a`·`$env:USERPROFILE\a`)을 홈의 절대 경로로. 홈을 모르면 그대로 둔다(지어내지 않는다).
+ * cmd 의 `~` 는 글자다.
+ */
+export function expandShellHome(token: string, home: string | undefined, dialect: ShellDialect = 'posix'): string {
+  if (!home) return token;
+  const m = token.match(HOME_HEAD_PATTERN);
+  if (!m || (m[2] === '~' && dialect === 'cmd')) return token;
+  return `${m[1] ?? ''}${home.replace(/[\\/]+$/, '')}${token.slice(m[0].length)}`;
+}
+
+/**
+ * 이 경로가 놓인 홈 폴더(`C:/Users/<이름>`·`/Users/<이름>`·`/home/<이름>`) — 홈을 물을 수 없는 화면 쪽 대체다. 공용 폴더거나 홈 밖이면 undefined.
+ */
+export function homeDirOfPath(p: string | null | undefined): string | undefined {
+  const m = p?.replace(/\\/g, '/').match(/^((?:[A-Za-z]:)?\/Users|\/home)\/([^/]+)(?=\/|$)/i);
+  return m && !/^(?:public|shared|default)$/i.test(m[2]!) ? `${m[1]}/${m[2]}` : undefined;
 }
 
 /** 폴더를 옮기는 명령 — bash `cd`·`pushd` · cmd `chdir` · PowerShell `Set-Location`(`sl`)·`Push-Location`. */
@@ -265,7 +372,8 @@ function collapseDotSegments(p: string): string {
  * 이었으면 `.`·`..` 를 글자로 접는다(남기면 노드 열쇠에 `..` 가 남는다).
  */
 export function joinShellPath(base: string | null, raw: string): string {
-  if (isAbsoluteShellPath(raw) || !base) return raw;
+  // 못 푼 홈 경로를 기준에 이으면 `a/~/b` 라는 없는 자리가 된다.
+  if (isAbsoluteShellPath(raw) || !base || /^~(?=$|[\\/])/.test(raw)) return raw;
   const joined = `${base.replace(/[\\/]+$/, '')}/${raw}`;
   return /(^|[\\/])\.\.?([\\/]|$)/.test(joined) ? collapseDotSegments(joined) : joined;
 }
@@ -301,16 +409,37 @@ const POSIX_SHELL_NAMES: ReadonlySet<string> = new Set(['bash', 'sh', 'zsh', 'da
 /** PowerShell 실행본(Windows PowerShell 5.1 · PowerShell 7). */
 const POWERSHELL_NAMES: ReadonlySet<string> = new Set(['powershell', 'pwsh']);
 
-/** 명령 앞에 붙어 진짜 실행 대상을 미루는 것들 — 그 뒤의 낱말이 명령이다. */
-const COMMAND_LAUNCHERS: ReadonlySet<string> = new Set(['env', 'command', 'exec', 'nohup', 'time', 'sudo']);
-/** 런처가 값을 뒤에 받는 플래그(`sudo -u user …`). */
-const LAUNCHER_VALUE_FLAGS: ReadonlySet<string> = new Set(['-u', '-g', '-h', '-p', '-C', '-U', '-r', '-t']);
+/** 명령 앞에 붙어 진짜 실행 대상을 미루는 앞말 — 플래그 뜻이 저마다 다르다(`sudo -p 값` · `time -p`). */
+interface LauncherSpec {
+  /** 값을 뒤 낱말로 받는 플래그. */
+  valueFlags?: readonly string[];
+  /** 명령 앞에 꼭 서는 값 — 없으면 앞말이 아니라 그 자체가 명령이다(Windows `timeout /t 5` 는 기다리기). */
+  operand?: RegExp;
+  /** 실행하지 않고 찾아보기만 하는 플래그. */
+  lookupFlags?: readonly string[];
+}
+const TIMEOUT_LAUNCHER: LauncherSpec = {
+  valueFlags: ['-k', '-s', '--kill-after', '--signal'], operand: /^(?:\d+(?:\.\d+)?|\.\d+)[smhd]?$/,
+};
+const COMMAND_LAUNCHERS: ReadonlyMap<string, LauncherSpec> = new Map<string, LauncherSpec>([
+  ['env', { valueFlags: ['-u', '--unset', '-C', '--chdir'] }],
+  ['command', { lookupFlags: ['-v', '-V'] }],
+  ['exec', { valueFlags: ['-a'] }],
+  ['nohup', {}], ['setsid', {}], ['winpty', {}], ['call', {}],
+  ['time', { valueFlags: ['-f', '-o', '--format', '--output'] }],
+  ['sudo', { valueFlags: ['-u', '-g', '-h', '-p', '-C', '-U', '-r', '-t', '-D', '-R', '-T'] }],
+  ['timeout', TIMEOUT_LAUNCHER], ['gtimeout', TIMEOUT_LAUNCHER],
+  ['nice', { valueFlags: ['-n', '--adjustment'] }],
+  ['ionice', { valueFlags: ['-c', '-n'] }],
+  ['stdbuf', { valueFlags: ['-i', '-o', '-e'] }],
+  ['caffeinate', { valueFlags: ['-t', '-w'] }],
+]);
 
 /** `FOO=1 cmd …` 처럼 명령 앞에 붙는 환경변수 대입. 명령 이름을 찾을 때 건너뛴다. */
 const ENV_ASSIGN_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 /**
- * 세그먼트에서 **실행되는 명령**의 자리 — 앞머리 환경변수 대입과 런처(`env`·`sudo`·`nohup` …)는 건너뛴다.
+ * 세그먼트에서 **실행되는 명령**의 자리 — 앞머리 환경변수 대입과 앞말(`env`·`sudo`·`timeout 60` …)은 건너뛴다.
  * 명령이 없으면 -1.
  */
 export function shellCommandIndex(segment: readonly string[]): number {
@@ -318,15 +447,19 @@ export function shellCommandIndex(segment: readonly string[]): number {
   while (i < segment.length) {
     const tok = segment[i]!;
     if (ENV_ASSIGN_PATTERN.test(tok)) { i++; continue; }
-    if (COMMAND_LAUNCHERS.has(normalizeShellCommandName(tok))) {
-      i++;
-      while (i < segment.length && (segment[i]!.startsWith('-') || ENV_ASSIGN_PATTERN.test(segment[i]!))) {
-        if (LAUNCHER_VALUE_FLAGS.has(segment[i]!)) i++;
-        i++;
-      }
-      continue;
+    const launcher = COMMAND_LAUNCHERS.get(normalizeShellCommandName(tok));
+    if (!launcher) return i;
+    let k = i + 1;
+    while (k < segment.length && (segment[k]!.startsWith('-') || ENV_ASSIGN_PATTERN.test(segment[k]!))) {
+      if (launcher.lookupFlags?.includes(segment[k]!)) return -1;
+      if (launcher.valueFlags?.includes(segment[k]!)) k++;
+      k++;
     }
-    return i;
+    if (launcher.operand) {
+      if (!launcher.operand.test(segment[k] ?? '')) return i;
+      k++;
+    }
+    i = k;
   }
   return -1;
 }
@@ -410,31 +543,75 @@ export interface ShellSegmentContext {
   wrapper: boolean;
 }
 
+/** 해석해 둔 세그먼트 한 칸. */
+interface ParsedShellSegment {
+  tokens: readonly string[];
+  cdTarget: string | null;
+  invocation: ShellInvocation | null;
+}
+type ParsedShellItem = ParsedShellSegment | 'open' | 'close';
+
+/** §5.1 #1-1 (I) — 명령 하나를 여러 추출기가 이어서 묻는다. 세션 몇 개가 섞여도 맞을 만큼만 붙든다. */
+const PARSE_CACHE_MAX = 12;
+const PARSE_CACHE_CHARS_MAX = 65_536;
+interface ParsedShellText { text: string; dialect: ShellDialect; home: string | undefined; items: readonly ParsedShellItem[] }
+const parseCache: ParsedShellText[] = [];
+
+function parseShellText(text: string, dialect: ShellDialect, home: string | undefined): readonly ParsedShellItem[] {
+  const at = parseCache.findIndex((c) => c.text === text && c.dialect === dialect && c.home === home);
+  if (at === 0) return parseCache[0]!.items;
+  if (at > 0) {
+    const [hit] = parseCache.splice(at, 1);
+    parseCache.unshift(hit!);
+    return hit!.items;
+  }
+  const items: ParsedShellItem[] = [];
+  const expands = home !== undefined && HOME_HINT_PATTERN.test(text);
+  let cur: string[] = [];
+  const flush = (): void => {
+    if (cur.length > 0) items.push({ tokens: cur, cdTarget: readShellCdTarget(cur), invocation: readShellInvocation(cur) });
+    cur = [];
+  };
+  scanShell(text, dialect, {
+    word: (token) => { cur.push(expands ? expandShellHome(token, home, dialect) : token); },
+    separator: flush,
+    group: (edge) => { items.push(edge); },
+  });
+  flush();
+  if (text.length <= PARSE_CACHE_CHARS_MAX) {
+    parseCache.unshift({ text, dialect, home, items });
+    if (parseCache.length > PARSE_CACHE_MAX) parseCache.pop();
+  }
+  return items;
+}
+
 /**
- * 셸 명령을 세그먼트 단위로 걷는다(읽기·쓰기·훑기 공용 — §2.1 #3 · §5.1 #1-1). heredoc 본문은 걷고, `cd`·`Set-Location` 은 기준 폴더가 된다(방문 ❌).
- * 셸 껍데기는 바깥을 방문한 뒤 안쪽을 같은 규칙으로 걷는다(안쪽 `cd` 는 새지 않는다).
- * @param visit `true` 를 돌려주면 멈춘다(상한).
+ * 셸 명령을 세그먼트 단위로 걷는다(읽기·쓰기·훑기 공용 — §2.1 #3 · §5.1 #1-1). heredoc 본문은 건너뛰고, `cd`·`Set-Location` 은 기준 폴더가 된다(방문 ❌).
+ * 셸 껍데기는 바깥을 방문한 뒤 안쪽을 같은 규칙으로 걷는다. 껍데기와 `( … )` 안의 `cd` 는 밖으로 새지 않는다.
+ * @param visit `true` 를 돌려주면 멈춘다(상한). 세그먼트는 해석 결과를 나눠 쓰는 것이라 고치지 않는다.
+ * @param opts.home 홈 폴더(`/` 구분자) — 주면 `~`·`$HOME` 을 푼다.
  * @param opts.onCd `cd` 마다 이은 기준 폴더로 불린다(훑기 자리용). `true` 면 멈춘다.
  */
 export function forEachShellSegment(
   command: string,
   visit: (segment: readonly string[], ctx: ShellSegmentContext) => boolean | void,
-  opts?: { dialect?: ShellDialect; base?: string | null; maxDepth?: number; onCd?: (base: string) => boolean | void },
+  opts?: { dialect?: ShellDialect; base?: string | null; home?: string; maxDepth?: number; onCd?: (base: string) => boolean | void },
 ): void {
   if (!command || typeof command !== 'string') return;
   const maxDepth = opts?.maxDepth ?? SHELL_WRAPPER_DEPTH_MAX;
   const walk = (text: string, dialect: ShellDialect, base0: string | null, depth: number): boolean => {
-    const segments = stripHeredocBodies(splitShellSegments(tokenizeShellCommand(text, dialect)));
     let base = base0;
-    for (const segment of segments) {
-      const cdTarget = readShellCdTarget(segment);
-      if (cdTarget) {
-        base = joinCdBase(base, cdTarget);
+    const outer: (string | null)[] = [];
+    for (const item of parseShellText(text, dialect, opts?.home)) {
+      if (item === 'open') { outer.push(base); continue; }
+      if (item === 'close') { base = outer.pop() ?? null; continue; }
+      if (item.cdTarget) {
+        base = joinCdBase(base, item.cdTarget);
         if (opts?.onCd?.(base) === true) return true;
         continue;
       }
-      const invocation = depth < maxDepth ? readShellInvocation(segment) : null;
-      if (visit(segment, { base, dialect, depth, wrapper: invocation !== null }) === true) return true;
+      const invocation = depth < maxDepth ? item.invocation : null;
+      if (visit(item.tokens, { base, dialect, depth, wrapper: invocation !== null }) === true) return true;
       if (invocation) {
         const innerBase = invocation.cwd ? joinCdBase(base, invocation.cwd) : base;
         if (walk(invocation.script, invocation.dialect, innerBase, depth + 1)) return true;
@@ -811,12 +988,12 @@ function commandWriteTargets(segment: readonly string[]): ShellWriteTarget[] {
 /**
  * Bash 명령에서 고친 파일 경로를 뽑는다(§2.1 #3 · §5.1 #1-1). 껍데기는 벗기고 heredoc 본문은 건너뛰며 선행 `cd` 를 기준으로 잇는다.
  * 반환은 원문 그대로(정규화·소문자화는 호출부 `normalize()` 한 곳).
- * @param opts `platform` 은 중복 제거 키의 대소문자 규칙 + `/c/...` 변환 여부, `dialect` 는 명령 말씨(PowerShell 도구면 `'powershell'`).
+ * @param opts `platform` 은 중복 제거 키의 대소문자 규칙 + `/c/...` 변환 여부, `dialect` 는 명령 말씨(PowerShell 도구면 `'powershell'`), `home` 은 홈 폴더(`~` 를 푼다).
  */
 export function extractBashWritePaths(
   command: string,
   limit: number = BASH_WRITE_PATH_LIMIT,
-  opts?: { platform?: PlatformName; dialect?: ShellDialect },
+  opts?: { platform?: PlatformName; dialect?: ShellDialect; home?: string },
 ): string[] {
   return extractBashWriteTargets(command, limit, opts).map((t) => t.path);
 }
@@ -829,7 +1006,7 @@ export function extractBashWritePaths(
 export function extractBashWriteTargets(
   command: string,
   limit: number = BASH_WRITE_PATH_LIMIT,
-  opts?: { platform?: PlatformName; dialect?: ShellDialect },
+  opts?: { platform?: PlatformName; dialect?: ShellDialect; home?: string },
 ): ShellWriteTarget[] {
   if (!command || typeof command !== 'string' || limit <= 0) return [];
   const platform = opts?.platform ?? FALLBACK_PLATFORM;
@@ -856,7 +1033,7 @@ export function extractBashWriteTargets(
       if (out.length >= limit) return true;
     }
     return false;
-  }, { ...(opts?.dialect ? { dialect: opts.dialect } : {}) });
+  }, { ...(opts?.dialect ? { dialect: opts.dialect } : {}), ...(opts?.home ? { home: opts.home } : {}) });
 
   return out;
 }
@@ -872,7 +1049,7 @@ export function extractBashWriteTargets(
 export function extractBashScanAnchors(
   command: string,
   limit: number,
-  opts?: { platform?: PlatformName; dialect?: ShellDialect },
+  opts?: { platform?: PlatformName; dialect?: ShellDialect; home?: string },
 ): string[] {
   if (!command || typeof command !== 'string' || limit <= 0) return [];
   const platform = opts?.platform ?? FALLBACK_PLATFORM;
@@ -908,6 +1085,7 @@ export function extractBashScanAnchors(
     return false;
   }, {
     ...(opts?.dialect ? { dialect: opts.dialect } : {}),
+    ...(opts?.home ? { home: opts.home } : {}),
     onCd: (base) => take(base),
   });
   return out;

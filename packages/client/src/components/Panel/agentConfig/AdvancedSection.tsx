@@ -1,10 +1,12 @@
 import { TOKEN_SAVER_LIMITS } from '@vibisual/shared';
 import { AGENT_DEFINITION_NAME_MAX, AVAILABLE_SETTING_SOURCES, BASH_TIMEOUT_MS_MAX, BASH_DEFAULT_TIMEOUT_MS_CLI_DEFAULT, BASH_MAX_TIMEOUT_MS_CLI_DEFAULT } from '@vibisual/shared';
 import { ScrollFade } from '../../ScrollFade.js';
+import type { ClaudeAutoCompactHandle } from '../../IDE/useClaudeAutoCompact.js';
+import { AutoCompactOwnFields } from '../../IDE/AutoCompactFields.js';
 import { AGENT_ROLLOVER_CHOICES } from '../agentRolloverChoice.js';
 import { type SelectOption, InfoTip, CustomSelect } from './agentConfigParts.js';
 import type { TFunction } from 'i18next';
-import type { AgentConfigComparedField, AgentDefinition } from '@vibisual/shared';
+import type { AgentConfigComparedField, AgentAutoCompact, AgentDefinition } from '@vibisual/shared';
 import type { Dispatch, SetStateAction } from 'react';
 import type { AgentRolloverChoice } from '../agentRolloverChoice.js';
 
@@ -20,6 +22,10 @@ interface AdvancedSectionProps {
   readonly setFallbackModel: Dispatch<SetStateAction<string>>;
   readonly agentCanCompact: boolean;
   readonly requestAgentCanCompact: (next: boolean) => void;
+  readonly isShellOnly: boolean;
+  readonly autoCompact: ClaudeAutoCompactHandle;
+  readonly autoCompactOwn: AgentAutoCompact | undefined;
+  readonly setAutoCompactOwn: Dispatch<SetStateAction<AgentAutoCompact | undefined>>;
   readonly settingSources: string[];
   readonly setSettingSources: Dispatch<SetStateAction<string[]>>;
   readonly excludeDynamicSections: boolean;
@@ -63,14 +69,14 @@ interface AdvancedSectionProps {
 /** 설치된 claude 가 받는 추가 옵션. 전부 미설정이 기본이다. */
 export function AdvancedSection({
   isProviderAgent, t, diffDot, effectiveFallbackValue, handleFallbackChange, FALLBACK_MODEL_OPTIONS, fallbackCustom,
-  fallbackModel, setFallbackModel, agentCanCompact, requestAgentCanCompact, settingSources, setSettingSources,
-  excludeDynamicSections, setExcludeDynamicSections, safeMode, setSafeMode, forwardSubagentText, setForwardSubagentText,
-  replayUserMessages, setReplayUserMessages, promptSuggestions, setPromptSuggestions, includeHookEvents,
-  setIncludeHookEvents, betas, setBetas, agentDefinitions, tools, setAgentDefinitions, pluginDirs, setPluginDirs,
-  bashDefaultTimeoutSec, setBashDefaultTimeoutSec, bashMaxTimeoutSec, setBashMaxTimeoutSec, bashMaxOutputChars,
-  setBashMaxOutputChars, mcpMaxOutputTokens, setMcpMaxOutputTokens, maxOutputTokens, setMaxOutputTokens,
-  maxThinkingTokens, setMaxThinkingTokens, disableNonEssentialModelCalls, setDisableNonEssentialModelCalls, isCmdAgent,
-  sessionRolloverChoice, setSessionRolloverChoice,
+  fallbackModel, setFallbackModel, agentCanCompact, requestAgentCanCompact, isShellOnly, autoCompact, autoCompactOwn,
+  setAutoCompactOwn, settingSources, setSettingSources, excludeDynamicSections, setExcludeDynamicSections, safeMode,
+  setSafeMode, forwardSubagentText, setForwardSubagentText, replayUserMessages, setReplayUserMessages, promptSuggestions,
+  setPromptSuggestions, includeHookEvents, setIncludeHookEvents, betas, setBetas, agentDefinitions, tools,
+  setAgentDefinitions, pluginDirs, setPluginDirs, bashDefaultTimeoutSec, setBashDefaultTimeoutSec, bashMaxTimeoutSec,
+  setBashMaxTimeoutSec, bashMaxOutputChars, setBashMaxOutputChars, mcpMaxOutputTokens, setMcpMaxOutputTokens,
+  maxOutputTokens, setMaxOutputTokens, maxThinkingTokens, setMaxThinkingTokens, disableNonEssentialModelCalls,
+  setDisableNonEssentialModelCalls, isCmdAgent, sessionRolloverChoice, setSessionRolloverChoice,
 }: AdvancedSectionProps): React.JSX.Element {
   return (
     <>
@@ -101,7 +107,7 @@ export function AdvancedSection({
                     />
                   )}
                 </div>
-                {/* §4 (CLI 사양 추종) (5)·(6) — 자동 압축 시점은 CLI 가 정한다(우리 칸 ❌). 여기 있는 것은 에이전트가 스스로 요청하는 축뿐이다. */}
+                {/* §4 (CLI 사양 추종) (6) — 에이전트가 스스로 압축을 요청하는 축. 언제 접는가는 아래 자동 압축 칸이다. */}
                 <div className="flex flex-col md:pt-5">
                   <label className="flex items-start gap-2 text-[12px] text-gray-400">
                     <input
@@ -117,6 +123,21 @@ export function AdvancedSection({
                   </label>
                 </div>
               </div>
+              {/* §4 상태바 자동 압축 칸 (B)② — 상태바 카드의 「이 에이전트만」 과 같은 값. 공통은 상태바 카드·옵션창에서 고친다. */}
+              {!isShellOnly && (
+                <div className="flex flex-col gap-1">
+                  <span className="flex items-center text-[12px] font-medium text-gray-500">
+                    {t('ide.statusBar.autoCompact.label')}{diffDot('autoCompactOwn')}
+                  </span>
+                  {autoCompact.state && autoCompact.state !== 'failed'
+                    ? <AutoCompactOwnFields state={autoCompact.state} value={autoCompactOwn} saving={false} onPick={setAutoCompactOwn} />
+                    : (
+                      <p className="text-[12px] text-gray-500">
+                        {t(autoCompact.state === 'failed' ? 'ide.statusBar.autoCompact.loadFailed' : 'ide.statusBar.autoCompact.loading')}
+                      </p>
+                    )}
+                </div>
+              )}
               <div className="flex flex-col gap-1">
                 <label className="flex items-center text-[12px] font-medium text-gray-500">
                   {t('panel.agentConfig.settingSources.label')}{diffDot('settingSources')}

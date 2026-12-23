@@ -80,7 +80,7 @@ describe('시작 진입점은 가볍다', () => {
     const names = [...closure.keys()].map((f) => f.slice(MAIN_DIR.length + 1).replace(/\\/g, '/')).sort();
     expect(names).toEqual([
       'appMessageBox.ts', 'appMessagePage.ts', 'bootErrors.ts', 'bootstrap.ts', 'crashLog.ts', 'folderOpenArgs.ts', 'hookLifecycle.ts',
-      'mainStallLog.ts', 'splashCache.ts', 'splashPage.ts', 'splashPolicy.ts', 'splashStrings.ts', 'splashWindow.ts', 'windowCloak.ts',
+      'mainStallLog.ts', 'regexpGuard.ts', 'splashCache.ts', 'splashPage.ts', 'splashPolicy.ts', 'splashStrings.ts', 'splashWindow.ts', 'windowCloak.ts',
     ]);
   });
 
@@ -170,6 +170,28 @@ describe('ready 전에만 먹는 일은 시작 진입점에 있다', () => {
     expect(tail).toContain('splash?.close();');
     expect(tail).toContain('await showAppMessageBox({ type: \'error\', title: s.loadFailedTitle, message: s.loadFailedMessage,');
     expect(tail).toContain('app.exit(1);');
+  });
+});
+
+// §9 「끝나지 않는 멈춤」 (B)·(C)
+describe('멈춤 방어의 배선', () => {
+  it('선형 엔진 전환은 가장 먼저 켠다 — 이미 컴파일된 정규식에는 안 먹는다', () => {
+    const at = bootstrap.indexOf('enableLinearRegexpFallback();');
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(bootstrap.indexOf('protocol.registerSchemesAsPrivileged('));
+  });
+
+  it('감시 워커는 본체를 읽기 전에, 첫 청크 밖에서 띄운다', () => {
+    const at = bootstrap.indexOf('void startHangWatcher();');
+    expect(at).toBeGreaterThan(bootstrap.indexOf('startMainStallLog();'));
+    expect(at).toBeLessThan(bootstrap.indexOf("await import('./index')"));
+    expect(bootstrap).toContain("import('./hangWatch'), import('./hangWatchWorker?nodeWorker')");
+    expect(staticImports(bootstrap).some((i) => i.from.startsWith('./hangWatch'))).toBe(false);
+  });
+
+  it('끊기는 본체 창이 보인 뒤에만 허락한다', () => {
+    const shown = mainIndex.indexOf('markMainWindowShown();');
+    expect(mainIndex.slice(shown, shown + 60)).toContain('armHangStop();');
   });
 });
 

@@ -1,6 +1,8 @@
-// 규칙은 넷뿐이다 — 훅 규칙 둘, 기다리지 않은 Promise, 쓰지 않는 예외 표시. 모양·따옴표·줄바꿈 규칙은 넣지 않는다.
+// 규칙은 여섯뿐이다 — 훅 규칙 둘, 기다리지 않은 Promise, 쓰지 않는 예외 표시, 앱을 영영 멈출 수 있는 정규식·시간 제한 없는 동기 자식 프로세스(§9 「끝나지 않는 멈춤」).
+// 모양·따옴표·줄바꿈 규칙은 넣지 않는다.
 // 이미 있던 위반은 eslint-suppressions.json 에 얼려 두고 새로 생기는 것만 막는다. 쓰는 법은 `pnpm lint` / `pnpm lint:baseline`.
 import reactHooks from 'eslint-plugin-react-hooks';
+import redos from 'eslint-plugin-redos';
 import tseslint from 'typescript-eslint';
 
 const SOURCES = 'packages/*/src/**/*.{ts,tsx}';
@@ -17,11 +19,15 @@ const OUTSIDE_TSCONFIG = [
   'packages/shared/src/__tests__/**',
 ];
 
+/** 메인 스레드에서 도는 코드. 여기서 끝나지 않는 동기 호출은 앱 전체를 세운다. */
+const MAIN_THREAD_SOURCES = 'packages/{server,shared,plugins,memo}/src/**/*.ts';
+const DESKTOP_MAIN_SOURCES = 'packages/desktop/src/main/**/*.ts';
+
 export default [
   { ignores: ['**/dist/**', '**/out/**', '**/node_modules/**', 'packages/compute/src/generated/**'] },
   {
     files: [SOURCES],
-    plugins: { '@typescript-eslint': tseslint.plugin },
+    plugins: { '@typescript-eslint': tseslint.plugin, redos },
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
@@ -34,6 +40,18 @@ export default [
           { from: 'package', package: 'react', name: 'act' },
           { from: 'package', package: 'react-test-renderer', name: 'act' },
         ],
+      }],
+      // 지수로 느려지는 것만 막는다 — 제곱은 실행 중에 V8 의 선형 엔진이 받는다(`desktop/src/main/regexpGuard.ts`).
+      'redos/no-vulnerable': ['error', { permittableComplexities: ['polynomial'], timeout: 5000 }],
+    },
+  },
+  {
+    files: [MAIN_THREAD_SOURCES, DESKTOP_MAIN_SOURCES],
+    ignores: ['**/*.test.ts', '**/testkit/**', '**/*testHelpers.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "CallExpression[callee.name=/^(execSync|execFileSync|spawnSync)$/]:not(:has(ObjectExpression > Property[key.name='timeout']))",
+        message: '동기 자식 프로세스에는 timeout 을 준다 — 답하지 않는 프로그램 하나가 앱 전체를 세운다.',
       }],
     },
   },

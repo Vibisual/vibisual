@@ -20,7 +20,8 @@ import {
   addMobileSession, findMobileSession, isSessionLive, liveSessions, mobileDeviceView, readMobileSessions, safeEqual, touchMobileSession,
   type MobileSession,
 } from './mobileSessions';
-import { inject, type DispatchFunc } from 'light-my-request';
+import type { DispatchFunc } from 'light-my-request';
+import { dispatchInProcess } from './inProcessDispatch';
 import { type WebSocketServer, WebSocket } from 'ws';
 import { Client as NatUpnpClient } from '@runonflux/nat-upnp';
 import { handleClientMessage, handleClientDisconnect, buildConnectionMessages, getVoiceEnginePort, type ClientConnection } from '@vibisual/server';
@@ -738,7 +739,7 @@ function dispatchToExpress(req: IncomingMessage, res: ServerResponse, capability
     if (capability) headers[MOBILE_CONTENT_BASE_HEADER] = capability.base;
     // inject 는 응답을 통째로 모은다 — 안 묶으면 끝 열린 구간마다 파일 끝까지 메모리에 올린다.
     if (typeof headers['range'] === 'string') headers['range'] = boundOpenRange(headers['range'], MOBILE_RANGE_CHUNK_BYTES);
-    void inject(expressApp as unknown as DispatchFunc, {
+    void dispatchInProcess(expressApp as unknown as DispatchFunc, {
       method: (req.method ?? 'GET') as 'GET',
       url: target.url,
       headers,

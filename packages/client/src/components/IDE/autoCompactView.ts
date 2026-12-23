@@ -1,5 +1,5 @@
 import type { AutoCompactScope, AutoCompactWindow, ClaudeAutoCompactState, SessionAutoCompact } from '@vibisual/shared';
-import { formatAutoCompactWindow, resolveCmdCliKind } from '@vibisual/shared';
+import { autoCompactStartsAt, formatAutoCompactWindow, resolveCmdCliKind } from '@vibisual/shared';
 
 /** §4 상태바 자동 압축 칸 — 화면 없이 시험하는 판정. */
 
@@ -9,13 +9,14 @@ export function showsAutoCompact(input: { providerKind?: string; executionMode?:
   return input.executionMode !== 'interactive-terminal' || resolveCmdCliKind(input.cliKind).managed;
 }
 
-/** 칸과 카드가 적는 값. `source` 가 `session` 이면 떠 있는 CLI 가 답한 값, `settings` 면 설정 파일로 계산한 값이다. */
+/** 칸과 카드가 적는 값. `source` 가 `session` 이면 떠 있는 CLI 가 답한 값, `settings` 면 설정으로 계산한 값이다. */
 export interface AutoCompactNow {
   source: 'session' | 'settings';
-  enabled: boolean;
-  window: number;
+  /** 접기 시작하는 문맥 크기. 꺼져 있으면 `null`. */
   startsAt: number | null;
-  next?: AutoCompactWindow;
+  window: number;
+  /** 다음에 실릴 값 — 접기 시작하는 문맥 크기 또는 끔. */
+  next?: number | 'off';
   hold?: 'turn' | 'background';
 }
 
@@ -24,20 +25,20 @@ export function resolveAutoCompactNow(
   state: ClaudeAutoCompactState | 'failed' | null,
 ): AutoCompactNow | null {
   if (measured) {
+    const { enabled, window, startsAt, next, hold } = measured;
     return {
       source: 'session',
-      enabled: measured.enabled,
-      window: measured.window,
-      startsAt: measured.startsAt ?? null,
-      ...(measured.enabled && measured.next !== undefined ? { next: measured.next, hold: measured.hold ?? 'turn' } : {}),
+      window,
+      startsAt: enabled ? startsAt ?? autoCompactStartsAt(window) : null,
+      ...(next !== undefined ? { next: next === 'off' ? next : autoCompactStartsAt(next), hold: hold ?? 'turn' } : {}),
     };
   }
   if (!state || state === 'failed') return null;
-  return { source: 'settings', enabled: state.enabled, window: state.effectiveWindow, startsAt: state.enabled ? state.startsAt : null };
+  return { source: 'settings', window: state.effectiveWindow, startsAt: state.enabled ? state.startsAt : null };
 }
 
-/** 사용자 설정보다 높은 자리가 정해 두었으면 그 자리 — 저장해도 이 세션은 안 바뀐다. */
-export function autoCompactOverride(scope: AutoCompactScope): 'env' | 'managed' | 'local' | 'project' | null {
+/** 공통 설정보다 높은 자리가 정해 두었으면 그 자리 — 공통을 바꿔도 이 세션은 안 바뀐다. */
+export function autoCompactOverride(scope: AutoCompactScope): 'env' | 'managed' | 'agent' | 'local' | 'project' | null {
   return scope === 'user' || scope === 'default' ? null : scope;
 }
 

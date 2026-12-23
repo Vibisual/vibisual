@@ -1,5 +1,5 @@
 // Launches the built desktop app (out/main/index.cjs) as a brand-new user: its own userData, HOME, APPDATA and PATH,
-// with the fake engines first on PATH. Nothing here may touch the developer's real profile — every path the app can
+// with the fake claude in the app-managed engine folder and the fake codex first on PATH. Nothing here may touch the developer's real profile — every path the app can
 // write resolves under one scratch root (os.homedir() follows HOME/USERPROFILE; userData follows --user-data-dir).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -36,8 +36,8 @@ export function createSandbox(scenario: string): Sandbox {
   };
   for (const dir of [s.home, s.userData, s.project]) fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(s.project, 'README.md'), '# e2e project\n');
-  installFakeEngines({ binDir: s.binDir, stateDir: s.stateDir, scenarioFile: s.scenarioFile });
-  // Auto-update would fetch the real engine into ~/.vibisual/cli-engines and outrank the fake on PATH. It is a
+  installFakeEngines({ home: s.home, binDir: s.binDir, stateDir: s.stateDir, scenarioFile: s.scenarioFile });
+  // Auto-update would fetch the real engines into ~/.vibisual/cli-engines and outrank the fakes. It is a
   // per-user setting the app reads at load, so the fixture writes it the way the Options window would.
   fs.mkdirSync(path.join(s.home, '.vibisual'), { recursive: true });
   // The smoke run checks the approval card, so agents are pinned to Manual: the built-in Claude default is `auto`,

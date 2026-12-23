@@ -9,14 +9,18 @@ import { app, protocol } from 'electron';
 import { showAppMessageBox } from './appMessageBox';
 import { electronApp } from '@electron-toolkit/utils';
 import { installBootErrorLog } from './bootErrors';
-import { appendCrashLine, logAppStart, logCleanExit, startCrashReporter } from './crashLog';
+import { appendCrashLine, logAppStart, logCleanExit, logDir, onCleanExit, startCrashReporter } from './crashLog';
 import { isHookCleanupRun } from './hookLifecycle';
 import { folderPathsFromArgv, isFolderMenuRegisterRun } from './folderOpenArgs';
-import { logStartupMilestone, markSplashShown, startMainStallLog } from './mainStallLog';
+import { logStartupMilestone, MAIN_STALL_LOG_FILE, markSplashShown, startMainStallLog } from './mainStallLog';
+import { enableLinearRegexpFallback } from './regexpGuard';
 import { readSplashCache } from './splashCache';
 import { resolveSplashLocale, SPLASH_FALLBACK_BACKGROUND } from './splashPolicy';
 import { splashStrings } from './splashStrings';
 import { openSplash, type SplashHandle } from './splashWindow';
+
+// §9 「끝나지 않는 멈춤」 (B) — 이미 컴파일된 정규식에는 안 먹는다. 다른 일보다 먼저.
+enableLinearRegexpFallback();
 
 // §3.7 — iframe 서버 프리뷰용 커스텀 스킴 등록(app.ready 전 필수).
 // renderer 는 file:// 로 로드되므로 <iframe src="/iframe-proxy/…"> 상대경로가
@@ -42,6 +46,22 @@ startCrashReporter();
 logAppStart();
 // 본체가 자기 진단기를 걸기 전 구간(스플래시 만들기·본체 읽기)의 오류도 crash.log 에 남긴다.
 installBootErrorLog();
+
+/** 디버거로 붙은 실행은 감시하지 않는다 — 중단점에 선 것이 멈춤으로 보인다. */
+async function startHangWatcher(): Promise<void> {
+  if (app.commandLine.hasSwitch('inspect') || app.commandLine.hasSwitch('inspect-brk')) return;
+  try {
+    const [{ startHangWatch }, { default: createWorker }] = await Promise.all([
+      import('./hangWatch'), import('./hangWatchWorker?nodeWorker'),
+    ]);
+    startHangWatch({
+      dir: logDir(), stallLogFile: MAIN_STALL_LOG_FILE, version: app.getVersion(), createWorker, onCleanExit,
+      reportUncleanRun: (line) => appendCrashLine('app', 'error', line),
+    });
+  } catch (error) {
+    console.warn('[main] hang watch failed to load:', error);
+  }
+}
 
 /** 본체(`index.ts`)가 돌려주는 손잡이 — 두 번째 실행·Dock 클릭·OS 폴더 우클릭으로 온 폴더를 넘긴다. */
 interface LaunchedApp {
@@ -128,6 +148,8 @@ if (hookCleanupRun) {
     // §3.7 · §9 「창이 뜬 직후의 메인 스레드」 ④ — 메인 스레드 멈춤을 늘 잰다. 본체를 읽기 **전에** 건다 — 본체 읽기·서버
     //   기동의 동기 구간이 얼마나 막았는지도 한 줄씩 남는다(스플래시가 떠 있던 구간은 `splash+` 로 적힌다).
     startMainStallLog();
+    // §9 「끝나지 않는 멈춤」 (C) — 위 시계는 멈춤이 **끝난 뒤에** 적는다. 끝나지 않는 것은 워커가 멈춘 동안 적는다.
+    void startHangWatcher();
 
     // 지난 실행이 남긴 언어·바탕(표시 캐시). 없으면 OS 언어·기본 바탕.
     const cache = readSplashCache();

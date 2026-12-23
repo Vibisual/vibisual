@@ -331,7 +331,7 @@ async function probeCodexVersion(): Promise<string | undefined> {
 
 /**
  * §4 (앱 전용 엔진) ④ — `GET /api/codex-installs`. Version 탭 코덱스 칸의 고르기 목록: 앱 전용(기본) · 고른 것 ·
- * PATH · 공식 독립 설치 위치, 각자 `--version` 으로 판을 확인한다(동시에). Claude 의 `getClaudeInstallsInfo` 와 같은 모양.
+ * PATH · 공식 독립 설치 위치, 각자 `--version` 으로 판을 확인한다(동시에).
  * 최신 칸이 자동 업데이트에만 기대면 스위치를 끄거나 다른 설치본을 고른 사람에겐 비므로, 같은 때 배포처 최신도 확인한다.
  */
 export async function getCodexInstallsInfo(

@@ -103,11 +103,14 @@ export function hostPlatformTarget(engine: ManagedEngineId): string | null {
     : codexReleaseTargetIn(process.platform, process.arch);
 }
 
-/** 판 폴더 안 실행본 후보(앞에서부터, 경로 마디 배열). 코덱스 새 패키지는 `bin/codex(.exe)`, 옛 패키지는 맨 위 `codex(.exe)`. */
+/**
+ * 판 폴더 안 실행본 후보(앞에서부터, 경로 마디 배열). 코덱스 새 패키지는 `bin/codex(.exe)`, 옛 패키지는 맨 위 `codex(.exe)`.
+ * Windows 의 `claude.cmd` 는 시험용 가짜 엔진 자리다 — 앱은 PATH 를 안 보므로 여기 말고는 끼울 데가 없고, `.exe` 는 시험이 만들 수 없다. 배포본은 `.exe` 만 푼다.
+ */
 export function managedBinCandidatesIn(engine: ManagedEngineId, platform: NodeJS.Platform): string[][] {
   const exe = platform === 'win32' ? '.exe' : '';
   return engine === 'claude'
-    ? [[`claude${exe}`]]
+    ? (platform === 'win32' ? [['claude.exe'], ['claude.cmd']] : [['claude']])
     : [['bin', `codex${exe}`], [`codex${exe}`]];
 }
 
@@ -275,7 +278,7 @@ export function scanManagedVersions(engine: ManagedEngineId, opts: ManagedScanOp
 
 /**
  * 지금 판 = 되돌림 표식 없는 판 중 가장 새것, 앞 판 = 그다음. 표식은 더 새 판이 깔릴 때까지 지킨다.
- * 전부 표식이면 가장 새것을 쓴다 — 안 그러면 사용자 설치본으로 조용히 넘어간다.
+ * 전부 표식이면 가장 새것을 쓴다 — 안 그러면 멀쩡한 판을 두고 "실행본 없음"이 된다.
  */
 export function pickManagedVersions(entries: readonly ManagedEngineVersionEntry[]): {
   active: ManagedEngineVersionEntry | null;

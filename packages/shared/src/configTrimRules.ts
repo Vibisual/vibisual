@@ -77,6 +77,7 @@ export const CONFIG_TRIM_PROTECTED: readonly { field: keyof AgentConfig; keep: C
   { field: 'rules', keep: 'user-set' },
   { field: 'rulesHistory', keep: 'user-set' },
   { field: 'color', keep: 'user-set' },
+  { field: 'autoCompactOwn', keep: 'user-set' },
   { field: 'bashDefaultTimeoutMs', keep: 'user-set' },
   { field: 'bashMaxTimeoutMs', keep: 'user-set' },
   { field: 'bashMaxOutputChars', keep: 'user-set' },

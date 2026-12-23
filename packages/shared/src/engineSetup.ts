@@ -64,42 +64,25 @@ export const CODEX_PACKAGE_CHECKSUM_ASSET = 'codex-package_SHA256SUMS';
 
 /**
  * 앱 전용 claude 에만 얹어 엔진 자체 갱신을 전부 막는다(공식 문서가 자체 채널 배포용으로 지정한 값). 판은 앱이 바꾼다.
- * Version 탭에서 고른 자기 설치본에는 얹지 않는다 — 그 갱신은 그 주인의 것이다.
  */
 export const CLAUDE_MANAGED_SPAWN_ENV: Readonly<Record<string, string>> = { DISABLE_UPDATES: '1' };
 /** 앱 전용 코덱스 TUI 에 붙여 시작 시 업데이트 확인을 끈다 — 안 끄면 npm·brew 갱신을 권해 설치본을 따로 만들게 한다(`exec`·`app-server` 는 확인 안 함). */
 export const CODEX_MANAGED_TUI_ARGS: readonly string[] = ['-c', 'check_for_update_on_startup=false'];
 
-// §4 첫 실행 설치 온보딩 — 공식 네이티브 인스톨러로 `claude` CLI 를 깐다(Node 불필요 — npm 경로는 Node 가 있는 사람에게만 통한다).
-// 출처: https://code.claude.com/docs/en/setup
+// §4 첫 실행 설치 온보딩 — 앱 전용 사본을 받는다. 공식 인스톨러 명령은 두지 않는다(앱이 쓰지 않는 자리에 깔린다).
 
 /**
- * `irm | iex` 는 PowerShell 문법이라 명시 호출한다. `-NoProfile` = 프로필 스크립트의 방해 차단,
- * `-ExecutionPolicy Bypass` = 기본 정책(RemoteSigned)의 원격 스크립트 차단 회피(레지스트리 정책은 안 건드림).
- */
-export const CLAUDE_SETUP_INSTALL_COMMAND_WIN =
-  'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"';
-
-/** macOS / Linux / WSL 네이티브 설치 명령. */
-export const CLAUDE_SETUP_INSTALL_COMMAND_POSIX = 'curl -fsSL https://claude.ai/install.sh | bash';
-
-/** 자동 설치가 막혔을 때의 탈출구 — 공식 설치 문서. */
-export const CLAUDE_SETUP_DOCS_URL = 'https://code.claude.com/docs/en/setup';
-
-/**
- * 인스톨러 실행 타임아웃. 바이너리 다운로드(수십 MB)가 느린 회선에서 오래 걸릴 수 있어
- * `claudeVersionService` 의 npm 설치 상한(5분)보다 넉넉하게 잡는다.
+ * 받기 타임아웃 — 실행본이 수백 MB 라 느린 회선에서 오래 걸린다.
  */
 export const CLAUDE_SETUP_INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
- * 설치 직후 재판정 재시도 간격/횟수. 인스톨러가 종료해도 PATH 반영·파일 flush 가 한 박자
- * 늦을 수 있어, 바로 실패로 단정하지 않고 짧게 몇 번 더 확인한다.
+ * 받은 직후 재판정 재시도 간격/횟수. 파일 flush·백신 검사가 한 박자 늦을 수 있어 바로 실패로 단정하지 않는다.
  */
 export const CLAUDE_SETUP_VERIFY_RETRY_INTERVAL_MS = 1_500;
 export const CLAUDE_SETUP_VERIFY_RETRY_MAX = 4;
 
-/** 누적 출력 상한 — 인스톨러가 진행률을 대량으로 찍어도 메모리·전선이 부풀지 않게 자른다. */
+/** 누적 출력 상한 — 받기가 진행률을 대량으로 찍어도 메모리·전선이 부풀지 않게 자른다. */
 export const CLAUDE_SETUP_OUTPUT_MAX_CHARS = 20_000;
 
 /** 설치 뒤 게이트가 "준비 완료"를 보이고 스스로 닫히기까지 — 보고 있던 사람에게 확인만 남기므로 짧다. [계속]이면 즉시 로그인 단계로. */

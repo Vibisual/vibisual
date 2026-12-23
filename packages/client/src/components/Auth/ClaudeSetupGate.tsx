@@ -14,7 +14,7 @@ import { LayerRoot } from '../Layout/LayerRoot.js';
 /**
  * §4 (첫 실행 설치 온보딩) — CLI 설치 게이트 + 배너. CLI 없음을 알리는 유일한 자리다(`LoginWindow` 는 `error` 면 안 뜬다).
  * 권장형(차단 ❌ — [나중에] 면 배너가 남는다) · z-index 는 `LoginWindow` 위 · `ready` 면 성공 표시 후 로그인으로 넘긴다([계속]·바깥 클릭도)
- * · 수동 명령 + 공식 문서는 늘 보인다. ⚠ 판정은 `setupGateFlow.ts` 에 — `useEffect` deps 에 얽히면 "준비 완료" 타이머가 자기를 지워 멈춘다.
+ * · 다른 설치 방법은 안내하지 않는다 — 앱 전용만 쓰므로 바깥에 깔아도 이 창이 안 풀린다. ⚠ 판정은 `setupGateFlow.ts` 에 — `useEffect` deps 에 얽히면 "준비 완료" 타이머가 자기를 지워 멈춘다.
  */
 
 const Z = Z_LAYER.GATE_SETUP;
@@ -33,7 +33,6 @@ export function ClaudeSetupGate(): React.JSX.Element | null {
   // §5.25 (C) — 코덱스·로컬을 고른 사람에게 이 창이 저절로 뜨지 않게 하는 축.
   const engineChoice = useGraphStore((s) => s.userDefaults?.engineChoice);
 
-  const [copied, setCopied] = useState(false);
   const [rechecking, setRechecking] = useState(false);
   const outputRef = useRef<HTMLPreElement | null>(null);
 
@@ -112,14 +111,6 @@ export function ClaudeSetupGate(): React.JSX.Element | null {
     if (outputRef.current) outputRef.current.scrollTop = outputRef.current.scrollHeight;
   }, [progress?.output]);
 
-  const handleCopy = useCallback(() => {
-    if (!setup?.installCommand) return;
-    void navigator.clipboard.writeText(setup.installCommand).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1_500);
-    }).catch(() => {});
-  }, [setup?.installCommand]);
-
   const handleRecheck = useCallback(() => {
     setRechecking(true);
     void refresh(true).finally(() => setRechecking(false));
@@ -184,42 +175,19 @@ export function ClaudeSetupGate(): React.JSX.Element | null {
               <>
                 <p className="text-[13px] leading-relaxed text-gray-400">
                   {t('panel.setup.intro', {
-                    defaultValue: 'Vibisual runs its agents with the Claude Code CLI, which is not installed on this computer yet. Install it here — no terminal needed.',
+                    defaultValue: 'Vibisual runs Claude agents with its own copy of Claude Code, which has not been downloaded yet. Install it here — no terminal needed. Any other Claude Code on this computer is neither used nor changed.',
                   })}
                 </p>
 
-                {/* 설치 명령 — 자동 설치가 실제로 실행하는 것과 같은 문자열(서버가 조립해 내려준다). */}
-                <div className="flex flex-col gap-1.5 rounded-lg border border-gray-800 bg-gray-950/70 px-3.5 py-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] uppercase tracking-wider text-gray-500">
-                      {t('panel.setup.commandLabel', { defaultValue: 'Install command' })}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleCopy}
-                      className="shrink-0 text-[12px] text-gray-500 transition-colors hover:text-gray-300 pointer-coarse:min-h-8 pointer-coarse:px-2"
-                    >
-                      {copied
-                        ? t('panel.setup.copied', { defaultValue: 'Copied' })
-                        : t('panel.setup.copy', { defaultValue: 'Copy' })}
-                    </button>
-                  </div>
-                  <code className="block overflow-x-auto whitespace-pre font-mono text-[12px] text-gray-300">
-                    {setup.installCommand}
-                  </code>
-                </div>
-
                 {!setup.canAutoInstall && (
                   <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-3.5 py-2.5 text-[12px] text-amber-200">
-                    {t('panel.setup.manualOnly', {
-                      defaultValue: 'Automatic install is not available on this platform. Run the command above in a terminal, then choose "Check again".',
-                    })}
+                    {t('panel.setup.unsupported', { defaultValue: 'Claude Code is not available for this operating system or processor, so it cannot be installed here.' })}
                   </div>
                 )}
 
-                {failed && (
+                {failed && !installing && setup.canAutoInstall && (
                   <div className="flex flex-col gap-1.5 rounded-lg border border-red-500/40 bg-red-500/5 px-3.5 py-2.5 text-[12px] text-red-300">
-                    <span>{t('panel.setup.failed', { defaultValue: 'The install did not complete. Run the command above in a terminal, then choose "Check again".' })}</span>
+                    <span>{t('panel.setup.failed', { retry: t('panel.setup.retry', { defaultValue: 'Try again' }), defaultValue: 'The install did not complete. Choose "{{retry}}" to download it again.' })}</span>
                     {(setup.error ?? progress?.error) && (
                       <span className="break-all font-mono text-[12px] text-red-400/80">{setup.error ?? progress?.error}</span>
                     )}
@@ -256,14 +224,6 @@ export function ClaudeSetupGate(): React.JSX.Element | null {
                   </div>
                 )}
 
-                <a
-                  href={setup.docsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="self-start text-[12px] text-sky-400 underline transition-colors hover:text-sky-300"
-                >
-                  {t('panel.setup.docs', { defaultValue: 'Official installation guide' })}
-                </a>
               </>
             )}
           </div>
@@ -348,7 +308,7 @@ export function ClaudeSetupBanner(): React.JSX.Element | null {
       </svg>
       {/* 폰에서는 한 줄로 접는다(… 로 줄임) — 헤더 위에 쌓이는 띠가 두세 줄씩 화면을 먹었다. 눌러 여는 창이 전문을 말한다. */}
       <span className="min-w-0 max-md:truncate">
-        {t('header.setupBanner.text', { defaultValue: 'Claude Code is not installed — agents cannot run yet.' })}
+        {t('header.setupBanner.text', { defaultValue: 'Vibisual\'s copy of Claude Code is not installed — Claude agents cannot run yet.' })}
       </span>
       <span className="shrink-0 whitespace-nowrap font-semibold underline">
         {t('header.setupBanner.action', { defaultValue: 'Install' })}

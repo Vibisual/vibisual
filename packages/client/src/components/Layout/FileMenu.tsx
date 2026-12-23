@@ -80,8 +80,9 @@ export function FileMenu(): React.JSX.Element {
         {t('panel.fileMenu.file')}
       </button>
 
+      {/* 기준 상자가 [파일] 버튼만큼 좁아, `w-max` 가 없으면 폭이 min-w 에 묶여 이름이 단축키에 밀려 꺾인다. */}
       {open && (
-        <div className="menu-dropdown absolute left-0 top-full z-50 mt-1 min-w-[180px] overflow-hidden rounded-lg border border-white/[0.08] bg-gray-900/95 p-1 shadow-2xl backdrop-blur-xl">
+        <div className="menu-dropdown absolute left-0 top-full z-50 mt-1 w-max min-w-[180px] max-w-[calc(100vw-1rem)] overflow-hidden whitespace-nowrap rounded-lg border border-white/[0.08] bg-gray-900/95 p-1 shadow-2xl backdrop-blur-xl">
           <button
             type="button"
             onClick={handleOpenFolder}
@@ -101,8 +102,8 @@ export function FileMenu(): React.JSX.Element {
             <svg className="h-4 w-4 shrink-0 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="11" cy="11" r="7" /><path d="m20 20-3.6-3.6" />
             </svg>
-            {t('panel.fileMenu.findCommand')}
-            {paletteKey ? <span className="ml-auto pl-4 text-[12px] text-gray-500 pointer-coarse:hidden">{paletteKey}</span> : null}
+            <span className="min-w-0 truncate">{t('panel.fileMenu.findCommand')}</span>
+            {paletteKey ? <span className="ml-auto shrink-0 pl-4 text-[12px] text-gray-500 pointer-coarse:hidden">{paletteKey}</span> : null}
           </button>
           <button
             type="button"

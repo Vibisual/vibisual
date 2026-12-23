@@ -307,8 +307,8 @@ export function createTerminal(sink: TermSink, spec: CreateTerminalSpec): Create
         //   설정 창에서 켠 절약이 사용자가 직접 치는 CMD 세션에도 그대로 걸린다.
         ...(managed ? buildAgentTokenSaverEnv(spec.config) : {}),
         // §4 (앱 전용 엔진) ⑤ — 앱 전용 claude 를 띄우는 세션이면 엔진 자체 갱신을 끈다(판은 앱이 바꾼다).
-        //   CMD 의 claude 갈래와, 로그인 창이 넘겨 준 실행본(`VIBISUAL_CLAUDE_LOGIN_BIN`)이 앱 전용일 때만 —
-        //   사용자가 고른 자기 설치본에는 얹지 않는다(판정은 경로 — `claudeManagedEnvFor`).
+        //   CMD 의 claude 갈래와, 로그인 창이 넘겨 준 실행본(`VIBISUAL_CLAUDE_LOGIN_BIN`)이 앱 전용일 때만
+        //   (판정은 경로 — `claudeManagedEnvFor`).
         ...(managed ? claudeManagedEnvFor(binPath) : {}),
         ...(spec.env?.['VIBISUAL_CLAUDE_LOGIN_BIN'] ? claudeManagedEnvFor(spec.env['VIBISUAL_CLAUDE_LOGIN_BIN']) : {}),
         // §4 Claude 계정 여러 개 (G) — CMD 의 claude 갈래는 고른 계정으로 뜬다(헤드리스 `claudeSpawnEnv` 와 같은 규칙).

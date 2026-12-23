@@ -10,8 +10,6 @@ function setup(phase: ClaudeSetupPhase): ClaudeSetupState {
   return {
     phase,
     canAutoInstall: true,
-    installCommand: 'installer',
-    docsUrl: 'https://code.claude.com/docs/en/setup',
     checkedAt: 0,
   };
 }

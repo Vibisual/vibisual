@@ -118,7 +118,7 @@ describe('launchers', () => {
   });
   it('answers --version through the installed launcher on this OS', () => {
     const root = temp();
-    const { files } = installFakeEngines({ binDir: path.join(root, 'bin'), stateDir: path.join(root, 'state'), scenarioFile: '' });
+    const { files } = installFakeEngines({ home: path.join(root, 'home'), binDir: path.join(root, 'bin'), stateDir: path.join(root, 'state'), scenarioFile: '' });
     const launcher = files.find((f) => path.basename(f).startsWith('claude'))!;
     // A test harness may use the shell for a .cmd; the app must not need to (see claudeEngineSpawn).
     const r = spawnSync(launcher, ['--version'], { encoding: 'utf8', shell: process.platform === 'win32' });

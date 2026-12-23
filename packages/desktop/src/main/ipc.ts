@@ -9,7 +9,8 @@ import { isPackagedRenderer } from './packagedRenderer';
 import { mountAppIpc, removeAppIpc } from './apps/index';
 // §5.5 #17-6 (H-6) — 밖으로 빼는 동안 앱 밖까지 이어지는 가상 창 윤곽선.
 import { showPopOutGhost, nudgePopOutGhost, whenPopOutGhostPainted } from './ghostFrame';
-import { inject, type DispatchFunc } from 'light-my-request';
+import type { DispatchFunc } from 'light-my-request';
+import { dispatchInProcess } from './inProcessDispatch';
 import { logPerfLine, logTransfer } from './mainStallLog';
 import type { Express } from 'express';
 import {
@@ -266,7 +267,7 @@ export function setupIpc(expressApp: Express): IpcHub {
       const startedAt = performance.now();
       // §5.13 (Y) 40-7 ① — `payloadAsStream`: 조각을 모으기만 하고 바이너리를 문자열로 바꾸지 않는다(light-my-request 의 기본 길은
       //   응답마다 `rawPayload.toString()` 을 만든다 — 바이너리여도).
-      const res = await inject(expressApp as unknown as DispatchFunc, {
+      const res = await dispatchInProcess(expressApp as unknown as DispatchFunc, {
         method: (init?.method ?? 'GET') as 'GET',
         url: path,
         headers: init?.headers,

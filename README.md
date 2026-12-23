@@ -106,12 +106,14 @@ Install the desktop app for your OS. No agent CLI is required beforehand.
 ### Choose an engine and start your first task
 
 On first launch, accept the desktop app terms and choose a default engine for new
-agents. You can add the others later. Vibisual checks for an existing Claude Code
-or Codex CLI and skips sign-in if that CLI is already authenticated.
+agents. You can add the others later. Claude agents always run on Vibisual's own copy
+of Claude Code; any other Claude Code on your computer is neither used nor changed.
+For Codex, Vibisual uses an existing CLI if you have one. Sign-in is skipped if you
+are already signed in.
 
 | Engine | What to have ready | What Vibisual installs | When to sign in |
 |---|---|---|---|
-| Claude Code | Internet access and either a Claude subscription with Claude Code access or a usage-billed Anthropic Console account. | If the Claude Code CLI is missing, click **Install** to download an app-managed copy from Anthropic. | Once the CLI is ready, approve the sign-in in your browser if prompted. |
+| Claude Code | Internet access and either a Claude subscription with Claude Code access or a usage-billed Anthropic Console account. | Click **Install** to download an app-managed copy of Claude Code from Anthropic. Skipped if that copy is already there. | Once the CLI is ready, approve the sign-in in your browser if prompted. |
 | Codex | Internet access and a ChatGPT account with Codex access. | If the Codex CLI is missing, click **Install** to download an app-managed copy from OpenAI. | Once the CLI is ready, use **Browser sign-in** or **Device code** if prompted. |
 | Local models | Internet for the initial downloads, disk space for the model and enough memory to run it. | Choose a project folder first. From the agent bubble, download the llama.cpp engine and a GGUF model that fits your computer. | No account, API key or sign-in is required. |
 

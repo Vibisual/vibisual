@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { ManagedEngineStatus } from '@vibisual/shared';
 
 /**
- * §4 (앱 전용 엔진) ④⑨ — Version 탭 실행본 고르기(Claude·코덱스 공용). 기본 = 앱 전용, 나머지 = 보조가 구조로 보여야 한다.
+ * §4 (앱 전용 엔진) ④⑨ — Version 탭 코덱스 칸의 실행본 고르기. 기본 = 앱 전용, 나머지 = 보조가 구조로 보여야 한다. Claude 는 앱 전용만 써서 고르는 목록이 없다(아래 안내만 함께 쓴다).
  * 첫 줄 = 앱 전용(기본·자동 업데이트, 사용자 지정 없음). 아래 = 다른 설치본(보조) — 앱 전용 판은 다시 싣지 않고, 기본인데 다른 것이 쓰이는 동안은 `임시`.
  * `active`·`selected` 는 서버 판정 그대로(§3.1).
  */
@@ -147,7 +147,7 @@ export function EngineBinPicker({
 }
 
 /**
- * 기본(앱 전용)인데 아직 다른 설치본이 쓰이는 동안의 한 줄 — 받는 중이면 진행, 실패면 사유와 다음 재시도 시각,
+ * 앱 전용이 아직 준비되지 않은 동안의 한 줄 — 받는 중이면 진행, 실패면 사유와 다음 재시도 시각,
  * 그 밖이면 "준비되면 바로 쓴다". 다시 받는 손잡이는 아래 업데이트 칸의 [지금 업데이트] 하나다(두 번째 손잡이 ❌).
  */
 export function ManagedPendingNotice({
@@ -155,6 +155,7 @@ export function ManagedPendingNotice({
   running,
   lastLine,
   engineName,
+  noSubstitute = false,
 }: {
   managed: ManagedEngineStatus | undefined;
   /** 지금 받기가 도는가(실시간 진행 — WS). */
@@ -162,6 +163,8 @@ export function ManagedPendingNotice({
   /** 진행 칸의 마지막 줄. */
   lastLine?: string;
   engineName: string;
+  /** 준비될 때까지 대신 쓰는 설치본이 없는가(Claude) — 그동안 에이전트를 못 띄운다는 것을 밝힌다. */
+  noSubstitute?: boolean;
 }): React.JSX.Element {
   const { t, i18n } = useTranslation();
   const updateNow = t('panel.options.version.claudeAutoUpdate.updateNow', { defaultValue: 'Update now' });
@@ -203,7 +206,9 @@ export function ManagedPendingNotice({
   }
   return (
     <div className="rounded border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-[12px] text-amber-200">
-      {t('panel.options.version.pending.waiting', { defaultValue: "The app-managed copy isn't ready yet, so this installation is used for now. It is downloaded automatically." })}
+      {noSubstitute
+        ? t('panel.options.version.pending.waitingOnly', { engine: engineName, updateNow, defaultValue: 'The app-managed copy isn\'t ready yet, so {{engine}} agents can\'t start. Use "{{updateNow}}" below to download it.' })
+        : t('panel.options.version.pending.waiting', { defaultValue: "The app-managed copy isn't ready yet, so this installation is used for now. It is downloaded automatically." })}
     </div>
   );
 }

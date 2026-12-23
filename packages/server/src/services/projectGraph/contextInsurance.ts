@@ -301,9 +301,11 @@ export class ContextInsurance {
       if (baseline !== undefined) grown = Math.max(0, nowBytes - baseline);
       if (!marker) this.transcriptSeenBySession.set(sessionId, nowBytes);
     }
-    // §5.26 (F)(a) — CLI 가 답한 창이 먼저, 없으면 CLI 설정 파일. `auto` 면 비워 두어 판정이 기본 창을 짐작한다.
+    // §5.26 (F)(a) — CLI 가 답한 창이 먼저, 없으면 설정(이 에이전트 → 공통). `auto` 면 비워 두어 판정이 기본 창을 짐작한다.
     const measured = owner.subAgentId ? subAgentManager.getAutoCompact(owner.subAgentId) : undefined;
-    const configured = !measured && ctx.modelName ? claudeAutoCompactService.resolve(ctx.modelName, cwd) : undefined;
+    const configured = !measured && ctx.modelName ? claudeAutoCompactService.resolve(
+      ctx.modelName, cwd, owner.agentId ? this.graph.getAgentConfig(owner.agentId)?.autoCompactOwn : undefined,
+    ) : undefined;
     const compactWindow = measured?.window
       ?? (configured && configured.window !== 'auto' ? Math.min(configured.window, ctx.contextMax) : undefined);
     return {

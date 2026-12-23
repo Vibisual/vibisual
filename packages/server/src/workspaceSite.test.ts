@@ -296,6 +296,15 @@ describe('injectWorkspaceSiteAgents — 부모와 말하는 두 조각', () => {
     expect(injectWorkspaceSiteAgents('<p>x</p>').indexOf('<script>')).toBe(0);
   });
 
+  it('주석이 여럿인 문서 — doctype 이 있으면 그 뒤, 없으면 맨 앞에 바로 넣는다(역추적 폭주 없음)', () => {
+    const comments = '<!-- a -->\n'.repeat(200);
+    const prolog = `${comments}<!doctype html>`;
+    expect(injectWorkspaceSiteAgents(`${prolog}<p>x</p>`).indexOf('<script>')).toBe(prolog.length);
+    const startedAt = performance.now();
+    expect(injectWorkspaceSiteAgents(`${comments}<p>x</p>`).indexOf('<script>')).toBe(0);
+    expect(performance.now() - startedAt).toBeLessThan(1000);
+  });
+
   it('<html>·<head> 를 생략한 문서는 doctype 뒤에 둔다 — 앞에 서면 쿼크 모드가 된다', () => {
     const doc = '<!doctype html><meta charset="utf-8"><title>t</title><p>x</p>';
     expect(injectWorkspaceSiteAgents(doc).indexOf('<script>')).toBe('<!doctype html>'.length);

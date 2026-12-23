@@ -1,6 +1,6 @@
 {
   "name": "vibisual",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "private": true,
   "description": "The first Visual Development Environment (VDE) for AI coding agents — design your agent team on a canvas, watch them work, and edit right there",
   "license": "Apache-2.0",
@@ -43,6 +43,7 @@
   "devDependencies": {
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-redos": "4.6.2",
     "typescript": "^5.7.0",
     "typescript-eslint": "^8.76.0"
   }

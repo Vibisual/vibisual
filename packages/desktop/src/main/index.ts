@@ -7,7 +7,8 @@ import { createHookRetirement, osEndIsFinal, osEndSignals } from './hookLifecycl
 import { createOsEndFlush, describeOsEndFlush, type OsEndReason } from './osEndFlush';
 import { createQuitConfirmationGate } from './quitConfirmation';
 import { optimizer } from '@electron-toolkit/utils';
-import { inject, type DispatchFunc } from 'light-my-request';
+import type { DispatchFunc } from 'light-my-request';
+import { dispatchInProcess } from './inProcessDispatch';
 import type { Express } from 'express';
 import { startHookIngress, type HookIngressHandle } from './hookIngress/ingressHost';
 import { createInjector } from './hookIngress/injector';
@@ -22,6 +23,7 @@ import { ensureDesktopConsent, focusConsentWindow, closeConsentWindow } from './
 //   시계는 시작 진입점(`bootstrap.ts`)이 본체를 읽기 **전에** 건다 — 여기서는 기준점과 시작 이정표만 찍는다.
 import { logStartupMilestone, logTransfer, markMainWindowShown, setStallAttribution } from './mainStallLog';
 import { shutdownStallProfiler } from './stallProfiler';
+import { armHangStop, onHangStopped } from './hangWatch';
 import { appMediaResponse } from './appMediaResponse';
 // §3.7 · §9 「시작 화면(스플래시)」 — 스플래시가 앞을 지키는 동안 본체 창은 숨긴 채 그리고, 준비가 끝나면 보인다.
 import { pendingStartupJobCount, setBootProgressSink, subscribeAppThemeChrome, atomicWriteFileSync } from '@vibisual/server';
@@ -101,7 +103,7 @@ const shellFolders = createShellFolderOpener({
   },
   register: async (p) => {
     if (!shellOpenBackend) return null;
-    const res = await inject(shellOpenBackend as unknown as DispatchFunc, {
+    const res = await dispatchInProcess(shellOpenBackend as unknown as DispatchFunc, {
       method: 'POST',
       url: '/api/projects/open-path',
       payload: { path: p },
@@ -213,6 +215,18 @@ const mainDiagnostics = createMainDiagnostics({
 mainDiagnostics.guardStreams(process.stdout, process.stderr);
 process.on('uncaughtException', (error) => mainDiagnostics.report('uncaughtException', error));
 process.on('unhandledRejection', (error) => mainDiagnostics.report('unhandledRejection', error));
+// §9 「끝나지 않는 멈춤」 (D) — 끊긴 일은 뒷정리도 못 돌았다. 남기고, 다시 시작을 한 번만 권한다.
+let hangStopNoticed = false;
+onHangStopped(({ hangMs, where }) => {
+  mainDiagnostics.report('hang-stopped', new Error(`a task that kept the app frozen for ${Math.round(hangMs / 1000)}s was stopped: ${where}`));
+  if (hangStopNoticed || quitting) return;
+  hangStopNoticed = true;
+  const s = mainStrings(safeUiLocale());
+  void showAppMessageBox({
+    type: 'warning', title: s.hangStoppedTitle, message: s.hangStoppedMessage, buttons: [s.hangStoppedOk],
+    locale: safeUiLocale() ?? undefined, theme: safeAppThemeChrome(),
+  }, primaryMainWindow).catch((error: unknown) => mainDiagnostics.report('hang-stopped', error));
+});
 // 시작 진입점이 본체를 읽기 전 구간만 받던 오류 기록은 여기서 물러난다(같은 오류가 두 번 적히지 않게).
 retireBootErrorLog();
 
@@ -330,6 +344,7 @@ function createWindow(opts: { splash?: SplashHandle | null } = {}): void {
   //   ④ 멈춤 기록의 "창이 뜬 뒤 몇 ms" 기준점. 둘 다 첫 번만 센다(mac 에서 창을 다시 만들어도).
   mainWindow.once('show', () => {
     markMainWindowShown();
+    armHangStop();
     releaseStartupJobs();
   });
 
@@ -484,7 +499,7 @@ function registerIframeProxyProtocol(expressApp: Express): void {
       const headers: Record<string, string> = {};
       request.headers.forEach((v, k) => { headers[k] = v; });
       // §5.13 (Y) 40-7 ① — `payloadAsStream`: 조각을 모으기만 한다. 없으면 light-my-request 가 바이너리도 `res.payload` 문자열로 늘 바꾼다(164MB 에 메인 1.5초).
-      const injected = await inject(expressApp as unknown as DispatchFunc, {
+      const injected = await dispatchInProcess(expressApp as unknown as DispatchFunc, {
         method: (request.method ?? 'GET') as 'GET',
         url: pathname + search,
         headers,
@@ -896,6 +911,20 @@ async function runLaunch(): Promise<void> {
           theme: safeAppThemeChrome(),
         }, owner);
         return result.response === 0;
+      },
+      askHungReload: async (owner): Promise<boolean> => {
+        const s = mainStrings(safeUiLocale());
+        const result = await showAppMessageBox({
+          type: 'warning',
+          title: s.hungTitle,
+          message: s.hungMessage,
+          buttons: [s.hungWait, s.crashReload],
+          defaultId: 0,
+          cancelId: 0,
+          locale: safeUiLocale() ?? undefined,
+          theme: safeAppThemeChrome(),
+        }, owner);
+        return result.response === 1;
       },
     });
   });

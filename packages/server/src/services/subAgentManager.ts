@@ -7,7 +7,7 @@ import os from 'node:os';
 import type { ProjectInfo, PendingModelSwitch, UsageLimitStop, SubAgent, SubAgentStatus, QueuedCommand, CommandError, AgentConfig, AgentEngineKind, SubAgentStreamEvent, StreamEventType, AgentViewJobState, RunningSubagentTask, FinishedSubagentTask, StreamTaskInfo, StreamTaskStatus, CmdTerminalSignal, CmdPaneNode, CmdCliKind, SessionMemo, SessionSketchStroke, SessionTextTint, StreamDriftEntry, SessionAutoCompact } from '@vibisual/shared';
 import { appStateGetTokenSaver } from './appState.js';
 import { ensureCmdCardRulesDocs } from './cmdCardRulesDoc.js';
-import { CLI_AUTO_COMPACT_RAISE_FLOOR, CMD_PANE_SEPARATOR, isClaudeAccountRefusalLine, collectCmdPaneIds, resolveCmdCliKind, DEFAULT_AGENT_CONFIG, isOpusModel, supportsFastMode, isForwardSubagentTextEnabled, resolveAliasToLatest, listNativeModelAliases, buildCmdCardProtocolRules, isNeverRenderedStreamEvent, formatSystemChip, normalizeBashTimeoutMs, TASK_CHIP_START_SUBTYPE, TASK_CHIP_END_SUBTYPE, parseSystemSubtype, parseSystemTaskInfo, capMapSize, capSetSize, SESSION_KEYED_MAP_MAX, resolveLocalToolGate, shouldAskForTool, isToolDisallowed, readTurnStopSignal, resolveTurnStopReason, normalizeModelStopReason, type TurnStopSignal, type ModelStopReason, readCompactionSignal, toCliPermissionMode, buildAgentsFlagJson, normalizePluginDirs, isHookStreamSubtype, HOOK_STREAM_SUBTYPES, BG_TASK_PROBE_CONCURRENCY, BG_TASK_PROBE_MAX_PER_HOUR, BG_TASK_PROBE_BACKOFF_FACTOR, BG_TASK_PROBE_BACKOFF_MAX, DEFAULT_BG_TASK_PROBE_SETTINGS, type BackgroundTaskProbeResult, type BackgroundTaskProbeSettings, SESSION_PROBE_CONCURRENCY, SESSION_PROBE_MAX_PER_HOUR, SESSION_PROBE_BACKOFF_FACTOR, SESSION_PROBE_BACKOFF_MAX, DEFAULT_SESSION_PROBE_SETTINGS, type SessionLivenessProbeResult, type SessionLivenessProbeSettings, detectUsageLimitStop, detectUsageLimitInText, engineForProvider, USAGE_LIMIT_PROMOTABLE_ERROR_CODES, buildTokenSaverEnv, STREAM_HISTORY_PAGE_EVENTS, STREAM_HISTORY_PAGE_MAX, TURN_STREAM_STALL_MS, CODEX_MANAGED_TUI_ARGS, STREAM_DRIFT_IGNORED_LINE_TYPES, STREAM_DRIFT_IGNORED_BLOCK_TYPES } from '@vibisual/shared';
+import { CMD_PANE_SEPARATOR, isClaudeAccountRefusalLine, collectCmdPaneIds, resolveCmdCliKind, DEFAULT_AGENT_CONFIG, isOpusModel, supportsFastMode, isForwardSubagentTextEnabled, resolveAliasToLatest, listNativeModelAliases, buildCmdCardProtocolRules, isNeverRenderedStreamEvent, formatSystemChip, normalizeBashTimeoutMs, TASK_CHIP_START_SUBTYPE, TASK_CHIP_END_SUBTYPE, parseSystemSubtype, parseSystemTaskInfo, capMapSize, capSetSize, SESSION_KEYED_MAP_MAX, resolveLocalToolGate, shouldAskForTool, isToolDisallowed, readTurnStopSignal, resolveTurnStopReason, normalizeModelStopReason, type TurnStopSignal, type ModelStopReason, readCompactionSignal, toCliPermissionMode, buildAgentsFlagJson, normalizePluginDirs, isHookStreamSubtype, HOOK_STREAM_SUBTYPES, BG_TASK_PROBE_CONCURRENCY, BG_TASK_PROBE_MAX_PER_HOUR, BG_TASK_PROBE_BACKOFF_FACTOR, BG_TASK_PROBE_BACKOFF_MAX, DEFAULT_BG_TASK_PROBE_SETTINGS, type BackgroundTaskProbeResult, type BackgroundTaskProbeSettings, SESSION_PROBE_CONCURRENCY, SESSION_PROBE_MAX_PER_HOUR, SESSION_PROBE_BACKOFF_FACTOR, SESSION_PROBE_BACKOFF_MAX, DEFAULT_SESSION_PROBE_SETTINGS, type SessionLivenessProbeResult, type SessionLivenessProbeSettings, detectUsageLimitStop, detectUsageLimitInText, engineForProvider, USAGE_LIMIT_PROMOTABLE_ERROR_CODES, buildTokenSaverEnv, STREAM_HISTORY_PAGE_EVENTS, STREAM_HISTORY_PAGE_MAX, TURN_STREAM_STALL_MS, CODEX_MANAGED_TUI_ARGS, STREAM_DRIFT_IGNORED_LINE_TYPES, STREAM_DRIFT_IGNORED_BLOCK_TYPES } from '@vibisual/shared';
 import { streamDriftService } from './streamDriftService.js';
 import {
   createTurnSealState, noteTaskChip, mayTurnResume, noteTurnResumed, noteTurnSealed, hasLiveAgentTasks, countLiveShells,
@@ -83,7 +83,7 @@ import type { LastAssistantEntry } from './sessionDiscovery.js';
 import * as streamBufferStore from './streamBufferStore.js';
 import { claudeSpawnEnv, getClaudeBin, noteClaudeSpawnFailure } from './claudeBin.js';
 import { claudeAccountSpawnKey } from './claudeAccounts.js';
-import { claudeAutoCompactService } from './claudeAutoCompactService.js';
+import { claudeAutoCompactService, type AutoCompactSpawnPlan } from './claudeAutoCompactService.js';
 import { canAskContextUsage, contextUsageRequestLine, isContextUsageResponse, readContextUsageResponse } from './cliContextUsage.js';
 import { spawnEngineProcess } from './claudeCliRun.js';
 import { buildShellCommandLine, interactiveShellFamily } from './interactiveCommandLine.js';
@@ -101,7 +101,7 @@ import { HOST_PLATFORM } from './pathKey.js';
 import { processGuard } from './processGuard.js';
 import { prepareMcpConfig } from './mcpConfigService.js';
 import { decideVerificationReuse, verificationMcpKeyOf, verificationMcpServer, verificationToolsAvailable, type VerificationToolsConfig } from './verificationToolsConfig.js';
-import { prepareAgentSettings } from './agentMemoryService.js';
+import { prepareAgentSettings, type AgentSettingsInput } from './agentMemoryService.js';
 import { decidePersistentReuse, describePendingModel, modelAxesKeyOf } from './persistentChildModelAxes.js';
 // §4 엔진 다리 — 우리가 띄우는 세션에 싣는 모드 폴더 + 모드가 올린 사실(턴·생존·진척).
 import { engineBridge } from './engineBridge.js';
@@ -222,6 +222,19 @@ interface ConfigArgsContext {
   projectRoot?: string;
 }
 
+/** 스폰 설정 파일의 입력 — 인자(`buildConfigArgs`)와 env(`buildConfigEnv`)가 같은 것을 써야 같은 파일을 가리킨다. */
+function agentSettingsInput(config: AgentConfig, ctx?: ConfigArgsContext): AgentSettingsInput {
+  const modelArg = resolveModelArg(config);
+  return {
+    memory: config.memory,
+    fastMode: wantsFastMode(config),
+    thinking: config.thinking,
+    ...(modelArg ? { autoCompact: claudeAutoCompactService.spawnPlan(modelArg, ctx?.projectRoot, config.autoCompactOwn).pin } : {}),
+    agentName: ctx?.agentName ?? 'agent',
+    projectRoot: ctx?.projectRoot,
+  };
+}
+
 /** §4 (Fast 모드) — Opus 계열이 아니면 CLI 가 조용히 무시하므로 키를 만들지 않는다. `--model` 로 나가는 값과 같게 핀(`modelVersion`)을 먼저 본다. */
 function wantsFastMode(config: AgentConfig): boolean {
   if (!config.fastMode) return false;
@@ -291,7 +304,7 @@ function buildConfigArgs(config: AgentConfig, ctx?: ConfigArgsContext): string[]
   }
 
   // §4 — 아래는 양쪽 경로에 유효한 플래그(`--fallback-model` 은 `--print` 전용이라 printFlags).
-  // (5) 자동 압축 창(`--autocompact`)은 싣지 않는다 — 압축 시점은 CLI 기본(`auto`)이 정한다.
+  // (5) `--autocompact` 는 싣지 않는다 — 압축 창은 아래 `--settings` 한 장으로만 나간다(모르는 판도 죽지 않는다).
   // ⚠ `--autocompact off` 는 즉시 종료(실측 2.1.252) — `agentCliArgs.test.ts` 가 막는다.
 
   // §4 — `--system-prompt-snapshot off`: 기본 `on` 은 첫 요청의 프롬프트를 압축 전까지 resume 에도 그대로 보내, 매 턴 `--append-system-prompt` 로 바뀌는 집행 문구가 조용히 굳는다.
@@ -328,13 +341,7 @@ function buildConfigArgs(config: AgentConfig, ctx?: ConfigArgsContext): string[]
   //   모르거나·파일을 못 옮겼으면 아무것도 붙지 않는다(종전 스폰과 바이트 단위로 같다).
   appendEngineBridgeArgs(args);
   // §5.3 기억 + §4 Fast — `--settings` 한 장(사용자 설정과 병합). ⚠ 두 번 붙이면 뒤엣것이 통째로 덮는다(실측) — `prepareAgentSettings` 가 한 장으로 만든다.
-  const settingsPlan = prepareAgentSettings({
-    memory: config.memory,
-    fastMode: wantsFastMode(config),
-    thinking: config.thinking,
-    agentName: ctx?.agentName ?? 'agent',
-    projectRoot: ctx?.projectRoot,
-  });
+  const settingsPlan = prepareAgentSettings(agentSettingsInput(config, ctx));
   if (settingsPlan?.settingsPath) {
     args.push('--settings', settingsPlan.settingsPath);
   }
@@ -389,13 +396,7 @@ function buildConfigEnv(config: AgentConfig | undefined, ctx?: ConfigArgsContext
 
   // ⚠ 위 `buildConfigArgs` 와 **같은 입력**을 줘야 한다 — 파일 이름이 본문 해시라, 한쪽만 키를
   //   더하면 인자가 가리키는 파일과 여기서 만든 파일이 서로 다른 장이 된다.
-  const plan = prepareAgentSettings({
-    memory: config.memory,
-    fastMode: wantsFastMode(config),
-    thinking: config.thinking,
-    agentName: ctx?.agentName ?? 'agent',
-    projectRoot: ctx?.projectRoot,
-  });
+  const plan = prepareAgentSettings(agentSettingsInput(config, ctx));
   if (plan?.env) Object.assign(env, plan.env);
 
   return env;
@@ -476,8 +477,7 @@ export function buildInteractiveCliPrefill(opts: {
   // 순수 셸(`bin === ''`)이면 빈 prefill — 사용자가 직접 친다.
   if (row.args === 'none') return { prefill: row.bin, managed: row.managed, kind };
 
-  // §4 (CLI 사양 추종) (5) — 자동 압축 창은 CMD 에도 싣지 않는다(헤드리스와 같은 `buildConfigArgs`). 사람이
-  //   직접 치는 세션이라 우리가 명령 사이 압축을 끼울 자리도 없어, VS Code 와 같이 모델 창 끝에서만 접힌다.
+  // §4 상태바 자동 압축 칸 (C) — CMD 에는 이 에이전트만의 값만 실린다. CLI 기본까지 숫자로 실으면 사람이 친 `/autocompact` 가 가려진다.
   const args = buildInteractiveClaudeArgs(opts.config, { includeRules: false });
   if (opts.rulesDir) args.push('--add-dir', opts.rulesDir);
   const fullArgs = opts.resumeId ? ['--resume', opts.resumeId, ...args] : args;
@@ -1179,7 +1179,7 @@ export class SubAgentManager {
   /** §4 Claude 계정 여러 개 (G) ① — 지금 자식이 뜰 때의 계정 지문. 계정은 스폰 env 로만 정해져 재사용하면 옛 계정으로 답한다. `SESSION_KEYED_MAP_MAX` 캡. */
   private spawnAccountKey = new Map<string, string>();
   /** §4 상태바 자동 압축 칸 (D) — 지금 자식이 뜰 때 CLI 설정이 정하던 압축 창. CLI 는 세션 시작 때만 읽어, 달라지면 자식을 갈아 끼운다. `SESSION_KEYED_MAP_MAX` 캡. */
-  private spawnAutoCompact = new Map<string, { model: string; cwd: string; window: string }>();
+  private spawnAutoCompact = new Map<string, { agentId: string; model: string; cwd: string; key: string; pinned: boolean }>();
   /** 같은 절 (B)① — 떠 있는 자식이 답한 자동 압축 값. 자식이 내려가면 읽지 않는다. `SESSION_KEYED_MAP_MAX` 캡. */
   private autoCompactSeen = new Map<string, SessionAutoCompact>();
   /** 자동 압축 값을 물어도 되는 판으로 뜬 자식. */
@@ -4365,17 +4365,24 @@ export class SubAgentManager {
     });
   }
 
-  /** §4 상태바 자동 압축 칸 (B)① — 떠 있는 상주 자식이 답한 값과, 저장했지만 아직 안 실린 창. 자식이 없거나 아직 답이 없으면 `undefined`. */
+  /** §4 상태바 자동 압축 칸 (D) — 떠 있는 상주 자식이 답한 값과, 저장했지만 아직 안 실린 값. 자식이 없거나 아직 답이 없으면 `undefined`. */
   getAutoCompact(subAgentId: string): SessionAutoCompact | undefined {
     if (!this.runningChildren.has(subAgentId) || !this.persistentChildReady.has(subAgentId)) return undefined;
     const seen = this.autoCompactSeen.get(subAgentId);
     if (!seen) return undefined;
+    // 무엇을 실어 띄웠는지 모르는 자식의 답은 쓰지 않는다 — 첫 턴 전의 `auto` 는 늘 모델 창으로 답한다(실측 2.1.354).
     const spawned = this.spawnAutoCompact.get(subAgentId);
-    if (!spawned) return seen;
-    const next = claudeAutoCompactService.resolve(spawned.model, spawned.cwd).window;
-    if (String(next) === spawned.window) return seen;
+    if (!spawned) return undefined;
+    const want = this.autoCompactPlanOf(spawned);
+    // 실릴 인자는 달라도 값이 지금과 같으면(공통 → 같은 값을 따로 고름) 바뀐다고 적지 않는다.
+    if (want.key === spawned.key || (want.enabled === seen.enabled && (!want.enabled || want.window === seen.window))) return seen;
     const { busy, liveBackgroundWork } = this.rolloverBlockers(subAgentId);
-    return { ...seen, next, hold: !busy && liveBackgroundWork ? 'background' : 'turn' };
+    return { ...seen, next: want.enabled ? want.window : 'off', hold: !busy && liveBackgroundWork ? 'background' : 'turn' };
+  }
+
+  /** 지금 설정대로 이 자식을 다시 띄우면 실릴 값. */
+  private autoCompactPlanOf({ agentId, model, cwd }: { agentId: string; model: string; cwd: string }): AutoCompactSpawnPlan {
+    return claudeAutoCompactService.spawnPlan(model, cwd, this.agentConfigResolver?.(agentId)?.autoCompactOwn);
   }
 
   /** 켬/끔은 CLI 가 설정 파일을 지켜보다 바로 따른다 — 떠 있는 자식 모두에게 다시 묻는다. */
@@ -4397,14 +4404,8 @@ export class SubAgentManager {
   /** 우리가 물은 자동 압축 답 줄이면 받아 적고 `true` — 턴 판정·스트림으로 흘리지 않는다. */
   private takeAutoCompactAnswer(sub: SubAgent, obj: Record<string, unknown>): boolean {
     if (!isContextUsageResponse(obj)) return false;
-    const answer = readContextUsageResponse(obj);
-    if (!answer) return true;
-    const { model, contextUsed, autoCompact } = answer;
-    // 문맥이 큰 대화는 CLI 가 그 대화만 창을 올린다 — `auto` 의 보통 값으로 적지 않는다.
-    if (model && autoCompact.enabled && this.spawnAutoCompact.get(sub.id)?.window === 'auto'
-      && contextUsed !== undefined && contextUsed <= CLI_AUTO_COMPACT_RAISE_FLOOR) {
-      claudeAutoCompactService.noteAutoWindow(model, autoCompact.window);
-    }
+    const autoCompact = readContextUsageResponse(obj);
+    if (!autoCompact) return true;
     const prev = this.autoCompactSeen.get(sub.id);
     if (prev?.enabled === autoCompact.enabled && prev.window === autoCompact.window && prev.startsAt === autoCompact.startsAt) return true;
     this.autoCompactSeen.set(sub.id, autoCompact);
@@ -4413,7 +4414,7 @@ export class SubAgentManager {
     return true;
   }
 
-  /** 자식이 뜬 직후와 턴이 끝날 때마다 묻는다 — 시작 문맥이 큰 대화는 CLI 가 도중에 창을 올린다. */
+  /** 자식이 뜬 직후와 턴이 끝날 때마다 묻는다 — 켬/끔은 도는 중에도 바뀐다. */
   private followAutoCompact(sub: SubAgent, obj: Record<string, unknown>, child: ChildProcess): void {
     if (obj['type'] === 'system' && obj['subtype'] === 'init') {
       if (this.autoCompactAskable.has(child) || !canAskContextUsage(obj['claude_code_version'])) return;
@@ -4421,10 +4422,11 @@ export class SubAgentManager {
       this.askAutoCompact(child);
     } else if (obj['type'] === 'result') {
       // 세션 안에서 `/autocompact` 를 쳤으면 이 자식은 이미 새 값으로 돈다 — 지문을 새로 적어 헛되이 갈아 끼우지 않는다.
+      // 우리가 창을 실은 자식은 그 값에 가려 안 바뀌므로 지문을 그대로 둬 다음 턴에 갈아 끼운다.
       const spawned = this.spawnAutoCompact.get(sub.id);
-      if (spawned && /^\/autocompact(\s|$)/i.test(this.persistentInFlightCmd.get(sub.id)?.cmd.text.trim() ?? '')) {
+      if (spawned && !spawned.pinned && /^\/autocompact(\s|$)/i.test(this.persistentInFlightCmd.get(sub.id)?.cmd.text.trim() ?? '')) {
         claudeAutoCompactService.invalidate();
-        spawned.window = claudeAutoCompactService.windowKey(spawned.model, spawned.cwd);
+        spawned.key = this.autoCompactPlanOf(spawned).key;
       }
       this.askAutoCompact(child);
     }
@@ -5431,16 +5433,16 @@ export class SubAgentManager {
       if (decision === 'reuse-held') {
         logger.info(`SubAgent ${sub.id} model/compact-window axes changed but background work is still running in the child — reusing it for this turn`);
       }
-      // §4 상태바 자동 압축 칸 (D) — CLI 설정의 압축 창이 바뀌었으면 같은 길로 갈아 끼운다.
+      // §4 상태바 자동 압축 칸 (F) — 이 세션에 실릴 압축 창이 바뀌었으면 같은 길로 갈아 끼운다.
       const spawnedCompact = this.spawnAutoCompact.get(sub.id);
-      const wantWindow = spawnedCompact ? claudeAutoCompactService.windowKey(spawnedCompact.model, spawnedCompact.cwd) : '';
+      const wantCompact = spawnedCompact ? this.autoCompactPlanOf(spawnedCompact).key : '';
       const compactDecision = decidePersistentReuse({
-        spawnedKey: spawnedCompact?.window,
-        wantKey: wantWindow,
+        spawnedKey: spawnedCompact?.key,
+        wantKey: wantCompact,
         hasLiveBackgroundWork: this.hasLiveBackgroundWork(sub),
       });
       if (compactDecision === 'respawn') {
-        logger.info(`SubAgent ${sub.id} CLI auto-compact window changed since spawn (${spawnedCompact?.window} -> ${wantWindow}) — retiring idle persistent child; cmd=${cmd.id} resumes on a fresh spawn`);
+        logger.info(`SubAgent ${sub.id} auto-compact setting changed since spawn (${spawnedCompact?.key} -> ${wantCompact}) — retiring idle persistent child; cmd=${cmd.id} resumes on a fresh spawn`);
         this.spawnAutoCompact.delete(sub.id);
         this.intentionalKill.add(sub.id);
         this._requeueForDyingChild(sub, cmd);
@@ -5449,7 +5451,7 @@ export class SubAgentManager {
         return;
       }
       if (compactDecision === 'reuse-held') {
-        logger.info(`SubAgent ${sub.id} CLI auto-compact window changed but background work is still running in the child — reusing it for this turn`);
+        logger.info(`SubAgent ${sub.id} auto-compact setting changed but background work is still running in the child — reusing it for this turn`);
       }
     }
     if (usePersistent && existingChild && this.persistentChildReady.get(sub.id) === true) {
@@ -5585,9 +5587,9 @@ export class SubAgentManager {
         this.persistentSpawnModelKey.set(sub.id, modelAxesKeyOf(configArgs));
         const modelArg = configArgs[configArgs.indexOf('--model') + 1];
         if (configArgs.includes('--model') && modelArg) {
-          this.spawnAutoCompact.set(sub.id, {
-            model: modelArg, cwd: parentCwd, window: claudeAutoCompactService.windowKey(modelArg, parentCwd),
-          });
+          const spawned = { agentId: sub.parentAgentId, model: modelArg, cwd: parentCwd };
+          const { key, pin } = this.autoCompactPlanOf(spawned);
+          this.spawnAutoCompact.set(sub.id, { ...spawned, key, pinned: pin.autoCompactWindow !== undefined });
           capMapSize(this.spawnAutoCompact, SESSION_KEYED_MAP_MAX);
         } else {
           this.spawnAutoCompact.delete(sub.id);
@@ -5708,7 +5710,7 @@ export class SubAgentManager {
       const onChildError = (err: Error): void => {
         if (!isCurrentChild()) return;
         logger.warn(`SubAgent ${sub!.id} spawn error: ${err.message}`);
-        // §4 (실행본 자가 복구) — ENOENT = 쥔 `claude` 가 사라졌다(확장 자동 갱신). 재해석 경로가 **방금 실패한 경로와 다를 때만** 되태운다(무한 재시도 퓨즈).
+        // §4 (실행본 자가 복구) — ENOENT = 쥔 `claude` 가 사라졌다(판 전환·격리·삭제). 재해석 경로가 **방금 실패한 경로와 다를 때만** 되태운다(무한 재시도 퓨즈).
         //   requeue 는 뒤이어 오는 'close'(code -4058)에서 한 번만 — 여기서 하면 그 'close' 가 명령을 다시 마감한다.
         if (noteClaudeSpawnFailure(err) && getClaudeBin().binPath !== triedBin) {
           retryForMissingBin = true;

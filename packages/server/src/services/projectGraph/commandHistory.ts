@@ -7,7 +7,7 @@ import { extractPort, extractPortFromInlineEval, extractPortFromScriptFile, isPr
 import { subAgentManager } from '../subAgentManager.js';
 import { logger } from '../../logger.js';
 import { bashProcedureOutcome, shellResultDetails } from '../bashProcedureOutcome.js';
-import { hashString, isPostToolPhase, extractBashOutput } from '../toolPayload.js';
+import { EXTERNAL_PLACE_CTX, hashString, isPostToolPhase, extractBashOutput } from '../toolPayload.js';
 import type { ProjectGraph } from '../projectGraph.js';
 
 /** 이 묶음이 그래프에서 빌려 쓰는 것. */
@@ -235,7 +235,7 @@ export class CommandHistory {
         updated = boundedBashEntry({ id: toolUseId ?? `bash-${Date.now()}-${hashString(command)}`,
           command, output, timestamp: Date.now(), cwd, status, ...(subAgentId ? { subAgentId } : {}), ...shellResultDetails(payload),
           ...(status !== 'running' ? { endedAt: Date.now() } : {}),
-          apps: detectCommandApps(command, { cwd, platform: HOST_PLATFORM }),
+          apps: detectCommandApps(command, { cwd, platform: HOST_PLATFORM, home: EXTERNAL_PLACE_CTX.home }),
         });
         let list = this.bashHistory.get(sid);
         if (!list) { list = []; this.bashHistory.set(sid, list); }
@@ -265,7 +265,7 @@ export class CommandHistory {
       status: 'running',
       ...(subAgentId ? { subAgentId } : {}),
       ...(turnId ? { turnId } : {}),
-      apps: detectCommandApps(command, { cwd, platform: HOST_PLATFORM }),
+      apps: detectCommandApps(command, { cwd, platform: HOST_PLATFORM, home: EXTERNAL_PLACE_CTX.home }),
     });
 
     let list = this.bashHistory.get(sid);

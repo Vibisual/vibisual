@@ -1,7 +1,8 @@
-import { inject, type DispatchFunc, type Response as InjectResponse } from 'light-my-request';
+import type { DispatchFunc, Response as InjectResponse } from 'light-my-request';
 import type { Express } from 'express';
 import { LOOPBACK_INGRESS_HEADER, LOOPBACK_INGRESS_VALUE } from '@vibisual/shared';
 import { HOOK_GATE_HEADER } from '../../../../../hooks/lib/hookGate.mjs';
+import { dispatchInProcess } from '../inProcessDispatch';
 import { followOuterDisconnect, type InjectDispatch, type OuterResponseLike } from '../injectDisconnect';
 import type { GateInject } from './gate';
 import type { WireHeaders } from './protocol';
@@ -29,7 +30,7 @@ export function createInjector(app: Express): Injector {
     //   같은 이름의 헤더가 와도 덮어쓴다(지우지 못하게).
     const headers: WireHeaders = { ...req.headers, [LOOPBACK_INGRESS_HEADER]: LOOPBACK_INGRESS_VALUE };
     const dispatchFn = (req.outer ? followOuterDisconnect(req.outer, target) : target) as unknown as DispatchFunc;
-    return inject(dispatchFn, { method: req.method as 'GET', url: req.url, headers, payload: req.payload });
+    return dispatchInProcess(dispatchFn, { method: req.method as 'GET', url: req.url, headers, payload: req.payload });
   };
 }
 

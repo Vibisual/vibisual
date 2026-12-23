@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ClaudeAuthStatus, ClaudeSetupState } from '@vibisual/shared';
+import type { ClaudeAuthStatus, ClaudeSetupState, CodexSetupState } from '@vibisual/shared';
 import {
   classifyProjectFolderResponse,
   hasProjectFolder,
@@ -17,8 +17,13 @@ import {
 const setup = (phase: ClaudeSetupState['phase']): ClaudeSetupState => ({
   phase,
   canAutoInstall: true,
-  installCommand: 'irm https://claude.ai/install.ps1 | iex',
-  docsUrl: 'https://code.claude.com/docs/en/setup',
+  checkedAt: 0,
+});
+const codexSetup = (phase: CodexSetupState['phase']): CodexSetupState => ({
+  phase,
+  canAutoInstall: true,
+  installCommand: 'install codex',
+  docsUrl: '',
   checkedAt: 0,
 });
 const authed: ClaudeAuthStatus = { loggedIn: true, checkedAt: 0 };
@@ -90,7 +95,7 @@ describe('선택한 제공자로 폴더 단계를 복원한다', () => {
     setup: setup('missing'),
     auth: loggedOut,
     engineChoice: { kind: 'codex' as const, chosenAt: 1 },
-    codexSetup: setup('ready'),
+    codexSetup: codexSetup('ready'),
     codexAuth: authed,
   };
 
@@ -101,7 +106,7 @@ describe('선택한 제공자로 폴더 단계를 복원한다', () => {
 
   it('Claude가 준비돼 있어도 선택한 Codex의 설치·인증 완료를 기다린다', () => {
     const state = { ...codexReady, setup: setup('ready'), auth: authed };
-    expect(isProjectFolderGateOpen({ ...state, codexSetup: setup('missing') })).toBe(false);
+    expect(isProjectFolderGateOpen({ ...state, codexSetup: codexSetup('missing') })).toBe(false);
     expect(isProjectFolderGateOpen({ ...state, codexAuth: loggedOut })).toBe(false);
     expect(isProjectFolderGateOpen({ ...state, codexAuth: { ...loggedOut, error: 'timeout' } })).toBe(false);
     expect(isProjectFolderGateOpen({ ...state, codexSetup: null, codexAuth: null })).toBe(false);

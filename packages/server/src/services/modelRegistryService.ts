@@ -257,7 +257,7 @@ class ModelRegistryService {
   private cliNativeAliases: string[] | undefined;
   /**
    * §4 (상태바 모델 칸 ③) — 도움말을 긁을 때의 실행본 정체(경로 + 수정 시각). 스윕·창 열기가
-   * 이 값과 지금 실행본을 대조해 **바뀌었을 때만** `--help` 를 다시 띄운다(확장 자동 갱신 대응).
+   * 이 값과 지금 실행본을 대조해 **바뀌었을 때만** `--help` 를 다시 띄운다(앱 전용 판이 도는 중에 바뀐다).
    */
   private effortBinIdentity: string | null = null;
   /** 지금 레지스트리에 머지돼 있는 `/v1/models` 결과. 관측 한 건으로 다시 짤 때 재조회 없이 쓴다. */

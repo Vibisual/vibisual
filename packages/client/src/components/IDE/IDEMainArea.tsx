@@ -1416,8 +1416,9 @@ export const IDEMainArea = memo(function IDEMainArea({
         />
         {/* §5.5 #17-53 — 대화 위에 그린 획. 항목에 붙어 스크롤을 따라가고, 세션 탭에서만 선다(그림은 세션의 소지품). */}
         {activeSessionId !== null && (
+          // key 는 아래 입력 레일과 달라야 한다 — 같은 부모 안에서 겹치면 옛 것이 화면에 남는다.
           <SessionSketchLayer
-            key={sessionKey}
+            key={`sketch:${sessionKey}`}
             agentId={agentId}
             sessionId={activeSessionId}
             containerRef={ideBodyRef}
@@ -1641,7 +1642,7 @@ export const IDEMainArea = memo(function IDEMainArea({
         {/* §5.5 #17-48 — 입력 레일 알약(맨 위·이전·입력 점·다음·맨 아래로). "맨 아래로"는 바닥에서 멀면 켜진다(입력이 없으면 그것만).
            key 로 세션마다 새로 세운다(붙든 자리·팝업이 새지 않게). */}
         <PromptRail
-          key={sessionKey}
+          key={`rail:${sessionKey}`}
           prompts={railPrompts}
           probe={railProbe}
           scrollEl={scrollEl}

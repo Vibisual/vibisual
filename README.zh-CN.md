@@ -89,11 +89,11 @@ Claude Code 的 hook 事件 —— 包括 `PreToolUse`、`PostToolUse`、`UserPr
 
 ### 选择引擎并开始第一个任务
 
-首次启动时，同意桌面应用的使用条款，然后为新代理选择默认引擎。你也可以稍后添加其他引擎。选择 Claude Code 或 Codex 时，Vibisual 会检查对应的 CLI 和登录状态，跳过已完成的步骤。
+首次启动时，同意桌面应用的使用条款，然后为新代理选择默认引擎。你也可以稍后添加其他引擎。Claude 代理始终使用 Vibisual 自带的 Claude Code 副本运行，电脑上的其他 Claude Code 既不会被使用，也不会被更改。选择 Codex 时，如果已安装 CLI，则直接使用。已登录时会跳过登录步骤。
 
 | 引擎 | 提前准备 | Vibisual 会安装什么 | 何时登录 |
 |---|---|---|---|
-| Claude Code | 需要联网，并准备可使用 Claude Code 的 Claude 订阅或按量计费的 Anthropic Console 账户。 | 如果缺少 Claude Code CLI，点击**安装**，由应用从 Anthropic 下载并管理一份副本。 | CLI 就绪后，如果出现登录提示，在浏览器中完成授权。 |
+| Claude Code | 需要联网，并准备可使用 Claude Code 的 Claude 订阅或按量计费的 Anthropic Console 账户。 | 点击**安装**，由应用从 Anthropic 下载并管理一份 Claude Code 副本。如果该副本已存在，则跳过此步骤。 | CLI 就绪后，如果出现登录提示，在浏览器中完成授权。 |
 | Codex | 需要联网，并准备可使用 Codex 的 ChatGPT 账户。 | 如果缺少 Codex CLI，点击**安装**，由应用从 OpenAI 下载并管理一份副本。 | CLI 就绪后，如果出现登录提示，选择**浏览器登录**或**设备代码**。 |
 | 本地模型 | 首次下载需要联网，还要有足够的磁盘空间存放模型，以及足够的内存运行模型。 | 先选择项目文件夹，再打开代理气泡，下载 llama.cpp 推理引擎和适合本机的 GGUF 模型。 | 无需账户、API 密钥或登录。 |
 

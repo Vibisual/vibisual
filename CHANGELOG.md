@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.10] - 2026-12-23
+
+### Added
+- **Several Claude accounts.** Sign in to each account once, then switch from the Account tab or the sign-in window. Running sessions continue on the new account from their next command, and usage and limits are tracked per account. The CLI keeps the credentials; the app never reads or copies the tokens.
+- **Undo and redo on the canvas** (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y) for moving and tidying bubbles, comment boxes, task edges and agents sent to the trash. The last 50 steps are kept per project until the window closes.
+- **Find any command by name.** Ctrl/Cmd+Shift+P or the File menu lists every command, window, project and agent. Commands that cannot run right now are dimmed with the reason, and more shortcuts can be changed in settings.
+- **Resume everything a usage limit stopped** with one click per project.
+- **Session ledger.** Your instructions and confirmed decisions are kept word for word and handed back after a conversation is compacted, and agents can search their earlier transcripts. An optional session rollover (off by default) continues in a fresh session instead of compacting again and again.
+- **Late, blocked or refused compactions are shown** in the context insurance window, with a button to send one yourself.
+- **Auto-compact per agent.** The status bar shows where Claude CLI will compact the conversation; click it to change the shared setting or give one agent its own value.
+- **What's new next to the update button** opens the release notes inside the app.
+- **First-use guide on an empty canvas**, plus an always-visible button and a shortcut (Ctrl/Cmd+Shift+A) to create an agent. With no saved language, the app now starts in the language of your OS.
+- **Paired phones can be disconnected** one by one or all at once, and pairings expire after 30 days.
+- **Terminal agents:** search, jumping between turns, restart, a multi-line composer, inserting paths, pictures and skills, and scrollback that survives resizing. Blocked and warning states reach the tab and the bubble, and Codex terminals work like Claude terminals.
+- **Keyboard access.** Dialogs keep the focus inside and return it when closed, project and session tabs can be switched and reordered from the keyboard, and previous/next project have shortcuts.
+- **Worktree bubbles have their own icon** and follow the same show/hide rules as folders.
+
+### Changed
+- **Claude agents always run on Vibisual's own copy of Claude Code.** Copies from the VS Code extension, npm or PATH are no longer used or changed, and the option to pick another installation is gone. If the app's copy is missing, the install window downloads it. Codex still uses an existing CLI if you have one.
+- **Auto-compact follows Claude CLI's own settings.** The app's separate compaction window and forced compaction are removed.
+- **New Claude agents default to the `auto` permission mode**, matching the CLI. Saved settings, Codex and local engines keep what they had.
+- **The model list comes from the installed engine**, so new models appear before you have used them.
+- **Permission cards appear at the end of the conversation they belong to** when you are viewing it, and as a popup otherwise.
+- **Connections from outside your home network can no longer** run or save PC commands, register projects, or change permissions and accounts.
+- **Failed actions say why**, and the app keeps reconnecting with a visible banner instead of giving up.
+- **A crash while drawing one area stays in that area**, with "Try again" and "Close", and unsaved editor drafts are kept.
+- **The app stays responsive while agents work.** Hook requests, disk reads and checkpoint work moved off the main thread, only the language in use is loaded, and idle memory is returned to the OS.
+- **Dates and times follow the UI language**, and the remaining untranslated labels are translated.
+
+### Fixed
+- One background command with indented multi-line text could freeze the whole app. A task that never finishes is now stopped on its own while windows and agents keep running, and a window that stops responding offers to reload.
+- Deleting a bubble no longer reports that the app server could not be reached when the deletion had worked.
+- Korean, Japanese and Chinese typing no longer loses syllables in a busy terminal, and changing an input box during IME composition no longer crashes the app on Windows.
+- Stopping or deleting a play bubble, or quitting the app, ends only the server that bubble started. A server already running on the port is connected to, not replaced.
+- Work not yet saved is written when the OS shuts down, restarts or logs off.
+- The macOS update download no longer hangs forever when the connection stalls, and it is refused if it cannot be checked against a published checksum.
+- Files over 100 KB can be saved in the built-in editor, up to its 2 MB limit.
+- A refused loop start or rules save keeps your input and shows the reason.
+- Files read or written through `~`, `$HOME`, grouped commands or commands after a heredoc now appear as bubbles.
+- Starting Vibisual from VS Code or another Claude session no longer makes its agents look like part of that session.
+- Memo formatting applies to the dragged range, and links open only when their text is clicked.
+- The conversation no longer jitters when scrolling over a remote desktop, and page previews without an `<html>` tag keep their layout.
+
 ## [0.2.9] - 2026-12-06
 
 ### Added
@@ -928,7 +971,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Dropped preset options from the custom agent settings.
 
-[Unreleased]: https://github.com/Vibisual/vibisual/compare/v0.2.9...HEAD
+[Unreleased]: https://github.com/Vibisual/vibisual/compare/v0.2.10...HEAD
+[0.2.10]: https://github.com/Vibisual/vibisual/compare/v0.2.9...v0.2.10
 [0.2.9]: https://github.com/Vibisual/vibisual/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/Vibisual/vibisual/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/Vibisual/vibisual/compare/v0.2.6...v0.2.7

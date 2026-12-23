@@ -145,6 +145,26 @@ describe('§5.5 #17-50 — 셸(캔버스와 같은 추출기)', () => {
     ]);
   });
 
+  it('홈으로 적은 경로는 프로젝트가 놓인 홈으로 푼다(세 OS) — 홈을 모르면 버블을 지어내지 않는다', () => {
+    const roots = [
+      ['win32', 'C:/Users/dev/proj'], // privacy-ok — 가상 이름
+      ['darwin', '/Users/dev/proj'], // privacy-ok — 가상 이름
+      ['linux', '/home/dev/proj'], // privacy-ok — 가상 이름
+    ] as const;
+    const events = [
+      use(10, 'Bash', { command: 'cd ~/proj && cat src/a.ts' }),
+      use(20, 'Bash', { command: 'echo hi > $HOME/proj/out/log.txt' }),
+    ];
+    for (const [platform, root] of roots) {
+      const m = build(events, { root, platform });
+      expect(m.folders.flatMap((f) => f.files.map((x) => [x.path, x.lastDirection]))).toEqual([
+        [`${root}/src/a.ts`, 'read'],
+        [`${root}/out/log.txt`, 'write'],
+      ]);
+    }
+    expect(build([events[0]!]).folders).toEqual([]);
+  });
+
   it('PowerShell 도구도 같은 판정을 탄다', () => {
     const m = build([use(10, 'PowerShell', { command: 'Get-Content C:\\work\\proj\\src\\a.ts' })]);
     expect(m.folders[0]?.files[0]?.path).toBe('C:/work/proj/src/a.ts');

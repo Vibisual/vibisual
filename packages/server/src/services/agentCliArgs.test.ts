@@ -237,6 +237,15 @@ describe('스폰 인자 — Fast 모드', () => {
     expect(supportsFastMode('opus')).toBe(true);
   });
 
+  it('이 에이전트만의 자동 압축도 같은 한 장에 실린다 — CMD 에 CLI 기본은 싣지 않는다', () => {
+    const own = buildInteractiveClaudeArgs(cfg({ model: 'opus', fastMode: true, autoCompactOwn: 700_000 }));
+    expect(own.filter((a) => a === '--settings')).toHaveLength(1);
+    expect(settingsBody(own)).toEqual({ fastMode: true, autoCompactEnabled: true, autoCompactWindow: 700_000 });
+    expect(settingsBody(buildInteractiveClaudeArgs(cfg({ autoCompactOwn: 'off' })))).toEqual({ autoCompactEnabled: false });
+    const { prefill } = buildInteractiveCliPrefill({ config: cfg({ model: 'opus' }), claudeBinPath: 'claude', platform: 'linux' });
+    expect(prefill).not.toContain('--settings');
+  });
+
   it('기억과 함께 켜도 `--settings` 는 **정확히 한 번** — 두 번이면 앞엣것이 죽는다', () => {
     const args = buildInteractiveClaudeArgs(cfg({
       model: 'opus',

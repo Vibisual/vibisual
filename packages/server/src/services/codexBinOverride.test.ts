@@ -10,7 +10,7 @@ import { classifyCodexBinSourceIn, codexBinOverride, readCodexBinOverride } from
 
 /**
  * §4 (앱 전용 엔진) ④ — 코덱스도 기본은 앱 전용이고, Version 탭에서 다른 설치본을 **보조로** 고를 수 있다
- * (Claude 의 `claudeBinPath` 와 같은 규칙). 설정 파일은 임시 폴더에 따로 쓴다(실제 `~/.vibisual` 을 읽지 않는다).
+ * (Claude 에는 없는 선택이다). 설정 파일은 임시 폴더에 따로 쓴다(실제 `~/.vibisual` 을 읽지 않는다).
  */
 
 let dir: string;

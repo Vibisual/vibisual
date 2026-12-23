@@ -2,7 +2,8 @@ import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, u
 import { join } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { app, BrowserWindow } from 'electron';
-import { inject, type DispatchFunc } from 'light-my-request';
+import type { DispatchFunc } from 'light-my-request';
+import { dispatchInProcess } from '../inProcessDispatch';
 import {
   CHAT_ACTION_TTL_MS, CHAT_BRIDGE_FILE, CHAT_LOG_BUFFER_LINES, CHAT_PAIR_BAN_MS,
   CHAT_PAIR_MAX_ATTEMPTS, CHAT_PAIR_TICKET_TTL_MS, CHAT_PAIR_TOKEN_BYTES, CHAT_PEER_MAX,
@@ -270,7 +271,7 @@ function anyBanned(): boolean {
  */
 async function callApi(method: 'GET' | 'POST', url: string, body?: unknown): Promise<{ status: number; json: unknown }> {
   if (!expressAppRef) return { status: 503, json: null };
-  const injected = await inject(expressAppRef as unknown as DispatchFunc, {
+  const injected = await dispatchInProcess(expressAppRef as unknown as DispatchFunc, {
     method,
     url,
     headers: { 'content-type': 'application/json' },

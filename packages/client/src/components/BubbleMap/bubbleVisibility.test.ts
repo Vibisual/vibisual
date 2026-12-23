@@ -23,7 +23,7 @@ describe('activity bubble visibility', () => {
     const edges = [edge('a', 'folder'), edge('folder', 'b'), edge('folder', 'sat-file', { id: 'sat-edge-file' })];
     const agents = [agent('a'), agent('b')];
     expect([...canvasHiddenBubbleIds(nodes, edges, agents)].sort()).toEqual(
-      ['bundle', 'domain', 'external', 'folder', 'orphan', 'sat-dedicated', 'sat-file'],
+      ['bundle', 'domain', 'external', 'folder', 'orphan', 'sat-dedicated', 'sat-file', 'worktree'],
     );
     expect(agents.every((a) => a.bubblesHidden === false)).toBe(true);
   });
@@ -81,7 +81,20 @@ describe('activity bubble visibility', () => {
     const edges = nodes.slice(1).filter((n) => n.id !== 'sat-file').map((n) => edge(n.id, 'a'));
     edges.push(edge('folder', 'sat-file', { id: 'sat-edge-file' }));
     expect([...hiddenActivityBubbleIds(nodes, edges, [agent('a', true), agent('other')])].sort())
-      .toEqual(['domain', 'folder', 'sat-file']);
+      .toEqual(['domain', 'folder', 'sat-file', 'worktree']);
+  });
+
+  // §5.7 #26 — 워크트리 버블은 폴더와 같은 규칙으로 숨고 보인다.
+  it('treats a worktree bubble exactly like a folder in the canvas switch and per-agent hiding', () => {
+    const nodes = [node('folder', 'internal_folder'), node('tree', 'worktree'), node('idle-folder', 'internal_folder'), node('idle-tree', 'worktree')];
+    const edges = [edge('a', 'folder'), edge('a', 'tree')];
+    const hiddenIds = (on: boolean, links: Edge[], ...agents: ReturnType<typeof agent>[]): string[] =>
+      [...canvasHiddenBubbleIds(nodes, links, agents, {}, on)].sort();
+    expect(hiddenIds(false, edges, agent('a'))).toEqual(['folder', 'idle-folder', 'idle-tree', 'tree']);
+    expect(hiddenIds(true, edges, agent('a'))).toEqual([]);
+    expect(hiddenIds(true, edges, agent('a', true))).toEqual(['folder', 'tree']);
+    const shared = [...edges, edge('folder', 'b'), edge('tree', 'b')];
+    expect(hiddenIds(true, shared, agent('a', true), agent('b'))).toEqual([]);
   });
 
   it('keeps shared activity visible while any owner shows bubbles, then hides it when all owners hide', () => {

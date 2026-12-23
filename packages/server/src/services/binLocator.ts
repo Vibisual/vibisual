@@ -1,7 +1,7 @@
 /**
  * binLocator.ts — **외부 실행 파일을 찾는 단 하나의 자리**(멀티플랫폼). 지우지 말 것.
  * Finder/Dock 으로 띄운 macOS 앱은 `launchd` 에서 나와 PATH 가 `/usr/bin:/bin:/usr/sbin:/sbin` 뿐이다 — Homebrew(`/opt/homebrew/bin`·`/usr/local/bin`)가 없어, PATH 만 믿는 코드는 깔린 도구도 예외·로그 없이 "없음"으로 답한다.
- * `claudeBin.ts`(`pathAndKnownCandidates`)·`mediaTools.ts`(`knownLocations`)의 패턴을 하나로 뽑아 나머지(에디터 실행·디버그 어댑터·MCP 실행 파일·brew 대행·로컬 도구 셸)가 같은 규율을 탄다.
+ * `mediaTools.ts`(`knownLocations`)의 패턴을 하나로 뽑아 나머지(에디터 실행·디버그 어댑터·MCP 실행 파일·brew 대행·로컬 도구 셸)가 같은 규율을 탄다.
  * ① PATH 를 보강해서 본다(현재 PATH → 필요할 때 1회 읽은 로그인 셸 PATH → 알려진 설치 위치). ② 로그인 셸은 많아야 한 번 띄우고 프로세스 수명 동안 캐시한다(매번 띄우면 파일 열 때마다 프로세스가 뜬다).
  * ③ 플랫폼·env·존재확인을 주입받게 둔다 — 그래야 세 OS 를 그 OS 에 가지 않고 단위 테스트로 고정한다.
  */
@@ -223,7 +223,7 @@ export function augmentedEnvIn(ctx: BinLocatorContext, base?: NodeJS.ProcessEnv)
 // ─── 런타임 래퍼 (실제 프로세스 · 실제 파일시스템) ────────────────────────────────
 
 /**
- * 존재 + (POSIX) 실행권한. `claudeBin.isUsableBin` 과 같은 판정 + Windows 앱 실행 별칭 보정.
+ * 존재 + (POSIX) 실행권한 + Windows 앱 실행 별칭 보정.
  * **앱 실행 별칭 보정을 지우지 말 것** — `%LOCALAPPDATA%\Microsoft\WindowsApps\winget.exe` 는 재분석 지점이라 `statSync` 가 `EACCES`, `existsSync` 가 `false` 다(2026-08-26 실측).
  * `where.exe`·`CreateProcess`(= `spawn`)는 정상 실행하므로, 보정이 없으면 PATH 의 winget 을 우리만 못 찾아 ffmpeg 설치 대행이 통째로 죽는다.
  */

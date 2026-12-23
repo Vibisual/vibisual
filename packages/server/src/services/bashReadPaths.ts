@@ -20,11 +20,12 @@ export type { BashReadTarget };
  *
  * @param opts.windowsDrivePaths git bash 의 `/c/...` 를 `c:/...` 로 바꾼다. 생략하면 실행 호스트가 win32 일 때만.
  * @param opts.dialect 명령 글의 말씨 — PowerShell 도구면 `'powershell'`.
+ * @param opts.home 홈 폴더(`/` 구분자) — 주면 `~`·`$HOME` 을 푼다.
  */
 export function extractBashReadTargets(
   command: string,
   limit: number = BASH_READ_PATH_LIMIT,
-  opts?: { windowsDrivePaths?: boolean; dialect?: ShellDialect },
+  opts?: { windowsDrivePaths?: boolean; dialect?: ShellDialect; home?: string },
 ): BashReadTarget[] {
   return extractSharedBashReadTargets(command, limit, { platform: HOST_PLATFORM, ...opts });
 }
@@ -36,7 +37,7 @@ export function extractBashReadTargets(
 export function extractBashReadPaths(
   command: string,
   limit: number = BASH_READ_PATH_LIMIT,
-  opts?: { windowsDrivePaths?: boolean; dialect?: ShellDialect },
+  opts?: { windowsDrivePaths?: boolean; dialect?: ShellDialect; home?: string },
 ): string[] {
   return extractBashReadTargets(command, limit, opts).map((t) => t.path);
 }

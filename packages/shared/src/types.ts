@@ -8,7 +8,7 @@ import type { CommandAppTarget } from './commandApps.js';
 import type { ApiCreditPersisted, ApiCreditRoute, ApiCreditState } from './apiCredit.js';
 import type { SessionSketchStroke } from './sessionSketch.js';
 import type { SessionTextTint } from './sessionTint.js';
-import type { SessionAutoCompact } from './claudeAutoCompact.js';
+import type { AgentAutoCompact, SessionAutoCompact } from './claudeAutoCompact.js';
 /** UI 표시 언어 — 서버 ProjectCheckpoint에 저장, 클라이언트는 서버 SSOT를 따름 */
 export type UiLocale =
   | 'ko'
@@ -3643,11 +3643,10 @@ export interface AskUserQuestionToolInput {
 }
 
 /**
- * §4 — `claude` 실행본 출처(`resolveClaudeBin()` 경로 패턴). 우선순위: override → managed → native, vscode-extension 은 native 뒤.
- * vscode-extension 은 마켓플레이스 밖에서 못 갱신(자동 업데이트 ❌, 안내만) · path 는 `npm install -g` 로 갱신 · unknown = 설치 온보딩.
- * managed = 앱 전용 엔진(`~/.vibisual/cli-engines/claude`) — 판 전환은 앱이, 자체 갱신은 끈 채 띄운다.
+ * §4 — `claude` 실행본 출처. 앱은 앱 전용 사본(`~/.vibisual/cli-engines/claude`)만 쓴다 — PC 의 다른 설치본(VS Code 확장·네이티브·npm·PATH)은 찾지 않는다.
+ * managed = 앱 전용(판 전환은 앱이, 자체 갱신은 끈 채 띄운다) · unknown = 아직 없음(설치 온보딩).
  */
-export type ClaudeBinSource = 'native' | 'vscode-extension' | 'path' | 'unknown' | 'managed';
+export type ClaudeBinSource = 'managed' | 'unknown';
 
 /**
  * §4 (앱 전용 엔진) — 앱이 받아 깔고 판을 맡는 CLI 엔진.
@@ -3756,7 +3755,7 @@ export type ClaudeSetupPhase =
   | 'installing'
   /** 설치·검증 완료(또는 처음부터 깔려 있었음). */
   | 'ready'
-  /** 설치를 시도했으나 실패 — 수동 명령 안내로 떨어진다. */
+  /** 받기가 실패 — 사유와 [다시 시도]. */
   | 'failed';
 
 /** §4 (첫 실행 설치 온보딩) — `GraphSnapshot.claudeSetup` + `GET /api/claude-setup` 응답. */
@@ -3768,19 +3767,15 @@ export interface ClaudeSetupState {
   version?: string;
   /** 실행본 출처 — 배지 표시용. */
   source?: ClaudeBinSource;
-  /** 자동 설치를 시도할 수 있는 플랫폼(win32/darwin/linux)인가. false 면 게이트가 [설치하기] 대신 수동 명령만 보인다. */
+  /** 앱 전용 배포본이 있는 기기(OS·아키텍처)인가. false 면 게이트가 [설치하기] 대신 그 사실을 적는다. */
   canAutoInstall: boolean;
-  /** 자동 설치가 실행할 공식 인스톨러 명령(플랫폼별). 화면의 "직접 설치" 안내와 실제 spawn 이 같은 문자열이어야 해서 서버가 조립한다. */
-  installCommand: string;
-  /** 공식 설치 문서 URL — 자동 설치가 막혔을 때의 탈출구. */
-  docsUrl: string;
   /** 마지막 판정 시각(Date.now()). */
   checkedAt: number;
   /** `phase==='failed'` 일 때 사람 읽기용 원인. */
   error?: string;
 }
 
-/** §4 — 네이티브 인스톨러 진행 상황. WS `claude_setup_progress` + REST 동기 응답 겸용(§5.7 #23-1 `ClaudeInstallProgress` 와 같은 in-flight 패턴). */
+/** §4 — 앱 전용 받기 진행 상황. WS `claude_setup_progress` + REST 동기 응답 겸용(§5.7 #23-1 `ClaudeInstallProgress` 와 같은 in-flight 패턴). */
 export interface ClaudeSetupProgress {
   /** 설치 시도 식별자 — 중복 호출 시 같은 in-flight 작업 ID 반환 */
   setupId: string;
@@ -3801,7 +3796,7 @@ export interface ClaudeSetupProgress {
 export interface ClaudeVersionInfo {
   /** 현재 사용 중인 바이너리 버전 ("2.1.139" 등). 검출 실패 시 null. */
   current: string | null;
-  /** npm registry @anthropic-ai/claude-code latest 태그. registryError 시 null. */
+  /** 공식 배포처의 최신 판(`ManagedEngineStatus.latest`). 확인 전·실패면 null. */
   latest: string | null;
   /** 바이너리 출처 — 판정 규칙은 `ClaudeBinSource` 주석 참고. */
   source: ClaudeBinSource;
@@ -3811,13 +3806,11 @@ export interface ClaudeVersionInfo {
   isOutdated: boolean;
   /** 체크 시각 (Date.now()) — 캐시 hit/miss 판단용 */
   checkedAt: number;
-  /** registry HTTPS 호출 실패 시 원인 짧게 (UI 노출용) */
-  registryError?: string;
   /** `--version` spawn 실패 시 원인 (UI 노출용) */
   detectError?: string;
 }
 
-/** §5.7 #23-1 — `npm install -g @anthropic-ai/claude-code` 진행. WS `claude_install_progress` + REST 동기 응답 겸용. */
+/** §5.7 #23-1 — 앱 전용 Claude 업데이트 진행. WS `claude_install_progress` + REST 동기 응답 겸용. */
 export interface ClaudeInstallProgress {
   /** 설치 시도 식별자 — 중복 호출 시 같은 in-flight 작업 ID 반환 */
   installId: string;
@@ -3833,34 +3826,22 @@ export interface ClaudeInstallProgress {
   error?: string;
 }
 
-/** §4 — 발견된 `claude` 설치본 하나(Version 탭 목록 항목). `discoverAllClaudeBins()` 가 후보(VS Code 변종 확장·PATH·알려진 위치)를 realpath 로 겹침 제거하고 각각 `--version` probe 한다. */
+/** §4 — 지금 쓰는 앱 전용 `claude` 실행본(Version 탭 위 칸). */
 export interface ClaudeInstall {
-  /** 절대 경로 (realpath 정규화) */
+  /** 절대 경로 */
   binPath: string;
-  /** 출처 — `ClaudeVersionInfo.source` 와 동일 의미 */
-  source: ClaudeBinSource;
   /** `--version` 파싱 결과 ("2.1.154" 등). probe 실패 시 null. */
   version: string | null;
   /** probe 실패 시 원인 (UI 노출용) */
   detectError?: string;
-  /** 현재 `resolveClaudeBin()` 이 실제로 고른 활성 바이너리면 true */
-  active: boolean;
-  /** 사용자가 명시 선택(override)한 경로와 일치하면 true */
-  selected: boolean;
 }
 
-/** §4 — `GET /api/claude-installs` = Version 탭 전체 데이터. 하드코딩 없이 전부 런타임(probe·package.json·process·npm registry). */
+/** §4 — `GET /api/claude-installs` = Version 탭 전체 데이터. 하드코딩 없이 전부 런타임(probe·package.json·process·공식 배포처). */
 export interface ClaudeInstallsInfo {
-  /** 발견된 모든 설치본 (active 우선, 그다음 source·version 정렬) */
-  installs: ClaudeInstall[];
-  /** 사용자가 고정(override)한 경로. null = 자동 탐색 모드. */
-  overridePath: string | null;
+  /** 지금 쓰는 실행본 — 앱 전용 사본이 아직 없으면 null(대신 쓰는 것도 없다). */
+  active: ClaudeInstall | null;
   /** Vibisual 자체 버전 (package.json `version` 동적 read) */
   appVersion: string;
-  /** npm registry `@anthropic-ai/claude-code` latest 태그 (5분 TTL 캐시 공유). 실패 시 null. */
-  latest: string | null;
-  /** registry 조회 실패 시 원인 (UI 노출용) */
-  registryError?: string;
   /** §4 (앱 전용 엔진) — Claude Code 앱 전용 사본의 상태(Version 탭 "앱 전용" 칸). */
   managed?: ManagedEngineStatus;
   /** §4 (CLI 사양 추종) (8) — 이번 실행에서 처리하지 못해 버린 stream-json 줄 종류(있을 때만). */
@@ -6337,10 +6318,8 @@ export interface UserDefaults {
     installedAt?: number;
     assetPackVersion?: string;
   };
-  /** §4 — Version 탭에서 고른 `claude` 실행본 경로(빈 값 = `resolveClaudeBin` 자동 탐색). 파일이 있으면 최우선. `subAgentManager` 가 모듈 로드 때 1회 캡처하므로 변경은 다음 실행부터. */
-  claudeBinPath?: string;
   /**
-   * §4 — Claude Code CLI 를 앱 켤 때마다 최신으로 둘지(**미설정 = 켬**, `enabled !== false`). 부팅 때 1회 `getClaudeVersionInfo` → `isOutdated` 면 `installLatestClaude()` 를 조용히 돌린다.
+   * §4 — 앱 전용 Claude Code 를 켤 때 + 6시간마다 최신으로 둘지(**미설정 = 켬**, `enabled !== false`).
    * 끄면 자동만 멈추고 [지금 업데이트]는 그대로. ⚠ 앱 자동 업데이트(electron-updater)와 별개 축이라 토글을 공유하지 않는다 — 앱 업데이트는 항상 자동.
    */
   claudeAutoUpdate?: {
@@ -6352,7 +6331,7 @@ export interface UserDefaults {
   };
   /**
    * §4 (앱 전용 엔진) ④ — Version 탭 코덱스 칸에서 보조로 고른 `codex` 경로. 빈 값 = 기본(앱 전용 사본 → PATH·공식 독립 설치).
-   * `claudeBinPath` 와 같은 규칙 — 파일이 있을 때만, 앱 전용 폴더 안이면 기본과 같다. 고른 설치본의 갱신은 그 주인 몫이다.
+   * 파일이 있을 때만 따르고, 앱 전용 폴더 안이면 기본과 같다. 고른 설치본의 갱신은 그 주인 몫이다. Claude 에는 이 선택이 없다(앱 전용만 쓴다).
    */
   codexBinPath?: string;
   /**
@@ -6625,6 +6604,11 @@ export interface AgentConfig {  /** 사용 모델 (예: "sonnet", "opus", "haiku
    * 서버 경유인 이유: 헤드리스엔 `SlashCommand` 도구가 없어(실측 2.1.247) `/compact` 를 직접 못 부른다. 끄면 안내도 안 실린다.
    */
   agentCanCompact?: boolean;
+  /**
+   * §4 상태바 자동 압축 칸 (B)② — 이 에이전트만의 자동 압축(`'off'` · `'auto'` · 창의 토큰 수). 없으면 공통(사용자의 CLI 설정)을 따른다.
+   * 없앤 `autoCompact` 칸의 이름을 다시 쓰지 않는다 — 저장본에 남은 옛 값이 살아난다.
+   */
+  autoCompactOwn?: AgentAutoCompact;
   /** §4 — `--exclude-dynamic-system-prompt-sections`: 기기마다 다른 절(cwd·환경·기억 경로·git 상태)을 첫 사용자 메시지로 옮겨 프롬프트 캐시 적중을 올린다. 기본 false. */
   excludeDynamicSystemPromptSections?: boolean;
   /** §4 — `--setting-sources`: `'user' | 'project' | 'local'` 부분집합. 비면 CLI 기본(전부 로드). */

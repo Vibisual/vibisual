@@ -3,7 +3,9 @@
  * no PATH lookup, filesystem access, process enumeration or command execution.
  * Unknown syntax stays in the original command history without an invented app.
  */
-import { normalizeShellCommandName, toNativeDriveShellPath } from './bashCommandPaths.js';
+import {
+  expandShellHome, isShellControlWord, normalizeShellCommandName, shellCommandIndex, toNativeDriveShellPath,
+} from './bashCommandPaths.js';
 import { normalizePathShape, pathKey, type PlatformName } from './pathCase.js';
 
 export interface CommandAppTarget {
@@ -19,6 +21,8 @@ export interface CommandAppTarget {
 interface DetectOptions {
   cwd?: string;
   platform?: PlatformName;
+  /** Home directory with forward slashes; without it `~` stays unresolved. */
+  home?: string;
 }
 
 /** Shared storage/render bounds; command/output history reuses existing Bash entries. */
@@ -39,10 +43,12 @@ const LIMITS = {
   targets: COMMAND_ACTIVITY_LIMITS.targetsPerCommand, path: COMMAND_ACTIVITY_LIMITS.pathChars,
 } as const;
 type Shell = 'generic' | 'posix' | 'cmd' | 'powershell';
-interface Token { value: string; start: number; end: number; quoted: boolean }
+/** `group` holds the inner source of a token that opens with an unquoted `(` or `{`. */
+interface Token { value: string; start: number; end: number; quoted: boolean; group?: string }
 type Separator = '&&' | '||' | '|' | '&' | ';' | 'end';
 interface Segment { tokens: Token[]; end: number; separator: Separator }
-interface DirectoryState { cwd: string | undefined; stack: Array<string | undefined>; success: boolean }
+/** `key` identifies cwd and stack under the platform's case rules; states differing only in `success` share it. */
+interface DirectoryState { cwd: string | undefined; stack: Array<string | undefined>; success: boolean; key: string }
 
 const SHELLS: Readonly<Record<string, Shell>> = {
   cmd: 'cmd', powershell: 'powershell', pwsh: 'powershell',
@@ -127,6 +133,7 @@ function lex(source: string, shell: Shell): Segment[] {
   let value = '';
   let start = -1;
   let quoted = false;
+  let group: string | undefined;
   let quote = '';
   let overflow = false;
   let expectHeredoc = false;
@@ -134,7 +141,7 @@ function lex(source: string, shell: Shell): Segment[] {
   const heredocs: { delimiter: string; stripTabs: boolean }[] = [];
   const push = (end: number): void => {
     if (start < 0) return;
-    if (tokens.length < LIMITS.tokens) tokens.push({ value, start, end, quoted });
+    if (tokens.length < LIMITS.tokens) tokens.push(group === undefined ? { value, start, end, quoted } : { value, start, end, quoted, group });
     else overflow = true;
     if (expectHeredoc) {
       heredocs.push({ delimiter: value, stripTabs });
@@ -146,6 +153,7 @@ function lex(source: string, shell: Shell): Segment[] {
     start = -1;
     value = '';
     quoted = false;
+    group = undefined;
   };
   const finish = (end: number, separator: Separator): void => {
     push(end);
@@ -194,8 +202,9 @@ function lex(source: string, shell: Shell): Segment[] {
       i = end - 1;
       continue;
     }
-    // Do not interpret script blocks, subshells or substitutions as top-level commands.
+    // Kept as one token: only a group in command position runs (visit() decides); substitutions and script-block arguments stay data.
     if (ch === '(' || ch === '{') {
+      const bodyStart = start < 0 ? i + 1 : -1;
       if (start < 0) start = i;
       const close = ch === '(' ? ')' : '}';
       let nesting = 1;
@@ -209,6 +218,7 @@ function lex(source: string, shell: Shell): Segment[] {
         else if (inner === ch) nesting++;
         else if (inner === close) nesting--;
       }
+      if (bodyStart > 0) group = source.slice(bodyStart, nesting ? i : i - 1);
       i--;
       continue;
     }
@@ -416,63 +426,81 @@ export function detectCommandApps(command: string, options: DetectOptions = {}):
   const targets = new Map<string, CommandAppTarget>();
   const platform = options.platform ?? 'win32';
   let budget = LIMITS.segments;
+  const dirKey = (dir: string | undefined): string => (dir === undefined ? '?' : pathKey(dir, platform));
+  const directory = (cwd: string | undefined, stack: Array<string | undefined>, success: boolean): DirectoryState => (
+    { cwd, stack, success, key: stack.length ? [cwd, ...stack].map(dirKey).join('\n') : dirKey(cwd) });
 
-  const compactStates = (states: readonly DirectoryState[]): DirectoryState[] => {
-    const unique = new Map<string, DirectoryState>();
+  const compactStates = (states: readonly DirectoryState[]): readonly DirectoryState[] => {
+    if (states.length < 2) return states;
+    const unique: DirectoryState[] = [];
     for (const state of states) {
-      const key = JSON.stringify([state.success, state.cwd === undefined ? null : pathKey(state.cwd, platform),
-        state.stack.map((dir) => dir === undefined ? null : pathKey(dir, platform))]);
-      unique.set(key, state);
-      if (unique.size > LIMITS.cwdStates) {
+      if (unique.some((seen) => seen.success === state.success && seen.key === state.key)) continue;
+      unique.push(state);
+      if (unique.length > LIMITS.cwdStates) {
         // Exceeding the state budget loses only path inference, never command history.
-        return [{ cwd: undefined, stack: [], success: true }, { cwd: undefined, stack: [], success: false }];
+        return [directory(undefined, [], true), directory(undefined, [], false)];
       }
     }
-    return [...unique.values()];
+    return unique;
   };
   const commonCwd = (states: readonly DirectoryState[]): string | undefined => {
-    const cwd = states[0]?.cwd;
-    return cwd !== undefined && states.every((state) => state.cwd !== undefined
-      && pathKey(state.cwd, platform) === pathKey(cwd, platform)) ? cwd : undefined;
+    const first = states[0];
+    if (first?.cwd === undefined) return undefined;
+    // Same key means same cwd; only differing keys need the cwd itself compared.
+    return states.every((state) => state.key === first.key || dirKey(state.cwd) === dirKey(first.cwd)) ? first.cwd : undefined;
   };
-  const outcomes = (states: readonly DirectoryState[], status?: boolean): DirectoryState[] => compactStates(
-    states.flatMap((state) => status === undefined
-      ? [{ ...state, success: true }, { ...state, success: false }] : [{ ...state, success: status }]),
-  );
+  const outcomes = (states: readonly DirectoryState[], status?: boolean): readonly DirectoryState[] => {
+    // The usual steady state — one directory, either result — is already closed under an unknown outcome.
+    if (status === undefined && states.length === 2 && states[0]!.key === states[1]!.key && states[0]!.success !== states[1]!.success) return states;
+    return compactStates(states.flatMap((state) => {
+      const other = { ...state, success: !state.success };
+      return status === undefined ? [state, other] : [state.success === status ? state : other];
+    }));
+  };
 
-  const visit = (source: string, shell: Shell, depth: number, cwd: string | undefined): void => {
-    if (depth > LIMITS.depth || budget <= 0 || targets.size >= LIMITS.targets) return;
+  const visit = (source: string, shell: Shell, depth: number, initial: readonly DirectoryState[]): readonly DirectoryState[] => {
+    if (depth > LIMITS.depth || budget <= 0 || targets.size >= LIMITS.targets) return initial;
     const segments = lex(source, shell);
-    const runSegment = (segment: Segment, states: readonly DirectoryState[]): DirectoryState[] => {
+    const runSegment = (segment: Segment, states: readonly DirectoryState[]): readonly DirectoryState[] => {
       if (--budget < 0 || targets.size >= LIMITS.targets) return outcomes(states);
       const cwd = commonCwd(states);
       let args = segment.tokens;
-      while (args[0] && /^[A-Za-z_][A-Za-z0-9_]*=/.test(args[0].value)) args = args.slice(1);
-      let token = args[0];
-      if (!token) return outcomes(states);
-      let exe = token.value.replace(/^@(?=[A-Za-z])/, '');
-      let base = normalizeShellCommandName(exe);
-      if (base === 'env' || base === 'command' || base === 'exec' || base === 'nohup' || base === 'call') {
+      let current = states;
+      let grouped = false;
+      // Groups and control words in command position: `{ …; }` keeps its cd, `( … )` does not.
+      for (let head = args[0]; head; head = args[0]) {
+        if (head.group !== undefined) {
+          const inner = visit(head.group, shell, depth + 1, current);
+          current = head.value.startsWith('{') ? inner : outcomes(current);
+          grouped = true;
+        } else if (head.quoted || !isShellControlWord(head.value)) break;
         args = args.slice(1);
-        while (args[0] && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(args[0].value)
-          || ['--', '-i', '--ignore-environment'].includes(args[0].value))) args = args.slice(1);
-        token = args[0];
-        if (!token || token.value.startsWith('-')) return outcomes(states);
-        exe = token.value;
-        base = normalizeShellCommandName(exe);
       }
+      if (grouped || !args.length) return grouped ? current : outcomes(states);
+      const first = args[0]!.value.replace(/^@(?=[A-Za-z])/, '');
+      const at = shellCommandIndex([first, ...args.slice(1).map((arg) => arg.value)]);
+      if (at < 0) return outcomes(states);
+      if (at > 0) args = args.slice(at);
+      const token = args[0]!;
+      if (token.group !== undefined) { // `time ( … )`
+        visit(token.group, shell, depth + 1, states);
+        return outcomes(states);
+      }
+      if (at > 0 && token.value.startsWith('-')) return outcomes(states);
+      let exe = expandShellHome(at > 0 ? token.value : first, options.home, shell === 'cmd' ? 'cmd' : 'posix');
+      const base = normalizeShellCommandName(exe);
       if (['cd', 'chdir', 'set-location', 'pushd', 'push-location', 'popd', 'pop-location'].includes(base)) {
         const dir = args.slice(1).find((arg) => !['/d', '-literalpath', '-path', '--'].includes(arg.value.toLowerCase()));
         const popping = base === 'popd' || base === 'pop-location';
         const pushing = base === 'pushd' || base === 'push-location';
         return compactStates(states.flatMap((state): DirectoryState[] => {
-          const nextCwd = popping ? state.stack[0] : dir ? resolvePath(dir.value, state.cwd, platform) : undefined;
+          const nextCwd = popping ? state.stack[0] : dir ? resolvePath(expandShellHome(dir.value, options.home), state.cwd, platform) : undefined;
           const nextStack = popping ? state.stack.slice(1)
             : pushing ? [state.cwd, ...state.stack].slice(0, LIMITS.directoryStack) : state.stack;
           // Only the success arm adopts the new directory. || executes the failure
           // arm; ; may execute either. An unknown/pre-existing directory stack is
           // deliberately not guessed when popd has no locally observed frame.
-          return [{ cwd: nextCwd, stack: nextStack, success: true }, { ...state, success: false }];
+          return [directory(nextCwd, nextStack, true), { ...state, success: false }];
         }));
       }
       const nestedShell = SHELLS[base];
@@ -491,7 +519,7 @@ export function detectCommandApps(command: string, options: DetectOptions = {}):
           script = source.slice(args[flag]!.end, segment.end).trim();
         }
         if (nestedShell === 'cmd' && script.startsWith('""') && script.endsWith('"')) script = script.slice(1, -1);
-        visit(script, nestedShell, depth + 1, cwd);
+        visit(script, nestedShell, depth + 1, [directory(cwd, [], true)]);
         return outcomes(states);
       }
       if (base === 'start-process') {
@@ -518,9 +546,9 @@ export function detectCommandApps(command: string, options: DetectOptions = {}):
       return outcomes(states, base === 'true' ? true : base === 'false' ? false : undefined);
     };
 
-    let states: DirectoryState[] = [{ cwd, stack: [], success: true }];
+    let states: readonly DirectoryState[] = initial;
     for (let index = 0; index < segments.length;) {
-      if (budget <= 0 || targets.size >= LIMITS.targets) return;
+      if (budget <= 0 || targets.size >= LIMITS.targets) return states;
       // Backgrounding applies to the whole AND/OR list, e.g. `cd dir && app &`.
       let listEnd = index;
       while (listEnd < segments.length - 1 && ['&&', '||', '|'].includes(segments[listEnd]!.separator)) listEnd++;
@@ -528,16 +556,17 @@ export function detectCommandApps(command: string, options: DetectOptions = {}):
       const beforeList = states;
       let connector: Separator = ';';
       while (index <= listEnd) {
-        if (budget <= 0 || targets.size >= LIMITS.targets) return;
+        if (budget <= 0 || targets.size >= LIMITS.targets) return states;
         let pipeEnd = index;
         while (pipeEnd < listEnd && segments[pipeEnd]!.separator === '|') pipeEnd++;
         const executes = (state: DirectoryState): boolean => connector === '&&' ? state.success
           : connector === '||' ? !state.success : true;
-        const input = states.filter(executes);
-        const bypass = states.filter((state) => !executes(state));
+        const unconditional = connector !== '&&' && connector !== '||';
+        const input = unconditional ? states : states.filter(executes);
+        const bypass = unconditional ? [] : states.filter((state) => !executes(state));
         let output = input;
         for (let stage = index; stage <= pipeEnd && input.length; stage++) {
-          if (budget <= 0 || targets.size >= LIMITS.targets) return;
+          if (budget <= 0 || targets.size >= LIMITS.targets) return states;
           // POSIX/CMD pipeline stages do not share cwd changes. PowerShell and an
           // unspecified Windows shell have different pipeline rules: carry both
           // possibilities rather than asserting a directory in later stages.
@@ -549,13 +578,14 @@ export function detectCommandApps(command: string, options: DetectOptions = {}):
             ? compactStates(input.flatMap((state) => output.map((last) => ({ ...state, success: last.success }))))
             : compactStates([...input, ...output]);
         }
-        states = compactStates([...bypass, ...output]);
+        states = bypass.length ? compactStates([...bypass, ...output]) : output;
         connector = segments[pipeEnd]!.separator;
         index = pipeEnd + 1;
       }
       if (background) states = shell === 'generic' ? compactStates([...beforeList, ...states]) : beforeList;
     }
+    return states;
   };
-  visit(command, options.platform === 'win32' || !options.platform ? 'generic' : 'posix', 0, options.cwd);
+  visit(command, options.platform === 'win32' || !options.platform ? 'generic' : 'posix', 0, [directory(options.cwd, [], true)]);
   return [...targets.values()];
 }

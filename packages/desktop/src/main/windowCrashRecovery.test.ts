@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { BrowserWindow, RenderProcessGoneDetails } from 'electron';
-import { describe, expect, it, vi } from 'vitest';
-import { installWindowCrashRecovery, isAppRecoveryPage } from './windowCrashRecovery';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HUNG_ASK_AGAIN_MS, HUNG_ASK_DELAY_MS, HUNG_EXIT_WAIT_MS, installWindowCrashRecovery, isAppRecoveryPage } from './windowCrashRecovery';
 
 const APP_PAGE = 'file:///C:/Program%20Files/Vibisual/resources/app/out/renderer/index.html';
 
@@ -19,6 +19,7 @@ function harness(url = `${APP_PAGE}?window=ide#session-42`) {
     getURL: vi.fn(() => state.url),
     isDestroyed: vi.fn(() => state.contentsDestroyed),
     reload: vi.fn(),
+    forcefullyCrashRenderer: vi.fn(),
   });
   const window = {
     webContents: contents,
@@ -26,17 +27,19 @@ function harness(url = `${APP_PAGE}?window=ide#session-42`) {
   } as unknown as BrowserWindow;
   const answer = deferred<boolean>();
   const askReload = vi.fn(() => answer.promise);
+  const askHungReload = vi.fn(() => Promise.resolve(false));
   const log = vi.fn();
   installWindowCrashRecovery(window, {
     appPageUrl: APP_PAGE,
     isQuitting: () => state.quitting,
     askReload,
+    askHungReload,
     log,
   });
   const gone = (reason: RenderProcessGoneDetails['reason'] = 'crashed', exitCode = 1) => {
     contents.emit('render-process-gone', {}, { reason, exitCode });
   };
-  return { state, contents, window, answer, askReload, log, gone };
+  return { state, contents, window, answer, askReload, askHungReload, log, gone };
 }
 
 // Let the recovery promise complete, including rejection handlers, without Electron or timers.
@@ -279,5 +282,89 @@ describe('installWindowCrashRecovery', () => {
       ['error', 'webContents=42 did-fail-load code=-6 FILE_NOT_FOUND'],
     ]);
     expect(h.askReload).not.toHaveBeenCalled();
+  });
+});
+
+describe('installWindowCrashRecovery — a window that stops answering', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const wait = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
+
+  it('records it at once but asks only if it stays that way', async () => {
+    const h = harness();
+    h.contents.emit('unresponsive');
+    expect(h.log).toHaveBeenCalledWith('error', 'webContents=42 unresponsive');
+    await wait(HUNG_ASK_DELAY_MS - 1);
+    expect(h.askHungReload).not.toHaveBeenCalled();
+    await wait(1);
+    expect(h.askHungReload).toHaveBeenCalledExactlyOnceWith(h.window);
+  });
+
+  it('stays quiet when the window answers again, as it does after a main-process stall', async () => {
+    const h = harness();
+    h.contents.emit('unresponsive');
+    h.contents.emit('responsive');
+    await wait(HUNG_ASK_DELAY_MS * 2);
+    expect(h.askHungReload).not.toHaveBeenCalled();
+  });
+
+  it('ends the hung renderer, reloads only once its exit is reported, and does not also open the crash prompt', async () => {
+    const h = harness();
+    h.askHungReload.mockResolvedValueOnce(true);
+    h.contents.emit('unresponsive');
+    await wait(HUNG_ASK_DELAY_MS);
+    expect(h.contents.forcefullyCrashRenderer).toHaveBeenCalledTimes(1);
+    expect(h.contents.reload).not.toHaveBeenCalled();
+    h.gone('killed');
+    expect(h.contents.reload).toHaveBeenCalledTimes(1);
+    expect(h.askReload).not.toHaveBeenCalled();
+    await wait(HUNG_EXIT_WAIT_MS);
+    expect(h.contents.reload).toHaveBeenCalledTimes(1);
+    h.gone('crashed');
+    expect(h.askReload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads anyway when the exit is never reported', async () => {
+    const h = harness();
+    h.askHungReload.mockResolvedValueOnce(true);
+    h.contents.emit('unresponsive');
+    await wait(HUNG_ASK_DELAY_MS + HUNG_EXIT_WAIT_MS);
+    expect(h.contents.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps waiting when asked to, and asks again only much later', async () => {
+    const h = harness();
+    h.contents.emit('unresponsive');
+    await wait(HUNG_ASK_DELAY_MS);
+    h.contents.emit('unresponsive');
+    await wait(HUNG_ASK_AGAIN_MS - 1);
+    expect(h.askHungReload).toHaveBeenCalledTimes(1);
+    expect(h.contents.reload).not.toHaveBeenCalled();
+    await wait(1);
+    expect(h.askHungReload).toHaveBeenCalledTimes(2);
+  });
+
+  it('reloads without ending the renderer when it recovered while the prompt was open', async () => {
+    const h = harness();
+    const answer = deferred<boolean>();
+    h.askHungReload.mockImplementationOnce(() => answer.promise);
+    h.contents.emit('unresponsive');
+    await wait(HUNG_ASK_DELAY_MS);
+    h.contents.emit('responsive');
+    answer.resolve(true);
+    await wait(0);
+    expect(h.contents.forcefullyCrashRenderer).not.toHaveBeenCalled();
+    expect(h.contents.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('never asks about other pages or while quitting', async () => {
+    const remote = harness('https://example.com/login');
+    const closing = harness();
+    closing.state.quitting = true;
+    remote.contents.emit('unresponsive');
+    closing.contents.emit('unresponsive');
+    await wait(HUNG_ASK_DELAY_MS);
+    expect(remote.askHungReload).not.toHaveBeenCalled();
+    expect(closing.askHungReload).not.toHaveBeenCalled();
   });
 });

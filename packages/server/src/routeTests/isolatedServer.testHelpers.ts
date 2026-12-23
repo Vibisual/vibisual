@@ -210,9 +210,9 @@ export async function startIsolatedServer(options: { scenario?: unknown } = {}):
   const scenarioFile = path.join(sandbox.root, 'scenario.json');
   fs.writeFileSync(scenarioFile, JSON.stringify({ stepDelayMs: 10, ...(options.scenario as object | undefined) }));
   const { installFakeEngines } = await import(pathToFileURL(path.join(FAKE_ENGINE_DIR, 'install.mjs')).href) as {
-    installFakeEngines(o: { binDir: string; stateDir: string; scenarioFile: string }): void;
+    installFakeEngines(o: { home: string; binDir: string; stateDir: string; scenarioFile: string }): void;
   };
-  installFakeEngines({ binDir, stateDir: sandbox.engineState, scenarioFile });
+  installFakeEngines({ home: sandbox.home, binDir, stateDir: sandbox.engineState, scenarioFile });
 
   const tools = toolDirs(process.platform, process.env, (file) => fs.existsSync(file));
   const localAppData = process.env['LOCALAPPDATA'];

@@ -20,6 +20,7 @@ import {
   reachableListeners,
   urlHostname,
   killByPortDetailed,
+  extractPortFromInlineEval,
   type PortListener,
 } from './processChecker.js';
 
@@ -393,5 +394,39 @@ describe('urlHostname', () => {
     expect(urlHostname(undefined)).toBeNull();
     expect(urlHostname('')).toBeNull();
     expect(urlHostname('not a url')).toBeNull();
+  });
+});
+
+describe('extractPortFromInlineEval — 인라인 eval 코드의 포트', () => {
+  it.each([
+    ['node -e "require(\'http\').createServer().listen(3999)"', 3999],
+    ["node --eval 'app.listen(4001, () => {})'", 4001],
+    ['bun -e "Bun.serve({ port: 4002 })"', 4002],
+    ['node -p server.listen(4003)', 4003],
+    ['node  -e "server.listen(4004)"', 4004],
+    ['node ./boot.mjs extra -e "server.listen(4005)"', 4005],
+    ['cd app && node \\\n  -e "server.listen(4006)"', 4006],
+  ])('%s', (cmd, port) => {
+    expect(extractPortFromInlineEval(cmd)).toBe(port);
+  });
+
+  it('eval 플래그가 없으면 undefined', () => {
+    expect(extractPortFromInlineEval('node server.mjs 4181=dist')).toBeUndefined();
+  });
+
+  it('들여쓴 heredoc 으로 서버를 써서 띄우는 명령도 바로 끝난다 — 역추적이 줄마다 곱절로 늘면 앱이 멈춘다', () => {
+    const lines = Array.from({ length: 400 }, (_, i) => `    const value${i} = read(root, name);`);
+    const cmd = [
+      "cat > serve.mjs <<'EOF'",
+      '// node serve.mjs <port=folder> ...',
+      'for (const arg of process.argv.slice(2)) {',
+      ...lines,
+      '}',
+      'EOF',
+      'node serve.mjs 4181=a 4182=b',
+    ].join('\n');
+    const startedAt = performance.now();
+    expect(extractPortFromInlineEval(cmd)).toBeUndefined();
+    expect(performance.now() - startedAt).toBeLessThan(1000);
   });
 });

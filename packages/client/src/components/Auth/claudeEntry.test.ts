@@ -12,7 +12,7 @@ const A = 'claude-a';
 const B = 'claude-b';
 
 const setup = (phase: ClaudeSetupState['phase']): ClaudeSetupState => ({
-  phase, canAutoInstall: true, installCommand: 'install', docsUrl: '', checkedAt: 1,
+  phase, canAutoInstall: true, checkedAt: 1,
 });
 const loggedIn: ClaudeAuthStatus = { loggedIn: true, checkedAt: 1 };
 const loggedOut: ClaudeAuthStatus = { loggedIn: false, checkedAt: 1 };

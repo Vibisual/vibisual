@@ -58,8 +58,7 @@ describe('장수명 claude 자식 스폰은 전부 processGroupSpawnOptions 를 
     { file: 'subAgentManager.ts', sites: 1, why: 'claude 본체 execute' },
     { file: 'contiManager.ts', sites: 2, why: 'callClaude + runPatchAgent' },
     { file: 'claudeAgentViewService.ts', sites: 1, why: 'claude --bg 워커' },
-    // `claudeSetupService.ts` 는 인스톨러를 띄우지 않아(§4 앱 전용 엔진) 이 목록에 없다 — 아래 별도 검사.
-    { file: 'claudeVersionService.ts', sites: 1, why: 'claude update / npm install -g' },
+    // 설치·업데이트 서비스는 인스톨러·npm 을 띄우지 않아(§4 앱 전용 엔진) 이 목록에 없다 — 아래 별도 검사.
     { file: 'feedbackDistillService.ts', sites: 1, why: 'haiku one-shot 증류' },
   ];
 

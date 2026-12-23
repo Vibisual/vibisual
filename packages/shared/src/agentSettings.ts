@@ -320,8 +320,5 @@ export function backfillAgentTools<T extends Partial<AgentConfig>>(config: T): T
 /** §5.3 #12-2 — AskUserQuestion 요청 타임아웃(60s, permissionBroker 와 같은 창) */
 export const ASK_USER_QUESTION_TIMEOUT_MS = 60_000;
 
-/** §4 — 옵션창 Version 탭: 설치본 하나당 `--version` probe 타임아웃(정상 응답 수십 ms) */
+/** §4 — `claude --version` probe 타임아웃(정상 응답 수십 ms) */
 export const CLAUDE_VERSION_PROBE_TIMEOUT_MS = 2_500;
-
-/** §4 — 옵션창 Version 탭: 다중 설치본 스캔 때 probe 할 최대 후보 수(폭주 가드) */
-export const CLAUDE_INSTALL_SCAN_MAX = 24;

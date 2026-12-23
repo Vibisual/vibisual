@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ClaudeSetupState, ClaudeSetupProgress, WSMessage } from '@vibisual/shared';
 import {
-  CLAUDE_SETUP_INSTALL_COMMAND_WIN,
-  CLAUDE_SETUP_INSTALL_COMMAND_POSIX,
-  CLAUDE_SETUP_DOCS_URL,
   CLAUDE_SETUP_INSTALL_TIMEOUT_MS,
   CLAUDE_SETUP_VERIFY_RETRY_INTERVAL_MS,
   CLAUDE_SETUP_VERIFY_RETRY_MAX,
@@ -17,26 +14,12 @@ import { managedEngineService } from './managedEngineService.js';
 import { hostPlatformTarget } from './managedEngineLayout.js';
 
 /**
- * §4 (첫 실행 설치 온보딩) — `claude` CLI 가 없는 사람에게 깔아 주는 서버 창구.
- * 미설치는 화면 신호가 없다 — `LoginWindow` 는 `error`(판정 불가)면 일부러 안 뜨고, §5.7 #23-1 버전 게이트는 `isOutdated` 로만 발화하는데 미설치는 `current=null` 이라 늘 false. 그래서 "없다"를 1급 상태(`ClaudeSetupState.phase`)로 세워 클라가 권장형 게이트를 띄운다.
- * 까는 것은 §4 앱 전용 엔진의 **앱 전용 사본**(`~/.vibisual/cli-engines/claude`, `managedEngineService`) — 공식 릴리스 저장소에서 받아 대조·점검한다(판을 바꾸는 권한이 앱에 있어야 CLI 판올림이 우리 인자를 깨기 전에 거른다). 공식 인스톨러 명령은 "직접 설치" 손 경로(`installCommand`)로 남는다.
- * PTY 가 아니라 서버 spawn 이다 — 인스톨러는 대화형 입력이 없고, 그래야 터미널 transport 가 없는 창(§4 모바일 웹)에서도 돌며 진행을 모든 창에 같은 값으로 push 한다(§5.7 #23-1 `installLatestClaude` 패턴).
+ * §4 (첫 실행 설치 온보딩) — 앱 전용 `claude` 가 없는 사람에게 받아 주는 서버 창구.
+ * 미설치는 화면 신호가 없다(`LoginWindow` 는 `error`=판정 불가면 일부러 안 뜬다). 그래서 "없다"를 1급 상태(`ClaudeSetupState.phase`)로 세워 클라가 권장형 게이트를 띄운다.
+ * 받는 것은 앱 전용 사본(`~/.vibisual/cli-engines/claude`, `managedEngineService`) 하나다. PC 의 다른 Claude 는 있어도 "없음"이고, 공식 인스톨러 명령도 안내하지 않는다(앱이 쓰지 않는 자리에 깔린다).
+ * 터미널이 아니라 서버가 받는다 — 터미널 transport 가 없는 창(§4 모바일 웹)에서도 돌고 진행을 모든 창에 같은 값으로 push 한다.
  * 영속화 ❌ — 설치 여부는 디스크로 아는 기기 단위 파생 사실이라 `ProjectCheckpoint` 에 넣지 않는다(런타임 캐시 + `GraphSnapshot.claudeSetup`).
  */
-
-/** 자동 설치를 시도할 수 있는 플랫폼인가. 그 밖(미지원 OS)이면 수동 명령만 안내한다. 플랫폼은 인자로 받는다(멀티플랫폼 규칙). */
-export function isAutoInstallSupported(platform: NodeJS.Platform = process.platform): boolean {
-  return platform === 'win32' || platform === 'darwin' || platform === 'linux';
-}
-
-/**
- * 이 플랫폼의 공식 네이티브 인스톨러 명령.
- * **화면의 "직접 설치" 안내와 서버가 실제로 spawn 하는 명령이 같은 문자열**이어야 안내와 동작이
- * 어긋나지 않으므로, 조립은 여기 한 곳에서만 한다.
- */
-export function buildSetupInstallCommand(platform: NodeJS.Platform = process.platform): string {
-  return platform === 'win32' ? CLAUDE_SETUP_INSTALL_COMMAND_WIN : CLAUDE_SETUP_INSTALL_COMMAND_POSIX;
-}
 
 interface SetupSession {
   setupId: string;
@@ -89,19 +72,18 @@ class ClaudeSetupService {
   /** 현재 실행본을 판정해 상태를 갱신한다. 실패해도 throw 하지 않는다. */
   async refresh(): Promise<ClaudeSetupState> {
     if (this.inflightRefresh) return this.inflightRefresh;
-    this.inflightRefresh = this.probe().finally(() => {
-      this.inflightRefresh = null;
+    const run: Promise<ClaudeSetupState> = this.probe().finally(() => {
+      if (this.inflightRefresh === run) this.inflightRefresh = null;
     });
-    return this.inflightRefresh;
+    this.inflightRefresh = run;
+    return run;
   }
 
   private async probe(): Promise<ClaudeSetupState> {
     const bin = getClaudeBin();
-    const det = await probeClaudeBinVersion(bin.binPath);
+    const det = bin.source === 'managed' ? await probeClaudeBinVersion(bin.binPath) : { version: null };
     const base = {
-      canAutoInstall: isAutoInstallSupported(),
-      installCommand: buildSetupInstallCommand(),
-      docsUrl: CLAUDE_SETUP_DOCS_URL,
+      canAutoInstall: hostPlatformTarget('claude') !== null,
       checkedAt: Date.now(),
     };
 
@@ -119,20 +101,20 @@ class ClaudeSetupService {
     }
 
     // 설치가 도는 중이면 "없음"이 아니라 "설치 중"이다(게이트가 진행 화면을 유지하도록).
-    const running = this.install && (this.install.status === 'starting' || this.install.status === 'running');
-    const failed = this.install?.status === 'error';
+    const running = this.install?.status === 'starting' || this.install?.status === 'running';
+    const error = (this.install?.status === 'error' ? this.install.error : undefined) ?? managedEngineService.status('claude').lastError ?? undefined;
     const next: ClaudeSetupState = {
       ...base,
-      phase: running ? 'installing' : failed ? 'failed' : 'missing',
+      phase: running ? 'installing' : error ? 'failed' : 'missing',
       source: 'unknown',
-      ...(failed && this.install?.error ? { error: this.install.error } : {}),
+      ...(!running && error ? { error } : {}),
     };
     this.emit(next);
     return next;
   }
 
   /**
-   * 네이티브 인스톨러 실행. 이미 도는 중이면 같은 in-flight 진행 상태를 그대로 돌려준다
+   * 앱 전용 받기 실행. 이미 도는 중이면 같은 in-flight 진행 상태를 그대로 돌려준다
    * (여러 창에서 동시에 눌러도 설치는 한 번만).
    */
   startInstall(): ClaudeSetupProgress {
@@ -148,21 +130,10 @@ class ClaudeSetupService {
     };
     this.install = session;
 
-    if (!isAutoInstallSupported()) {
-      session.status = 'error';
-      session.error = `Automatic install is not supported on ${process.platform}. Run: ${buildSetupInstallCommand()}`;
-      this.pushProgress(session);
-      void this.refresh();
-      return toProgress(session);
-    }
-
-    // §4 (앱 전용 엔진) — [설치하기]는 공식 인스톨러가 아니라 **앱 전용 받기**다: 공식 릴리스 저장소에서 받아
-    //   크기 · SHA-256 을 대조하고, 우리 인자를 전부 받는지 점검한 뒤 `~/.vibisual/cli-engines/claude` 에 둔다.
-    //   화면의 "직접 설치" 명령(공식 인스톨러)은 이 받기가 실패했을 때의 손 경로로 그대로 남는다.
     if (!hostPlatformTarget('claude')) {
       this.finishInstall(session, {
         status: 'error',
-        error: `No official Claude Code build for ${process.platform}/${process.arch}. Run: ${buildSetupInstallCommand()}`,
+        error: `No official Claude Code build for ${process.platform}/${process.arch}.`,
       });
       return toProgress(session);
     }
@@ -179,7 +150,6 @@ class ClaudeSetupService {
       this.pushProgress(session);
     };
 
-    // 받기는 수백 MB 라 느린 회선에서 오래 걸릴 수 있다 — 상한은 종전 인스톨러와 같은 값이다.
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
@@ -209,7 +179,7 @@ class ClaudeSetupService {
   }
 
   /**
-   * 설치 직후 검증. 인스톨러가 끝나도 파일 flush·런처 배치가 한 박자 늦을 수 있어
+   * 설치 직후 검증. 받기가 끝나도 파일 flush·백신 검사가 한 박자 늦을 수 있어
    * 바로 실패로 단정하지 않고 짧은 간격으로 몇 번 더 확인한다.
    */
   private async verifyAfterInstall(session: SetupSession): Promise<void> {
@@ -217,7 +187,7 @@ class ClaudeSetupService {
       if (attempt > 0) {
         await new Promise((r) => setTimeout(r, CLAUDE_SETUP_VERIFY_RETRY_INTERVAL_MS));
       }
-      // 방금 깔린 실행본은 캐시된 해석 결과(대개 폴백 'claude')와 다르다 — 매 시도마다 다시 푼다.
+      // 방금 깔린 실행본은 캐시된 해석 결과(없음)와 다르다 — 매 시도마다 다시 푼다.
       // 이게 있어야 **재시작 없이** 바로 로그인·에이전트 실행으로 넘어갈 수 있다.
       invalidateClaudeBinCache();
       const bin = getClaudeBin();
@@ -234,7 +204,7 @@ class ClaudeSetupService {
     const tail = session.output.trim().slice(-300);
     this.finishInstall(session, {
       status: 'error',
-      error: tail || `installer exited with code ${String(session.exitCode)} but no working claude was found`,
+      error: tail || `install finished with code ${String(session.exitCode)} but no working claude was found`,
     });
   }
 
@@ -254,6 +224,8 @@ class ClaudeSetupService {
       logger.warn(`[claudeSetup] install failed: ${patch.error ?? 'unknown'}`);
     }
     this.pushProgress(session);
+    // 방금 바뀐 결과를 실어야 하므로, 그 전에 시작한 판정에 합류하지 않는다(합류하면 실패가 "설치 중"으로 굳는다).
+    this.inflightRefresh = null;
     void this.refresh().catch((err: unknown) => { logger.warn(`[claudeSetup] state check after install failed: ${err instanceof Error ? err.message : String(err)}`); });
   }
 
@@ -261,9 +233,7 @@ class ClaudeSetupService {
   private emitInstallingState(): void {
     const prev = this.cached;
     this.emit({
-      canAutoInstall: isAutoInstallSupported(),
-      installCommand: buildSetupInstallCommand(),
-      docsUrl: CLAUDE_SETUP_DOCS_URL,
+      canAutoInstall: hostPlatformTarget('claude') !== null,
       checkedAt: Date.now(),
       phase: 'installing',
       ...(prev?.binPath ? { binPath: prev.binPath } : {}),

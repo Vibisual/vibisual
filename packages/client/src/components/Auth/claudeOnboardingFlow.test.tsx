@@ -19,7 +19,7 @@ vi.mock('../../stores/graphStore.js', async () => {
 /** §5.25 (C)·§4 — 이미 설치된 Claude 를 첫 엔진으로 고르면 "계속하는 중"에서 멈추지 않고 로그인·폴더로 한 번만 넘어간다. */
 
 const ready: ClaudeSetupState = {
-  phase: 'ready', canAutoInstall: true, installCommand: 'install claude', docsUrl: '', checkedAt: 1,
+  phase: 'ready', canAutoInstall: true, checkedAt: 1,
 };
 const codexReady: CodexSetupState = {
   phase: 'ready', canAutoInstall: true, installCommand: 'install codex', docsUrl: '', checkedAt: 1,
