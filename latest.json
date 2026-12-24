@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repository": "Vibisual/vibisual",
-  "collectionStartedAt": "2026-12-23T10:11:57.557Z",
-  "observedAt": "2026-12-23T10:11:59.051Z",
+  "collectionStartedAt": "2026-12-24T10:28:26.865Z",
+  "observedAt": "2026-12-24T10:28:28.395Z",
   "source": {
     "provider": "GitHub REST API",
     "apiVersion": "2022-11-28",
@@ -28,15 +28,15 @@
   },
   "totals": {
     "publicReleases": 36,
-    "allAssetDownloads": 2199,
-    "packageDownloads": 456,
+    "allAssetDownloads": 2209,
+    "packageDownloads": 457,
     "packagesByPlatform": {
-      "windows": 151,
+      "windows": 152,
       "macos": 167,
       "linux": 138
     },
-    "updateMetadataDownloads": 1531,
-    "blockmapDownloads": 183,
+    "updateMetadataDownloads": 1539,
+    "blockmapDownloads": 184,
     "otherAssetDownloads": 29
   },
   "releases": [
@@ -64,7 +64,7 @@
         {
           "id": 926209854,
           "name": "latest.yml",
-          "download_count": 3,
+          "download_count": 11,
           "created_at": "2026-12-23T06:22:05Z",
           "updated_at": "2026-12-23T06:22:05Z"
         },
@@ -120,14 +120,14 @@
         {
           "id": 926209177,
           "name": "Vibisual-0.2.10-setup.exe",
-          "download_count": 3,
+          "download_count": 4,
           "created_at": "2026-12-23T06:21:56Z",
           "updated_at": "2026-12-23T06:22:04Z"
         },
         {
           "id": 926209174,
           "name": "Vibisual-0.2.10-setup.exe.blockmap",
-          "download_count": 2,
+          "download_count": 3,
           "created_at": "2026-12-23T06:21:56Z",
           "updated_at": "2026-12-23T06:21:56Z"
         },
