@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repository": "Vibisual/vibisual",
-  "collectionStartedAt": "2026-12-24T10:28:26.865Z",
-  "observedAt": "2026-12-24T10:28:28.395Z",
+  "collectionStartedAt": "2026-12-25T10:40:15.626Z",
+  "observedAt": "2026-12-25T10:40:16.819Z",
   "source": {
     "provider": "GitHub REST API",
     "apiVersion": "2022-11-28",
@@ -28,14 +28,14 @@
   },
   "totals": {
     "publicReleases": 36,
-    "allAssetDownloads": 2209,
-    "packageDownloads": 457,
+    "allAssetDownloads": 2224,
+    "packageDownloads": 465,
     "packagesByPlatform": {
-      "windows": 152,
-      "macos": 167,
-      "linux": 138
+      "windows": 154,
+      "macos": 170,
+      "linux": 141
     },
-    "updateMetadataDownloads": 1539,
+    "updateMetadataDownloads": 1546,
     "blockmapDownloads": 184,
     "otherAssetDownloads": 29
   },
@@ -64,7 +64,7 @@
         {
           "id": 926209854,
           "name": "latest.yml",
-          "download_count": 11,
+          "download_count": 18,
           "created_at": "2026-12-23T06:22:05Z",
           "updated_at": "2026-12-23T06:22:05Z"
         },
@@ -92,7 +92,7 @@
         {
           "id": 926387636,
           "name": "Vibisual-0.2.10-arm64.dmg",
-          "download_count": 2,
+          "download_count": 3,
           "created_at": "2026-12-23T07:01:44Z",
           "updated_at": "2026-12-23T07:02:04Z"
         },
@@ -106,7 +106,7 @@
         {
           "id": 926246893,
           "name": "Vibisual-0.2.10-mac.zip",
-          "download_count": 1,
+          "download_count": 2,
           "created_at": "2026-12-23T06:29:36Z",
           "updated_at": "2026-12-23T06:30:17Z"
         },
@@ -120,7 +120,7 @@
         {
           "id": 926209177,
           "name": "Vibisual-0.2.10-setup.exe",
-          "download_count": 4,
+          "download_count": 6,
           "created_at": "2026-12-23T06:21:56Z",
           "updated_at": "2026-12-23T06:22:04Z"
         },
@@ -134,14 +134,14 @@
         {
           "id": 926193070,
           "name": "Vibisual-0.2.10.AppImage",
-          "download_count": 2,
+          "download_count": 3,
           "created_at": "2026-12-23T06:18:16Z",
           "updated_at": "2026-12-23T06:18:23Z"
         },
         {
           "id": 926259252,
           "name": "Vibisual-0.2.10.dmg",
-          "download_count": 2,
+          "download_count": 3,
           "created_at": "2026-12-23T06:32:07Z",
           "updated_at": "2026-12-23T06:32:17Z"
         },
@@ -155,14 +155,14 @@
         {
           "id": 926216086,
           "name": "vibisual-0.2.10.x86_64.rpm",
-          "download_count": 2,
+          "download_count": 3,
           "created_at": "2026-12-23T06:23:14Z",
           "updated_at": "2026-12-23T06:23:20Z"
         },
         {
           "id": 926204441,
           "name": "vibisual_0.2.10_amd64.deb",
-          "download_count": 2,
+          "download_count": 3,
           "created_at": "2026-12-23T06:20:49Z",
           "updated_at": "2026-12-23T06:20:55Z"
         }
